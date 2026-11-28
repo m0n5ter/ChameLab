@@ -732,34 +732,37 @@
       </Border>
       <!-- Switching, closing or starting another with unsaved work: save, drop it, or stay. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsConfirmingLeave}">
-        <c:ActionBar>
-          <TextBlock Text="{Binding LeaveText}" VerticalAlignment="Center"
-                     FontWeight="SemiBold" TextWrapping="Wrap" />
+        <StackPanel Spacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Common_Save}" Icon="{StaticResource Icon.save}" />
+          <TextBlock Text="{Binding LeaveText}" VerticalAlignment="Center" TextWrapping="Wrap" />
           <!-- Short of room, Cancel gives up its label first, then Discard; Save keeps it longest. -->
-          <c:ActionRow>
+          <c:ActionRow HorizontalAlignment="Right">
             <Button Command="{Binding StayCommand}" b:DialogKeys.IsCancel="True"
-                    ToolTip.Tip="{x:Static loc:Strings.Dictionaries_KeepEditingThisDictionary}">
+                    ToolTip.Tip="{x:Static loc:Strings.Dictionaries_KeepEditingThisDictionary}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.close}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button Classes="danger" Command="{Binding DiscardAndLeaveCommand}" c:ActionRow.Priority="1"
-                    ToolTip.Tip="{x:Static loc:Strings.Common_Discard}">
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Discard}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Discard}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.delete}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Discard}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Classes="accent" Command="{Binding SaveAndLeaveCommand}" b:DialogKeys.IsDefault="True"
-                    c:ActionRow.Priority="2" ToolTip.Tip="{x:Static loc:Strings.Common_Save}">
+            <Button Command="{Binding SaveAndLeaveCommand}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Save}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Save}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.save}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </c:ActionRow>
-        </c:ActionBar>
+        </StackPanel>
       </Border>
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog">
         <Border.IsVisible>
@@ -768,17 +771,29 @@
             <Binding Path="!IsConfirmingLeave" />
           </MultiBinding>
         </Border.IsVisible>
-        <c:ActionBar>
-          <TextBlock Text="{x:Static loc:Strings.Dictionaries_DeleteThisDictionaryPermanently}" VerticalAlignment="Center"
-                     FontWeight="SemiBold" TextWrapping="Wrap" />
-          <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelDeleteCommand}" b:DialogKeys.IsCancel="True" />
-          <Button Classes="danger solid" Command="{Binding ConfirmDeleteCommand}" b:DialogKeys.IsDefault="True">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.delete}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Delete}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </c:ActionBar>
+        <StackPanel Spacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Common_Delete}" Icon="{StaticResource Icon.delete}" />
+          <TextBlock Text="{x:Static loc:Strings.Dictionaries_DeleteThisDictionaryPermanently}"
+                  VerticalAlignment="Center" TextWrapping="Wrap" />
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding CancelDeleteCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="danger solid" Command="{Binding ConfirmDeleteCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Delete}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Delete}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.delete}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Delete}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+        </StackPanel>
       </Border>
     </Grid>
   </Grid>

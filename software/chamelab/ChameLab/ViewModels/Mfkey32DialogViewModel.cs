@@ -780,11 +780,12 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
     private void UpdateCapturedSummary(IReadOnlyList<DetectionLog> logs)
     {
-        CapturedCount = logs.Count;
         NonceGroups.Clear();
         foreach (var group in Mfkey32Session.SummarizeLogs(logs))
             NonceGroups.Add(new Mfkey32NonceGroupViewModel(group));
         this.RaisePropertyChanged(nameof(HasNonceGroups));
+        // Publish the count only after the corresponding per-block rows are available.
+        CapturedCount = logs.Count;
         CanComputeKeys = IsCollectNoncesStep && Mfkey32Session.HasRecoverablePair(logs);
     }
 

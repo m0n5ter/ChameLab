@@ -16,20 +16,29 @@
     <!-- Deleting a folder: what is in it moves up to the folder that held it. -->
     <DataTemplate x:Key="DeleteFolderDialog" x:DataType="vm:FolderBrowser">
       <Panel Background="#80000000">
-        <Border Classes="card" MaxWidth="420" Margin="16" VerticalAlignment="Center">
+        <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
           <StackPanel Spacing="14">
-            <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding DeletePrompt}" />
+            <c:DialogHeader Title="{x:Static loc:Strings.Common_DeleteFolder}" Icon="{StaticResource Icon.delete}" />
+            <TextBlock TextWrapping="Wrap" Text="{Binding DeletePrompt}" />
             <TextBlock TextWrapping="Wrap" Text="{Binding DeleteDetail}" />
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-              <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelDeleteCommand}"
-                      b:DialogKeys.IsCancel="True" />
-              <Button Classes="danger solid" Command="{Binding ConfirmDeleteCommand}" b:DialogKeys.IsDefault="True">
+            <c:ActionRow HorizontalAlignment="Right">
+              <Button Command="{Binding CancelDeleteCommand}" b:DialogKeys.IsCancel="True"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.close}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="danger solid" Command="{Binding ConfirmDeleteCommand}" b:DialogKeys.IsDefault="True"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_DeleteFolder}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_DeleteFolder}" c:ActionRow.Priority="2">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{StaticResource Icon.delete}" />
                   <TextBlock Text="{x:Static loc:Strings.Common_DeleteFolder}" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
-            </StackPanel>
+            </c:ActionRow>
           </StackPanel>
         </Border>
       </Panel>
@@ -381,53 +390,89 @@
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Firmware}" IsVisible="{Binding IsDialogOpen}" x:DataType="vm:FirmwareUpdateViewModel">
       <!-- Stretched up to MaxWidth (and centered there), so the width doesn't follow the step text. -->
-      <Border Classes="card" MaxWidth="520" Margin="16" VerticalAlignment="Center">
-        <StackPanel Spacing="14">
-          <TextBlock Text="{Binding InstallTitle}" Classes="h2" TextWrapping="Wrap" />
-
-          <!-- Confirm -->
-          <StackPanel Spacing="10" IsVisible="{Binding IsConfirming}">
-            <TextBlock TextWrapping="Wrap" Text="{Binding InstallHint}" />
-            <Border Classes="inset" Padding="0" IsVisible="{Binding InstallNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-              <ScrollViewer MaxHeight="260" Padding="14,10">
-                <c:MarkdownView Markdown="{Binding InstallNotes}" TextElement.FontSize="12" />
-              </ScrollViewer>
-            </Border>
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-              <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True" />
-              <Button Classes="accent" Content="{x:Static loc:Strings.Main_Install}" Command="{Binding ConfirmCommand}" b:DialogKeys.IsDefault="True" />
+      <Border Classes="card dialog" MaxWidth="520" Margin="16" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{Binding InstallTitle}" Icon="{StaticResource Icon.import}" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="10" IsVisible="{Binding IsConfirming}">
+                <TextBlock TextWrapping="Wrap" Text="{Binding InstallHint}" />
+                <Border Classes="inset" Padding="14,10"
+                        IsVisible="{Binding InstallNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <c:MarkdownView Markdown="{Binding InstallNotes}" TextElement.FontSize="12" />
+                </Border>
+              </StackPanel>
+              <StackPanel Spacing="10" IsVisible="{Binding IsInstalling}">
+                <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" />
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}"
+                        IsIndeterminate="{Binding !ProgressKnown}" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding KeepConnectedHint}" />
+              </StackPanel>
+              <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" IsVisible="{Binding IsDone}" />
+              <StackPanel Spacing="10" IsVisible="{Binding IsFailed}">
+                <SelectableTextBlock Classes="danger" Text="{Binding Error}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding CanRetry}"
+                        Text="{x:Static loc:Strings.Main_IfTheDeviceStaysInIts}" />
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
-
-          <!-- Installing -->
-          <StackPanel Spacing="10" IsVisible="{Binding IsInstalling}">
-            <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" />
-            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}"
-                         IsIndeterminate="{Binding !ProgressKnown}" />
-            <TextBlock Classes="caption" Text="{Binding KeepConnectedHint}" />
-            <Button Classes="accent" HorizontalAlignment="Right" Content="{x:Static loc:Strings.Main_SelectBootloader}"
-                    Command="{Binding PickBootloaderCommand}" IsVisible="{Binding CanPickBootloader}" />
-          </StackPanel>
-
-          <!-- Done -->
-          <StackPanel Spacing="10" IsVisible="{Binding IsDone}">
-            <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" />
-            <Button Classes="accent" Content="{x:Static loc:Strings.Common_Close}" HorizontalAlignment="Right" Command="{Binding CloseCommand}"
-                    b:DialogKeys.IsDefault="True" b:DialogKeys.IsCancel="True" />
-          </StackPanel>
-
-          <!-- Failed -->
-          <StackPanel Spacing="10" IsVisible="{Binding IsFailed}">
-            <SelectableTextBlock Text="{Binding Error}" TextWrapping="Wrap" />
-            <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding CanRetry}"
-                       Text="{x:Static loc:Strings.Main_IfTheDeviceStaysInIts}" />
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-              <Button Content="{x:Static loc:Strings.Common_Close}" Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True" />
-              <Button Classes="accent" Content="{x:Static loc:Strings.Main_Retry}" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}"
-                      b:DialogKeys.IsDefault="True" />
-            </StackPanel>
-          </StackPanel>
-        </StackPanel>
+          </ScrollViewer>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right" IsVisible="{Binding IsConfirming}">
+            <Button Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding ConfirmCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Main_Install}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Main_Install}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.import}" />
+                <TextBlock Text="{x:Static loc:Strings.Main_Install}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right" IsVisible="{Binding IsInstalling}">
+            <Button Command="{Binding PickBootloaderCommand}" IsVisible="{Binding CanPickBootloader}"
+                    ToolTip.Tip="{x:Static loc:Strings.Main_SelectBootloader}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Main_SelectBootloader}" c:ActionRow.Priority="1">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.serial}" />
+                <TextBlock Text="{x:Static loc:Strings.Main_SelectBootloader}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right" IsVisible="{Binding IsDone}">
+            <Button Command="{Binding CloseCommand}" b:DialogKeys.IsDefault="True" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right" IsVisible="{Binding IsFailed}">
+            <Button Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True"
+                    b:DialogKeys.IsDefault="{Binding !CanRetry}" ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Main_Retry}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Main_Retry}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.refresh}" />
+                <TextBlock Text="{x:Static loc:Strings.Main_Retry}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+        </Grid>
       </Border>
     </Panel>
 
@@ -447,96 +492,128 @@
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsJoinOpen}"
            x:DataType="vm:SyncViewModel">
-      <Border Classes="card" MaxWidth="440" Margin="16" VerticalAlignment="Center">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="10">
-            <StackPanel Spacing="4">
-              <TextBlock Classes="h2" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_Join}" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_JoinHint}"
-                         IsVisible="{Binding !IsJoining}" />
+      <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Sync_Join}" Icon="{StaticResource Icon.sync}" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_JoinHint}"
+                        IsVisible="{Binding !IsJoining}" />
+              </StackPanel>
+              <TextBox Text="{Binding JoinCode}" Classes="connectioncode" PlaceholderText="DE1-ABCD-1234"
+                      IsVisible="{Binding !IsJoining}" b:FocusOnShow.IsEnabled="True"
+                      AutomationProperties.Name="{x:Static loc:Strings.Share_CodeLabel}" />
+              <TextBlock TextWrapping="Wrap" FontSize="14" Text="{Binding JoinStatus}"
+                      IsVisible="{Binding JoinStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <SelectableTextBlock Text="{Binding JoinDigits}" Classes="verificationcode"
+                      IsVisible="{Binding JoinDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
-            <TextBox Text="{Binding JoinCode}" Classes="connectioncode" PlaceholderText="DE1-ABCD-1234"
-                     IsVisible="{Binding !IsJoining}" b:FocusOnShow.IsEnabled="True"
-                     AutomationProperties.Name="{x:Static loc:Strings.Share_CodeLabel}" />
-            <TextBlock TextWrapping="Wrap" FontSize="14" Text="{Binding JoinStatus}"
-                       IsVisible="{Binding JoinStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <SelectableTextBlock Text="{Binding JoinDigits}" Classes="verificationcode"
-                                 IsVisible="{Binding JoinDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-              <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelJoinCommand}"
-                      b:DialogKeys.IsCancel="True" />
-              <Button Command="{Binding ScanJoinCommand}" IsVisible="{Binding HasQrCamera}" IsEnabled="{Binding !IsJoining}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource Icon.qrcode}" />
-                  <TextBlock Text="{x:Static loc:Strings.Sync_ScanQr}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Classes="accent" Content="{x:Static loc:Strings.Sync_Connect}" Command="{Binding JoinCommand}"
-                      IsVisible="{Binding !IsJoining}" b:DialogKeys.IsDefault="True" />
-            </WrapPanel>
-          </StackPanel>
-        </ScrollViewer>
+          </ScrollViewer>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+            <Button Command="{Binding CancelJoinCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding ScanJoinCommand}" IsVisible="{Binding HasQrCamera}"
+                    IsEnabled="{Binding !IsJoining}" ToolTip.Tip="{x:Static loc:Strings.Sync_ScanQr}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_ScanQr}" c:ActionRow.Priority="1">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.qrcode}" />
+                <TextBlock Text="{x:Static loc:Strings.Sync_ScanQr}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding JoinCommand}" IsVisible="{Binding !IsJoining}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Sync_Connect}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_Connect}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.sync}" />
+                <TextBlock Text="{x:Static loc:Strings.Sync_Connect}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+        </Grid>
       </Border>
     </Panel>
 
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsInviting}"
            x:DataType="vm:SyncViewModel">
-      <Border Classes="card" MaxWidth="440" Margin="16" VerticalAlignment="Center">
-        <Grid RowDefinitions="Auto,*,Auto">
-          <StackPanel Spacing="4">
-            <TextBlock Classes="h2" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_AddDevice}" />
-            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_InviteHint}"
-                       IsVisible="{Binding !IsDeciding}" />
-          </StackPanel>
-          <Panel Grid.Row="1" Margin="0,12,0,0" HorizontalAlignment="Center"
-                 MaxWidth="260" MaxHeight="260" IsVisible="{Binding !IsDeciding}">
-            <Border CornerRadius="10" ClipToBounds="True">
-              <c:QrCodeView Text="{Binding InviteQr}" Cursor="Hand"
-                            b:CopyToClipboard.Text="{Binding InviteCopyText}" />
-            </Border>
-            <Border CornerRadius="10"
-                    Background="{actipro:ThemeResource Container2BackgroundBrush}"
-                    BorderBrush="{actipro:ThemeResource Container1BorderBrush}"
-                    BorderThickness="1"
-                    IsVisible="{Binding IsInviteLoading}">
-              <PathIcon Data="{StaticResource Icon.qrcode}" Width="44" Height="44"
-                        Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}"
-                        b:Pulse.IsActive="{Binding IsInviteLoading}" />
-            </Border>
-          </Panel>
-          <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="10">
-            <Panel Height="36" MinWidth="216" IsVisible="{Binding ShowInviteCodeSlot}">
-              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
-                          IsVisible="{Binding IsInviteLoading}">
-                <Border Width="172" Height="26" CornerRadius="6" VerticalAlignment="Center"
-                        Background="{actipro:ThemeResource Container2BackgroundBrush}" />
-                <Border Width="36" Height="36" CornerRadius="6"
-                        Background="{actipro:ThemeResource Container2BackgroundBrush}" />
+      <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Sync_AddDevice}" Icon="{StaticResource Icon.device}" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_InviteHint}"
+                        IsVisible="{Binding !IsDeciding}" />
               </StackPanel>
-              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
-                          IsVisible="{Binding !IsInviteLoading}">
-                <SelectableTextBlock Text="{Binding InviteCode}" VerticalAlignment="Center"
-                                     FontSize="22" FontWeight="SemiBold" Classes="mono"
-                                     IsVisible="{Binding ShowInviteCode}" />
-                <Button Classes="icon" b:CopyToClipboard.Text="{Binding InviteCopyText}"
-                        AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}">
-                  <PathIcon Data="{StaticResource Icon.copy}" />
-                </Button>
+              <Panel HorizontalAlignment="Center" MaxWidth="260" MaxHeight="260" IsVisible="{Binding !IsDeciding}">
+                <Border CornerRadius="10" ClipToBounds="True">
+                  <c:QrCodeView Text="{Binding InviteQr}" Cursor="Hand"
+                          b:CopyToClipboard.Text="{Binding InviteCopyText}" />
+                </Border>
+                <Border CornerRadius="10" Background="{actipro:ThemeResource Container2BackgroundBrush}"
+                        BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="1"
+                        IsVisible="{Binding IsInviteLoading}">
+                  <PathIcon Data="{StaticResource Icon.qrcode}" Width="44" Height="44"
+                          Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}"
+                          b:Pulse.IsActive="{Binding IsInviteLoading}" />
+                </Border>
+              </Panel>
+              <Panel Height="36" MinWidth="216" IsVisible="{Binding ShowInviteCodeSlot}">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                        IsVisible="{Binding IsInviteLoading}">
+                  <Border Width="172" Height="26" CornerRadius="6" VerticalAlignment="Center"
+                          Background="{actipro:ThemeResource Container2BackgroundBrush}" />
+                  <Border Width="36" Height="36" CornerRadius="6"
+                          Background="{actipro:ThemeResource Container2BackgroundBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                        IsVisible="{Binding !IsInviteLoading}">
+                  <SelectableTextBlock Text="{Binding InviteCode}" VerticalAlignment="Center" FontSize="22"
+                          FontWeight="SemiBold" Classes="mono" IsVisible="{Binding ShowInviteCode}" />
+                  <Button Classes="icon" b:CopyToClipboard.Text="{Binding InviteCopyText}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}">
+                    <PathIcon Data="{StaticResource Icon.copy}" />
+                  </Button>
+                </StackPanel>
+              </Panel>
+              <TextBlock TextWrapping="Wrap" Text="{Binding InviteStatus}" FontSize="14" />
+              <SelectableTextBlock Text="{Binding InviteDigits}" Classes="verificationcode"
+                      IsVisible="{Binding InviteDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </ScrollViewer>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+            <Button Command="{Binding CancelInviteCommand}" IsVisible="{Binding !IsDeciding}"
+                    b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
               </StackPanel>
-            </Panel>
-            <TextBlock TextWrapping="Wrap" Text="{Binding InviteStatus}" FontSize="14" />
-            <SelectableTextBlock Text="{Binding InviteDigits}" Classes="verificationcode"
-                                 IsVisible="{Binding InviteDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-              <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelInviteCommand}"
-                      IsVisible="{Binding !IsDeciding}" b:DialogKeys.IsCancel="True" />
-              <Button Content="{x:Static loc:Strings.Sync_Decline}" Command="{Binding DeclineCommand}"
-                      IsVisible="{Binding IsDeciding}" b:DialogKeys.IsCancel="True" />
-              <Button Classes="accent" Content="{x:Static loc:Strings.Sync_Accept}" Command="{Binding AcceptCommand}"
-                      IsVisible="{Binding IsDeciding}" b:DialogKeys.IsDefault="True" />
-            </WrapPanel>
-          </StackPanel>
+            </Button>
+            <Button Command="{Binding DeclineCommand}" IsVisible="{Binding IsDeciding}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Sync_Decline}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_Decline}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Sync_Decline}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding AcceptCommand}" IsVisible="{Binding IsDeciding}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Sync_Accept}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_Accept}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.check}" />
+                <TextBlock Text="{x:Static loc:Strings.Sync_Accept}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
         </Grid>
       </Border>
     </Panel>
@@ -544,20 +621,29 @@
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsConfirmingRemove}"
            x:DataType="vm:SyncViewModel">
-      <Border Classes="card" MaxWidth="420" Margin="16" VerticalAlignment="Center">
+      <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
         <StackPanel Spacing="14">
-          <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding RemoveDevicePrompt}" />
+          <c:DialogHeader Title="{x:Static loc:Strings.Sync_RemoveDevice}" Icon="{StaticResource Icon.delete}" />
+          <TextBlock TextWrapping="Wrap" Text="{Binding RemoveDevicePrompt}" />
           <TextBlock TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_RemoveDeviceConfirm}" />
-          <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-            <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelRemoveCommand}"
-                    b:DialogKeys.IsCancel="True" />
-            <Button Classes="danger solid" Command="{Binding ConfirmRemoveCommand}" b:DialogKeys.IsDefault="True">
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding CancelRemoveCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="danger solid" Command="{Binding ConfirmRemoveCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Sync_RemoveDevice}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_RemoveDevice}" c:ActionRow.Priority="2">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.delete}" />
                 <TextBlock Text="{x:Static loc:Strings.Sync_RemoveDevice}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-          </WrapPanel>
+          </c:ActionRow>
         </StackPanel>
       </Border>
     </Panel>
@@ -565,20 +651,29 @@
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsConfirmingLeave}"
            x:DataType="vm:SyncViewModel">
-      <Border Classes="card" MaxWidth="420" Margin="16" VerticalAlignment="Center">
+      <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
         <StackPanel Spacing="14">
-          <TextBlock Classes="h2" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_LeavePrompt}" />
+          <c:DialogHeader Title="{x:Static loc:Strings.Sync_Leave}" Icon="{StaticResource Icon.close}" />
+          <TextBlock TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_LeavePrompt}" />
           <TextBlock TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_LeaveConfirm}" />
-          <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-            <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelLeaveCommand}"
-                    b:DialogKeys.IsCancel="True" />
-            <Button Classes="danger solid" Command="{Binding ConfirmLeaveCommand}" b:DialogKeys.IsDefault="True">
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding CancelLeaveCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="danger solid" Command="{Binding ConfirmLeaveCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Sync_Leave}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_Leave}" c:ActionRow.Priority="2">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.close}" />
                 <TextBlock Text="{x:Static loc:Strings.Sync_Leave}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-          </WrapPanel>
+          </c:ActionRow>
         </StackPanel>
       </Border>
     </Panel>
@@ -587,20 +682,30 @@
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Chameleon}" IsVisible="{Binding IsConfirmingDanger}"
            x:DataType="vm:ChameleonViewModel">
-      <Border Classes="card" MaxWidth="420" Margin="16" VerticalAlignment="Center">
+      <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
         <StackPanel Spacing="14">
-          <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding DangerPrompt}" />
+          <c:DialogHeader Title="{Binding DangerConfirmText}"
+                  Icon="{Binding DangerConfirmIconKey, Converter={x:Static conv:IconGeometryConverter.Instance}}" />
+          <TextBlock TextWrapping="Wrap" Text="{Binding DangerPrompt}" />
           <TextBlock TextWrapping="Wrap" Text="{Binding DangerDetail}" />
-          <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-            <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelDangerCommand}"
-                    b:DialogKeys.IsCancel="True" />
-            <Button Classes="danger solid" Command="{Binding ConfirmDangerCommand}" b:DialogKeys.IsDefault="True">
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding CancelDangerCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="danger solid" Command="{Binding ConfirmDangerCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{Binding DangerConfirmText}" AutomationProperties.Name="{Binding DangerConfirmText}"
+                    c:ActionRow.Priority="2">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{Binding DangerConfirmIconKey, Converter={x:Static conv:IconGeometryConverter.Instance}}" />
                 <TextBlock Text="{Binding DangerConfirmText}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-          </WrapPanel>
+          </c:ActionRow>
         </StackPanel>
       </Border>
     </Panel>
@@ -609,29 +714,35 @@
     <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Tools}" IsVisible="{Binding IsGen4Confirming}"
            x:DataType="vm:ToolsViewModel">
-      <Border Classes="card" MaxWidth="440" Margin="16" VerticalAlignment="Center">
+      <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
         <StackPanel Spacing="14">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <PathIcon Data="{StaticResource Icon.lock}" Width="18" Height="18"
-                      Foreground="{actipro:ThemeResource ControlBackgroundBrushSolidDanger}"
-                      IsVisible="{Binding Gen4IsDangerConfirm}" VerticalAlignment="Center" />
-            <TextBlock Classes="h2" TextWrapping="Wrap" Text="{Binding Gen4ConfirmTitle}" VerticalAlignment="Center" />
-          </StackPanel>
+          <Grid>
+            <c:DialogHeader Title="{Binding Gen4ConfirmTitle}" Icon="{StaticResource Icon.lock}"
+                    IsVisible="{Binding Gen4IsDangerConfirm}" />
+            <c:DialogHeader Title="{Binding Gen4ConfirmTitle}" Icon="{StaticResource Icon.edit}"
+                    IsVisible="{Binding !Gen4IsDangerConfirm}" />
+          </Grid>
           <TextBlock TextWrapping="Wrap" Text="{Binding Gen4ConfirmMessage}" />
-          <WrapPanel ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-            <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelGen4ConfirmCommand}"
-                    b:DialogKeys.IsCancel="True" />
-            <Button Classes.danger="{Binding Gen4IsDangerConfirm}"
-                    Classes.solid="{Binding Gen4IsDangerConfirm}"
-                    Classes.accent="{Binding !Gen4IsDangerConfirm}"
-                    Command="{Binding ConfirmGen4ActionCommand}" b:DialogKeys.IsDefault="True">
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding CancelGen4ConfirmCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes.danger="{Binding Gen4IsDangerConfirm}" Classes.solid="{Binding Gen4IsDangerConfirm}"
+                    Command="{Binding ConfirmGen4ActionCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{Binding Gen4ConfirmButtonText}"
+                    AutomationProperties.Name="{Binding Gen4ConfirmButtonText}" c:ActionRow.Priority="2">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.lock}" IsVisible="{Binding Gen4IsDangerConfirm}" />
                 <PathIcon Data="{StaticResource Icon.check}" IsVisible="{Binding !Gen4IsDangerConfirm}" />
                 <TextBlock Text="{Binding Gen4ConfirmButtonText}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-          </WrapPanel>
+          </c:ActionRow>
         </StackPanel>
       </Border>
     </Panel>
@@ -652,27 +763,27 @@
           <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
         </Style>
       </Panel.Styles>
-      <Border Classes="card" MaxWidth="580" MaxHeight="620" Margin="16" VerticalAlignment="Center">
+      <Border Classes="card dialog" MaxWidth="580" MaxHeight="620" Margin="16" VerticalAlignment="Center">
         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
           <StackPanel Spacing="4">
-            <TextBlock Classes="h2" TextWrapping="Wrap" Text="{x:Static loc:Strings.Backup_ConflictsTitle}" />
+            <c:DialogHeader Title="{x:Static loc:Strings.Backup_ConflictsTitle}" Icon="{StaticResource Icon.import}" />
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Backup_ConflictsHint}" />
           </StackPanel>
           <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="11,0,11,0">
-            <TextBlock Classes="caption" Text="{x:Static loc:Strings.Backup_ConflictLegend}"
-                       VerticalAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock Classes="caption" Text="{x:Static loc:Strings.Backup_ConflictLegend}" VerticalAlignment="Center"
+                    TextWrapping="Wrap" />
             <Border Grid.Column="1" Classes="segmented compact" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal">
                 <RadioButton Classes="segment" GroupName="BackupAll" IsChecked="{Binding AllSkip}"
-                             ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionSkip}">
+                        ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionSkip}">
                   <TextBlock Text="A" FontWeight="SemiBold" />
                 </RadioButton>
                 <RadioButton Classes="segment" GroupName="BackupAll" IsChecked="{Binding AllOverwrite}"
-                             ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionOverwrite}">
+                        ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionOverwrite}">
                   <TextBlock Text="B" FontWeight="SemiBold" />
                 </RadioButton>
                 <RadioButton Classes="segment" GroupName="BackupAll" IsChecked="{Binding AllKeepBoth}"
-                             ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionKeepBoth}">
+                        ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionKeepBoth}">
                   <TextBlock Text="AB" FontWeight="SemiBold" />
                 </RadioButton>
               </StackPanel>
@@ -683,32 +794,35 @@
               <DataTemplate x:Key="BackupConflictCardTemplate" x:DataType="vm:BackupConflictItem">
                 <Border Margin="0,0,0,8" Padding="10,8" CornerRadius="8"
                         Background="{actipro:ThemeResource Container2BackgroundBrush}"
-                        BorderBrush="{actipro:ThemeResource Container1BorderBrush}"
-                        BorderThickness="1">
+                        BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="1">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                     <PathIcon Data="{Binding IconKey, Converter={x:Static conv:IconGeometryConverter.Instance}}"
-                              Width="18" Height="18" VerticalAlignment="Center" />
+                            Width="18" Height="18" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                       <c:Marquee>
-                        <TextBlock>
-                          <Run Text="{Binding KindLabel}" /><Run Text=" " /><Run Text="{Binding DisplayPath}" FontWeight="SemiBold" />
-                        </TextBlock>
+                        <TextBlock><Run Text="{Binding KindLabel}" /><Run Text=" " /><Run Text="{Binding DisplayPath}" FontWeight="SemiBold" /></TextBlock>
                       </c:Marquee>
-                      <c:Marquee Margin="15,0,0,0"><TextBlock Classes="conflictline" Classes.selected="{Binding IsLineAHighlighted}" Text="{Binding LineA}" /></c:Marquee>
-                      <c:Marquee Margin="15,0,0,0"><TextBlock Classes="conflictline" Classes.selected="{Binding IsLineBHighlighted}" Text="{Binding LineB}" /></c:Marquee>
+                      <c:Marquee Margin="15,0,0,0">
+                        <TextBlock Classes="conflictline" Classes.selected="{Binding IsLineAHighlighted}"
+                                Text="{Binding LineA}" />
+                      </c:Marquee>
+                      <c:Marquee Margin="15,0,0,0">
+                        <TextBlock Classes="conflictline" Classes.selected="{Binding IsLineBHighlighted}"
+                                Text="{Binding LineB}" />
+                      </c:Marquee>
                     </StackPanel>
                     <Border Grid.Column="2" Classes="segmented compact" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal">
                         <RadioButton Classes="segment" GroupName="{Binding GroupId}" IsChecked="{Binding IsSkip}"
-                                     ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionSkip}">
+                                ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionSkip}">
                           <TextBlock Text="A" FontWeight="SemiBold" />
                         </RadioButton>
                         <RadioButton Classes="segment" GroupName="{Binding GroupId}" IsChecked="{Binding IsOverwrite}"
-                                     ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionOverwrite}">
+                                ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionOverwrite}">
                           <TextBlock Text="B" FontWeight="SemiBold" />
                         </RadioButton>
                         <RadioButton Classes="segment" GroupName="{Binding GroupId}" IsChecked="{Binding IsKeepBoth}"
-                                     ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionKeepBoth}">
+                                ToolTip.Tip="{x:Static loc:Strings.Backup_ResolutionKeepBoth}">
                           <TextBlock Text="AB" FontWeight="SemiBold" />
                         </RadioButton>
                       </StackPanel>
@@ -718,18 +832,32 @@
               </DataTemplate>
             </ScrollViewer.Resources>
             <StackPanel>
-              <ItemsControl ItemsSource="{Binding CardConflicts}" ItemTemplate="{StaticResource BackupConflictCardTemplate}" />
-              <Border Height="1" Background="{actipro:ThemeResource Container1BorderBrush}"
-                      Margin="0,2,0,10" IsVisible="{Binding HasBothConflictKinds}" />
-              <ItemsControl ItemsSource="{Binding DictionaryConflicts}" ItemTemplate="{StaticResource BackupConflictCardTemplate}" />
+              <ItemsControl ItemsSource="{Binding CardConflicts}"
+                      ItemTemplate="{StaticResource BackupConflictCardTemplate}" />
+              <Border Height="1" Background="{actipro:ThemeResource Container1BorderBrush}" Margin="0,2,0,10"
+                      IsVisible="{Binding HasBothConflictKinds}" />
+              <ItemsControl ItemsSource="{Binding DictionaryConflicts}"
+                      ItemTemplate="{StaticResource BackupConflictCardTemplate}" />
             </StackPanel>
           </ScrollViewer>
-          <WrapPanel Grid.Row="3" ItemSpacing="8" LineSpacing="8" HorizontalAlignment="Right">
-            <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelBackupImportCommand}"
-                    b:DialogKeys.IsCancel="True" />
-            <Button Classes="accent" Content="{x:Static loc:Strings.Common_Import}" Command="{Binding ConfirmBackupImportCommand}"
-                    b:DialogKeys.IsDefault="True" />
-          </WrapPanel>
+          <c:ActionRow Grid.Row="3" HorizontalAlignment="Right">
+            <Button Command="{Binding CancelBackupImportCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding ConfirmBackupImportCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Import}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Import}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.import}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Import}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
         </Grid>
       </Border>
     </Panel>
@@ -746,197 +874,193 @@
           <Setter Property="MinHeight" Value="0" />
         </Style>
       </Panel.Styles>
-      <Border Classes="card" MaxWidth="460" Height="480" Margin="16"
-              HorizontalAlignment="Stretch" VerticalAlignment="Center">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
-          <!-- Header (same across all steps) -->
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <StackPanel Spacing="2">
-              <TextBlock Text="mfkey32" Classes="h2" />
+      <!-- Keep the step size stable, bounded by the viewport inside the dialog margins. -->
+      <Grid Margin="16">
+        <Border Classes="card dialog" MaxWidth="460" Height="560"
+                MaxHeight="{Binding $parent[Grid].Bounds.Height}"
+                HorizontalAlignment="Stretch" VerticalAlignment="Center">
+          <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
+            <!-- Header (same across all steps) -->
+            <StackPanel Spacing="10">
+              <c:DialogHeader Title="mfkey32" Icon="{StaticResource Icon.key}" />
               <TextBlock Classes="caption" Text="{Binding StepSubtitle}" />
-              <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
-                <Run Text="{Binding CardTitle}" /><Run Text="  " /><Run Text="{Binding CardUidHex}" FontFamily="{x:Static c:AppFonts.Mono}" Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
-              </TextBlock>
+              <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"><Run Text="{Binding CardTitle}" /><Run Text="  " /><Run Text="{Binding CardUidHex}" FontFamily="{x:Static c:AppFonts.Mono}" Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}" /></TextBlock>
             </StackPanel>
-            <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}"
-                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
-                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}"
-                    VerticalAlignment="Top">
-              <PathIcon Data="{StaticResource Icon.close}" />
-            </Button>
-          </Grid>
-
-          <!-- Error banner -->
-          <Border Grid.Row="1" Classes="inset" Padding="10,8" IsVisible="{Binding HasError}">
-            <TextBlock Classes="caption danger" Text="{Binding ErrorText}" TextWrapping="Wrap" />
-          </Border>
-
-          <!-- Step 1: Select slot -->
-          <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8"
-                IsVisible="{Binding IsSelectSlotStep}">
-            <StackPanel Spacing="2">
-              <TextBlock FontSize="13" Text="{x:Static loc:Strings.Mfkey32_SelectSlotPrompt}" TextWrapping="Wrap" />
-              <TextBlock Classes="caption" TextWrapping="Wrap"
-                         Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
-            </StackPanel>
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-              <ItemsControl ItemsSource="{Binding SlotTargets}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="6" RowSpacing="6" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SlotTargetViewModel">
-                    <Button Classes="slottarget"
-                            Command="{Binding $parent[ItemsControl].((vm:Mfkey32DialogViewModel)DataContext).SelectSlotCommand}"
-                            CommandParameter="{Binding}">
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                        <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
-                                     IsEmpty="{Binding IsSlotEmpty}" IsSlotEnabled="{Binding IsSlotEnabled}"
-                                     LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
-                        <TextBlock Grid.Column="1" FontSize="13" Text="{Binding Label}" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
-                      </Grid>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </Grid>
-
-          <!-- Step 2: Collect nonces -->
-          <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="10"
-                IsVisible="{Binding IsCollectNoncesStep}">
-            <Border Classes="inset" BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,10">
-              <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <StackPanel Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding SelectedSlotText}" FontWeight="SemiBold" FontSize="14" />
-                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_CapturedAuthsLabel}"
-                               TextWrapping="Wrap" />
-                  </StackPanel>
-                  <Border Grid.Column="1" Background="{actipro:ThemeResource Container3BackgroundBrush}"
-                          BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
-                          BorderThickness="1.5" CornerRadius="8" Padding="14,6" MinWidth="60"
-                          VerticalAlignment="Center">
-                    <TextBlock Text="{Binding CapturedCount}" Classes="mono" FontSize="24" FontWeight="Bold"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Border>
-                </Grid>
-                <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
-              </StackPanel>
+            <!-- Error banner -->
+            <Border Grid.Row="1" Classes="inset" Padding="10,8" IsVisible="{Binding HasError}">
+              <TextBlock Classes="caption danger" Text="{Binding ErrorText}" TextWrapping="Wrap" />
             </Border>
-            <TextBlock Grid.Row="1" Classes="caption" Text="{Binding CollectHintText}" TextWrapping="Wrap" />
-            <Border Grid.Row="2" Classes="inset" Padding="0">
-              <Grid>
-                <TextBlock Classes="caption dim" Text="{x:Static loc:Strings.Mfkey32_NoAuthsYet}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Margin="12" IsVisible="{Binding !HasNonceGroups}" />
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8"
-                              IsVisible="{Binding HasNonceGroups}">
-                  <ItemsControl ItemsSource="{Binding NonceGroups}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:Mfkey32NonceGroupViewModel">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,4">
-                          <TextBlock FontSize="14" FontWeight="Medium" Text="{Binding Label}" VerticalAlignment="Center"
-                                     TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="1" Classes="mono" FontSize="14" FontWeight="SemiBold"
-                                     Text="{Binding CountText}" VerticalAlignment="Center" />
-                          <PathIcon Grid.Column="2" Data="{StaticResource Icon.check}" Width="18" Height="18"
+            <!-- Step 1: Select slot -->
+            <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding IsSelectSlotStep}">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{x:Static loc:Strings.Mfkey32_SelectSlotPrompt}" TextWrapping="Wrap" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                        Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
+              </StackPanel>
+              <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <!-- Natural row height: stretching UniformGrid to the viewport rounds each row
+                     independently and can clip the last row at the scroll viewport's edge. -->
+                <ItemsControl ItemsSource="{Binding SlotTargets}" VerticalAlignment="Top">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2" ColumnSpacing="6" RowSpacing="6" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SlotTargetViewModel">
+                      <Button Classes="slottarget" Height="48"
+                              Command="{Binding $parent[ItemsControl].((vm:Mfkey32DialogViewModel)DataContext).SelectSlotCommand}"
+                              CommandParameter="{Binding}" ToolTip.Tip="{Binding Label}"
+                              AutomationProperties.Name="{Binding Label}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                          <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
+                                  IsEmpty="{Binding IsSlotEmpty}" IsSlotEnabled="{Binding IsSlotEnabled}"
+                                  LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                  TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Grid>
+            <!-- Step 2: Collect nonces -->
+            <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="10" IsVisible="{Binding IsCollectNoncesStep}">
+              <Border Classes="inset" BorderBrush="{actipro:ThemeResource Container3BorderBrush}" BorderThickness="1"
+                      CornerRadius="10" Padding="12,10">
+                <StackPanel Spacing="8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding SelectedSlotText}" Classes="value" />
+                      <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_CapturedAuthsLabel}"
+                              TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="{actipro:ThemeResource Container3BackgroundBrush}"
+                            BorderBrush="{actipro:ThemeResource Container3BorderBrush}" BorderThickness="1.5"
+                            CornerRadius="8" Padding="14,6" MinWidth="60" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding CapturedCount}" Classes="h1"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                  </Grid>
+                  <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+                </StackPanel>
+              </Border>
+              <TextBlock Grid.Row="1" Classes="caption" Text="{Binding CollectHintText}" TextWrapping="Wrap" />
+              <Border Grid.Row="2" Classes="inset" Padding="0">
+                <Grid>
+                  <TextBlock Classes="caption dim" Text="{x:Static loc:Strings.Mfkey32_NoAuthsYet}"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="12"
+                          IsVisible="{Binding !HasNonceGroups}" />
+                  <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8" IsVisible="{Binding HasNonceGroups}">
+                    <ItemsControl ItemsSource="{Binding NonceGroups}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:Mfkey32NonceGroupViewModel">
+                          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,4">
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                    TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" FontWeight="SemiBold"
+                                    Text="{Binding CountText}" VerticalAlignment="Center" />
+                            <PathIcon Grid.Column="2" Data="{StaticResource Icon.check}" Width="18" Height="18"
                                     Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}"
                                     IsVisible="{Binding IsReady}" VerticalAlignment="Center" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Grid>
+              </Border>
+            </Grid>
+            <!-- Step 3: Compute keys (progress or no keys found) -->
+            <Grid Grid.Row="2" RowDefinitions="*" RowSpacing="10" IsVisible="{Binding IsComputeKeysStep}">
+              <StackPanel VerticalAlignment="Center" Spacing="10" IsVisible="{Binding IsComputing}">
+                <TextBlock Text="{x:Static loc:Strings.Mfkey32_Recovering}" HorizontalAlignment="Center" />
+                <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Width="200" />
+              </StackPanel>
+              <Border Classes="inset" Padding="14" VerticalAlignment="Center" IsVisible="{Binding NoKeysFound}">
+                <TextBlock Text="{x:Static loc:Strings.Tools_NoUniqueKey}" TextWrapping="Wrap"
+                        HorizontalAlignment="Center" />
+              </Border>
+            </Grid>
+            <!-- Step 4: Wait for original card on reader & launch Auto automatically -->
+            <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="10" IsVisible="{Binding IsWaitForCardStep}">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10,0">
+                <TextBlock Classes="success" FontWeight="SemiBold" Text="{Binding ResultSummaryText}"
+                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Button Grid.Column="1" Classes="icon" VerticalAlignment="Center"
+                        b:CopyToClipboard.Text="{Binding AllRecoveredKeysText}"
+                        ToolTip.Tip="{x:Static loc:Strings.Cards_KeysToClipboard}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Cards_KeysToClipboard}">
+                  <PathIcon Data="{StaticResource Icon.copy}" />
+                </Button>
+              </Grid>
+              <Border Grid.Row="1" Classes="inset" Padding="0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10,8">
+                  <ItemsControl ItemsSource="{Binding RecoveredKeys}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:Mfkey32RecoveredKeyViewModel">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
+                          <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"
+                                  TextTrimming="CharacterEllipsis" />
+                          <SelectableTextBlock Grid.Column="1" Classes="mono caption" Text="{Binding KeyHex}"
+                                  VerticalAlignment="Center" />
+                          <Button Grid.Column="2" Classes="icon" VerticalAlignment="Center"
+                                  b:CopyToClipboard.Text="{Binding KeyHex}">
+                            <PathIcon Data="{StaticResource Icon.copy}" />
+                          </Button>
                         </Grid>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
                 </ScrollViewer>
-              </Grid>
-            </Border>
-          </Grid>
-
-          <!-- Step 3: Compute keys (progress or no keys found) -->
-          <Grid Grid.Row="2" RowDefinitions="*" RowSpacing="10"
-                IsVisible="{Binding IsComputeKeysStep}">
-            <StackPanel VerticalAlignment="Center" Spacing="10"
-                        IsVisible="{Binding IsComputing}">
-              <TextBlock Text="{x:Static loc:Strings.Mfkey32_Recovering}" HorizontalAlignment="Center" />
-              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Width="200" />
-            </StackPanel>
-            <Border Classes="inset" Padding="14" VerticalAlignment="Center"
-                    IsVisible="{Binding NoKeysFound}">
-              <TextBlock Text="{x:Static loc:Strings.Tools_NoUniqueKey}" TextWrapping="Wrap"
-                         HorizontalAlignment="Center" />
-            </Border>
-          </Grid>
-
-          <!-- Step 4: Wait for original card on reader & launch Auto automatically -->
-          <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="10"
-                IsVisible="{Binding IsWaitForCardStep}">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10,0">
-              <TextBlock Classes="success" FontWeight="SemiBold" Text="{Binding ResultSummaryText}"
-                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              <Button Grid.Column="1" Classes="icon" VerticalAlignment="Center"
-                      b:CopyToClipboard.Text="{Binding AllRecoveredKeysText}"
-                      ToolTip.Tip="{x:Static loc:Strings.Cards_KeysToClipboard}"
-                      AutomationProperties.Name="{x:Static loc:Strings.Cards_KeysToClipboard}">
-                <PathIcon Data="{StaticResource Icon.copy}" />
-              </Button>
+              </Border>
+              <Border Grid.Row="2" Classes="inset" BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
+                      BorderThickness="1" CornerRadius="10" Padding="12,10">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="{x:Static loc:Strings.Mfkey32_PlaceOriginal}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_AutoOnDetectHint}" TextWrapping="Wrap" />
+                  <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+                </StackPanel>
+              </Border>
             </Grid>
-            <Border Grid.Row="1" Classes="inset" Padding="0">
-              <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10,8">
-                <ItemsControl ItemsSource="{Binding RecoveredKeys}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:Mfkey32RecoveredKeyViewModel">
-                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
-                        <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" />
-                        <SelectableTextBlock Grid.Column="1" Classes="mono" FontSize="12"
-                                             Text="{Binding KeyHex}" VerticalAlignment="Center" />
-                        <Button Grid.Column="2" Classes="icon" VerticalAlignment="Center"
-                                b:CopyToClipboard.Text="{Binding KeyHex}">
-                          <PathIcon Data="{StaticResource Icon.copy}" />
-                        </Button>
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
-            </Border>
-            <Border Grid.Row="2" Classes="inset" BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,10">
-              <StackPanel Spacing="6">
-                <TextBlock Text="{x:Static loc:Strings.Mfkey32_PlaceOriginal}" FontWeight="SemiBold"
-                           TextWrapping="Wrap" />
-                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_AutoOnDetectHint}"
-                           TextWrapping="Wrap" />
+            <!-- Footer actions -->
+            <StackPanel Grid.Row="3" Spacing="10">
+              <StackPanel VerticalAlignment="Center" Spacing="4" IsVisible="{Binding ShowSlotBusy}">
+                <TextBlock Classes="caption" Text="{Binding SlotStatusText}" TextTrimming="CharacterEllipsis"
+                        IsVisible="{Binding SlotStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                 <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
               </StackPanel>
-            </Border>
-          </Grid>
-
-          <!-- Footer actions -->
-          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10" MinHeight="34">
-            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4"
-                        IsVisible="{Binding ShowSlotBusy}">
-              <TextBlock Classes="caption" Text="{Binding SlotStatusText}" TextTrimming="CharacterEllipsis"
-                         IsVisible="{Binding SlotStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+              <c:ActionRow HorizontalAlignment="Right">
+                <Button Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True"
+                        ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="0">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.close}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding ComputeKeysCommand}" IsVisible="{Binding IsCollectNoncesStep}"
+                        b:DialogKeys.IsDefault="True" ToolTip.Tip="{x:Static loc:Strings.Mfkey32_ComputeKeys}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Mfkey32_ComputeKeys}" c:ActionRow.Priority="2">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.key}" />
+                    <TextBlock Text="{x:Static loc:Strings.Mfkey32_ComputeKeys}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding CollectAgainCommand}" IsVisible="{Binding NoKeysFound}"
+                        ToolTip.Tip="{x:Static loc:Strings.Mfkey32_CollectAgain}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Mfkey32_CollectAgain}" c:ActionRow.Priority="1">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.refresh}" />
+                    <TextBlock Text="{x:Static loc:Strings.Mfkey32_CollectAgain}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <Button Classes="accent" Content="{x:Static loc:Strings.Mfkey32_ComputeKeys}"
-                      Command="{Binding ComputeKeysCommand}"
-                      IsVisible="{Binding IsCollectNoncesStep}"
-                      b:DialogKeys.IsDefault="True" />
-              <Button Content="{x:Static loc:Strings.Mfkey32_CollectAgain}"
-                      Command="{Binding CollectAgainCommand}"
-                      IsVisible="{Binding NoKeysFound}" />
-              <Button Content="{x:Static loc:Strings.Common_Close}"
-                      Command="{Binding CloseCommand}"
-                      b:DialogKeys.IsCancel="True" />
-            </StackPanel>
           </Grid>
-        </Grid>
-      </Border>
+        </Border>
+      </Grid>
     </Panel>
 
     <!-- ==================== Exit hint ==================== -->

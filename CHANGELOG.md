@@ -8,6 +8,15 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+
+## [v1.9.65][2026-11-29] · firmware v2.4.30-cl
+### Summary
+ - ChameLab: **MIFARE tools & unified dialogs** — probe card capacity/PRNG/backdoor, edit slot nonces, and use a modal `mfkey32` wizard with consistent action headers and buttons
+ - Firmware v2.4.30-cl: **Static nonces & reliability fixes** — store a custom 32-bit static nonce per slot, cap nonce logs at 1000 records, and fix reader-mode slot-save reboots
+ - ChameLab: **BLE discovery & scan fixes** — filter BLE to Chameleon devices, add timeout stage diagnostics, and fix missed HF scan feedback
+
+### Details
+ - ChameLab: unified dialog headers with action icons and separators, single-line prioritized action rows, accent outlines for default buttons, and red destructive actions; made mfkey32 slot targets compact and bounded the wizard by the viewport so all eight slots fit; the wizard uses shared typography, and capture counts now update after their per-block rows.
  - ChameLab: fixed missed-scan sound and vibration not playing when an HF scan (or Ultralight dump pre-check) finds no tag.
  - ChameLab: "Skip sector" during MIFARE key search and recovery attacks now moves the sector to the end of the queue instead of permanently skipping it (disabling the button on the last sector in the queue), and Auto and manual recovery attacks now honor the selected start sector and random sector order.
  - ChameLab: mobile Bluetooth discovery now requires a Chameleon device name instead of accepting the generic Nordic UART service, preventing unrelated BLE devices from appearing in the connection list.

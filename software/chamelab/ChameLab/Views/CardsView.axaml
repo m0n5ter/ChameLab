@@ -1723,34 +1723,37 @@
       </Border>
       <!-- Switching card, closing or adding with unsaved work: save, drop it, or stay. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsConfirmingLeave}">
-        <c:ActionBar>
-          <TextBlock Text="{Binding LeaveText}" VerticalAlignment="Center"
-                     FontWeight="SemiBold" TextWrapping="Wrap" />
+        <StackPanel Spacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Common_Save}" Icon="{StaticResource Icon.save}" />
+          <TextBlock Text="{Binding LeaveText}" VerticalAlignment="Center" TextWrapping="Wrap" />
           <!-- Short of room, Cancel gives up its label first, then Discard; Save keeps it longest. -->
-          <c:ActionRow>
+          <c:ActionRow HorizontalAlignment="Right">
             <Button Command="{Binding StayCommand}" b:DialogKeys.IsCancel="True"
-                    ToolTip.Tip="{x:Static loc:Strings.Cards_KeepEditingThisCard}">
+                    ToolTip.Tip="{x:Static loc:Strings.Cards_KeepEditingThisCard}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.close}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button Classes="danger" Command="{Binding DiscardAndLeaveCommand}" c:ActionRow.Priority="1"
-                    ToolTip.Tip="{x:Static loc:Strings.Common_Discard}">
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Discard}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Discard}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.delete}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Discard}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Classes="accent" Command="{Binding SaveAndLeaveCommand}" b:DialogKeys.IsDefault="True"
-                    c:ActionRow.Priority="2" ToolTip.Tip="{x:Static loc:Strings.Common_Save}">
+            <Button Command="{Binding SaveAndLeaveCommand}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Save}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Save}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.save}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
           </c:ActionRow>
-        </c:ActionBar>
+        </StackPanel>
       </Border>
       <!-- Saved a card that is loaded in slots: optionally push the new version to the device. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog">
@@ -1760,14 +1763,28 @@
             <Binding Path="!IsConfirmingDelete" />
           </MultiBinding>
         </Border.IsVisible>
-        <c:ActionBar>
-          <TextBlock Text="{Binding SlotUpdateText}" VerticalAlignment="Center"
-                     FontWeight="SemiBold" TextWrapping="Wrap" />
-          <Button Content="{x:Static loc:Strings.Cards_NotNow}" Command="{Binding SkipSlotUpdateCommand}" b:DialogKeys.IsCancel="True"
-                  ToolTip.Tip="{x:Static loc:Strings.Cards_KeepTheOldVersionInThe}" />
-          <Button Classes="accent" Content="{x:Static loc:Strings.Common_Update}" Command="{Binding UpdateSlotsCommand}" b:DialogKeys.IsDefault="True"
-                  ToolTip.Tip="{x:Static loc:Strings.Cards_UploadTheSavedCardToThese}" />
-        </c:ActionBar>
+        <StackPanel Spacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Common_Update}" Icon="{StaticResource Icon.upload}" />
+          <TextBlock Text="{Binding SlotUpdateText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding SkipSlotUpdateCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Cards_KeepTheOldVersionInThe}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Cards_NotNow}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Cards_NotNow}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding UpdateSlotsCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Cards_UploadTheSavedCardToThese}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Update}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.upload}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Update}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+        </StackPanel>
       </Border>
       <!-- Delete: asked like the other questions, and wins over the save bar while open. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog">
@@ -1777,176 +1794,227 @@
             <Binding Path="!IsConfirmingLeave" />
           </MultiBinding>
         </Border.IsVisible>
-        <c:ActionBar>
+        <StackPanel Spacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Common_Delete}" Icon="{StaticResource Icon.delete}" />
           <TextBlock Text="{x:Static loc:Strings.Cards_DeleteThisCardPermanently}" VerticalAlignment="Center"
-                     FontWeight="SemiBold" TextWrapping="Wrap" />
-          <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True" />
-          <Button Classes="danger solid" Command="{Binding ConfirmDeleteCommand}" b:DialogKeys.IsDefault="True">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.delete}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Delete}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </c:ActionBar>
+                  TextWrapping="Wrap" />
+          <c:ActionRow HorizontalAlignment="Right">
+            <Button Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="danger solid" Command="{Binding ConfirmDeleteCommand}" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Delete}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Delete}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.delete}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Delete}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+        </StackPanel>
       </Border>
       <!-- Assign to slot: the card replaces the chosen slot's current card. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" HorizontalAlignment="Stretch"
               IsVisible="{Binding IsSlotsOpen}">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="10">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-              <StackPanel Spacing="2">
-                <TextBlock Text="{x:Static loc:Strings.Cards_AssignToSlotHeader}" Classes="overline" />
-                <TextBlock Classes="caption" TextWrapping="Wrap"
-                           Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
-              </StackPanel>
-              <Button Grid.Column="1" Classes="icon small" Command="{Binding RefreshSlotsCommand}"
-                      IsVisible="{Binding IsConnected}" ToolTip.Tip="{x:Static loc:Strings.Cards_ReloadSlots}" VerticalAlignment="Top">
-                <PathIcon Data="{StaticResource Icon.refresh}" />
-              </Button>
-              <Button Grid.Column="2" Classes="icon small" Command="{Binding CloseActionCommand}"
-                      b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Top">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Cards_AssignToSlotHeader}" Icon="{StaticResource Icon.upload}" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+              <TextBlock Classes="caption" TextWrapping="Wrap"
+                      Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
+              <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}" TextWrapping="Wrap"
+                      Text="{x:Static loc:Strings.Cards_ConnectAChameleonToLoadThis}" />
+              <TextBlock Classes="caption" IsVisible="{Binding Selected?.IsUnknownType, TargetNullValue=False}"
+                      TextWrapping="Wrap" Text="{x:Static loc:Strings.Cards_ThisCardHasNoTagType}" />
+              <ItemsControl ItemsSource="{Binding SlotTargets}" IsVisible="{Binding IsConnected}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" ColumnSpacing="8" RowSpacing="8" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SlotTargetViewModel">
+                    <Button Classes="slottarget"
+                            Command="{Binding $parent[ItemsControl].((vm:CardsViewModel)DataContext).LoadToSlotCommand}"
+                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
+                                IsEmpty="{Binding IsSlotEmpty}" IsSlotEnabled="{Binding IsSlotEnabled}"
+                                LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
+                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="caption" Text="{Binding ProgressText}"
+                      IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </StackPanel>
+          </ScrollViewer>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+            <Button Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.close}" />
-              </Button>
-            </Grid>
-            <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}" TextWrapping="Wrap"
-                       Text="{x:Static loc:Strings.Cards_ConnectAChameleonToLoadThis}" />
-            <TextBlock Classes="caption" IsVisible="{Binding Selected?.IsUnknownType, TargetNullValue=False}" TextWrapping="Wrap"
-                       Text="{x:Static loc:Strings.Cards_ThisCardHasNoTagType}" />
-            <ItemsControl ItemsSource="{Binding SlotTargets}" IsVisible="{Binding IsConnected}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" RowSpacing="8" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:SlotTargetViewModel">
-                  <Button Classes="slottarget"
-                          Command="{Binding $parent[ItemsControl].((vm:CardsViewModel)DataContext).LoadToSlotCommand}"
-                          CommandParameter="{Binding}">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                      <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
-                                   IsEmpty="{Binding IsSlotEmpty}" IsSlotEnabled="{Binding IsSlotEnabled}"
-                                   LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
-                      <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
-                                 TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
-                    </Grid>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Classes="caption" Text="{Binding ProgressText}"
-                       IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-          </StackPanel>
-        </ScrollViewer>
+                <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding RefreshSlotsCommand}" IsVisible="{Binding IsConnected}"
+                    ToolTip.Tip="{x:Static loc:Strings.Cards_ReloadSlots}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Cards_ReloadSlots}" c:ActionRow.Priority="1">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.refresh}" />
+                <TextBlock Text="{x:Static loc:Strings.Cards_ReloadSlots}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
+        </Grid>
       </Border>
       <!-- Send to another device: its QR code and the code to type, then the digits to compare. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsSendOpen}">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <StackPanel Spacing="2">
-              <TextBlock Text="{x:Static loc:Strings.Sync_SendToDevice}" Classes="overline" />
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Sync_SendToDevice}" Icon="{StaticResource Icon.send}" />
+          <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
               <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_SendHint}" />
-            </StackPanel>
-            <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseActionCommand}"
-                    b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Top">
-              <PathIcon Data="{StaticResource Icon.close}" />
-            </Button>
-          </Grid>
-          <c:QrCodeView Grid.Row="1" Text="{Binding SendQr}" HorizontalAlignment="Center" Cursor="Hand"
+              <Panel MaxWidth="260" MaxHeight="260" HorizontalAlignment="Center">
+                <c:QrCodeView Text="{Binding SendQr}" HorizontalAlignment="Center" Cursor="Hand"
                         b:CopyToClipboard.Text="{Binding SendCopyText}"
                         IsVisible="{Binding SendQr, Converter={x:Static ObjectConverters.IsNotNull}}" />
-          <StackPanel Grid.Row="2" Spacing="8" HorizontalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
-                        IsVisible="{Binding SendQr, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <SelectableTextBlock Text="{Binding SendCode}" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold" Classes="mono"
-                                   IsVisible="{Binding SendCode, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <Button Classes="icon" b:CopyToClipboard.Text="{Binding SendCopyText}"
-                      AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}">
-                <PathIcon Data="{StaticResource Icon.copy}" />
-              </Button>
+              </Panel>
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
+                      IsVisible="{Binding SendQr, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <SelectableTextBlock Text="{Binding SendCode}" VerticalAlignment="Center" FontSize="22"
+                        FontWeight="SemiBold" Classes="mono"
+                        IsVisible="{Binding SendCode, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <Button Classes="icon" b:CopyToClipboard.Text="{Binding SendCopyText}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}">
+                  <PathIcon Data="{StaticResource Icon.copy}" />
+                </Button>
+              </StackPanel>
+              <TextBlock Text="{Binding SendStatus}" TextWrapping="Wrap" />
+              <SelectableTextBlock Text="{Binding SendDigits}" Classes="verificationcode"
+                      IsVisible="{Binding SendDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
-            <TextBlock Text="{Binding SendStatus}" TextWrapping="Wrap" TextAlignment="Center" />
-            <SelectableTextBlock Text="{Binding SendDigits}" Classes="verificationcode"
-                                 IsVisible="{Binding SendDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <Button Classes="accent" HorizontalAlignment="Center" Content="{x:Static loc:Strings.Sync_Send}"
-                    Command="{Binding ConfirmSendCommand}" IsVisible="{Binding IsSendConfirming}" />
-          </StackPanel>
+          </ScrollViewer>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+            <Button Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding ConfirmSendCommand}" IsVisible="{Binding IsSendConfirming}"
+                    b:DialogKeys.IsDefault="True" ToolTip.Tip="{x:Static loc:Strings.Sync_Send}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Sync_Send}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.send}" />
+                <TextBlock Text="{x:Static loc:Strings.Sync_Send}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
         </Grid>
       </Border>
       <!-- The open card's history (sync keeps it): restore an earlier version. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsHistoryOpen}">
-        <Grid RowDefinitions="Auto,*" RowSpacing="10">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <StackPanel Spacing="2">
-              <TextBlock Text="{x:Static loc:Strings.Sync_History}" Classes="overline" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_HistoryHint}" />
-            </StackPanel>
-            <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseActionCommand}"
-                    b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Top">
-              <PathIcon Data="{StaticResource Icon.close}" />
-            </Button>
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Sync_History}" Icon="{StaticResource Icon.history}" />
+          <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="10">
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_HistoryHint}" />
+            <ScrollViewer Grid.Row="1">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Sync_NoHistory}"
+                        IsVisible="{Binding !HasHistory}" />
+                <ItemsControl ItemsSource="{Binding HistoryItems}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="6" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CardHistoryItemViewModel">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <StackPanel>
+                          <TextBlock Text="{Binding When}" FontWeight="SemiBold" />
+                          <TextBlock Classes="caption" TextWrapping="Wrap"><Run Text="{Binding Device}" /><Run Text=" · " /><Run Text="{Binding What}" /></TextBlock>
+                        </StackPanel>
+                        <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding RestoreCommand}"
+                                ToolTip.Tip="{x:Static loc:Strings.Sync_Restore}"
+                                AutomationProperties.Name="{x:Static loc:Strings.Sync_Restore}">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.history}" />
+                            <TextBlock Text="{x:Static loc:Strings.Sync_Restore}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
           </Grid>
-          <ScrollViewer Grid.Row="1">
-            <StackPanel Spacing="8">
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Sync_NoHistory}" IsVisible="{Binding !HasHistory}" />
-              <ItemsControl ItemsSource="{Binding HistoryItems}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:CardHistoryItemViewModel">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                      <StackPanel>
-                        <TextBlock Text="{Binding When}" FontWeight="SemiBold" />
-                        <TextBlock Classes="caption" TextWrapping="Wrap">
-                          <Run Text="{Binding Device}" /><Run Text=" · " /><Run Text="{Binding What}" />
-                        </TextBlock>
-                      </StackPanel>
-                      <Button Grid.Column="1" VerticalAlignment="Center" Content="{x:Static loc:Strings.Sync_Restore}"
-                              Command="{Binding RestoreCommand}" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </ScrollViewer>
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+            <Button Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </c:ActionRow>
         </Grid>
       </Border>
       <!-- Share as QR code: one code, or a series that changes by itself. Tapping copies the current code. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsQrOpen}">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <StackPanel Spacing="2">
-              <TextBlock Text="{x:Static loc:Strings.Qr_ShareHeader}" Classes="overline" />
-              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding QrHint}" />
-            </StackPanel>
-            <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseActionCommand}"
-                    b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Top">
-              <PathIcon Data="{StaticResource Icon.close}" />
-            </Button>
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+          <c:DialogHeader Title="{x:Static loc:Strings.Qr_ShareHeader}" Icon="{StaticResource Icon.qrcode}" />
+          <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+            <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding QrHint}" />
+            <c:QrCodeView Grid.Row="1" Text="{Binding QrText}" HorizontalAlignment="Center" Cursor="Hand"
+                    b:CopyToClipboard.Text="{Binding QrText}" />
+            <TextBlock Grid.Row="2" Text="{Binding QrPartLabel}" Classes="caption" IsVisible="{Binding IsQrSeries}"
+                    HorizontalAlignment="Center" />
           </Grid>
-          <c:QrCodeView Grid.Row="1" Text="{Binding QrText}" HorizontalAlignment="Center" Cursor="Hand"
-                        b:CopyToClipboard.Text="{Binding QrText}" />
-          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+          <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+            <Button Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True" b:DialogKeys.IsDefault="True"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="2">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.close}" />
+                <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
             <Button Classes="icon" b:CopyToClipboard.Text="{Binding QrText}"
-                    AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}">
+                    AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}" c:ActionRow.Priority="1">
               <PathIcon Data="{StaticResource Icon.copy}" />
             </Button>
-            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsQrSeries}">
-              <Button Classes="icon" Command="{Binding QrPreviousCommand}" ToolTip.Tip="{x:Static loc:Strings.Qr_Previous}">
-                <PathIcon Data="{StaticResource Icon.chevronleft}" />
-              </Button>
-              <Button Classes="icon" Command="{Binding QrPlayPauseCommand}" ToolTip.Tip="{Binding QrPlayPauseTip}">
-                <Panel>
-                  <PathIcon Data="{StaticResource Icon.pause}" IsVisible="{Binding IsQrPlaying}" />
-                  <PathIcon Data="{StaticResource Icon.play}" IsVisible="{Binding !IsQrPlaying}" />
-                </Panel>
-              </Button>
-              <TextBlock Text="{Binding QrPartLabel}" VerticalAlignment="Center" MinWidth="90" TextAlignment="Center" />
-              <Button Classes="icon" Command="{Binding QrNextCommand}" ToolTip.Tip="{x:Static loc:Strings.Qr_Next}">
-                <PathIcon Data="{StaticResource Icon.chevronright}" />
-              </Button>
-            </StackPanel>
-          </StackPanel>
+            <Button IsVisible="{Binding IsQrSeries}" Classes="icon" Command="{Binding QrPreviousCommand}"
+                    ToolTip.Tip="{x:Static loc:Strings.Qr_Previous}" c:ActionRow.Priority="1">
+              <PathIcon Data="{StaticResource Icon.chevronleft}" />
+            </Button>
+            <Button IsVisible="{Binding IsQrSeries}" Classes="icon" Command="{Binding QrPlayPauseCommand}"
+                    ToolTip.Tip="{Binding QrPlayPauseTip}" c:ActionRow.Priority="1">
+              <Panel>
+                <PathIcon Data="{StaticResource Icon.pause}" IsVisible="{Binding IsQrPlaying}" />
+                <PathIcon Data="{StaticResource Icon.play}" IsVisible="{Binding !IsQrPlaying}" />
+              </Panel>
+            </Button>
+            <Button IsVisible="{Binding IsQrSeries}" Classes="icon" Command="{Binding QrNextCommand}"
+                    ToolTip.Tip="{x:Static loc:Strings.Qr_Next}" c:ActionRow.Priority="1">
+              <PathIcon Data="{StaticResource Icon.chevronright}" />
+            </Button>
+          </c:ActionRow>
         </Grid>
       </Border>
     </Grid>

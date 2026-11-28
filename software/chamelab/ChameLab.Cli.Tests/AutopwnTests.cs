@@ -214,6 +214,7 @@ public sealed class AutopwnTests
                 {
                     Command.GetDeviceMode => ScriptedTransport.Reply(r, [0]),
                     Command.Hf14aScan => ScriptedTransport.Reply(r, [4, 1, 2, 3, 4, 4, 0, 9, 0], Status.HfTagOk),
+                    Command.Hf14aRaw => ScriptedTransport.Reply(r, status: Status.InvalidCmd),
                     Command.GetDeviceCapabilities => ScriptedTransport.Reply(r, capabilities.SelectMany(c =>
                     {
                         var bytes = new byte[2]; BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)c); return bytes;

@@ -30,7 +30,11 @@ public static class DialogKeys
 
     static DialogKeys()
     {
-        IsDefaultProperty.Changed.AddClassHandler<Button>((button, _) => Track(button));
+        IsDefaultProperty.Changed.AddClassHandler<Button>((button, _) =>
+        {
+            button.Classes.Set("dialog-default", GetIsDefault(button));
+            Track(button);
+        });
         IsCancelProperty.Changed.AddClassHandler<Button>((button, _) => Track(button));
         IsBackProperty.Changed.AddClassHandler<Button>((button, _) => Track(button));
         InputElement.KeyDownEvent.AddClassHandler<TopLevel>(OnKeyDown);

@@ -155,7 +155,7 @@
     <Setter Property="FontSize" Value="15" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="TextBlock.caption">
+  <Style Selector=":is(TextBlock).caption">
     <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="TextWrapping" Value="Wrap" />
@@ -1523,4 +1523,50 @@
     <Setter Property="MaxListHeight" Value="Infinity" />
   </Style>
 
+  <!-- Shared dialog anatomy. Footer rows always receive a finite width so ActionRow can
+       collapse secondary labels first, keeping the default action readable longest. -->
+  <Style Selector="c|DialogHeader">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <PathIcon Data="{TemplateBinding Icon}" Width="22" Height="22" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="h2" Text="{TemplateBinding Title}" TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+          </Grid>
+          <Border Grid.Row="1" Height="1" Background="{actipro:ThemeResource Container1BorderBrush}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Border.dialog">
+    <Setter Property="Padding" Value="20" />
+    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
+  </Style>
+  <Style Selector="Border.dialog c|ActionRow">
+    <Setter Property="Wrap" Value="False" />
+  </Style>
+  <Style Selector="Border.dialog Button.dialog-default">
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Border.dialog Button.dialog-default:not(.danger)">
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+  </Style>
+  <Style Selector="Border.dialog Button.dialog-default:not(.danger):pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPointerOver}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+  </Style>
+  <Style Selector="Border.dialog Button.dialog-default:not(.danger):pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPressed}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+  </Style>
+  <Style Selector="Border.dialog Button.dialog-default.danger:pointerover /template/ ContentPresenter,
+                   Border.dialog Button.dialog-default.danger:pressed /template/ ContentPresenter">
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+  </Style>
 </Styles>

@@ -1230,24 +1230,28 @@
     <Border Grid.Row="0" Grid.RowSpan="2" Classes="lightbox" Classes.on="{Binding IsComparePicking}" CornerRadius="12" />
     <Border Grid.Row="0" Grid.RowSpan="2" Name="ComparePickerDialog" Classes="savebar dialog picker"
             IsVisible="{Binding IsComparePicking}">
-      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="{Binding ComparePickerTitle}" FontWeight="SemiBold" VerticalAlignment="Center"
-                     TextTrimming="CharacterEllipsis" />
-          <Button Grid.Column="1" Classes="icon small" Command="{Binding CloseComparePickerCommand}"
-                  b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}">
-            <PathIcon Data="{StaticResource Icon.close}" />
-          </Button>
-        </Grid>
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+        <c:DialogHeader Title="{Binding ComparePickerTitle}" Icon="{StaticResource Icon.cards}" />
         <c:CardPicker Grid.Row="1" Name="ComparePicker" ItemsSource="{Binding ComparePickerCards}"
-                      SelectedCard="{Binding ComparePickerSelected}" EmptyText="{Binding ComparePickerEmptyText}" />
-        <Button Grid.Row="2" Command="{Binding CompareFileCommand}" IsEnabled="{Binding CanUseFiles}"
-                HorizontalAlignment="Left" ToolTip.Tip="{x:Static loc:Strings.Compare_OpenFileTip}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Data="{StaticResource Icon.import}" />
-            <TextBlock Text="{x:Static loc:Strings.Compare_OpenFile}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
+                SelectedCard="{Binding ComparePickerSelected}" EmptyText="{Binding ComparePickerEmptyText}" />
+        <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+          <Button Command="{Binding CloseComparePickerCommand}" b:DialogKeys.IsCancel="True"
+                  b:DialogKeys.IsDefault="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                  AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="2">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.close}" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding CompareFileCommand}" IsEnabled="{Binding CanUseFiles}"
+                  ToolTip.Tip="{x:Static loc:Strings.Compare_OpenFileTip}"
+                  AutomationProperties.Name="{x:Static loc:Strings.Compare_OpenFile}" c:ActionRow.Priority="1">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.import}" />
+              <TextBlock Text="{x:Static loc:Strings.Compare_OpenFile}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </c:ActionRow>
       </Grid>
     </Border>
   </Grid>

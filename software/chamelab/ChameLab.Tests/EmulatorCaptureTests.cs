@@ -553,6 +553,7 @@ public class EmulatorCaptureTests
                 {
                     Command.Hf14aGetAntiCollData => [4, 0x12, 0x34, 0x56, 0x78, 4, 0, 8, 0],
                     Command.Mf1GetEmulatorConfig => [(byte)(DetectionEnabled ? 1 : 0), 0, 0, 0, 0],
+                    Command.Mf1GetPrngType => [(byte)MifareClassicPrngType.Weak, 1, 2, 3, 4],
                     Command.Mf0NtagGetDetectionEnable => [(byte)(DetectionEnabled ? 1 : 0)],
                     Command.Mf0NtagGetDetectionLog => PasswordBatch ??
                         (BinaryPrimitives.ReadUInt32BigEndian(request.Data) == 0
