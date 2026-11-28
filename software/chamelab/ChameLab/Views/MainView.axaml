@@ -772,7 +772,7 @@
           </Border>
 
           <!-- Step 1: Select slot -->
-          <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="8"
+          <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8"
                 IsVisible="{Binding IsSelectSlotStep}">
             <StackPanel Spacing="2">
               <TextBlock FontSize="13" Text="{x:Static loc:Strings.Mfkey32_SelectSlotPrompt}" TextWrapping="Wrap" />
@@ -801,11 +801,6 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <StackPanel Grid.Row="2" Spacing="4" IsVisible="{Binding ShowSlotBusy}">
-              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
-              <TextBlock Classes="caption" Text="{Binding SlotStatusText}" TextTrimming="CharacterEllipsis"
-                         IsVisible="{Binding SlotStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            </StackPanel>
           </Grid>
 
           <!-- Step 2: Collect nonces -->
@@ -920,8 +915,14 @@
           </Grid>
 
           <!-- Footer actions -->
-          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10" MinHeight="34">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4"
+                        IsVisible="{Binding ShowSlotBusy}">
+              <TextBlock Classes="caption" Text="{Binding SlotStatusText}" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding SlotStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
               <Button Classes="accent" Content="{x:Static loc:Strings.Mfkey32_ComputeKeys}"
                       Command="{Binding ComputeKeysCommand}"
                       IsVisible="{Binding IsCollectNoncesStep}"
