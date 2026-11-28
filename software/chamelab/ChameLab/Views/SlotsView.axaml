@@ -359,6 +359,13 @@
                         </ComboBox.ItemTemplate>
                       </ComboBox>
                     </Grid>
+                    <StackPanel Spacing="4" IsVisible="{Binding ShowStaticNonce}">
+                      <TextBlock Text="{x:Static loc:Strings.Slots_StaticNonce}" Classes="caption" />
+                      <c:HexBox Text="{Binding StaticNonce}" ByteLengths="4" PlaceholderText="01 02 03 04" />
+                      <TextBlock Classes="caption" Text="{Binding StaticNonceError}" TextWrapping="Wrap"
+                                 Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}"
+                                 IsVisible="{Binding StaticNonceError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                       <TextBlock Text="{x:Static loc:Strings.Slots_WriteMode}" VerticalAlignment="Center" />
                       <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"

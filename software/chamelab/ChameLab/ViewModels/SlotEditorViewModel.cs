@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -33,12 +34,12 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private sealed record Emulator(
         bool Gen1a, bool Gen2, bool BlockAntiColl, bool MfcDetection, bool FieldOffReset,
         EmulatorWriteMode MfcWriteMode, MifareClassicPrngType Prng,
-        bool UlUidMagic, bool UlDetection, EmulatorWriteMode UlWriteMode)
+        bool UlUidMagic, bool UlDetection, EmulatorWriteMode UlWriteMode, uint? StaticNonce)
     {
         // What the firmware gives a fresh card (see nfc_mf1.c / nfc_mf0_ntag.c).
         public static readonly Emulator Defaults = new(
             false, false, false, false, false, EmulatorWriteMode.Normal, MifareClassicPrngType.Weak,
-            false, false, EmulatorWriteMode.Normal);
+            false, false, EmulatorWriteMode.Normal, Mf1PrngConfig.DefaultStaticNonce);
     }
 
     /// <summary>Which emulator settings an HF type has.</summary>
@@ -52,6 +53,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool _gen1a, _gen2, _blockAntiColl, _mfcDetection, _fieldOffReset;
     private EmulatorWriteMode _mfcWriteMode;
     private MifareClassicPrngType _prng;
+    private string _staticNonce = "01020304";
+    private CardSave? _prngCard;
     private bool _ulUidMagic, _ulDetection;
     private EmulatorWriteMode _ulWriteMode;
 
@@ -319,19 +322,32 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             _fieldsKind = kind;
             SetEmulator(kind == _savedKind ? _savedEmulator : Emulator.Defaults);
         }
+        if (!ReferenceEquals(_prngCard, Hf.PendingCard))
+        {
+            _prngCard = Hf.PendingCard;
+            if (_prngCard is { } card && kind == EmulatorKind.Mfc)
+            {
+                var fallback = kind == _savedKind ? _savedEmulator : Emulator.Defaults;
+                Prng = card.Extra.MifareInfo?.Prng ?? fallback.Prng;
+                StaticNonce = (card.Extra.MifareInfo?.StaticNonce ?? fallback.StaticNonce
+                    ?? Mf1PrngConfig.DefaultStaticNonce).ToString("X8");
+            }
+        }
         this.RaisePropertyChanged(nameof(ShowMfcSettings));
+        this.RaisePropertyChanged(nameof(ShowStaticNonce));
         this.RaisePropertyChanged(nameof(ShowUlSettings));
         RaiseDirty();
     }
 
     private Emulator CurrentEmulator => new(
         _gen1a, _gen2, _blockAntiColl, _mfcDetection, _fieldOffReset, _mfcWriteMode, _prng,
-        _ulUidMagic, _ulDetection, _ulWriteMode);
+        _ulUidMagic, _ulDetection, _ulWriteMode, ParsedStaticNonce);
 
     private void SetEmulator(Emulator e)
     {
         Gen1a = e.Gen1a; Gen2 = e.Gen2; BlockAntiColl = e.BlockAntiColl; MfcDetection = e.MfcDetection;
         FieldOffReset = e.FieldOffReset; MfcWriteMode = e.MfcWriteMode; Prng = e.Prng;
+        StaticNonce = (e.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce).ToString("X8");
         UlUidMagic = e.UlUidMagic; UlDetection = e.UlDetection; UlWriteMode = e.UlWriteMode;
     }
 
@@ -348,7 +364,33 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public bool MfcDetection { get => _mfcDetection; set => SetField(ref _mfcDetection, value, nameof(MfcDetection)); }
     public bool FieldOffReset { get => _fieldOffReset; set => SetField(ref _fieldOffReset, value, nameof(FieldOffReset)); }
     public EmulatorWriteMode MfcWriteMode { get => _mfcWriteMode; set => SetField(ref _mfcWriteMode, value, nameof(MfcWriteMode)); }
-    public MifareClassicPrngType Prng { get => _prng; set => SetField(ref _prng, value, nameof(Prng)); }
+    public MifareClassicPrngType Prng
+    {
+        get => _prng;
+        set
+        {
+            SetField(ref _prng, value, nameof(Prng));
+            this.RaisePropertyChanged(nameof(ShowStaticNonce));
+            this.RaisePropertyChanged(nameof(StaticNonceError));
+        }
+    }
+
+    public bool ShowStaticNonce => ShowMfcSettings && Prng == MifareClassicPrngType.Static;
+
+    public string StaticNonce
+    {
+        get => _staticNonce;
+        set
+        {
+            SetField(ref _staticNonce, value, nameof(StaticNonce));
+            this.RaisePropertyChanged(nameof(StaticNonceError));
+        }
+    }
+
+    private uint? ParsedStaticNonce => Hex.TryParse(StaticNonce, out var bytes) && bytes.Length == 4
+        ? BinaryPrimitives.ReadUInt32BigEndian(bytes) : null;
+
+    public string? StaticNonceError => ShowStaticNonce && ParsedStaticNonce is null ? Strings.Slots_StaticNonceInvalid : null;
 
     public bool UlUidMagic { get => _ulUidMagic; set => SetField(ref _ulUidMagic, value, nameof(UlUidMagic)); }
     public bool UlDetection { get => _ulDetection; set => SetField(ref _ulDetection, value, nameof(UlDetection)); }
@@ -433,13 +475,21 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             {
                 var cfg = await client.GetMf1EmulatorConfigAsync();
                 var prng = e.Prng;
+                var staticNonce = e.StaticNonce;
                 var fieldReset = false;
-                try { prng = await client.GetMf1PrngTypeAsync(); } catch (ChameleonException) { }
+                try
+                {
+                    var config = await client.GetMf1PrngConfigAsync();
+                    prng = config.Type;
+                    staticNonce = config.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce;
+                }
+                catch (ChameleonException) { }
                 try { fieldReset = await client.GetMf1FieldOffDoResetAsync(); } catch (ChameleonException) { }
                 e = e with
                 {
                     Gen1a = cfg.Gen1a, Gen2 = cfg.Gen2, BlockAntiColl = cfg.BlockAntiColl,
                     MfcDetection = cfg.Detection, MfcWriteMode = cfg.WriteMode, Prng = prng, FieldOffReset = fieldReset,
+                    StaticNonce = staticNonce,
                 };
             }
             else if (kind == EmulatorKind.Ul)
@@ -480,6 +530,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var client = _device.Client;
             if (client is null) return;
             var kind = ShownKind;
+            if (StaticNonceError is { } nonceError) throw new FormatException(nonceError);
             var emulator = CurrentEmulator;
             // Validate before writing either frequency, so invalid input leaves the device untouched.
             var cycle = _supportsLfCycle && LfCycleCard.CanCycle(Lf.Type)
@@ -502,7 +553,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     await client.ApplyEmulatorSettingsAsync(new SlotEmulatorSettings(
                         kind == EmulatorKind.Mfc
                             ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
-                                emulator.MfcDetection, emulator.MfcWriteMode, emulator.Prng, emulator.FieldOffReset)
+                                emulator.MfcDetection, emulator.MfcWriteMode, emulator.Prng, emulator.FieldOffReset, emulator.StaticNonce)
                             : null,
                         kind == EmulatorKind.Ul
                             ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)

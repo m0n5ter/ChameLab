@@ -80,10 +80,12 @@ typedef struct {
     uint8_t field_off_do_reset: 1;
     // PRNG type: 0=static 1=weak/LFSR(default) 2=hard/rand
     uint8_t prng_type: 2;
-    // reserved
-    uint8_t reserved1: 1;
+    // Marks the extended config layout, including a configurable static nonce.
+    uint8_t static_nonce_configured: 1;
     uint8_t reserved2;
     uint8_t reserved3;
+    // Bytes preserve the legacy config's alignment under -fshort-enums.
+    uint8_t static_nonce[4];
 } nfc_tag_mf1_configure_t;
 
 /*
@@ -172,5 +174,7 @@ bool nfc_tag_mf1_is_field_off_do_reset(void);
 void nfc_tag_mf1_prng_seed(uint32_t seed);  // seed MFC LFSR PRNG from hardware RNG
 void nfc_tag_mf1_set_prng_type(uint8_t type);  // 0=static 1=weak(LFSR) 2=hard(rand)
 uint8_t nfc_tag_mf1_get_prng_type(void);
+void nfc_tag_mf1_set_static_nonce(uint32_t nonce);
+uint32_t nfc_tag_mf1_get_static_nonce(void);
 
 #endif

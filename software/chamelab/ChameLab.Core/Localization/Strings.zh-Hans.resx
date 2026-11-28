@@ -4580,4 +4580,13 @@ B - 导入</value>
   <data name="Prng_HardShort" xml:space="preserve">
     <value>强</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>固定 nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>请输入恰好 4 字节（8 位十六进制数字）。</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>请更新设备固件以设置自定义固定 nonce。</value>
+  </data>
 </root>

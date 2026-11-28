@@ -4580,4 +4580,13 @@ B - 가져온 항목</value>
   <data name="Prng_HardShort" xml:space="preserve">
     <value>강함</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>고정 nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>정확히 4바이트(16진수 8자리)를 입력하세요.</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>사용자 지정 고정 nonce를 설정하려면 장치 펌웨어를 업데이트하세요.</value>
+  </data>
 </root>

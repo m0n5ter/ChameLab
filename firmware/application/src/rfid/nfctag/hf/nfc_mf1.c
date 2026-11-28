@@ -397,9 +397,17 @@ uint8_t nfc_tag_mf1_get_prng_type(void) {
     return m_tag_information->config.prng_type;
 }
 
+void nfc_tag_mf1_set_static_nonce(uint32_t nonce) {
+    num_to_bytes(nonce, 4, m_tag_information->config.static_nonce);
+}
+
+uint32_t nfc_tag_mf1_get_static_nonce(void) {
+    return bytes_to_num(m_tag_information->config.static_nonce, 4);
+}
+
 /** @brief MF1 Get a random number.
  *  PRNG type is per-slot, persisted in FDS via the config struct.
- *    0 = STATIC  — fixed nonce (0x01020304), for testing
+ *    0 = STATIC  — per-slot fixed nonce (defaults to 0x01020304)
  *    1 = WEAK    — real Mifare Classic 16-bit LFSR (default, passes Eltis fingerprint)
  *    2 = HARD    — rand() seeded from hardware RNG (original behaviour)
  * @param nonce     4-byte nonce output buffer
@@ -408,11 +416,8 @@ uint8_t nfc_tag_mf1_get_prng_type(void) {
 void nfc_tag_mf1_random_nonce(uint8_t nonce[4], bool isNested) {
     uint8_t prng_type = m_tag_information->config.prng_type;
     if (prng_type == 0) {
-        // STATIC — always return same nonce (clone-card behaviour)
-        nonce[0] = 0x01;
-        nonce[1] = 0x02;
-        nonce[2] = 0x03;
-        nonce[3] = 0x04;
+        // Both first and nested authentication use the exact configured value, including zero.
+        memcpy(nonce, m_tag_information->config.static_nonce, 4);
     } else if (prng_type == 1) {
         // WEAK — real MFC LFSR, advance 32 clocks per call
         m_prng_state = prng_successor(m_prng_state, 32);
@@ -1275,6 +1280,14 @@ int nfc_tag_mf1_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer)
     if (buffer->length >= info_size) {
         //Convert the data buffer to MF1 structure type
         m_tag_information = (nfc_tag_mf1_information_t *)buffer->buffer;
+        if (!m_tag_information->config.static_nonce_configured) {
+            // Legacy config ended where static_nonce now starts. Move the entire
+            // dump before initializing the extension, preserving every sector.
+            uint8_t *legacy_memory = (uint8_t *)m_tag_information->memory - sizeof(m_tag_information->config.static_nonce);
+            memmove(m_tag_information->memory, legacy_memory, get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
+            num_to_bytes(0x01020304, 4, m_tag_information->config.static_nonce);
+            m_tag_information->config.static_nonce_configured = 1;
+        }
         // The specific type of MF1 that is emulated by the cache
         m_tag_type = type;
         // Register 14A communication management interface
@@ -1336,9 +1349,10 @@ bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
 
     // PRNG type defaults to WEAK (1) — real MFC LFSR, compatible with Eltis readers
     p_mf1_information->config.prng_type = 1;
-    p_mf1_information->config.reserved1 = 0x00;
+    p_mf1_information->config.static_nonce_configured = 1;
     p_mf1_information->config.reserved2 = 0x00;
     p_mf1_information->config.reserved3 = 0x00;
+    num_to_bytes(0x01020304, 4, p_mf1_information->config.static_nonce);
 
     // save data to flash
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);

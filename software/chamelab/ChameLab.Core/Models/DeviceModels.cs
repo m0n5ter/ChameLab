@@ -75,7 +75,13 @@ public sealed class SlotInfo
 /// <summary>MIFARE Classic emulator settings of a slot; null where the firmware can't tell.</summary>
 public sealed record Mf1EmulatorSettings(
     bool Gen1a, bool Gen2, bool BlockAntiColl, bool Detection, EmulatorWriteMode WriteMode,
-    MifareClassicPrngType? Prng, bool? FieldOffReset);
+    MifareClassicPrngType? Prng, bool? FieldOffReset, uint? StaticNonce = null);
+
+/// <summary>A null nonce indicates legacy firmware with the fixed 01020304 value.</summary>
+public sealed record Mf1PrngConfig(MifareClassicPrngType Type, uint? StaticNonce)
+{
+    public const uint DefaultStaticNonce = 0x01020304;
+}
 
 /// <summary>Ultralight / NTAG emulator settings of a slot; null where the firmware can't tell.</summary>
 public sealed record Mf0EmulatorSettings(bool UidMagic, EmulatorWriteMode WriteMode, bool? Detection);

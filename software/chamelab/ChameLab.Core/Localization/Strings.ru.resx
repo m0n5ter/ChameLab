@@ -4594,4 +4594,13 @@ B - импортируемый объект</value>
   <data name="Prng_HardShort" xml:space="preserve">
     <value>Сильный</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>Статический nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>Введите ровно 4 байта (8 шестнадцатеричных цифр).</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>Обновите прошивку устройства для настройки статического nonce.</value>
+  </data>
 </root>

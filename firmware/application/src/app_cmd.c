@@ -2284,16 +2284,21 @@ static data_frame_tx_t *cmd_processor_mf1_get_emulator_config(uint16_t cmd, uint
 }
 
 static data_frame_tx_t *cmd_processor_mf1_get_prng_type(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    uint8_t type = nfc_tag_mf1_get_prng_type();
-    return data_frame_make(cmd, STATUS_SUCCESS, 1, &type);
+    // The first byte remains compatible with clients expecting only the PRNG type.
+    uint8_t config[5] = { nfc_tag_mf1_get_prng_type() };
+    num_to_bytes(nfc_tag_mf1_get_static_nonce(), 4, config + 1);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(config), config);
 }
 
 static data_frame_tx_t *cmd_processor_mf1_set_prng_type(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    if (length != 1 || data[0] > 2) {
+    if ((length != 1 && length != 5) || data[0] > 2) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
     nfc_tag_mf1_set_prng_type(data[0]);
-    return data_frame_make(cmd, STATUS_SUCCESS, 1, &data[0]);  // echo back the set value
+    if (length == 5) {
+        nfc_tag_mf1_set_static_nonce(bytes_to_num(data + 1, 4));
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, length, data);
 }
 
 static data_frame_tx_t *cmd_processor_mf1_get_gen1a_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {

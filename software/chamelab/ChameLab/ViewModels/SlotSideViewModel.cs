@@ -96,6 +96,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         : _cleared ? string.Empty : _savedNick;
 
     public bool HasCard => Type != TagSpecificType.Undefined;
+    internal CardSave? PendingCard => _pending;
     public bool IsEmpty => !HasCard;
 
     /// <summary>The saved card the frequency holds (the picked one, or the one with the slot's type and UID).</summary>

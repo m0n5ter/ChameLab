@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using ChameLab.Models;
 using ChameLab.Protocol;
 
 namespace ChameLab.Cli;
@@ -49,8 +51,16 @@ public sealed partial class CliSession
         Add("hw slot store", (_, ct) => Client.SaveSlotConfigAsync(ct));
         Add("hw slot prng", async (a, ct) => await InSlot(a, ct, async () =>
         {
-            if (a.Has("type")) await Client.SetMf1PrngTypeAsync((MifareClassicPrngType)a.Int("type"), ct);
-            Print(await Client.GetMf1PrngTypeAsync(ct));
+            if (a.Has("nonce"))
+            {
+                var type = a.Has("type") ? (MifareClassicPrngType)a.Int("type") : await Client.GetMf1PrngTypeAsync(ct);
+                await Client.SetMf1PrngConfigAsync(type, BinaryPrimitives.ReadUInt32BigEndian(a.Hex("nonce", 4)), ct);
+            }
+            else if (a.Has("type")) await Client.SetMf1PrngTypeAsync((MifareClassicPrngType)a.Int("type"), ct);
+            var config = await Client.GetMf1PrngConfigAsync(ct);
+            Print(config.Type);
+            if (config.StaticNonce is { } nonce) Print($"Static nonce: {nonce:X8}");
+            else if (config.Type == MifareClassicPrngType.Static) Print($"Static nonce: {Mf1PrngConfig.DefaultStaticNonce:X8}");
         }));
         Add("hw slot nick", async (a, ct) =>
         {

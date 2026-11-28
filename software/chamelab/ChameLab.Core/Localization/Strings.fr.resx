@@ -4580,4 +4580,13 @@ B - importé</value>
   <data name="Prng_HardShort" xml:space="preserve">
     <value>Fort</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>Nonce statique</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>Saisissez exactement 4 octets (8 chiffres hexadécimaux).</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>Mettez à jour le micrologiciel de l’appareil pour définir un nonce statique personnalisé.</value>
+  </data>
 </root>

@@ -142,8 +142,8 @@ public enum Command : ushort
     Mf0NtagGetDetectionEnable = 4036,
     Mf1SetFieldOffDoReset = 4038,
     Mf1GetFieldOffDoReset = 4039,
-    Mf1GetPrngType = 4040,
-    Mf1SetPrngType = 4041,
+    Mf1GetPrngType = 4040, // type, optionally followed by a big-endian uint32 static nonce
+    Mf1SetPrngType = 4041, // accepts the legacy type byte or type + static nonce
 
     Em410xSetEmuId = 5000,
     Em410xGetEmuId = 5001,

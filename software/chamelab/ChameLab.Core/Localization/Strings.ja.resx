@@ -4580,4 +4580,13 @@ B - インポート</value>
   <data name="Prng_HardShort" xml:space="preserve">
     <value>強い</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>固定 nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>正確に 4 バイト（16 進数 8 桁）を入力してください。</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>固定 nonce を設定するにはデバイスのファームウェアを更新してください。</value>
+  </data>
 </root>

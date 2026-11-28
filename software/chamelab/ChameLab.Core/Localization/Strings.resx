@@ -4597,4 +4597,13 @@ B - imported</value>
   <data name="Prng_HardShort" xml:space="preserve">
     <value>Hard</value>
   </data>
+  <data name="Slots_StaticNonce" xml:space="preserve">
+    <value>Static nonce</value>
+  </data>
+  <data name="Slots_StaticNonceInvalid" xml:space="preserve">
+    <value>Enter exactly 4 bytes (8 hex digits).</value>
+  </data>
+  <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
+    <value>Update the device firmware to set a custom static nonce.</value>
+  </data>
 </root>
