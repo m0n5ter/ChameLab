@@ -1538,7 +1538,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var client = _device.Client;
         if (client is null) return;
         await client.SetDeviceModeAsync(DeviceMode.Reader);
-        var tags = await client.Hf14aScanAsync();
+        var tags = await WithMissFeedback(client.Hf14aScanAsync());
         if (tags.Count > 0) ScanFeedback.Found();
         else ScanFeedback.Missed();
 
@@ -1834,9 +1834,12 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (previous is not null)
             {
                 await client.SetDeviceModeAsync(DeviceMode.Reader, cts.Token);
-                var tags = await client.Hf14aScanAsync(cts.Token);
+                var tags = await WithMissFeedback(client.Hf14aScanAsync(cts.Token));
                 if (tags.Count == 0 || !previous.Uid.AsSpan().SequenceEqual(tags[0].Uid))
+                {
+                    ScanFeedback.Missed();
                     throw new InvalidOperationException(Strings.Cards_PlaceSelectedCard);
+                }
             }
             var result = await WithMissFeedback(client.DumpUltralightAsync(key, progress, cts.Token, pageProgress,
                 _dictionaries.KnownKeys.PasswordForUid));
