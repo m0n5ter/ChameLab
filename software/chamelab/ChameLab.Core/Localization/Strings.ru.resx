@@ -4603,4 +4603,55 @@ B - импортируемый объект</value>
   <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
     <value>Обновите прошивку устройства для настройки статического nonce.</value>
   </data>
+  <data name="Mfkey32_StepSelectSlot" xml:space="preserve">
+    <value>Шаг 1 · Выбор слота</value>
+  </data>
+  <data name="Mfkey32_StepCollectNonces" xml:space="preserve">
+    <value>Шаг 2 · Сбор нонсов</value>
+  </data>
+  <data name="Mfkey32_StepComputeKeys" xml:space="preserve">
+    <value>Шаг 3 · Вычисление ключей</value>
+  </data>
+  <data name="Mfkey32_StepWaitForCard" xml:space="preserve">
+    <value>Шаг 4 · Ожидание карты</value>
+  </data>
+  <data name="Mfkey32_CapturedAuthsLabel" xml:space="preserve">
+    <value>Перехвачено аутентификаций</value>
+  </data>
+  <data name="Mfkey32_AutoOnDetectHint" xml:space="preserve">
+    <value>Автоматический режим запустится сразу после обнаружения карты.</value>
+  </data>
+  <data name="Mfkey32_SelectSlotPrompt" xml:space="preserve">
+    <value>Выберите слот для эмуляции этой карты и перехвата аутентификаций считывателя.</value>
+  </data>
+  <data name="Mfkey32_PreparingSlot" xml:space="preserve">
+    <value>Подготовка слота {0}…</value>
+  </data>
+  <data name="Mfkey32_NeedTwoAuths" xml:space="preserve">
+    <value>Соберите минимум 2 аутентификации для одного блока и типа ключа.</value>
+  </data>
+  <data name="Mfkey32_ReadyToCompute" xml:space="preserve">
+    <value>Можно вычислять ключи. Продолжайте сбор для других секторов или нажмите «Вычислить ключи».</value>
+  </data>
+  <data name="Mfkey32_ComputeKeys" xml:space="preserve">
+    <value>Вычислить ключи</value>
+  </data>
+  <data name="Mfkey32_CollectAgain" xml:space="preserve">
+    <value>Собрать ещё</value>
+  </data>
+  <data name="Mfkey32_AutoNoDictTip" xml:space="preserve">
+    <value>Запустить автоматический режим с известными ключами без подбора по словарям</value>
+  </data>
+  <data name="Mfkey32_NoAuthsYet" xml:space="preserve">
+    <value>Подходящие аутентификации ещё не перехвачены.</value>
+  </data>
+  <data name="Mfkey32_SectorKey" xml:space="preserve">
+    <value>Сектор {0} · Ключ {1}</value>
+  </data>
+  <data name="Mfkey32_SectorBlockKey" xml:space="preserve">
+    <value>Сектор {0} (блок {1}) · Ключ {2}</value>
+  </data>
+  <data name="Mfkey32_RecoveredCount" xml:space="preserve">
+    <value>Найдено: {0}</value>
+  </data>
 </root>

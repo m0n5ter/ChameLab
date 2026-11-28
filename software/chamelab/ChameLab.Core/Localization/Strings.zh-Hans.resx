@@ -4589,4 +4589,55 @@ B - 导入</value>
   <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
     <value>请更新设备固件以设置自定义固定 nonce。</value>
   </data>
+  <data name="Mfkey32_StepSelectSlot" xml:space="preserve">
+    <value>第 1 步 · 选择卡槽</value>
+  </data>
+  <data name="Mfkey32_StepCollectNonces" xml:space="preserve">
+    <value>第 2 步 · 采集随机数</value>
+  </data>
+  <data name="Mfkey32_StepComputeKeys" xml:space="preserve">
+    <value>第 3 步 · 计算密钥</value>
+  </data>
+  <data name="Mfkey32_StepWaitForCard" xml:space="preserve">
+    <value>第 4 步 · 等待卡片</value>
+  </data>
+  <data name="Mfkey32_CapturedAuthsLabel" xml:space="preserve">
+    <value>已捕获认证次数</value>
+  </data>
+  <data name="Mfkey32_AutoOnDetectHint" xml:space="preserve">
+    <value>检测到卡片后将自动启动自动模式。</value>
+  </data>
+  <data name="Mfkey32_SelectSlotPrompt" xml:space="preserve">
+    <value>选择一个卡槽以模拟此卡片并捕获读卡器认证。</value>
+  </data>
+  <data name="Mfkey32_PreparingSlot" xml:space="preserve">
+    <value>正在准备卡槽 {0}…</value>
+  </data>
+  <data name="Mfkey32_NeedTwoAuths" xml:space="preserve">
+    <value>请在同一扇区块和密钥类型下至少捕获 2 次认证以计算密钥。</value>
+  </data>
+  <data name="Mfkey32_ReadyToCompute" xml:space="preserve">
+    <value>已可计算密钥。可继续采集更多扇区或点击“计算密钥”。</value>
+  </data>
+  <data name="Mfkey32_ComputeKeys" xml:space="preserve">
+    <value>计算密钥</value>
+  </data>
+  <data name="Mfkey32_CollectAgain" xml:space="preserve">
+    <value>重新采集</value>
+  </data>
+  <data name="Mfkey32_AutoNoDictTip" xml:space="preserve">
+    <value>使用已知密钥运行自动模式（不进行字典搜索）</value>
+  </data>
+  <data name="Mfkey32_NoAuthsYet" xml:space="preserve">
+    <value>尚未捕获匹配的认证。</value>
+  </data>
+  <data name="Mfkey32_SectorKey" xml:space="preserve">
+    <value>扇区 {0} · 密钥 {1}</value>
+  </data>
+  <data name="Mfkey32_SectorBlockKey" xml:space="preserve">
+    <value>扇区 {0}（块 {1}）· 密钥 {2}</value>
+  </data>
+  <data name="Mfkey32_RecoveredCount" xml:space="preserve">
+    <value>已恢复 {0}</value>
+  </data>
 </root>

@@ -734,6 +734,210 @@
       </Border>
     </Panel>
 
+    <!-- ==================== mfkey32 wizard dialog ==================== -->
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+           DataContext="{Binding Cards.Mfkey32}" IsVisible="{Binding IsOpen}"
+           x:DataType="vm:Mfkey32DialogViewModel">
+      <Panel.Styles>
+        <Style Selector="Button.slottarget">
+          <Setter Property="HorizontalAlignment" Value="Stretch" />
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Setter Property="Padding" Value="8,5" />
+          <Setter Property="MinHeight" Value="0" />
+        </Style>
+      </Panel.Styles>
+      <Border Classes="card" MaxWidth="460" Height="480" Margin="16"
+              HorizontalAlignment="Stretch" VerticalAlignment="Center">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10">
+          <!-- Header (same across all steps) -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Spacing="2">
+              <TextBlock Text="mfkey32" Classes="h2" />
+              <TextBlock Classes="caption" Text="{Binding StepSubtitle}" />
+              <TextBlock Classes="caption" TextTrimming="CharacterEllipsis">
+                <Run Text="{Binding CardTitle}" /><Run Text="  " /><Run Text="{Binding CardUidHex}" FontFamily="{x:Static c:AppFonts.Mono}" Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
+              </TextBlock>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="icon" Command="{Binding CloseCommand}"
+                    ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_Close}"
+                    VerticalAlignment="Top">
+              <PathIcon Data="{StaticResource Icon.close}" />
+            </Button>
+          </Grid>
+
+          <!-- Error banner -->
+          <Border Grid.Row="1" Classes="inset" Padding="10,8" IsVisible="{Binding HasError}">
+            <TextBlock Classes="caption danger" Text="{Binding ErrorText}" TextWrapping="Wrap" />
+          </Border>
+
+          <!-- Step 1: Select slot -->
+          <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="8"
+                IsVisible="{Binding IsSelectSlotStep}">
+            <StackPanel Spacing="2">
+              <TextBlock FontSize="13" Text="{x:Static loc:Strings.Mfkey32_SelectSlotPrompt}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" TextWrapping="Wrap"
+                         Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding SlotTargets}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="6" RowSpacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SlotTargetViewModel">
+                    <Button Classes="slottarget"
+                            Command="{Binding $parent[ItemsControl].((vm:Mfkey32DialogViewModel)DataContext).SelectSlotCommand}"
+                            CommandParameter="{Binding}">
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
+                                     IsEmpty="{Binding IsSlotEmpty}" IsSlotEnabled="{Binding IsSlotEnabled}"
+                                     LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
+                        <TextBlock Grid.Column="1" FontSize="13" Text="{Binding Label}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Spacing="4" IsVisible="{Binding ShowSlotBusy}">
+              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+              <TextBlock Classes="caption" Text="{Binding SlotStatusText}" TextTrimming="CharacterEllipsis"
+                         IsVisible="{Binding SlotStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Step 2: Collect nonces -->
+          <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="10"
+                IsVisible="{Binding IsCollectNoncesStep}">
+            <Border Classes="inset" BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="12,10">
+              <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedSlotText}" FontWeight="SemiBold" FontSize="14" />
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_CapturedAuthsLabel}"
+                               TextWrapping="Wrap" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Background="{actipro:ThemeResource Container3BackgroundBrush}"
+                          BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
+                          BorderThickness="1.5" CornerRadius="8" Padding="14,6" MinWidth="60"
+                          VerticalAlignment="Center">
+                    <TextBlock Text="{Binding CapturedCount}" Classes="mono" FontSize="24" FontWeight="Bold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Grid>
+                <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Classes="caption" Text="{Binding CollectHintText}" TextWrapping="Wrap" />
+            <Border Grid.Row="2" Classes="inset" Padding="0">
+              <Grid>
+                <TextBlock Classes="caption dim" Text="{x:Static loc:Strings.Mfkey32_NoAuthsYet}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Margin="12" IsVisible="{Binding !HasNonceGroups}" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8"
+                              IsVisible="{Binding HasNonceGroups}">
+                  <ItemsControl ItemsSource="{Binding NonceGroups}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:Mfkey32NonceGroupViewModel">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" Margin="0,4">
+                          <TextBlock FontSize="14" FontWeight="Medium" Text="{Binding Label}" VerticalAlignment="Center"
+                                     TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Classes="mono" FontSize="14" FontWeight="SemiBold"
+                                     Text="{Binding CountText}" VerticalAlignment="Center" />
+                          <PathIcon Grid.Column="2" Data="{StaticResource Icon.check}" Width="18" Height="18"
+                                    Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}"
+                                    IsVisible="{Binding IsReady}" VerticalAlignment="Center" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- Step 3: Compute keys (progress or no keys found) -->
+          <Grid Grid.Row="2" RowDefinitions="*" RowSpacing="10"
+                IsVisible="{Binding IsComputeKeysStep}">
+            <StackPanel VerticalAlignment="Center" Spacing="10"
+                        IsVisible="{Binding IsComputing}">
+              <TextBlock Text="{x:Static loc:Strings.Mfkey32_Recovering}" HorizontalAlignment="Center" />
+              <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" Width="200" />
+            </StackPanel>
+            <Border Classes="inset" Padding="14" VerticalAlignment="Center"
+                    IsVisible="{Binding NoKeysFound}">
+              <TextBlock Text="{x:Static loc:Strings.Tools_NoUniqueKey}" TextWrapping="Wrap"
+                         HorizontalAlignment="Center" />
+            </Border>
+          </Grid>
+
+          <!-- Step 4: Wait for original card on reader & launch Auto automatically -->
+          <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="10"
+                IsVisible="{Binding IsWaitForCardStep}">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="10,0">
+              <TextBlock Classes="success" FontWeight="SemiBold" Text="{Binding ResultSummaryText}"
+                         VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              <Button Grid.Column="1" Classes="icon" VerticalAlignment="Center"
+                      b:CopyToClipboard.Text="{Binding AllRecoveredKeysText}"
+                      ToolTip.Tip="{x:Static loc:Strings.Cards_KeysToClipboard}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Cards_KeysToClipboard}">
+                <PathIcon Data="{StaticResource Icon.copy}" />
+              </Button>
+            </Grid>
+            <Border Grid.Row="1" Classes="inset" Padding="0">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="10,8">
+                <ItemsControl ItemsSource="{Binding RecoveredKeys}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:Mfkey32RecoveredKeyViewModel">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
+                        <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <SelectableTextBlock Grid.Column="1" Classes="mono" FontSize="12"
+                                             Text="{Binding KeyHex}" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="icon" VerticalAlignment="Center"
+                                b:CopyToClipboard.Text="{Binding KeyHex}">
+                          <PathIcon Data="{StaticResource Icon.copy}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Border>
+            <Border Grid.Row="2" Classes="inset" BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
+                    BorderThickness="1" CornerRadius="10" Padding="12,10">
+              <StackPanel Spacing="6">
+                <TextBlock Text="{x:Static loc:Strings.Mfkey32_PlaceOriginal}" FontWeight="SemiBold"
+                           TextWrapping="Wrap" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_AutoOnDetectHint}"
+                           TextWrapping="Wrap" />
+                <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- Footer actions -->
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="accent" Content="{x:Static loc:Strings.Mfkey32_ComputeKeys}"
+                      Command="{Binding ComputeKeysCommand}"
+                      IsVisible="{Binding IsCollectNoncesStep}"
+                      b:DialogKeys.IsDefault="True" />
+              <Button Content="{x:Static loc:Strings.Mfkey32_CollectAgain}"
+                      Command="{Binding CollectAgainCommand}"
+                      IsVisible="{Binding NoKeysFound}" />
+              <Button Content="{x:Static loc:Strings.Common_Close}"
+                      Command="{Binding CloseCommand}"
+                      b:DialogKeys.IsCancel="True" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+    </Panel>
+
     <!-- ==================== Exit hint ==================== -->
     <!-- After Back on the start page; a second Back within a moment closes the app. -->
     <Border Grid.Row="0" Grid.RowSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center"

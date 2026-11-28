@@ -4606,4 +4606,55 @@ B - imported</value>
   <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
     <value>Update the device firmware to set a custom static nonce.</value>
   </data>
+  <data name="Mfkey32_StepSelectSlot" xml:space="preserve">
+    <value>Step 1 · Select slot</value>
+  </data>
+  <data name="Mfkey32_StepCollectNonces" xml:space="preserve">
+    <value>Step 2 · Collect nonces</value>
+  </data>
+  <data name="Mfkey32_StepComputeKeys" xml:space="preserve">
+    <value>Step 3 · Compute keys</value>
+  </data>
+  <data name="Mfkey32_StepWaitForCard" xml:space="preserve">
+    <value>Step 4 · Wait for card</value>
+  </data>
+  <data name="Mfkey32_CapturedAuthsLabel" xml:space="preserve">
+    <value>Captured authentications</value>
+  </data>
+  <data name="Mfkey32_AutoOnDetectHint" xml:space="preserve">
+    <value>Auto recovery will start as soon as the card is detected.</value>
+  </data>
+  <data name="Mfkey32_SelectSlotPrompt" xml:space="preserve">
+    <value>Select a slot to emulate this card and capture reader authentications.</value>
+  </data>
+  <data name="Mfkey32_PreparingSlot" xml:space="preserve">
+    <value>Preparing slot {0}…</value>
+  </data>
+  <data name="Mfkey32_NeedTwoAuths" xml:space="preserve">
+    <value>Capture at least 2 authentications for the same block and key type to compute a key.</value>
+  </data>
+  <data name="Mfkey32_ReadyToCompute" xml:space="preserve">
+    <value>Ready to compute keys. Hold to the reader for more sectors or click Compute keys.</value>
+  </data>
+  <data name="Mfkey32_ComputeKeys" xml:space="preserve">
+    <value>Compute keys</value>
+  </data>
+  <data name="Mfkey32_CollectAgain" xml:space="preserve">
+    <value>Collect again</value>
+  </data>
+  <data name="Mfkey32_AutoNoDictTip" xml:space="preserve">
+    <value>Run Auto recovery using known keys without dictionary search</value>
+  </data>
+  <data name="Mfkey32_NoAuthsYet" xml:space="preserve">
+    <value>No matching authentications captured yet.</value>
+  </data>
+  <data name="Mfkey32_SectorKey" xml:space="preserve">
+    <value>Sector {0} · Key {1}</value>
+  </data>
+  <data name="Mfkey32_SectorBlockKey" xml:space="preserve">
+    <value>Sector {0} (Block {1}) · Key {2}</value>
+  </data>
+  <data name="Mfkey32_RecoveredCount" xml:space="preserve">
+    <value>Recovered {0}</value>
+  </data>
 </root>

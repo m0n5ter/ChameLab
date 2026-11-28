@@ -10,7 +10,7 @@ public sealed partial class CardsViewModel
 {
     private MifareSectorControl? _dumpSectorControl;
     public ICommand SkipSectorCommand { get; }
-    public bool ShowSkipSector => _dumpCts is { IsCancellationRequested: false } && !_mfkey32Running
+    public bool ShowSkipSector => _dumpCts is { IsCancellationRequested: false }
         && _dumpSectorControl?.CurrentSector is >= 0;
     public string SkipSectorTip => string.Format(Strings.Recovery_SkipSectorTip, _dumpSectorControl?.CurrentSector ?? -1);
 

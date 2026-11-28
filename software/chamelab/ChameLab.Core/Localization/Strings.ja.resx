@@ -4589,4 +4589,55 @@ B - インポート</value>
   <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
     <value>固定 nonce を設定するにはデバイスのファームウェアを更新してください。</value>
   </data>
+  <data name="Mfkey32_StepSelectSlot" xml:space="preserve">
+    <value>ステップ 1 · スロット選択</value>
+  </data>
+  <data name="Mfkey32_StepCollectNonces" xml:space="preserve">
+    <value>ステップ 2 · ノンス収集</value>
+  </data>
+  <data name="Mfkey32_StepComputeKeys" xml:space="preserve">
+    <value>ステップ 3 · 鍵の計算</value>
+  </data>
+  <data name="Mfkey32_StepWaitForCard" xml:space="preserve">
+    <value>ステップ 4 · カード待機</value>
+  </data>
+  <data name="Mfkey32_CapturedAuthsLabel" xml:space="preserve">
+    <value>収集された認証</value>
+  </data>
+  <data name="Mfkey32_AutoOnDetectHint" xml:space="preserve">
+    <value>カードを検出すると自動的に自動モードが開始します。</value>
+  </data>
+  <data name="Mfkey32_SelectSlotPrompt" xml:space="preserve">
+    <value>このカードをエミュレートしてリーダーの認証を収集するスロットを選択してください。</value>
+  </data>
+  <data name="Mfkey32_PreparingSlot" xml:space="preserve">
+    <value>スロット {0} を準備中…</value>
+  </data>
+  <data name="Mfkey32_NeedTwoAuths" xml:space="preserve">
+    <value>鍵を計算するには、同じブロックと鍵種別で少なくとも2回の認証が必要です。</value>
+  </data>
+  <data name="Mfkey32_ReadyToCompute" xml:space="preserve">
+    <value>鍵を計算できます。他のセクターも収集するか「鍵を計算」を押してください。</value>
+  </data>
+  <data name="Mfkey32_ComputeKeys" xml:space="preserve">
+    <value>鍵を計算</value>
+  </data>
+  <data name="Mfkey32_CollectAgain" xml:space="preserve">
+    <value>再収集</value>
+  </data>
+  <data name="Mfkey32_AutoNoDictTip" xml:space="preserve">
+    <value>辞書検索を使わず既知の鍵で自動モードを開始</value>
+  </data>
+  <data name="Mfkey32_NoAuthsYet" xml:space="preserve">
+    <value>一致する認証はまだ取得されていません。</value>
+  </data>
+  <data name="Mfkey32_SectorKey" xml:space="preserve">
+    <value>セクター {0} · キー {1}</value>
+  </data>
+  <data name="Mfkey32_SectorBlockKey" xml:space="preserve">
+    <value>セクター {0} (ブロック {1}) · キー {2}</value>
+  </data>
+  <data name="Mfkey32_RecoveredCount" xml:space="preserve">
+    <value>{0} を復旧</value>
+  </data>
 </root>

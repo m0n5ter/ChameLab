@@ -4589,4 +4589,55 @@ B - importato</value>
   <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
     <value>Aggiorna il firmware del dispositivo per impostare un nonce statico personalizzato.</value>
   </data>
+  <data name="Mfkey32_StepSelectSlot" xml:space="preserve">
+    <value>Passaggio 1 · Scegli slot</value>
+  </data>
+  <data name="Mfkey32_StepCollectNonces" xml:space="preserve">
+    <value>Passaggio 2 · Raccogli nonce</value>
+  </data>
+  <data name="Mfkey32_StepComputeKeys" xml:space="preserve">
+    <value>Passaggio 3 · Calcola chiavi</value>
+  </data>
+  <data name="Mfkey32_StepWaitForCard" xml:space="preserve">
+    <value>Passaggio 4 · Attesa scheda</value>
+  </data>
+  <data name="Mfkey32_CapturedAuthsLabel" xml:space="preserve">
+    <value>Autenticazioni acquisite</value>
+  </data>
+  <data name="Mfkey32_AutoOnDetectHint" xml:space="preserve">
+    <value>La modalità Auto partirà appena la scheda viene rilevata.</value>
+  </data>
+  <data name="Mfkey32_SelectSlotPrompt" xml:space="preserve">
+    <value>Seleziona uno slot per emulare questa scheda e acquisire le autenticazioni del lettore.</value>
+  </data>
+  <data name="Mfkey32_PreparingSlot" xml:space="preserve">
+    <value>Preparazione slot {0}…</value>
+  </data>
+  <data name="Mfkey32_NeedTwoAuths" xml:space="preserve">
+    <value>Acquisisci almeno 2 autenticazioni per lo stesso blocco e tipo di chiave.</value>
+  </data>
+  <data name="Mfkey32_ReadyToCompute" xml:space="preserve">
+    <value>Pronto per il calcolo. Continua per altri settori o fai clic su Calcola chiavi.</value>
+  </data>
+  <data name="Mfkey32_ComputeKeys" xml:space="preserve">
+    <value>Calcola chiavi</value>
+  </data>
+  <data name="Mfkey32_CollectAgain" xml:space="preserve">
+    <value>Raccogli di nuovo</value>
+  </data>
+  <data name="Mfkey32_AutoNoDictTip" xml:space="preserve">
+    <value>Avvia il recupero Auto con le chiavi note senza ricerca nei dizionari</value>
+  </data>
+  <data name="Mfkey32_NoAuthsYet" xml:space="preserve">
+    <value>Nessuna autenticazione compatibile ancora acquisita.</value>
+  </data>
+  <data name="Mfkey32_SectorKey" xml:space="preserve">
+    <value>Settore {0} · Chiave {1}</value>
+  </data>
+  <data name="Mfkey32_SectorBlockKey" xml:space="preserve">
+    <value>Settore {0} (blocco {1}) · Chiave {2}</value>
+  </data>
+  <data name="Mfkey32_RecoveredCount" xml:space="preserve">
+    <value>Recuperate: {0}</value>
+  </data>
 </root>

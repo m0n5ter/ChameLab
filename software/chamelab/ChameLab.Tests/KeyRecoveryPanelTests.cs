@@ -27,7 +27,7 @@ public class KeyRecoveryPanelTests
         Assert.Empty(vm.SlotTargets);
         Assert.True(vm.CanRunMfkey32);
         Assert.True(vm.Mfkey32Command.CanExecute(null));
-        Assert.False(vm.Mfkey32SelectSlotCommand.CanExecute(null));
+        Assert.False(vm.Mfkey32.IsOpen);
         typeof(PageViewModelBase).GetProperty(nameof(CardsViewModel.IsBusy))!.SetValue(vm, true);
         Assert.False(vm.CanRunMfkey32);
         Assert.False(vm.Mfkey32Command.CanExecute(null));

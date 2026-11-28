@@ -4589,4 +4589,55 @@ B - importiert</value>
   <data name="Slots_StaticNonceFirmwareRequired" xml:space="preserve">
     <value>Aktualisieren Sie die Gerätefirmware, um eine eigene statische Nonce festzulegen.</value>
   </data>
+  <data name="Mfkey32_StepSelectSlot" xml:space="preserve">
+    <value>Schritt 1 · Slot wählen</value>
+  </data>
+  <data name="Mfkey32_StepCollectNonces" xml:space="preserve">
+    <value>Schritt 2 · Nonces sammeln</value>
+  </data>
+  <data name="Mfkey32_StepComputeKeys" xml:space="preserve">
+    <value>Schritt 3 · Schlüssel berechnen</value>
+  </data>
+  <data name="Mfkey32_StepWaitForCard" xml:space="preserve">
+    <value>Schritt 4 · Auf Karte warten</value>
+  </data>
+  <data name="Mfkey32_CapturedAuthsLabel" xml:space="preserve">
+    <value>Erfasste Authentifizierungen</value>
+  </data>
+  <data name="Mfkey32_AutoOnDetectHint" xml:space="preserve">
+    <value>Auto startet automatisch, sobald die Karte erkannt wird.</value>
+  </data>
+  <data name="Mfkey32_SelectSlotPrompt" xml:space="preserve">
+    <value>Wählen Sie einen Slot, um diese Karte zu emulieren und Leser-Authentifizierungen aufzuzeichnen.</value>
+  </data>
+  <data name="Mfkey32_PreparingSlot" xml:space="preserve">
+    <value>Slot {0} wird vorbereitet…</value>
+  </data>
+  <data name="Mfkey32_NeedTwoAuths" xml:space="preserve">
+    <value>Erfassen Sie mindestens 2 Authentifizierungen für denselben Block und Schlüsseltyp.</value>
+  </data>
+  <data name="Mfkey32_ReadyToCompute" xml:space="preserve">
+    <value>Bereit zum Berechnen. Für weitere Sektoren weiter anhalten oder „Schlüssel berechnen“ klicken.</value>
+  </data>
+  <data name="Mfkey32_ComputeKeys" xml:space="preserve">
+    <value>Schlüssel berechnen</value>
+  </data>
+  <data name="Mfkey32_CollectAgain" xml:space="preserve">
+    <value>Erneut sammeln</value>
+  </data>
+  <data name="Mfkey32_AutoNoDictTip" xml:space="preserve">
+    <value>Auto-Wiederherstellung mit bekannten Schlüsseln ohne Wörterbuchsuche starten</value>
+  </data>
+  <data name="Mfkey32_NoAuthsYet" xml:space="preserve">
+    <value>Noch keine passenden Authentifizierungen erfasst.</value>
+  </data>
+  <data name="Mfkey32_SectorKey" xml:space="preserve">
+    <value>Sektor {0} · Schlüssel {1}</value>
+  </data>
+  <data name="Mfkey32_SectorBlockKey" xml:space="preserve">
+    <value>Sektor {0} (Block {1}) · Schlüssel {2}</value>
+  </data>
+  <data name="Mfkey32_RecoveredCount" xml:space="preserve">
+    <value>{0} wiederhergestellt</value>
+  </data>
 </root>

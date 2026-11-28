@@ -208,12 +208,23 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         HardnestedCommand = ReactiveCommand.CreateFromTask(() => RecoverKeysAsync(MifareRecoveryMethod.Hardnested),
             recoveryIdle.CombineLatest(this.WhenAnyValue(x => x.ShowHardnested),
                 (idle, show) => idle && show && CanRunHardnested));
+        Mfkey32 = new Mfkey32DialogViewModel(
+            client: () => _device.Client,
+            isConnected: () => IsConnected,
+            isHostBusy: () => IsBusy,
+            getCachedSlots: () => _slotInfos,
+            onSlotsUpdated: slots =>
+            {
+                _slotInfos = slots;
+                RebuildTargets();
+            },
+            dictionaries: _dictionaries,
+            onStartAuto: StartAutoFromMfkey32Async,
+            onKeysSaved: RebuildKeySources,
+            reportError: ReportError);
         this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy).Subscribe(_ => RaiseMfkey32Availability());
-        Mfkey32Command = ReactiveCommand.CreateFromTask(() => _mfkey32Task = RunMfkey32Async(),
+        Mfkey32Command = ReactiveCommand.CreateFromTask(OpenMfkey32Async,
             this.WhenAnyValue(x => x.CanRunMfkey32));
-        Mfkey32SelectSlotCommand = ReactiveCommand.Create<SlotTargetViewModel>(
-            target => _mfkey32SlotChoice?.TrySetResult(target),
-            this.WhenAnyValue(x => x.IsMfkey32WaitingForSlot));
         CancelDumpCommand = ReactiveCommand.Create(CancelDump);
         SkipSectorCommand = ReactiveCommand.Create(SkipSector, this.WhenAnyValue(x => x.ShowSkipSector));
         InitQr();
@@ -273,7 +284,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (!IsConnected)
             {
                 _ = ContinuousScan.StopAsync();
-                if (_mfkey32Running) CancelDump();
+                Mfkey32.RefreshAvailability();
                 _slotInfos = Array.Empty<SlotInfo>();
                 RebuildTargets();
                 if (_slotUpdate is not null) ResolveSlotUpdate(update: false);
@@ -728,12 +739,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public string? DumpProgressDetail
     {
         get;
-        private set
-        {
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(ShowMfkey32CaptureCount));
-            this.RaisePropertyChanged(nameof(ShowMfkey32FoundKey));
-        }
+        private set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
     private int _dumpKeyTried;
@@ -1314,9 +1320,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Stops a running dump (dropping its result) and empties the grid, strip and summary.</summary>
     private void ClearDump()
     {
-        IsMfkey32Done = false;
-        Mfkey32FoundKey = null;
-        Mfkey32CapturedCount = null;
         if (_dumpCts is { } cts)
         {
             _discardedDump = cts;
@@ -1639,7 +1642,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
     });
 
-    private Task RecoverKeysAsync(MifareRecoveryMethod? method) => RunAwakeAsync(async () =>
+    private Task RecoverKeysAsync(MifareRecoveryMethod? method) => RecoverKeysCoreAsync(
+        method,
+        BuildKeyDictionary(),
+        DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
+
+    private Task RecoverKeysCoreAsync(
+        MifareRecoveryMethod? method,
+        IReadOnlyList<byte[]> dictionary,
+        bool useKnownUidKeys) => RunAwakeAsync(async () =>
     {
         var client = _device.Client;
         if (client is null || _classicDump is not { } dump) return;
@@ -1655,9 +1666,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             try
             {
                 if (method is { } selected) await recovery.RecoverAsync(dump, selected, progress, cts.Token);
-                else result = await recovery.RecoverAutomaticallyAsync(dump, BuildKeyDictionary(), progress, cts.Token,
+                else result = await recovery.RecoverAutomaticallyAsync(dump, dictionary, progress, cts.Token,
                     KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _dumpSectorControl },
-                    useKnownUidKeys: DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
+                    useKnownUidKeys: useKnownUidKeys);
             }
             catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
             if (ReferenceEquals(_discardedDump, cts)) return;
@@ -1744,7 +1755,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             DumpStats.Clear();
             HasDumpStats = false;
-            DumpProgressText = _mfkey32Running ? Strings.Cards_ReadingCard : Strings.Common_Starting;
+            DumpProgressText = Strings.Common_Starting;
         });
 
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -1907,13 +1918,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Stops a running dump; whatever was read so far is kept and can be saved.</summary>
     private void CancelDump()
     {
-        if (IsMfkey32Done)
-        {
-            IsMfkey32Done = false;
-            Mfkey32FoundKey = null;
-            DumpProgressText = null;
-            return;
-        }
         if (_dumpCts is not { } cts) return;
         try { cts.Cancel(); } catch (ObjectDisposedException) { /* already finished */ }
         DumpProgressText = Strings.Common_Stopping;
