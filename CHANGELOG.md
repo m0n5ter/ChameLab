@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: tagged releases now publish to Google Play production; successful pushes to any branch publish development builds to the closed alpha test, with unique Android build numbers across branches.
+
 ## [v1.9.65][2026-11-29] · firmware v2.4.30-cl
 ### Summary
  - ChameLab: **MIFARE tools & unified dialogs** — probe card capacity/PRNG/backdoor, edit slot nonces, and use a modal `mfkey32` wizard with consistent action headers and buttons

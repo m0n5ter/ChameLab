@@ -20,6 +20,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       code: ${{ steps.version.outputs.code }}
+      android-code: ${{ steps.version.outputs.android-code }}
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -32,7 +33,7 @@ jobs:
         run: |
           # Release tags carry the app version (the firmware has its own in firmware/VERSION):
           # v1.0.7 -> 1.0.7, commits after it -> 1.0.7-dev.N; no tag at all -> 0.0.0-dev.<all commits>
-          # code is the Android versionCode: MMmmpp + commits, so every build installs over the last
+          # code keeps the existing version-based iOS bundle number; Android uses the CI counter below.
           desc=$(git describe --tags --match 'v*.*' 2>/dev/null || true)
           if [[ $desc =~ ^v([0-9]+)\.([0-9]+)(\.([0-9]+))?(-([0-9]+)-g[0-9a-f]+)?$ ]]; then
             major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[4]:-0} commits=${BASH_REMATCH[6]:-0}
@@ -40,7 +41,7 @@ jobs:
             major=0 minor=0 patch=0 commits=$(git rev-list --count HEAD)
           fi
           version=$major.$minor.$patch
-          [[ $commits != 0 || -z $desc ]] && version=$version-dev.$commits
+          [[ $commits != 0 || -z $desc || $GITHUB_REF_TYPE != tag ]] && version=$version-dev.$commits
           # After a tag the commits only fill the pp slot; untagged, they are the whole code
           [[ -n $desc ]] && (( commits > 99 )) && commits=99
           code=$(( major * 1000000 + minor * 10000 + patch * 100 + commits ))
@@ -48,8 +49,15 @@ jobs:
           [[ -n $desc && $major -lt 2 ]] && code=$(( code + 10000000 ))
           # Android rejects a versionCode below 1
           (( code < 1 )) && code=1
+          # All branches share Google Play's versionCode namespace. A workflow counter keeps
+          # alpha builds unique across branches, and a later tag installs over earlier alphas.
+          # Reserve two digits for reruns; APKs and the Play bundle use the same Android code.
+          (( GITHUB_RUN_ATTEMPT < 100 )) || { echo "::error::Too many build attempts"; exit 1; }
+          android_code=$(( 20000000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT ))
+          (( android_code <= 2100000000 )) || { echo "::error::Android versionCode exhausted"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "android-code=$android_code" >> "$GITHUB_OUTPUT"
 
   test_managed_hardnested:
     name: Managed hardnested (${{ matrix.os }})
@@ -215,7 +223,7 @@ jobs:
               -c Release -f net11.0-android -r "$rid" \
               -p:Version=${{ needs.version.outputs.version }} \
               -p:ApplicationDisplayVersion=${{ needs.version.outputs.version }} \
-              -p:ApplicationVersion=${{ needs.version.outputs.code }} \
+              -p:ApplicationVersion=${{ needs.version.outputs.android-code }} \
               ${{ steps.signing.outputs.args }} \
               -o "publish/$rid"
             cp publish/"$rid"/*-Signed.apk "chamelab-$rid.apk"
@@ -231,7 +239,7 @@ jobs:
             -p:AndroidPackageFormat=aab \
             -p:Version=${{ needs.version.outputs.version }} \
             -p:ApplicationDisplayVersion=${{ needs.version.outputs.version }} \
-            -p:ApplicationVersion=${{ needs.version.outputs.code }} \
+            -p:ApplicationVersion=${{ needs.version.outputs.android-code }} \
             ${{ steps.signing.outputs.args }} \
             -o publish/aab
           cp publish/aab/*-Signed.aab chamelab-google-play.aab

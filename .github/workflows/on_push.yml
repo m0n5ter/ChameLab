@@ -191,8 +191,8 @@ jobs:
     secrets: inherit
 
   publish_google_play:
-    name: Upload to Google Play
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.create_release.result == 'success'
+    name: Publish Google Play production release
+    if: always() && !github.event.deleted && startsWith(github.ref, 'refs/tags/v') && needs.create_release.result == 'success'
     needs: create_release
     permissions:
       contents: read
@@ -200,6 +200,22 @@ jobs:
     uses: ./.github/workflows/publish_google_play.yml
     with:
       tag: ${{ github.ref_name }}
+      track: production
+    secrets: inherit
+
+  publish_google_play_alpha:
+    name: Publish Google Play alpha build
+    # Every branch push can reach testers; release tags go only to production above.
+    if: always() && !github.event.deleted && startsWith(github.ref, 'refs/heads/') && needs.gui_pipeline.result == 'success'
+    needs: gui_pipeline
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/publish_google_play.yml
+    with:
+      tag: ${{ github.ref_name }}
+      track: alpha
+      release-name: ${{ needs.gui_pipeline.outputs.version }}
     secrets: inherit
 
   start_feature_freeze:

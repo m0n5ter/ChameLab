@@ -139,6 +139,13 @@ Releases are tagged with the ChameLab version (`v1.0.8`), which goes up with eve
 release. The firmware has its own version in [`firmware/VERSION`](firmware/VERSION)
 (`2.3.4-cl`) and changes only when the firmware does.
 
+Successful pushes to any branch upload Android development builds to the Google Play
+closed `alpha` test. Version tags (`v1.9.66`, for example) publish to `production`
+after the release build succeeds. Google Play review still applies. The tracks are
+selected explicitly by the workflows; the old `GOOGLE_PLAY_TRACK` variable is unused.
+Android APKs and Play bundles share a unique CI build number across branches and
+reruns, while the displayed app version continues to come from the release tag.
+
 ## Repository
 
 | Folder | What's in it |

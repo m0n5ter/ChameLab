@@ -1,19 +1,41 @@
 name: Upload to Google Play
 
-# A tagged release's bundle goes to the testing track with the changelog summary as its release
-# notes; Play reviews it and then updates the testers. The push handler runs it after each tagged
-# release; started by hand, it uploads the bundle a tag's push run built (one it skipped or failed).
+# Release tags go to production with changelog notes; branch pushes go to the closed alpha
+# track with development-build notes. Manual runs can retry a selected tag or branch build.
 on:
   workflow_call:
     inputs:
       tag:
         required: true
         type: string
+      track:
+        required: true
+        type: string
+      release-name:
+        required: false
+        type: string
+      run-id:
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag, e.g. v1.5.44
+        description: Release tag (production) or branch (alpha), e.g. v1.9.65 or main
         required: true
+        type: string
+      track:
+        description: Google Play track
+        required: true
+        type: choice
+        options: [production, alpha]
+        default: production
+      release-name:
+        description: Optional release name (defaults to the tag or branch)
+        required: false
+        type: string
+      run-id:
+        description: Optional Push handler run ID (defaults to the latest build of the tag or branch)
+        required: false
         type: string
 
 permissions:
@@ -24,10 +46,28 @@ jobs:
   upload:
     name: Upload to Google Play
     runs-on: ubuntu-latest
+    # Play edits are app-wide, so alpha and production uploads must not overlap.
+    concurrency:
+      group: google-play-${{ github.repository }}
+      cancel-in-progress: false
     env:
       SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-      TAG: ${{ inputs.tag }}
+      SOURCE_REF: ${{ inputs.tag }}
+      TRACK: ${{ inputs.track }}
+      RELEASE_NAME: ${{ inputs.release-name || inputs.tag }}
+      SOURCE_RUN_ID: ${{ inputs.run-id }}
     steps:
+      - name: Validate the destination
+        run: |
+          case "$TRACK" in
+            production)
+              [[ $SOURCE_REF =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || {
+                echo "::error::Production requires a version tag, such as v1.9.65"
+                exit 1
+              } ;;
+            alpha) ;;
+            *) echo "::error::Unsupported Google Play track: $TRACK"; exit 1 ;;
+          esac
       - name: Check for the Google Play key
         id: key
         run: |
@@ -39,15 +79,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Called from the push handler, this run built it; by hand, the tag's latest push run
-          if [[ $GITHUB_EVENT_NAME == push ]]; then id=$GITHUB_RUN_ID
-          else id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow on_push.yml --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId'); fi
-          [[ -n $id ]] || { echo "::error::No push run found for $TAG"; exit 1; }
+          # Called from the push handler, this run built it; manual retries can choose a run.
+          if [[ -n $SOURCE_RUN_ID ]]; then id=$SOURCE_RUN_ID
+          elif [[ $GITHUB_EVENT_NAME == push ]]; then id=$GITHUB_RUN_ID
+          else id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow on_push.yml --branch "$SOURCE_REF" --status completed --limit 1 --json databaseId --jq '.[0].databaseId'); fi
+          [[ $id =~ ^[0-9]+$ ]] || { echo "::error::No push run found for $SOURCE_REF"; exit 1; }
+          metadata=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.head_sha, .head_branch] | @tsv')
+          IFS=$'\t' read -r sha run_ref <<< "$metadata"
+          [[ $run_ref == "$SOURCE_REF" && $sha =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Run $id does not match $SOURCE_REF"
+            exit 1
+          }
           echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Check out the repo
         if: steps.key.outputs.set
         uses: actions/checkout@v7
         with:
+          ref: ${{ steps.run.outputs.sha }}
           persist-credentials: false
       - name: Download the Google Play bundle
         if: steps.key.outputs.set
@@ -57,13 +106,26 @@ jobs:
           run-id: ${{ steps.run.outputs.id }}
           github-token: ${{ github.token }}
       - name: Set up .NET
-        if: steps.key.outputs.set
+        if: steps.key.outputs.set && inputs.track == 'production'
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '11.0.x'
       - name: Write the release notes
         if: steps.key.outputs.set
-        run: dotnet run --project software/chamelab/ChameLab.Tools -c Release -- play-release-notes "$TAG" whatsnew
+        id: notes
+        env:
+          SOURCE_SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          if [[ $TRACK == production ]]; then
+            dotnet run --project software/chamelab/ChameLab.Tools -c Release -- play-release-notes "$SOURCE_REF" whatsnew
+            name=$RELEASE_NAME
+          else
+            mkdir -p whatsnew
+            printf 'Development build %s (%s).\nFor testing only.\n' "$RELEASE_NAME" "${SOURCE_SHA:0:7}" > whatsnew/whatsnew-en-US
+            printf 'Тестовая сборка %s (%s).\nТолько для тестирования.\n' "$RELEASE_NAME" "${SOURCE_SHA:0:7}" > whatsnew/whatsnew-ru-RU
+            name="$RELEASE_NAME ($SOURCE_REF ${SOURCE_SHA:0:7})"
+          fi
+          echo "name=${name:0:50}" >> "$GITHUB_OUTPUT"
       - name: Upload the bundle
         if: steps.key.outputs.set
         uses: r0adkll/upload-google-play@v1
@@ -71,8 +133,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: io.github.m0n5ter.chamelab
           releaseFiles: chamelab-google-play.aab
-          releaseName: ${{ inputs.tag }}
-          # The closed testing track; the GOOGLE_PLAY_TRACK variable switches it (to production later)
-          track: ${{ vars.GOOGLE_PLAY_TRACK || 'alpha' }}
+          releaseName: ${{ steps.notes.outputs.name }}
+          track: ${{ inputs.track }}
           status: completed
           whatsNewDirectory: whatsnew
