@@ -120,7 +120,7 @@ public sealed class BleTransport : ITransport
 
         // Android's default transport may pick BR/EDR for a device it has not cached as LE.
         var connectParams = new ConnectParameters(autoConnect: false, forceBleTransport: true);
-        await RunStepAsync("connect", _connectTimeout, ct, async stepCt =>
+        await RunStepAsync("CONNECT", _connectTimeout, ct, async stepCt =>
         {
             if (_discoveredDevice is { } known)
             {
@@ -138,13 +138,13 @@ public sealed class BleTransport : ITransport
         try { _device!.UpdateConnectionInterval(ConnectionInterval.High); }
         catch { /* not supported on this platform */ }
 
-        var service = await RunStepAsync("service discovery", _gattTimeout, ct,
+        var service = await RunStepAsync("SERVICE", _gattTimeout, ct,
                 stepCt => _device!.GetServiceAsync(NordicUart.Service, stepCt).WaitAsync(stepCt))
             ?? throw new InvalidOperationException(Strings.Ble_NoUart);
-        _rx = await RunStepAsync("RX characteristic", _gattTimeout, ct,
+        _rx = await RunStepAsync("RX", _gattTimeout, ct,
                 stepCt => service.GetCharacteristicAsync(NordicUart.Rx, stepCt).WaitAsync(stepCt))
             ?? throw new InvalidOperationException(Strings.Ble_NoRx);
-        _tx = await RunStepAsync("TX characteristic", _gattTimeout, ct,
+        _tx = await RunStepAsync("TX", _gattTimeout, ct,
                 stepCt => service.GetCharacteristicAsync(NordicUart.Tx, stepCt).WaitAsync(stepCt))
             ?? throw new InvalidOperationException(Strings.Ble_NoTx);
 
@@ -154,7 +154,7 @@ public sealed class BleTransport : ITransport
         _rx.WriteType = CharacteristicWriteType.WithResponse;
 
         _tx.ValueUpdated += OnTxValueUpdated;
-        await RunStepAsync("notifications", _startUpdatesTimeout, ct,
+        await RunStepAsync("NOTIFY", _startUpdatesTimeout, ct,
             stepCt => _tx.StartUpdatesAsync(stepCt).WaitAsync(stepCt));
 
         // Negotiate/query MTU after GATT discovery and CCCD setup on both Android and Apple:
@@ -175,10 +175,10 @@ public sealed class BleTransport : ITransport
         {
             await action(stepCts.Token);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             Console.WriteLine($"[BLE] Step '{step}' timed out after {timeout.TotalSeconds:0.#}s.");
-            throw new TimeoutException(Strings.Ble_ConnectTimeout);
+            throw ConnectTimeout(step, ex);
         }
     }
 
@@ -190,12 +190,17 @@ public sealed class BleTransport : ITransport
         {
             return await action(stepCts.Token);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             Console.WriteLine($"[BLE] Step '{step}' timed out after {timeout.TotalSeconds:0.#}s.");
-            throw new TimeoutException(Strings.Ble_ConnectTimeout);
+            throw ConnectTimeout(step, ex);
         }
     }
+
+    // Stable support codes keep the failing stage visible in a screenshot of the localized error.
+    // All stages previously displayed the same message, hiding GATT failures behind a connect timeout.
+    private static TimeoutException ConnectTimeout(string step, OperationCanceledException inner) =>
+        new($"{Strings.Ble_ConnectTimeout} [BLE/{step}]", inner);
 
     private async Task UpdateMtuPayloadAsync(bool isApple, CancellationToken ct)
     {
@@ -299,8 +304,8 @@ public sealed class BleTransport : ITransport
 }
 
 /// <summary>
-/// Scans for nearby Chameleon devices advertising over BLE. Matches devices that
-/// advertise the Nordic UART service or whose name begins with "Chameleon".
+/// Scans for nearby Chameleon devices advertising a name beginning with "Chameleon".
+/// Nordic UART alone does not identify a Chameleon: unrelated devices use it too.
 /// </summary>
 public sealed class BleScanner : ITransportScanner, ITransportWatcher
 {
@@ -488,8 +493,8 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
             Seen(candidate, d.Id);
         }
 
-        // Re-evaluate every packet: a first advertisement may lack the name or the NUS
-        // UUID carried in a later scan response. Also refresh sightings throughout the window.
+        // Re-evaluate every packet: a first advertisement may lack the Chameleon name
+        // carried in a later scan response. Also refresh sightings throughout the window.
         _adapter.DeviceAdvertised += OnDiscovered;
         try
         {
@@ -519,38 +524,6 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
         return new BleTransport(id, candidate.DisplayName, _adapter, device);
     }
 
-    private static bool IsChameleon(IDevice d)
-    {
-        if (!string.IsNullOrEmpty(d.Name) &&
-            d.Name!.StartsWith("Chameleon", StringComparison.OrdinalIgnoreCase))
-            return true;
-        foreach (var record in d.AdvertisementRecords ?? new List<AdvertisementRecord>())
-        {
-            if (record.Type is AdvertisementRecordType.UuidsComplete128Bit
-                    or AdvertisementRecordType.UuidsIncomplete128Bit &&
-                ListsNus(record.Data))
-                return true;
-        }
-        return false;
-    }
-
-    // NUS UUID as written in advertising data (little-endian), and in the big-endian order iOS
-    // reports it in after Plugin.BLE rebuilds the records from CBUUIDs.
-    private static readonly byte[] NusLittleEndian =
-        Convert.FromHexString("9ECADC240EE5A9E093F3A3B50100406E");
-    private static readonly byte[] NusBigEndian =
-        Convert.FromHexString("6E400001B5A3F393E0A9E50E24DCCA9E");
-
-    /// <summary>True if a list of 128-bit service UUIDs contains the Nordic UART service.</summary>
-    private static bool ListsNus(byte[]? data)
-    {
-        if (data is null) return false;
-        for (var i = 0; i + 16 <= data.Length; i += 16)
-        {
-            var uuid = data.AsSpan(i, 16);
-            if (uuid.SequenceEqual(NusLittleEndian) || uuid.SequenceEqual(NusBigEndian))
-                return true;
-        }
-        return false;
-    }
+    private static bool IsChameleon(IDevice d) =>
+        d.Name?.StartsWith("Chameleon", StringComparison.OrdinalIgnoreCase) == true;
 }

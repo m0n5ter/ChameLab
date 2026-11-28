@@ -8,6 +8,8 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: mobile Bluetooth discovery now requires a Chameleon device name instead of accepting the generic Nordic UART service, preventing unrelated BLE devices from appearing in the connection list.
+ - ChameLab: Bluetooth connection timeouts now include a diagnostic stage code to distinguish connection, UART service discovery, RX/TX characteristic discovery, and notification setup failures.
  - Firmware v2.4.30-cl: fixed a device reboot when saving slots in reader mode (including clearing HF after closing `mfkey32` with an LF card still present); changing a slot's enable flag now leaves emulator hardware stopped until tag mode is entered.
  - ChameLab: replaced the inline `mfkey32` card flow with a fixed-height modal wizard dialog (auto-selecting a matching slot or prompting from all 8 slots, live nonce collection with framed auth count and per-block status, key computation, waiting for the original card on the reader, and automatic dictionary-free `Auto` recovery upon detection; closable at any step with device state restoration)
  - Firmware v2.4.29-cl: fixed MIFARE Classic nonce collection writing past its buffer after 1000 records; further records are discarded while emulation continues.

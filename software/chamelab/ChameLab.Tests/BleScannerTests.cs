@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Mobile;
 using ChameLab.Transport;
+using Plugin.BLE.Abstractions;
 using Plugin.BLE.Abstractions.Contracts;
 using Plugin.BLE.Abstractions.EventArgs;
 using Xunit;
@@ -13,6 +14,48 @@ namespace ChameLab.Tests;
 
 public class BleScannerTests
 {
+    [Fact]
+    public async Task ScanExcludesUnrelatedNordicUartDevicesAndWaitsForChameleonName()
+    {
+        var adapter = Proxy.Create<IAdapter>();
+        var ble = Proxy.Create<IBluetoothLE>();
+        ble.Values["Adapter"] = adapter.Object;
+        ble.Values["IsAvailable"] = true;
+        ble.Values["IsOn"] = true;
+        var chameleon = Proxy.Create<IDevice>();
+        chameleon.Values["Id"] = Guid.NewGuid();
+        chameleon.Values["Name"] = "";
+        chameleon.Values["Rssi"] = -42;
+        chameleon.Values["AdvertisementRecords"] = new List<AdvertisementRecord>
+        {
+            new(AdvertisementRecordType.UuidsComplete128Bit,
+                Convert.FromHexString("6E400001B5A3F393E0A9E50E24DCCA9E")),
+        };
+        adapter.Call = _ =>
+        {
+            foreach (var name in new[] { "NAGTF2445C1150", "NAGHA2347Z0338" })
+            {
+                var unrelated = Proxy.Create<IDevice>();
+                unrelated.Values["Id"] = Guid.NewGuid();
+                unrelated.Values["Name"] = name;
+                unrelated.Values["AdvertisementRecords"] = chameleon.Values["AdvertisementRecords"];
+                adapter.Advertise(unrelated.Object);
+            }
+            adapter.Advertise(chameleon.Object); // UART UUID without an identifying name
+            chameleon.Values["Name"] = "ChameleonUltra";
+            adapter.Advertise(chameleon.Object); // later advertisement supplies its name
+            return Task.CompletedTask;
+        };
+
+        var scanner = new BleScanner(ble.Object);
+        var found = await scanner.ScanAsync();
+
+        var candidate = Assert.Single(found);
+        Assert.Equal(chameleon.Values["Id"]!.ToString(), candidate.Id);
+        Assert.Equal("ChameleonUltra", candidate.DisplayName);
+        Assert.False(adapter.HasAdvertisementSubscriber);
+    }
+
     [Fact]
     public async Task WatchRecoversAfterScanFailureAndAcceptsLaterAdvertisement()
     {

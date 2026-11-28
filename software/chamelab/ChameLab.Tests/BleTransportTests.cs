@@ -74,7 +74,7 @@ public class BleTransportTests
 
         var ex = await Assert.ThrowsAsync<TimeoutException>(() => transport.ConnectAsync());
 
-        Assert.Equal(Strings.Ble_ConnectTimeout, ex.Message);
+        Assert.Equal($"{Strings.Ble_ConnectTimeout} [BLE/CONNECT]", ex.Message);
     }
 
     [Fact]
@@ -92,7 +92,26 @@ public class BleTransportTests
 
         var ex = await Assert.ThrowsAsync<TimeoutException>(() => transport.ConnectAsync());
 
-        Assert.Equal(Strings.Ble_ConnectTimeout, ex.Message);
+        Assert.Equal($"{Strings.Ble_ConnectTimeout} [BLE/NOTIFY]", ex.Message);
+    }
+
+    [Fact]
+    public async Task HangingServiceDiscoveryIdentifiesGattStage()
+    {
+        var calls = new List<string>();
+        var never = new TaskCompletionSource<IService>();
+        var (adapter, device, _) = CreateRig(calls, serviceTask: never.Task);
+
+        await using var transport = new BleTransport(
+            device.Object.Id, "Chameleon Ultra", adapter.Object, device.Object,
+            waitForScan: _ => Task.CompletedTask,
+            gattTimeout: TimeSpan.FromMilliseconds(50));
+
+        var ex = await Assert.ThrowsAsync<TimeoutException>(() => transport.ConnectAsync());
+
+        Assert.Equal($"{Strings.Ble_ConnectTimeout} [BLE/SERVICE]", ex.Message);
+        Assert.IsAssignableFrom<OperationCanceledException>(ex.InnerException);
+        Assert.DoesNotContain("StartUpdates", calls);
     }
 
     [Fact]
@@ -140,7 +159,8 @@ public class BleTransportTests
         Task? startUpdatesTask = null,
         Task<int>? requestMtuTask = null,
         Task? stopUpdatesTask = null,
-        Task? disconnectTask = null)
+        Task? disconnectTask = null,
+        Task<IService>? serviceTask = null)
     {
         var adapter = FakeProxy.Create<IAdapter>();
         var device = FakeProxy.Create<IDevice>();
@@ -188,7 +208,7 @@ public class BleTransportTests
             if (name == "GetServiceAsync")
             {
                 calls.Add("GetService");
-                return Task.FromResult(service.Object);
+                return serviceTask ?? Task.FromResult(service.Object);
             }
             if (name == "RequestMtuAsync")
             {
