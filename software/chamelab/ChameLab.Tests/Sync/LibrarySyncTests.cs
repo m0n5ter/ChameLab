@@ -58,6 +58,27 @@ public class LibrarySyncTests
     }
 
     [Fact]
+    public void CardInspectionAndSubsequentUpdatesReachTheOtherDevice()
+    {
+        var a = new Device("A");
+        var b = new Device("B");
+        var card = Card("c1", "Office");
+        var info = new MifareCardInfo(MifareClassicType.Classic2K, MifareClassicPrngType.Static, 0, false);
+        card.Extra.MifareInfo = info;
+        a.Cards.Add(card);
+        b.Receive(a);
+        Assert.Equal(info, Assert.Single(b.Cards.Cards).Extra.MifareInfo);
+
+        var updated = b.Cards.Cards.Single().Clone();
+        updated.Id = card.Id;
+        updated.Extra.MifareInfo = info with { Prng = MifareClassicPrngType.Hard, StaticNonce = null, HasBackdoor = true };
+        b.Cards.Update(updated);
+        a.Receive(b);
+        Assert.Equal(updated.Extra.MifareInfo, Assert.Single(a.Cards.Cards).Extra.MifareInfo);
+        Assert.Single(a.Cards.Cards);
+    }
+
+    [Fact]
     public void FolderRenameAndFilingElsewhereBothHold()
     {
         var a = new Device("A");

@@ -4553,4 +4553,31 @@ B - インポート</value>
   <data name="Tools_Gen4UidConfigUnsupported" xml:space="preserve">
     <value>現在のプロトコルまたは UID 長では UID を書き込めません。</value>
   </data>
+  <data name="Cards_DetectedCapacity" xml:space="preserve">
+    <value>容量</value>
+  </data>
+  <data name="Cards_Backdoor" xml:space="preserve">
+    <value>バックドア</value>
+  </data>
+  <data name="Cards_NotDetected" xml:space="preserve">
+    <value>なし</value>
+  </data>
+  <data name="Cards_InspectionCapacityLong" xml:space="preserve">
+    <value>{0} バイト · {1} ブロック · {2} セクター</value>
+  </data>
+  <data name="Cards_InspectionBackdoorLong" xml:space="preserve">
+    <value>検出 ({0})</value>
+  </data>
+  <data name="Cards_InspectionNoBackdoorLong" xml:space="preserve">
+    <value>未検出</value>
+  </data>
+  <data name="Cards_InspectionCapacityShort" xml:space="preserve">
+    <value>{0} バイト</value>
+  </data>
+  <data name="Prng_WeakShort" xml:space="preserve">
+    <value>弱い</value>
+  </data>
+  <data name="Prng_HardShort" xml:space="preserve">
+    <value>強い</value>
+  </data>
 </root>

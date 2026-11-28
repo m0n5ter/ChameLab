@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: card scanning now probes MIFARE Classic capacity instead of relying on SAK, and shows detected capacity, PRNG type, the static nonce, and confirmed backdoor detection in three blocks in one row sized by their content, prioritizing expanded capacity details, showing bytes and localized PRNG names (or the static nonce) in the compact view and automatically expanding values into details when they fit; inspection results are saved with the card and included in JSON export and device sync
 
 ## [v1.9.64][2026-11-27] · firmware v2.4.27-cl
 ### Summary

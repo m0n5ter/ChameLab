@@ -115,7 +115,22 @@ public sealed class ContinuousScanViewModel : ViewModelBase
                     if (band == CardBand.Hf)
                     {
                         var tags = await client.Hf14aScanAsync(cts.Token);
-                        foreach (var tag in tags) Observe(CardFormats.FromHf14a(tag));
+                        foreach (var tag in tags)
+                        {
+                            var card = CardFormats.FromHf14a(tag);
+                            MifareCardInfo? inspection = null;
+                            if (tags.Count == 1 && card.Tag.IsMifareClassic())
+                            {
+                                // Reuse probes only while this same card stays in the field.
+                                // Presenting it again (or a clone with the same UID) starts a new inspection.
+                                inspection = _tagWasPresent && previous is { } seen && seen.Card.Uid.AsSpan().SequenceEqual(tag.Uid)
+                                    ? seen.Inspection : null;
+                                inspection ??= await client.InspectMifareClassicAsync(tag, cts.Token);
+                                if (inspection.Type is { } type) card.Tag = MifareClassic.ToSlotTagType(type);
+                                card.Extra.MifareInfo = inspection;
+                            }
+                            Observe(card, inspection);
+                        }
                         if (tags.Count > 0 && (!_tagWasPresent || !ReferenceEquals(previous, Selected))) _found();
                         _tagWasPresent = tags.Count > 0;
                     }
@@ -173,7 +188,7 @@ public sealed class ContinuousScanViewModel : ViewModelBase
         _reportError(ex.Message);
     }
 
-    internal bool Observe(CardSave card)
+    internal bool Observe(CardSave card, MifareCardInfo? inspection = null)
     {
         card.Color = card.Sense switch
         {
@@ -186,11 +201,12 @@ public sealed class ContinuousScanViewModel : ViewModelBase
             || saved is not null && row.IsSavedMatch && row.Card.Id == saved.Id);
         if (existing is not null)
         {
+            if (inspection is not null) existing.Inspection = inspection;
             Selected = existing;
             return false;
         }
 
-        var added = new CardItemViewModel(saved ?? card) { IsSavedMatch = saved is not null };
+        var added = new CardItemViewModel(saved ?? card) { IsSavedMatch = saved is not null, Inspection = inspection };
         Cards.Add(added);
         Selected = added;
         this.RaisePropertyChanged(nameof(HasCards));

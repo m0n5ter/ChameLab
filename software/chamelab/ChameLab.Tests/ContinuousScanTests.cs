@@ -86,6 +86,20 @@ public sealed class ContinuousScanTests
         Assert.True(row.IsSavedMatch);
     }
 
+    [Fact]
+    public void SavedMatchCarriesTheMeasuredTypeWithoutChangingTheLibrary()
+    {
+        var saved = Card(TagSpecificType.Mifare1024, "01020304");
+        var scan = Scanner(_ => saved);
+        var info = new MifareCardInfo(MifareClassicType.Classic2K, MifareClassicPrngType.Static, 0, false);
+        scan.Observe(Card(TagSpecificType.Mifare2048, "01020304"), info);
+
+        var row = Assert.Single(scan.Cards);
+        Assert.Same(info, row.Inspection);
+        Assert.Equal(MifareClassic.DisplayName(MifareClassicType.Classic2K), row.TypeLabel);
+        Assert.Equal(TagSpecificType.Mifare1024, saved.Tag);
+    }
+
     [Theory]
     [InlineData(TagSpecificType.Mifare1024, "01020304", "#00FFFF")]
     [InlineData(TagSpecificType.Em410x, "0102030405", "#FFFF00")]
@@ -111,7 +125,7 @@ public sealed class ContinuousScanTests
         cts.Cancel();
         await running;
 
-        Assert.Equal(2, transport.Requests.Count(r => r.Command == Command.Hf14aScan));
+        Assert.Equal(4, transport.Requests.Count(r => r.Command == Command.Hf14aScan));
         Assert.Equal("01 02 03 04", scan.Cards.Single().UidHex);
     }
 
@@ -134,6 +148,11 @@ public sealed class ContinuousScanTests
                 if (request.Command == Command.ChangeDeviceMode)
                 {
                     _replies.Writer.TryWrite(FrameCodec.Encode(request.Command, [], (ushort)Status.Success));
+                    continue;
+                }
+                if (request.Command != Command.Hf14aScan)
+                {
+                    _replies.Writer.TryWrite(FrameCodec.Encode(request.Command, [], (ushort)Status.NotImplemented));
                     continue;
                 }
                 var first = ++_scans == 1;

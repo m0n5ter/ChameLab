@@ -308,7 +308,7 @@ public static class CardFormats
     {
         0x09 => TagSpecificType.MifareMini,
         0x08 or 0x88 or 0x28 => TagSpecificType.Mifare1024,
-        0x10 => TagSpecificType.Mifare2048,
+        0x10 or 0x19 => TagSpecificType.Mifare2048,
         0x18 or 0x38 => TagSpecificType.Mifare4096,
         0x00 => TagSpecificType.Ntag215, // Ultralight family; exact model needs GET_VERSION
         0x20 or 0x24 => TagSpecificType.Hf14a4,

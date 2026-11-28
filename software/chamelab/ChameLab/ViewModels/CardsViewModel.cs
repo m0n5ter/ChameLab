@@ -81,6 +81,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // Add-a-card state
     private MifareDump? _classicDump;
     private MifareClassicPrngType? _cardPrng;
+    private MifareCardInfo? _cardInspection;
     private bool _darksideAvailable;
     private string? _autoRecoveryNotice;
 
@@ -557,6 +558,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             {
                 ClearSaveError();
                 _scanMatchesChecked = false;
+                if (!_applyingDump) ClearCardInspection();
             }
             this.RaiseAndSetIfChanged(ref _form, value);
             this.RaisePropertyChanged(nameof(RecoverySelectedSector));
@@ -574,6 +576,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void OnFormPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (!_applyingDump && e.PropertyName is nameof(CardEditorViewModel.Tag) or nameof(CardEditorViewModel.Uid)
+            or nameof(CardEditorViewModel.Sak) or nameof(CardEditorViewModel.Atqa) or nameof(CardEditorViewModel.Ats))
+            ClearCardInspection();
         if (e.PropertyName == nameof(CardEditorViewModel.SelectedSector))
             this.RaisePropertyChanged(nameof(RecoverySelectedSector));
         if (e.PropertyName == nameof(CardEditorViewModel.Memory))
@@ -1061,13 +1066,84 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     }
 
     /// <summary>
-    /// The scanned MIFARE Classic card's PRNG (“Weak (predictable)”…), measured live and not
-    /// stored with the card; shown in the dump section. Null when unknown.
+    /// The inspected MIFARE Classic card's PRNG. Null when unknown.
     /// </summary>
     public string? Prng
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public string? CardInspectionSummary
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+    public bool HasCardInspection => _cardInspection is not null;
+
+    public string CardInspectionCapacity => _cardInspection?.Type is { } type
+        ? string.Format(Strings.Cards_InspectionCapacityShort, MifareClassic.BlockCount(type) * 16) : "?";
+
+    public string CardInspectionPrng => _cardInspection?.Prng switch
+    {
+        MifareClassicPrngType.Static => _cardInspection.StaticNonce?.ToString("X8") ?? "?",
+        MifareClassicPrngType.Weak => Strings.Prng_WeakShort,
+        MifareClassicPrngType.Hard => Strings.Prng_HardShort,
+        _ => "?",
+    };
+
+    public string CardInspectionBackdoor => _cardInspection?.HasBackdoor switch
+    {
+        true => "0x64/0x65",
+        false => Strings.Cards_NotDetected,
+        null => "?",
+    };
+
+    public string CardInspectionCapacityLong => _cardInspection?.Type is { } type
+        ? string.Format(Strings.Cards_InspectionCapacityLong, MifareClassic.BlockCount(type) * 16,
+            MifareClassic.BlockCount(type), MifareClassic.SectorCount(type)) : Strings.Common_Unknown;
+
+    public string CardInspectionPrngLong => _cardInspection?.Prng == MifareClassicPrngType.Static
+        ? CardInspectionPrng : _cardInspection?.Prng?.Label() ?? Strings.Common_Unknown;
+
+    public string CardInspectionBackdoorLong => _cardInspection?.HasBackdoor switch
+    {
+        true => string.Format(Strings.Cards_InspectionBackdoorLong, "0x64/0x65"),
+        false => Strings.Cards_InspectionNoBackdoorLong,
+        null => Strings.Common_Unknown,
+    };
+
+    private void RaiseCardInspection()
+    {
+        this.RaisePropertyChanged(nameof(HasCardInspection));
+        this.RaisePropertyChanged(nameof(CardInspectionCapacity));
+        this.RaisePropertyChanged(nameof(CardInspectionPrng));
+        this.RaisePropertyChanged(nameof(CardInspectionBackdoor));
+        this.RaisePropertyChanged(nameof(CardInspectionCapacityLong));
+        this.RaisePropertyChanged(nameof(CardInspectionPrngLong));
+        this.RaisePropertyChanged(nameof(CardInspectionBackdoorLong));
+    }
+
+    private void ClearCardInspection()
+    {
+        _cardInspection = null;
+        CardInspectionSummary = null;
+        RaiseCardInspection();
+    }
+
+    private void ApplyCardInspection(MifareCardInfo info, bool live = false)
+    {
+        if (info.Type is { } detectedType) Form?.ApplyDetectedMifareType(detectedType);
+        Form?.SetMifareInfo(info);
+        _cardInspection = info;
+        _cardPrng = info.Prng;
+        Prng = info.Prng?.Label();
+        _darksideAvailable = info.Prng == MifareClassicPrngType.Weak;
+        if (live && _classicDump is { } dump && _device.Client is { } client)
+            MifareRecoverySession.For(dump, client).Prng = info.Prng;
+        CardInspectionSummary = $"{Strings.Cards_DetectedCapacity}: {CardInspectionCapacity} · PRNG: {CardInspectionPrng} · {Strings.Cards_Backdoor}: {CardInspectionBackdoor}";
+        RaiseCardInspection();
+        UpdateRecoveryMethods();
     }
 
     /// <summary>Where the card being added came from (“MIFARE Classic 1K, UID …”, “Imported from x.nfc”, “Manual entry”).</summary>
@@ -1210,6 +1286,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void ResetAddState()
     {
+        ClearCardInspection();
         ScanMissText = null;
         Prng = null;
         FormSource = null;
@@ -1299,6 +1376,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         catch (FormatException) { /* The manual identity is still being entered. */ }
         RebuildKeySources();
+        if ((_cardInspection ?? Form?.MifareInfo) is { } info) ApplyCardInspection(info);
         UpdateRecoveryMethods();
         RaiseSaveLabel();
     }
@@ -1314,58 +1392,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             DumpSectors[sector].ApplyKey(new MifareKeyProgress(sector, MfKeyType.A, MifareKeyPhase.Found, 0, 0, dump.KeyA[sector]));
             DumpSectors[sector].ApplyKey(new MifareKeyProgress(sector, MfKeyType.B, MifareKeyPhase.Found, 0, 0, dump.KeyB[sector]));
         }
-    }
-
-    private async Task CheckRecoveryAsync(ChameleonClient client)
-    {
-        using var cts = new CancellationTokenSource();
-        _dumpCts = cts;
-        DumpProgressText = Strings.Common_CheckingRecoveryMethods;
-        try { await ProbeRecoveryAsync(client, cts.Token); }
-        catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
-        finally
-        {
-            if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
-            Avalonia.Threading.Dispatcher.UIThread.Post(IfKept(cts, FinishClassicOperation));
-        }
-    }
-
-    private async Task ProbeRecoveryAsync(ChameleonClient client, CancellationToken ct)
-    {
-        if (_classicDump is not { } dump) return;
-        await client.SetDeviceModeAsync(DeviceMode.Reader, ct);
-        var tags = await client.Hf14aScanAsync(ct);
-        if (tags.Count == 0 || !dump.Uid.AsSpan().SequenceEqual(tags[0].Uid))
-            throw new InvalidOperationException(Strings.Cards_PlaceSelectedCard);
-        var recoverySession = MifareRecoverySession.For(dump, client);
-        var profile = await MifareRecoveryProfile.ReadAsync(client, recoverySession, ct);
-        var prng = profile.Prng;
-        var darkside = profile.CanTryDarkside;
-        for (var sector = 0; sector < dump.SectorCount; sector++)
-        {
-            var trailer = dump.GetBlock(MifareClassic.SectorTrailerBlock(sector));
-            if (trailer is not { Length: 16 }) continue;
-            foreach (var kt in new[] { MfKeyType.A, MfKeyType.B })
-            {
-                var keys = kt == MfKeyType.A ? dump.KeyA : dump.KeyB;
-                if (keys[sector] is not null || (kt == MfKeyType.A ? dump.KeyAUnknown : dump.KeyBUnknown)[sector]) continue;
-                var key = kt == MfKeyType.A ? trailer[..6] : trailer[10..];
-                if (await client.Mf1AuthAsync(MifareClassic.SectorFirstBlock(sector), kt, key, ct))
-                    keys[sector] = key;
-            }
-        }
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            if (!ReferenceEquals(dump, _classicDump)) return;
-            Prng = prng.Label();
-            _cardPrng = prng;
-            _darksideAvailable = darkside;
-            for (var sector = 0; sector < dump.SectorCount; sector++)
-                foreach (var kt in new[] { MfKeyType.A, MfKeyType.B })
-                    if ((kt == MfKeyType.A ? dump.KeyA : dump.KeyB)[sector] is { } key)
-                        DumpSectors[sector].ApplyKey(new MifareKeyProgress(sector, kt, MifareKeyPhase.Found, 0, 0, key));
-            UpdateRecoveryMethods();
-        });
     }
 
     // ---- Scanned card already saved ---------------------------------------
@@ -1438,12 +1464,16 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// </summary>
     private void OpenScanMatch(CardItemViewModel match)
     {
+        var inspection = Form is { } form && form.Draft().Uid.AsSpan().SequenceEqual(match.Card.Uid)
+            ? _cardInspection : null;
         if (!HasUnsavedWork)
         {
             ResetAddState();
             Form = null;
         }
         OpenCard(match.Card.Id);
+        if (inspection is not null && Selected?.Card.Id == match.Card.Id)
+            ApplyCardInspection(inspection);
     }
 
     private void BeginManual()
@@ -1484,6 +1514,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (row.IsSavedMatch)
         {
             OpenCard(row.Card.Id);
+            if (row.Inspection is { } savedInfo) ApplyCardInspection(savedInfo, live: true);
             return;
         }
         ResetAddState();
@@ -1491,9 +1522,10 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         card.Name = _library.FreeName(card.Name);
         _scannedAts = card.Ats;
         Form = new CardEditorViewModel(card, sameFrequency: true);
+        if (row.Inspection is { } info) ApplyCardInspection(info, live: true);
         SetScanMatches(card);
         FormSource = band == CardBand.Hf
-            ? string.Format(Strings.Cards_SourceTypeUid, card.Tag.DisplayName(), Convert.ToHexString(card.Uid))
+            ? string.Format(Strings.Cards_SourceTypeUid, Form.Tag.DisplayName(), Convert.ToHexString(card.Uid))
             : string.Format(Strings.Cards_SourceTag, card.Tag.DisplayName());
     }
 
@@ -1508,6 +1540,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
         // The SAK only says “Ultralight family”; GET_VERSION tells the exact model.
         TagSpecificType? ultralight = null;
+        MifareCardInfo? inspection = null;
+        if (tags.Count == 1 && CardFormats.GuessHfType(tags[0].Sak, tags[0].Atqa).IsMifareClassic())
+            inspection = await client.InspectMifareClassicAsync(tags[0]);
         if (tags.Count > 0 && CardFormats.GuessHfType(tags[0].Sak, tags[0].Atqa).IsUltralight())
         {
             try { ultralight = await client.IdentifyUltralightAsync(); }
@@ -1526,14 +1561,14 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             var t = tags[0];
             var card = CardFormats.FromHf14a(t);
             if (ultralight is { } exact) card.Tag = exact;
+            if (inspection?.Type is { } classicType) card.Tag = MifareClassic.ToSlotTagType(classicType);
             card.Name = _library.FreeName(card.Name);
             _scannedAts = card.Ats;
             Form = new CardEditorViewModel(card, sameFrequency: true);
+            if (inspection is not null) ApplyCardInspection(inspection, live: true);
             SetScanMatches(card);
             FormSource = string.Format(Strings.Cards_SourceTypeUid, card.Tag.DisplayName(), t.UidHex);
         });
-
-        if (_classicDump is not null) await CheckRecoveryAsync(client);
 
         Notify(Loc.Plural(Strings.Plural_FoundHfTags, tags.Count));
     });
@@ -1666,6 +1701,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             _cardPrng = prng;
             Prng = prng.Label();
+            if (_cardInspection is { } info)
+                ApplyCardInspection(info with { Prng = prng, StaticNonce = prng == MifareClassicPrngType.Static ? info.StaticNonce : null });
             UpdateRecoveryMethods();
         }
         DumpProgressText = p.Status;
@@ -2071,6 +2108,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         catch (FormatException ex) { ReportSaveError(ex.Message); return false; }
 
         var isNew = _pane == CardsPane.Add;
+        var inspection = _cardInspection;
         var previous = isNew ? null : _selected?.Card;
         if (isNew) card.Folder = FolderTree.Location;
         try
@@ -2084,11 +2122,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             Pane = CardsPane.None;
             Form = null;
             SelectById(card.Id);
+            if (inspection is not null) ApplyCardInspection(inspection);
             return true;
         }
 
         // Fresh editor so the saved state becomes the new baseline.
         Form = new CardEditorViewModel(card, restrictType: true);
+        if (inspection is not null) ApplyCardInspection(inspection);
         RaiseCardInfo();
         RebuildTargets();
         if (previous is not null) OfferSlotUpdate(previous, card);

@@ -30,6 +30,20 @@ public class CardDumpContinuationTests
         .GetField("_classicDump", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!;
 
     [Fact]
+    public void OpeningSavedCardShowsCompactInspectionWithoutMarkingItDirty()
+    {
+        var card = Card();
+        card.Extra.MifareInfo = new(MifareClassicType.Classic1K, MifareClassicPrngType.Static, 0x11223344, true);
+        var vm = Open(card);
+        Assert.True(vm.HasCardInspection);
+        Assert.Contains("1024", vm.CardInspectionSummary);
+        Assert.Contains("PRNG: 11223344", vm.CardInspectionSummary);
+        Assert.Contains("0x64/0x65", vm.CardInspectionSummary);
+        Assert.DoesNotContain('\n', vm.CardInspectionSummary!);
+        Assert.False(vm.Form!.IsDirty);
+    }
+
+    [Fact]
     public void ClassicCardOffersRecoveryMethodsAfterProbingAndResetsThemWhenReplaced()
     {
         var vm = Open(Card());

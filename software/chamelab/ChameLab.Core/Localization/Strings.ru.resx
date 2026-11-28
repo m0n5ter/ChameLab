@@ -4567,4 +4567,31 @@ B - импортируемый объект</value>
   <data name="Tools_Gen4UidConfigUnsupported" xml:space="preserve">
     <value>Невозможно записать UID для текущего протокола или длины UID.</value>
   </data>
+  <data name="Cards_DetectedCapacity" xml:space="preserve">
+    <value>Объём</value>
+  </data>
+  <data name="Cards_Backdoor" xml:space="preserve">
+    <value>Бэкдор</value>
+  </data>
+  <data name="Cards_NotDetected" xml:space="preserve">
+    <value>Нет</value>
+  </data>
+  <data name="Cards_InspectionCapacityLong" xml:space="preserve">
+    <value>{0} байт · {1} блоков · {2} секторов</value>
+  </data>
+  <data name="Cards_InspectionBackdoorLong" xml:space="preserve">
+    <value>Обнаружен ({0})</value>
+  </data>
+  <data name="Cards_InspectionNoBackdoorLong" xml:space="preserve">
+    <value>Не обнаружен</value>
+  </data>
+  <data name="Cards_InspectionCapacityShort" xml:space="preserve">
+    <value>{0} байт</value>
+  </data>
+  <data name="Prng_WeakShort" xml:space="preserve">
+    <value>Слабый</value>
+  </data>
+  <data name="Prng_HardShort" xml:space="preserve">
+    <value>Сильный</value>
+  </data>
 </root>

@@ -4553,4 +4553,31 @@ B - importiert</value>
   <data name="Tools_Gen4UidConfigUnsupported" xml:space="preserve">
     <value>UID kann für das aktuelle Protokoll oder die UID-Länge nicht geschrieben werden.</value>
   </data>
+  <data name="Cards_DetectedCapacity" xml:space="preserve">
+    <value>Größe</value>
+  </data>
+  <data name="Cards_Backdoor" xml:space="preserve">
+    <value>Backdoor</value>
+  </data>
+  <data name="Cards_NotDetected" xml:space="preserve">
+    <value>Nein</value>
+  </data>
+  <data name="Cards_InspectionCapacityLong" xml:space="preserve">
+    <value>{0} Bytes · {1} Blöcke · {2} Sektoren</value>
+  </data>
+  <data name="Cards_InspectionBackdoorLong" xml:space="preserve">
+    <value>Erkannt ({0})</value>
+  </data>
+  <data name="Cards_InspectionNoBackdoorLong" xml:space="preserve">
+    <value>Nicht erkannt</value>
+  </data>
+  <data name="Cards_InspectionCapacityShort" xml:space="preserve">
+    <value>{0} Bytes</value>
+  </data>
+  <data name="Prng_WeakShort" xml:space="preserve">
+    <value>Schwach</value>
+  </data>
+  <data name="Prng_HardShort" xml:space="preserve">
+    <value>Stark</value>
+  </data>
 </root>

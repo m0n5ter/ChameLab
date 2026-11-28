@@ -19,6 +19,7 @@ namespace ChameLab.ViewModels;
 public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 {
     private CardSave _source;
+    private MifareCardInfo? _mifareInfo;
     private string _baseline = string.Empty;
     private string _name;
     private string _color;
@@ -52,6 +53,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     public CardEditorViewModel(CardSave source, bool restrictType = false, bool sameFrequency = false, bool blankMemory = false)
     {
         _source = source;
+        _mifareInfo = source.Tag.IsMifareClassic() ? source.Extra.MifareInfo : null;
         _blankMemory = blankMemory;
         IsTypeRestricted = restrictType && source.Tag != TagSpecificType.Undefined;
         TagChoices = IsTypeRestricted ? source.Tag.CompatibleTypes()
@@ -109,6 +111,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         set
         {
             if (value == _tag) return;
+            SetMifareInfo(null);
             var old = _tag;
             AdaptIdentity(old, value);
             if (old.IsMifareClassic() && value.IsMifareClassic()) ResizeMifareClassic(value.MifareClassicBlocks());
@@ -137,6 +140,24 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(IsPyramid));
         RaisePyramidFields();
         RebuildRows();
+        Touch();
+    }
+
+    /// <summary>Applies measured geometry while keeping the card's actual SAK and ATQA.</summary>
+    internal void ApplyDetectedMifareType(MifareClassicType type)
+    {
+        var tag = MifareClassic.ToSlotTagType(type);
+        if (!_tag.IsMifareClassic() || _tag == tag) return;
+        ResizeMifareClassic(tag.MifareClassicBlocks());
+        SetTag(tag);
+    }
+
+    public MifareCardInfo? MifareInfo => _mifareInfo;
+
+    internal void SetMifareInfo(MifareCardInfo? info)
+    {
+        if (_mifareInfo == info) return;
+        this.RaiseAndSetIfChanged(ref _mifareInfo, info, nameof(MifareInfo));
         Touch();
     }
 
@@ -275,6 +296,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         get => _uid;
         set
         {
+            if (_uid == value) return;
+            SetMifareInfo(null);
             this.RaiseAndSetIfChanged(ref _uid, value);
             IdentityChanged();
             this.RaisePropertyChanged(nameof(LfFields));
@@ -366,8 +389,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             : Array.Empty<ScanResultRow>();
 
     public bool HasLfFields => LfFields.Count > 0;
-    public string Sak { get => _sak; set { this.RaiseAndSetIfChanged(ref _sak, value); IdentityChanged(); Touch(); } }
-    public string Atqa { get => _atqa; set { this.RaiseAndSetIfChanged(ref _atqa, value); IdentityChanged(); Touch(); } }
+    public string Sak { get => _sak; set { if (_sak == value) return; SetMifareInfo(null); this.RaiseAndSetIfChanged(ref _sak, value); IdentityChanged(); Touch(); } }
+    public string Atqa { get => _atqa; set { if (_atqa == value) return; SetMifareInfo(null); this.RaiseAndSetIfChanged(ref _atqa, value); IdentityChanged(); Touch(); } }
 
     /// <summary>Block 0 / the UID pages of the blank-card template follow the identity as it is typed.</summary>
     private void IdentityChanged()
@@ -393,7 +416,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         }
         Memory?.TemplateChanged();
     }
-    public string Ats { get => _ats; set { this.RaiseAndSetIfChanged(ref _ats, value); Touch(); } }
+    public string Ats { get => _ats; set { if (_ats == value) return; SetMifareInfo(null); this.RaiseAndSetIfChanged(ref _ats, value); Touch(); } }
 
     /// <summary>Something differs from the card the editor was opened with.</summary>
     public bool IsDirty
@@ -870,6 +893,9 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     {
         var keepName = Name;
         var keepColor = Color;
+        var (uid, sak, atqa) = IdentityBytes();
+        _mifareInfo = card.Extra.MifareInfo ?? (card.Tag == _tag && card.Uid.AsSpan().SequenceEqual(uid)
+            && card.Sak == sak && card.Atqa.AsSpan().SequenceEqual(atqa) ? _mifareInfo : null);
         card.Id = _source.Id;
         card.Folder = _source.Folder;
         _source = card;
@@ -909,6 +935,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
           .Append('|').Append(N(_uid));
         if (IsHf) sb.Append('|').Append(N(_sak)).Append('|').Append(N(_atqa)).Append('|').Append(N(_ats));
         foreach (var row in _data) sb.Append('|').Append(Convert.ToHexString(row));
+        sb.Append('|').Append(_mifareInfo?.ToJson().ToJsonString());
         return sb.ToString();
     }
 
@@ -926,6 +953,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         card.Atqa = atqa;
         card.Ats = Hex.TryParse(_ats, out var ats) ? ats : Array.Empty<byte>();
         card.Data = _data.Take(_data.Count - OverflowBlocks).Select(d => (byte[])d.Clone()).ToList();
+        card.Extra.MifareInfo = _tag.IsMifareClassic() ? _mifareInfo : null;
         return card;
     }
 
@@ -965,6 +993,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         card.Atqa = atqa;
         card.Ats = ats;
         card.Data = _data.Take(_data.Count - OverflowBlocks).Select(d => (byte[])d.Clone()).ToList();
+        card.Extra.MifareInfo = _tag.IsMifareClassic() ? _mifareInfo : null;
         card.Extra.UnknownKeyA = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyA, 0, card.Data) : new();
         card.Extra.UnknownKeyB = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyB, 10, card.Data) : new();
 

@@ -4553,4 +4553,31 @@ B - importé</value>
   <data name="Tools_Gen4UidConfigUnsupported" xml:space="preserve">
     <value>Impossible d’écrire l’UID pour le protocole ou la longueur d’UID actuels.</value>
   </data>
+  <data name="Cards_DetectedCapacity" xml:space="preserve">
+    <value>Taille</value>
+  </data>
+  <data name="Cards_Backdoor" xml:space="preserve">
+    <value>Porte dérobée</value>
+  </data>
+  <data name="Cards_NotDetected" xml:space="preserve">
+    <value>Non</value>
+  </data>
+  <data name="Cards_InspectionCapacityLong" xml:space="preserve">
+    <value>{0} octets · {1} blocs · {2} secteurs</value>
+  </data>
+  <data name="Cards_InspectionBackdoorLong" xml:space="preserve">
+    <value>Détectée ({0})</value>
+  </data>
+  <data name="Cards_InspectionNoBackdoorLong" xml:space="preserve">
+    <value>Non détectée</value>
+  </data>
+  <data name="Cards_InspectionCapacityShort" xml:space="preserve">
+    <value>{0} octets</value>
+  </data>
+  <data name="Prng_WeakShort" xml:space="preserve">
+    <value>Faible</value>
+  </data>
+  <data name="Prng_HardShort" xml:space="preserve">
+    <value>Fort</value>
+  </data>
 </root>

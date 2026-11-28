@@ -4553,4 +4553,31 @@ B - 가져온 항목</value>
   <data name="Tools_Gen4UidConfigUnsupported" xml:space="preserve">
     <value>현재 프로토콜 또는 UID 길이에서는 UID를 쓸 수 없습니다.</value>
   </data>
+  <data name="Cards_DetectedCapacity" xml:space="preserve">
+    <value>용량</value>
+  </data>
+  <data name="Cards_Backdoor" xml:space="preserve">
+    <value>백도어</value>
+  </data>
+  <data name="Cards_NotDetected" xml:space="preserve">
+    <value>없음</value>
+  </data>
+  <data name="Cards_InspectionCapacityLong" xml:space="preserve">
+    <value>{0} 바이트 · {1} 블록 · {2} 섹터</value>
+  </data>
+  <data name="Cards_InspectionBackdoorLong" xml:space="preserve">
+    <value>감지됨 ({0})</value>
+  </data>
+  <data name="Cards_InspectionNoBackdoorLong" xml:space="preserve">
+    <value>감지되지 않음</value>
+  </data>
+  <data name="Cards_InspectionCapacityShort" xml:space="preserve">
+    <value>{0} 바이트</value>
+  </data>
+  <data name="Prng_WeakShort" xml:space="preserve">
+    <value>약함</value>
+  </data>
+  <data name="Prng_HardShort" xml:space="preserve">
+    <value>강함</value>
+  </data>
 </root>

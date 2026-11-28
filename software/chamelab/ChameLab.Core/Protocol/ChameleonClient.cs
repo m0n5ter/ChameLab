@@ -1278,7 +1278,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// sector key is not found are left unread. Reports one tick per sector, and
     /// per-block states to <paramref name="blocks"/> (first a Pending tick covering
     /// the whole card, so a listener can size itself). The card's size comes from
-    /// <paramref name="type"/> when given (the user's choice), else from its SAK.
+    /// <paramref name="type"/> when given (the user's choice), else from live address probes (SAK fallback).
     /// With <paramref name="existing"/>, keeps known keys and blocks and only fills missing ones.
     /// </summary>
     public async Task<MifareDump> ReadMifareClassicAsync(
@@ -1297,10 +1297,11 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             throw new ChameleonException(Strings.Recovery_NoHfTag, Status.HfTagNo);
 
         var tag = tags[0];
+        var detectedType = type ?? existing?.Type ?? await DetectMifareClassicTypeAsync(ct) ?? MifareClassic.FromSak(tag.Sak);
         if (existing is not null && (!existing.Uid.AsSpan().SequenceEqual(tag.Uid)
-            || existing.Type != (type ?? MifareClassic.FromSak(tag.Sak))))
+            || existing.Type != detectedType))
             throw new InvalidOperationException(Strings.Recovery_CardChanged);
-        var dump = existing ?? new MifareDump(type ?? MifareClassic.FromSak(tag.Sak), tag.Uid, tag.Atqa, tag.Sak);
+        var dump = existing ?? new MifareDump(detectedType, tag.Uid, tag.Atqa, tag.Sak);
         var sectors = dump.SectorCount;
         var recovered = dump.RecoveredBlocks;
         // Keys that already opened a sector: cards usually reuse them, so each type's

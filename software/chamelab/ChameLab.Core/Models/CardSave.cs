@@ -12,6 +12,7 @@ namespace ChameLab.Models;
 /// <summary>Extras that are not part of the block / page data.</summary>
 public sealed class CardSaveExtra
 {
+    public MifareCardInfo? MifareInfo { get; set; }
     public byte[] UltralightVersion { get; set; } = Array.Empty<byte>();
     public byte[] UltralightSignature { get; set; } = Array.Empty<byte>();
     public List<int> UltralightCounters { get; set; } = new();
@@ -69,7 +70,7 @@ public sealed class CardSave
     /// SAK, ATQA, ATS, memory blocks/pages, and Ultralight version/signature/counters).
     /// Excludes local metadata (<see cref="Id"/>, <see cref="Name"/>, <see cref="Color"/>,
     /// <see cref="Folder"/>) and recovery annotations (<see cref="CardSaveExtra.UnknownKeyA"/>,
-    /// <see cref="CardSaveExtra.UnknownKeyB"/>).
+    /// <see cref="CardSaveExtra.UnknownKeyB"/>) and inspection results (<see cref="CardSaveExtra.MifareInfo"/>).
     /// </summary>
     public string ContentHash()
     {
@@ -149,6 +150,7 @@ public sealed class CardSave
         };
 
         var extra = new JsonObject();
+        if (Extra.MifareInfo is { } info) extra["mifareInfo"] = info.ToJson();
         if (Extra.UltralightSignature.Length > 0) extra["ultralightSignature"] = ToArray(Extra.UltralightSignature);
         if (Extra.UltralightVersion.Length > 0) extra["ultralightVersion"] = ToArray(Extra.UltralightVersion);
         if (Extra.UltralightCounters.Count > 0)
@@ -185,6 +187,7 @@ public sealed class CardSave
 
         if (o["extra"] is JsonObject extra)
         {
+            card.Extra.MifareInfo = MifareCardInfo.FromJson(extra["mifareInfo"]);
             card.Extra.UltralightSignature = FromArray(extra["ultralightSignature"]);
             card.Extra.UltralightVersion = FromArray(extra["ultralightVersion"]);
             if (extra["ultralightCounters"] is JsonArray counters)

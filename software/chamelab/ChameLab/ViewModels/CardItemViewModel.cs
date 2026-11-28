@@ -5,6 +5,7 @@ using ChameLab.Converters;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Localization;
+using ReactiveUI;
 
 namespace ChameLab.ViewModels;
 
@@ -14,8 +15,19 @@ public sealed class CardItemViewModel(CardSave card) : ViewModelBase
     public CardSave Card { get; } = card;
     public bool IsSavedMatch { get; init; }
 
+    public MifareCardInfo? Inspection
+    {
+        get;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(TypeLabel));
+            this.RaisePropertyChanged(nameof(Summary));
+        }
+    }
+
     public string Name => string.IsNullOrWhiteSpace(Card.Name) ? Strings.Common_NoName : Card.Name;
-    public string TypeLabel => Card.Tag.DisplayName();
+    public string TypeLabel => Inspection?.Type is { } type ? MifareClassic.DisplayName(type) : Card.Tag.DisplayName();
     public bool IsHf => Card.Sense == TagSenseType.Hf;
     public bool IsLf => Card.Sense == TagSenseType.Lf;
     public bool IsUnknownType => Card.Sense == TagSenseType.Undefined;

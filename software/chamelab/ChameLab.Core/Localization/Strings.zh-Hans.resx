@@ -4553,4 +4553,31 @@ B - 导入</value>
   <data name="Tools_Gen4UidConfigUnsupported" xml:space="preserve">
     <value>无法为当前协议或 UID 长度写入 UID。</value>
   </data>
+  <data name="Cards_DetectedCapacity" xml:space="preserve">
+    <value>容量</value>
+  </data>
+  <data name="Cards_Backdoor" xml:space="preserve">
+    <value>后门</value>
+  </data>
+  <data name="Cards_NotDetected" xml:space="preserve">
+    <value>无</value>
+  </data>
+  <data name="Cards_InspectionCapacityLong" xml:space="preserve">
+    <value>{0} 字节 · {1} 块 · {2} 扇区</value>
+  </data>
+  <data name="Cards_InspectionBackdoorLong" xml:space="preserve">
+    <value>已检测到 ({0})</value>
+  </data>
+  <data name="Cards_InspectionNoBackdoorLong" xml:space="preserve">
+    <value>未检测到</value>
+  </data>
+  <data name="Cards_InspectionCapacityShort" xml:space="preserve">
+    <value>{0} 字节</value>
+  </data>
+  <data name="Prng_WeakShort" xml:space="preserve">
+    <value>弱</value>
+  </data>
+  <data name="Prng_HardShort" xml:space="preserve">
+    <value>强</value>
+  </data>
 </root>

@@ -1244,6 +1244,35 @@
                   <c:HexBox Text="{Binding Form?.Ats}" PlaceholderText="{x:Static loc:Strings.Cards_Optional2}" />
                 </StackPanel>
               </Grid>
+              <c:AdaptiveFieldRow Spacing="6" IsVisible="{Binding HasCardInspection}">
+                <Button Classes="copycell" Padding="6,6"
+                        b:CopyToClipboard.Text="{Binding CardInspectionCapacity}"
+                        ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Static loc:Strings.Cards_DetectedCapacity}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                    <c:AdaptiveTextBlock ShortText="{Binding CardInspectionCapacity}" LongText="{Binding CardInspectionCapacityLong}"
+                                         Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="copycell" Padding="6,6"
+                        b:CopyToClipboard.Text="{Binding CardInspectionPrng}"
+                        ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="PRNG" Classes="caption" />
+                    <c:AdaptiveTextBlock ShortText="{Binding CardInspectionPrng}" LongText="{Binding CardInspectionPrngLong}"
+                                         Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="copycell" Padding="6,6"
+                        b:CopyToClipboard.Text="{Binding CardInspectionBackdoor}"
+                        ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{x:Static loc:Strings.Cards_Backdoor}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                    <c:AdaptiveTextBlock ShortText="{Binding CardInspectionBackdoor}" LongText="{Binding CardInspectionBackdoorLong}"
+                                         Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Button>
+              </c:AdaptiveFieldRow>
             </StackPanel>
           </Border>
 
@@ -1277,13 +1306,6 @@
                       </RadioButton>
                     </StackPanel>
                   </Border>
-                  <!-- Measured by the scan; decides which key attacks can work. -->
-                  <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center"
-                             ToolTip.Tip="{x:Static loc:Strings.Cards_TheCardsRandomNumberGeneratorMeasured}"
-                             IsVisible="{Binding Prng, Converter={x:Static ObjectConverters.IsNotNull}}">
-                    <Run Text="PRNG" />
-                    <Run Text="{Binding Prng}" FontWeight="SemiBold" />
-                  </TextBlock>
                 </Grid>
                 <TextBlock Classes="caption" Text="{Binding Form?.MemoryWarning}" TextWrapping="Wrap"
                            Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}"

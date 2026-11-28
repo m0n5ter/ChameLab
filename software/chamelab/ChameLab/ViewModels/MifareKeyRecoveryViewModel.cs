@@ -383,7 +383,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         if (Target is null || !Target.Uid.AsSpan().SequenceEqual(tag.Uid))
         {
             _showWriteProgress = false;
-            Target = new MifareDump(MifareClassic.FromSak(tag.Sak), tag.Uid, tag.Atqa, tag.Sak);
+            var type = await client.DetectMifareClassicTypeAsync(ct) ?? MifareClassic.FromSak(tag.Sak);
+            Target = new MifareDump(type, tag.Uid, tag.Atqa, tag.Sak);
             _prng = null;
             _darkside = false;
             ResizeSectors(Target.SectorCount);

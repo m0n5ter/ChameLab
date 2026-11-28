@@ -180,7 +180,8 @@ public sealed partial class CliSession
             a.Text("sector_order") == "random" ? MifareKeySearchOrder.Random : MifareKeySearchOrder.Sequential,
             Range(a.Int("start_sector"), 0, 39, "--start-sector"));
         var tag = (await client.Hf14aScanAsync(ct)).Single();
-        var dump = new MifareDump(MifareClassic.FromSak(tag.Sak), tag.Uid, tag.Atqa, tag.Sak);
+        var type = await client.DetectMifareClassicTypeAsync(ct) ?? MifareClassic.FromSak(tag.Sak);
+        var dump = new MifareDump(type, tag.Uid, tag.Atqa, tag.Sak);
         Range(search.SelectedSector, 0, dump.SectorCount - 1, "--start-sector for this card");
         var recovery = new MifareKeyRecovery(client, new ManagedHardnestedEngine(), keyRecovery: new ManagedKeyRecoveryEngine());
         var progress = new DirectProgress<KeyRecoveryProgress>(p =>
