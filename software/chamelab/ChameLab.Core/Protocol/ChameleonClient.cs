@@ -712,20 +712,21 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         while (checkedKeys < dictionary.Length)
         {
             ct.ThrowIfCancellationRequested();
-            var pending = pairs.Where(p => !result.ContainsKey(p) && sectorControl?.IsSkipped(p.Sector) != true).ToArray();
-            if (pending.Length == 0) break;
-            var keyCount = Math.Max(1, MifareKeyCheckBatchLimit / Math.Min(pending.Length, MifareKeyCheckBatchLimit));
+            var rawPending = pairs.Where(p => !result.ContainsKey(p));
+            var pending = (sectorControl is null ? rawPending : sectorControl.OrderPairs(rawPending)).ToList();
+            if (pending.Count == 0) break;
+            var keyCount = Math.Max(1, MifareKeyCheckBatchLimit / Math.Min(pending.Count, MifareKeyCheckBatchLimit));
             var chunk = dictionary.Skip(checkedKeys).Take(keyCount).ToArray();
             var pairLimit = MifareKeyCheckBatchLimit / chunk.Length;
             var next = 0;
-            while (next < pending.Length)
+            while (next < pending.Count)
             {
                 ct.ThrowIfCancellationRequested();
                 var attempted = new List<(int Sector, MfKeyType Type)>();
-                while (next < pending.Length)
+                while (next < pending.Count)
                 {
                     var pair = pending[next];
-                    if (result.ContainsKey(pair) || sectorControl?.IsSkipped(pair.Sector) == true) { next++; continue; }
+                    if (result.ContainsKey(pair)) { next++; continue; }
                     // Firmware walks the mask in ascending order. End the request before a wrap/shuffle.
                     if (attempted.Count > 0 && (attempted.Count == pairLimit || BitOf(pair) < BitOf(attempted[^1]))) break;
                     attempted.Add(pair);
@@ -791,6 +792,21 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                         }
                 }
                 if (stopAfterFirstKey && result.Count > 0) return result;
+                if (sectorScope?.Canceled == true && next < pending.Count)
+                {
+                    var skippedSector = attemptedPairs[0].Sector;
+                    var deferred = new List<(int Sector, MfKeyType Type)>();
+                    for (var i = next; i < pending.Count;)
+                    {
+                        if (pending[i].Sector == skippedSector)
+                        {
+                            deferred.Add(pending[i]);
+                            pending.RemoveAt(i);
+                        }
+                        else i++;
+                    }
+                    pending.AddRange(deferred);
+                }
             }
             checkedKeys += chunk.Length;
             keysChecked?.Report(checkedKeys);

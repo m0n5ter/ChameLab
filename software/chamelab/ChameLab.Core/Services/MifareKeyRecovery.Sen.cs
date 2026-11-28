@@ -31,7 +31,7 @@ public sealed partial class MifareKeyRecovery
                 // Finish a cheap prepared path before acquiring new nonces for
                 // another family. In particular, the hidden RF08S sector can
                 // unlock the remaining pairs after the first global reuse hit.
-                var next = planner.Next(session, s => !_sectors.IsSkipped(s));
+                var next = planner.Next(session);
                 if (next is not null && planner.Cost(next) <= 8) return false;
             }
             replanRequested = await replanAfterSeed();
@@ -155,14 +155,14 @@ public sealed partial class MifareKeyRecovery
         var dictionaryId = Convert.ToHexString(digest.GetHashAndReset());
         var matchesByNonce = new Dictionary<NestedNonce, IReadOnlyList<ulong>>();
 
-        async Task<bool> Check(int sector, MfKeyType type, IReadOnlyList<ulong> candidates)
+        async Task<(bool Completed, bool Found)> Check(int sector, MfKeyType type, IReadOnlyList<ulong> candidates)
         {
             var found = false;
-            await _sectors.RunAsync(sector, ct, async token =>
+            var completed = await _sectors.RunAsync(sector, ct, async token =>
             {
                 found = await CheckCore(sector, type, candidates, token);
             });
-            return found;
+            return (completed, found);
         }
         async Task<bool> CheckCore(int sector, MfKeyType type, IReadOnlyList<ulong> candidates, CancellationToken token)
         {
@@ -198,11 +198,16 @@ public sealed partial class MifareKeyRecovery
 
         // Only the user's selected dictionary is used; manual SEN supplies none.
         if (values.Length > 0)
-            foreach (var s in targets)
+        {
+            using var dictPass = _sectors.EnterPass(targets.Where(s =>
+                Known(s, MfKeyType.A) is null || Known(s, MfKeyType.B) is null));
+            while (dictPass.TryNext(out var s))
+            {
+                var skipped = false;
                 foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
                 {
-                    if (_sectors.IsSkipped(s) || Known(s, type) is not null || session.SenDictionaries.Contains((s, type, dictionaryId))) continue;
-                    await _sectors.RunAsync(s, ct, async token =>
+                    if (Known(s, type) is not null || session.SenDictionaries.Contains((s, type, dictionaryId))) continue;
+                    var completed = await _sectors.RunAsync(s, ct, async token =>
                     {
                         var nonce = Nonce(s, type);
                         if (!matchesByNonce.TryGetValue(nonce, out var matches))
@@ -216,70 +221,91 @@ public sealed partial class MifareKeyRecovery
                             }
                             matchesByNonce[nonce] = matches = found;
                         }
-                        await Check(s, type, matches);
-                        if (!_sectors.IsSkipped(s)) session.SenDictionaries.Add((s, type, dictionaryId));
+                        await CheckCore(s, type, matches, token);
                     });
+                    dictPass.CompleteWhere(sec => Known(sec, MfKeyType.A) is not null && Known(sec, MfKeyType.B) is not null);
+                    if (!completed) { skipped = true; break; }
+                    session.SenDictionaries.Add((s, type, dictionaryId));
                     if (Complete() || await Replan()) return;
                 }
+                if (!skipped) dictPass.Complete(s);
+            }
+        }
 
         if (Complete()) return;
         if (await Replan()) return;
 
         planner = new SenRecoveryPlanner();
-        foreach (var s in targets)
-        {
-            var prepared = await _sectors.RunAsync(s, ct, async token =>
+        bool NeedsPrep(int s) => new[] { MfKeyType.A, MfKeyType.B }.Any(type =>
+                Known(s, type) is null && !session.SenExhausted.Contains((s, type)) && !session.SenCandidates.ContainsKey((s, type)))
+            || (Known(s, MfKeyType.A) is null && Known(s, MfKeyType.B) is null && !session.SenPrepared.Contains(s));
+        foreach (var s in targets.Where(s => !NeedsPrep(s)))
+            foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
             {
-                foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
+                var keys = Known(s, type) is null && !session.SenExhausted.Contains((s, type))
+                    ? session.SenCandidates.GetValueOrDefault((s, type), [])
+                    : [];
+                planner.Add(new(s, type, Nonce(s, type), keys) { KnownKey = Known(s, type) });
+            }
+        using (var prepPass = _sectors.EnterPass(targets.Where(NeedsPrep)))
+        {
+            while (prepPass.TryNext(out var s))
+            {
+                var prepared = await _sectors.RunAsync(s, ct, async token =>
                 {
-                    token.ThrowIfCancellationRequested();
-                    var nonce = Nonce(s, type);
-                    IReadOnlyList<ulong> keys = [];
-                    if (Known(s, type) is null && !session.SenExhausted.Contains((s, type)))
+                    foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
                     {
-                        if (!session.SenCandidates.TryGetValue((s, type), out keys!))
+                        token.ThrowIfCancellationRequested();
+                        var nonce = Nonce(s, type);
+                        IReadOnlyList<ulong> keys = [];
+                        if (Known(s, type) is null && !session.SenExhausted.Contains((s, type)))
                         {
-                            progress?.Report(new(Strings.Recovery_CalcStaticEnc, s, type, KeyMark.Checking));
-                            keys = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.StaticEncryptedNested)
-                                { Uid = capture.Uid, Nonces = [nonce] }, token);
-                            session.SenCandidates[(s, type)] = keys;
+                            if (!session.SenCandidates.TryGetValue((s, type), out keys!))
+                            {
+                                progress?.Report(new(Strings.Recovery_CalcStaticEnc, s, type, KeyMark.Checking));
+                                keys = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.StaticEncryptedNested)
+                                    { Uid = capture.Uid, Nonces = [nonce] }, token);
+                                session.SenCandidates[(s, type)] = keys;
+                            }
                         }
+                        planner.Add(new(s, type, nonce, keys) { KnownKey = Known(s, type) });
                     }
-                    planner.Add(new(s, type, nonce, keys) { KnownKey = Known(s, type) });
-                }
-                var a = planner.Get(s, MfKeyType.A)!;
-                var b = planner.Get(s, MfKeyType.B)!;
-                if (a.KnownKey is null && b.KnownKey is null && !session.SenPrepared.Contains(s))
-                {
-                    var orderedA = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.OrderStaticEncrypted)
-                        { Nonces = [a.Nonce, b.Nonce], Keys = a.Keys.ToArray(), OtherKeys = b.Keys.ToArray(), PreferredKeys = values }, token);
-                    var orderedB = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.OrderStaticEncrypted)
-                        { Nonces = [b.Nonce, a.Nonce], Keys = b.Keys.ToArray(), OtherKeys = a.Keys.ToArray(), PreferredKeys = values }, token);
-                    if (s == 32) orderedB = orderedB.Order().ToArray(); // fm11_prioritize_0000_prefix
-                    planner.ReplaceKeys(a, orderedA);
-                    planner.ReplaceKeys(b, orderedB);
-                    session.SenCandidates[(s, MfKeyType.A)] = orderedA;
-                    session.SenCandidates[(s, MfKeyType.B)] = orderedB;
-                    session.SenPrepared.Add(s);
-                }
-            });
-            if (!prepared)
-                foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
-                    planner.Add(new(s, type, Nonce(s, type), []) { KnownKey = Known(s, type) });
+                    var a = planner.Get(s, MfKeyType.A)!;
+                    var b = planner.Get(s, MfKeyType.B)!;
+                    if (a.KnownKey is null && b.KnownKey is null && !session.SenPrepared.Contains(s))
+                    {
+                        var orderedA = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.OrderStaticEncrypted)
+                            { Nonces = [a.Nonce, b.Nonce], Keys = a.Keys.ToArray(), OtherKeys = b.Keys.ToArray(), PreferredKeys = values }, token);
+                        var orderedB = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.OrderStaticEncrypted)
+                            { Nonces = [b.Nonce, a.Nonce], Keys = b.Keys.ToArray(), OtherKeys = a.Keys.ToArray(), PreferredKeys = values }, token);
+                        if (s == 32) orderedB = orderedB.Order().ToArray(); // fm11_prioritize_0000_prefix
+                        planner.ReplaceKeys(a, orderedA);
+                        planner.ReplaceKeys(b, orderedB);
+                        session.SenCandidates[(s, MfKeyType.A)] = orderedA;
+                        session.SenCandidates[(s, MfKeyType.B)] = orderedB;
+                        session.SenPrepared.Add(s);
+                    }
+                });
+                if (prepared) prepPass.Complete(s);
+            }
         }
 
         // All lists participate, including later sectors and the hidden sector.
         var propagated = new HashSet<ulong>();
         var priority = planner.PrioritizeGlobal();
-        foreach (var p in planner.Paths.Where(p => p.KnownKey is null && !_sectors.IsSkipped(p.Sector)))
+        foreach (var p in planner.Paths.Where(p => p.KnownKey is null))
             session.SenCandidates[(p.Sector, p.Type)] = p.Keys;
+        using var senPass = _sectors.EnterPass(targets.Where(s => Known(s, MfKeyType.A) is null || Known(s, MfKeyType.B) is null));
+        void PruneSenPass() => senPass.CompleteWhere(s =>
+            (Known(s, MfKeyType.A) is not null || planner.Get(s, MfKeyType.A)?.Keys.Count is not > 0 || session.SenExhausted.Contains((s, MfKeyType.A)))
+            && (Known(s, MfKeyType.B) is not null || planner.Get(s, MfKeyType.B)?.Keys.Count is not > 0 || session.SenExhausted.Contains((s, MfKeyType.B))));
         async Task CheckGlobal(IReadOnlyList<ulong> keys, bool mayReplan = true)
         {
             while (keys.Count > 0)
             {
-                var wanted = Enumerable.Range(0, dump.SectorCount)
+                var wanted = senPass.Snapshot().Where(s => s < dump.SectorCount)
                     .SelectMany(s => new[] { (Sector: s, Type: MfKeyType.A), (Sector: s, Type: MfKeyType.B) })
-                    .Where(p => Known(p.Sector, p.Type) is null && !_sectors.IsSkipped(p.Sector)).ToArray();
+                    .Where(p => Known(p.Sector, p.Type) is null).ToArray();
                 if (wanted.Length == 0) return;
                 var remaining = keys.Where(k => wanted.Any(p => !session.Rejected.Contains(
                     (MifareClassic.SectorFirstBlock(p.Sector), p.Type, k)))).ToArray();
@@ -296,6 +322,7 @@ public sealed partial class MifareKeyRecovery
                         onFound: (p, key) => Store(p.Sector, p.Type, key), ct: ct, session: session,
                         stopAfterFirstKey: replanAfterSeed is not null, sectorControl: _sectors);
                     await spread();
+                    PruneSenPass();
                     if (Complete() || mayReplan && await Replan()) return;
                     // Manual SEN completes its whole pass. Auto may stop a pass
                     // after a hit; if no other family applies, continue its tail.
@@ -303,9 +330,33 @@ public sealed partial class MifareKeyRecovery
                 }
                 else
                 {
-                    foreach (var p in wanted)
+                    var queue = new Queue<(int Sector, MfKeyType Type)>(wanted);
+                    while (queue.Count > 0)
                     {
-                        if (Known(p.Sector, p.Type) is null) await Check(p.Sector, p.Type, remaining);
+                        var p = queue.Dequeue();
+                        if (Known(p.Sector, p.Type) is not null) continue;
+                        var (completed, _) = await Check(p.Sector, p.Type, remaining);
+                        PruneSenPass();
+                        if (!completed)
+                        {
+                            queue.Enqueue(p);
+                            var rest = queue.Count - 1;
+                            for (var i = 0; i < rest; i++)
+                            {
+                                var other = queue.Dequeue();
+                                queue.Enqueue(other);
+                            }
+                            // Move any paired key for the same skipped sector behind the rest.
+                            var count = queue.Count;
+                            var same = new List<(int Sector, MfKeyType Type)>();
+                            for (var i = 0; i < count; i++)
+                            {
+                                var item = queue.Dequeue();
+                                if (item.Sector == p.Sector) same.Add(item);
+                                else queue.Enqueue(item);
+                            }
+                            foreach (var item in same) queue.Enqueue(item);
+                        }
                         if (Complete() || replanRequested) return;
                     }
                     return;
@@ -324,6 +375,7 @@ public sealed partial class MifareKeyRecovery
             while (true)
             {
                 planner.UpdateKnown(Known);
+                PruneSenPass();
                 var known = planner.Paths.Where(p => p.KnownKey is not null).Select(p => p.KnownKey!.Value)
                     .Distinct().Where(k => !propagated.Contains(k)).ToArray();
                 if (known.Length == 0) break;
@@ -332,22 +384,27 @@ public sealed partial class MifareKeyRecovery
                     propagated.Add(key);
                     await CheckGlobal([key], mayReplan: false);
                     if (Complete() || replanRequested) return;
-                    foreach (var p in planner.Paths.Where(p => Known(p.Sector, p.Type) is null && !_sectors.IsSkipped(p.Sector) && p.Keys.Contains(key)).ToArray())
+                    foreach (var p in _sectors.OrderSectors(planner.Paths.Where(p => Known(p.Sector, p.Type) is null && p.Keys.Contains(key)).Select(p => p.Sector))
+                        .SelectMany(s => planner.Paths.Where(p => p.Sector == s && Known(p.Sector, p.Type) is null && p.Keys.Contains(key)).ToArray()))
                         await Check(p.Sector, p.Type, [key]);
                     // Small edits to a reused key are cheap to test offline.
                     // Only neighbors already present in vetted SEN lists reach
                     // RF verification; no unselected dictionary is introduced.
                     var neighbors = Enumerable.Range(0, 48).Select(bit => key ^ (1UL << bit)).ToHashSet();
-                    foreach (var p in planner.Paths.Where(p => Known(p.Sector, p.Type) is null && !_sectors.IsSkipped(p.Sector)).ToArray())
+                    foreach (var s in _sectors.OrderSectors(planner.Paths.Where(p => Known(p.Sector, p.Type) is null).Select(p => p.Sector)))
                     {
-                        var hints = p.Keys.Where(neighbors.Contains).ToArray();
-                        if (hints.Length > 0) await Check(p.Sector, p.Type, hints);
-                        if (Complete()) return;
+                        foreach (var p in planner.Paths.Where(p => p.Sector == s && Known(p.Sector, p.Type) is null).ToArray())
+                        {
+                            var hints = p.Keys.Where(neighbors.Contains).ToArray();
+                            if (hints.Length > 0) await Check(p.Sector, p.Type, hints);
+                            if (Complete()) return;
+                        }
                     }
                 }
             }
             planner.UpdateKnown(Known);
-            foreach (var p in planner.Paths.Where(p => p.KnownKey is null && !_sectors.IsSkipped(p.Sector)).ToArray())
+            PruneSenPass();
+            foreach (var p in planner.Paths.Where(p => p.KnownKey is null).ToArray())
             {
                 var other = planner.Get(p.Sector, p.Type == MfKeyType.A ? MfKeyType.B : MfKeyType.A)!;
                 if (other.KnownKey is not { } key) continue;
@@ -374,14 +431,18 @@ public sealed partial class MifareKeyRecovery
             // The hidden sector helps recovery; reading a normal dump does not
             // require exhausting its keys after every visible key is confirmed.
             if (Complete() || replanRequested) return;
-            var best = planner.Next(session, s => !_sectors.IsSkipped(s));
+            planner.UpdateKnown(Known);
+            PruneSenPass();
+            var best = planner.Next(session, senPass.DeferCount);
             if (best is null) break;
-            if (await Check(best.Sector, best.Type, best.Keys))
+            var (completed, found) = await Check(best.Sector, best.Type, best.Keys);
+            if (!completed) continue;
+            if (found)
             {
                 await Cascade();
                 if (Complete() || await Replan()) return;
             }
-            else if (!_sectors.IsSkipped(best.Sector)) session.SenExhausted.Add((best.Sector, best.Type));
+            else session.SenExhausted.Add((best.Sector, best.Type));
         }
     }
 

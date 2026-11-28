@@ -29,16 +29,26 @@ public sealed partial class MifareKeyRecovery
         var rejected = session.Rejected;
         bool HasSeed() => FirstKnownKey(dump) is not null;
         int Missing() => dump.KeyA.Concat(dump.KeyB).Count(k => k is null);
+        var sectorOrder = (options ?? new()).GetSectorOrder(dump.SectorCount);
+        _sectors.SeedOrder(sectorOrder);
+        using var autoPass = _sectors.EnterPass(sectorOrder
+            .Where(s => dump.KeyA[s] is null || dump.KeyB[s] is null));
         void Store(int sector, MfKeyType type, byte[] key)
         {
             (type == MfKeyType.A ? dump.KeyA : dump.KeyB)[sector] = key;
+            if (dump.KeyA[sector] is not null && dump.KeyB[sector] is not null)
+                autoPass.Complete(sector);
             knownKeys?.RememberPosition(dump.Uid, sector, type, key, MifareClassic.ToSlotTagType(dump.Type));
             progress?.Report(new(Strings.Recovery_FoundKey, sector, type, KeyMark.Found, key));
         }
         var dictionaryProgress = new AutoDictionaryProgress(p =>
         {
             if (p.Phase == MifareKeyPhase.Found && p.Key is { } key)
+            {
+                if (dump.KeyA[p.Sector] is not null && dump.KeyB[p.Sector] is not null)
+                    autoPass.Complete(p.Sector);
                 knownKeys?.RememberPosition(dump.Uid, p.Sector, p.KeyType, key, MifareClassic.ToSlotTagType(dump.Type));
+            }
             progress?.Report(new(p.Phase == MifareKeyPhase.Found ? Strings.Common_DictKeyFound
                     : Strings.Common_CheckingDictKeys, p.Sector, p.KeyType,
                 p.Phase == MifareKeyPhase.Found ? KeyMark.Found
@@ -55,6 +65,7 @@ public sealed partial class MifareKeyRecovery
             await ReadableKeysBAsync(dump, Store, session, ct);
             await SpreadKeysAsync(dump, Store, progress, rejected, ct, session);
             await ReadableKeysBAsync(dump, Store, session, ct);
+            autoPass.CompleteWhere(s => dump.KeyA[s] is not null && dump.KeyB[s] is not null);
         }
         void Choosing(string method) => progress?.Report(new(Strings.AutoRecovery_Choosing,
             Detail: string.Format(Strings.AutoRecovery_NextMethod, method)));
@@ -209,9 +220,9 @@ public sealed partial class MifareKeyRecovery
             if (key is null) return;
             var value = KeyValue(key);
             checkedThisPass.Add(value);
-            var pending = Enumerable.Range(0, dump.SectorCount)
+            var pending = _sectors.OrderSectors(Enumerable.Range(0, dump.SectorCount))
                 .SelectMany(s => new[] { (Sector: s, Type: MfKeyType.A), (Sector: s, Type: MfKeyType.B) })
-                .Where(p => !Known(p.Sector, p.Type) && !_sectors.IsSkipped(p.Sector) &&
+                .Where(p => !Known(p.Sector, p.Type) &&
                     !rejected.Contains((MifareClassic.SectorTrailerBlock(p.Sector), p.Type, value))).ToArray();
             if (pending.Length == 0) continue;
             if (batch)
@@ -226,22 +237,26 @@ public sealed partial class MifareKeyRecovery
                         foreach (var p in pairs)
                             progress?.Report(new(Strings.AutoRecovery_Reusing, p.Sector, p.Type, KeyMark.Checking));
                     });
-                    foreach (var p in pending.Where(p => !Known(p.Sector, p.Type) && !_sectors.IsSkipped(p.Sector)))
-                        rejected.Add((MifareClassic.SectorTrailerBlock(p.Sector), p.Type, value));
+                    if (session is null)
+                        foreach (var p in pending.Where(p => !Known(p.Sector, p.Type)))
+                            rejected.Add((MifareClassic.SectorTrailerBlock(p.Sector), p.Type, value));
                     continue;
                 }
                 catch (NotSupportedException) { batch = false; }
                 catch (ChameleonException ex) when (ex.Status != Status.HfTagNo) { batch = false; }
             }
-            foreach (var p in pending)
+            var queue = new Queue<(int Sector, MfKeyType Type)>(pending);
+            while (queue.Count > 0)
             {
-                if (Known(p.Sector, p.Type) || _sectors.IsSkipped(p.Sector)) continue;
-                await _sectors.RunAsync(p.Sector, ct, async token =>
+                var p = queue.Dequeue();
+                if (Known(p.Sector, p.Type)) continue;
+                var completed = await _sectors.RunAsync(p.Sector, ct, async token =>
                 {
                     progress?.Report(new(Strings.AutoRecovery_Reusing, p.Sector, p.Type, KeyMark.Checking));
                     if (await TryAuthAsync(MifareClassic.SectorTrailerBlock(p.Sector), p.Type, key, token, rejected, session))
                         store(p.Sector, p.Type, key);
                 });
+                if (!completed) queue.Enqueue(p);
             }
         }
     }

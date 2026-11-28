@@ -19,30 +19,46 @@ public sealed partial class ChameleonClient
         ct.ThrowIfCancellationRequested();
         if (SeedFound()) return;
         var dictionary = keyDict.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).ToArray();
-        var sectors = options.GetSectorOrder(dump.SectorCount).Where(s => !onlyMissingData || !Enumerable
-            .Range(MifareClassic.SectorFirstBlock(s), MifareClassic.BlocksInSector(s))
-            .All(b => dump.GetBlock(b) is { Length: 16 })).ToArray();
+        var sectors = options.GetSectorOrder(dump.SectorCount).Where(s =>
+            (dump.KeyA[s] is null || dump.KeyB[s] is null) &&
+            (!onlyMissingData || !Enumerable
+                .Range(MifareClassic.SectorFirstBlock(s), MifareClassic.BlocksInSector(s))
+                .All(b => dump.GetBlock(b) is { Length: 16 }))).ToArray();
+        if (sectors.Length == 0) return;
+        using var pass = control.EnterPass(sectors);
         byte[]? Known((int Sector, MfKeyType Type) pair) =>
             pair.Type == MfKeyType.A ? dump.KeyA[pair.Sector] : dump.KeyB[pair.Sector];
-        (int Sector, MfKeyType Type)[] Pending() => sectors
+        (int Sector, MfKeyType Type)[] Pending() => pass.Snapshot()
             .SelectMany(s => new[] { (Sector: s, Type: MfKeyType.A), (Sector: s, Type: MfKeyType.B) })
-            .Where(p => Known(p) is null && !control.IsSkipped(p.Sector)).ToArray();
+            .Where(p => Known(p) is null).ToArray();
         void Found((int Sector, MfKeyType Type) pair, byte[] key)
         {
             if (Known(pair) is not null) return;
             if (pair.Type == MfKeyType.A) dump.KeyA[pair.Sector] = key;
             else dump.KeyB[pair.Sector] = key;
+            if (dump.KeyA[pair.Sector] is not null && dump.KeyB[pair.Sector] is not null)
+                pass.Complete(pair.Sector);
             progress?.Report(new(pair.Sector, pair.Type, MifareKeyPhase.Found, 0, 0, key));
         }
         async Task Singles()
         {
-            foreach (var s in sectors)
+            var finishedPairs = new HashSet<(int Sector, MfKeyType Type)>();
+            while (pass.TryNext(out var s))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (SeedFound()) return;
+                if (Known((s, MfKeyType.A)) is not null && Known((s, MfKeyType.B)) is not null)
+                {
+                    pass.Complete(s);
+                    continue;
+                }
+                var skipped = false;
                 foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
                 {
                     ct.ThrowIfCancellationRequested();
                     if (SeedFound()) return;
-                    if (control.IsSkipped(s)) continue;
-                    await control.RunAsync(s, ct, async token =>
+                    if (Known((s, type)) is not null || finishedPairs.Contains((s, type))) continue;
+                    var completed = await control.RunAsync(s, ct, async token =>
                     {
                         if (type == MfKeyType.B && options.Session is { } session && dump.KeyA[s] is { } a
                             && dump.KeyB[s] is null && !session.TrailersChecked.Contains(s))
@@ -70,7 +86,13 @@ public sealed partial class ChameleonClient
                             else dump.KeyB[s] = key;
                         }
                     });
+                    if (!completed) { skipped = true; break; }
+                    finishedPairs.Add((s, type));
+                    if (Known((s, MfKeyType.A)) is not null && Known((s, MfKeyType.B)) is not null)
+                        pass.Complete(s);
                 }
+                if (!skipped) pass.Complete(s);
+            }
         }
 
         if (options.Method == MifareKeySearchMethod.SingleKey || !await SupportsBatchKeyCheckAsync(ct))
@@ -95,6 +117,7 @@ public sealed partial class ChameleonClient
         async Task BatchInOrder(IReadOnlyList<byte[]> keys, int dictionaryDone = 0)
         {
             if (keys.Count == 0) return;
+            var deferredSectors = new HashSet<int>();
             foreach (var run in Runs(Pending()))
             {
                 ct.ThrowIfCancellationRequested();
@@ -102,7 +125,7 @@ public sealed partial class ChameleonClient
                 // Only combine adjacent pairs. GroupBy would move a later sector ahead of an
                 // intervening sector when their retained rejection lists differ.
                 var groups = new List<(string Keys, List<(int Sector, MfKeyType Type)> Pairs)>();
-                foreach (var pair in run.Where(p => Known(p) is null && !control.IsSkipped(p.Sector)))
+                foreach (var pair in run.Where(p => Known(p) is null && !deferredSectors.Contains(p.Sector)))
                 {
                     var signature = string.Join(",", keys.Where(k => options.Session?.Rejected.Contains(
                         (MifareClassic.SectorTrailerBlock(pair.Sector), pair.Type, MifareRecoverySession.Value(k))) != true)
@@ -115,7 +138,10 @@ public sealed partial class ChameleonClient
                     if (SeedFound()) return;
                     var candidates = group.Keys.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Convert.FromHexString).ToArray();
                     if (candidates.Length == 0) continue;
-                    await CheckMifareKeysOfSectorsAsync(group.Pairs.Where(p => Known(p) is null && !control.IsSkipped(p.Sector)).ToArray(),
+                    var activePairs = group.Pairs.Where(p => Known(p) is null && !deferredSectors.Contains(p.Sector)).ToArray();
+                    if (activePairs.Length == 0) continue;
+                    var before = control.SkipVersion;
+                    await CheckMifareKeysOfSectorsAsync(activePairs,
                         candidates, onFound: Found, ct: ct, stopAfterFirstKey: options.StopAfterFirstKey,
                         session: options.Session, sectorControl: control, onChecking: (pairs, done) =>
                         {
@@ -123,6 +149,8 @@ public sealed partial class ChameleonClient
                                 progress?.Report(new(pair.Sector, pair.Type, MifareKeyPhase.Searching,
                                     dictionaryDone + done, dictionary.Length, null));
                         });
+                    if (control.SkipVersion != before)
+                        deferredSectors.Add(activePairs[0].Sector);
                 }
             }
             foreach (var key in keys) reused.Add(Convert.ToHexString(key));
@@ -146,14 +174,23 @@ public sealed partial class ChameleonClient
             await ReuseFoundKeys();
             if (options.Method == MifareKeySearchMethod.OneSector)
             {
-                foreach (var s in sectors)
+                var finishedPairs = new HashSet<(int Sector, MfKeyType Type)>();
+                while (pass.TryNext(out var s))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (SeedFound()) return;
+                    if (Known((s, MfKeyType.A)) is not null && Known((s, MfKeyType.B)) is not null)
+                    {
+                        pass.Complete(s);
+                        continue;
+                    }
+                    var skipped = false;
                     foreach (var type in new[] { MfKeyType.A, MfKeyType.B })
                     {
                         ct.ThrowIfCancellationRequested();
                         if (SeedFound()) return;
-                        if (Known((s, type)) is not null) continue;
-                        if (control.IsSkipped(s)) continue;
-                        await control.RunAsync(s, ct, async token =>
+                        if (Known((s, type)) is not null || finishedPairs.Contains((s, type))) continue;
+                        var completed = await control.RunAsync(s, ct, async token =>
                         {
                             var candidates = dictionary.Where(k => !reused.Contains(Convert.ToHexString(k)) && options.Session?.Rejected
                                 .Contains((MifareClassic.SectorTrailerBlock(s), type, MifareRecoverySession.Value(k))) != true).ToArray();
@@ -169,7 +206,11 @@ public sealed partial class ChameleonClient
                         });
                         if (SeedFound()) return;
                         await ReuseFoundKeys();
+                        if (!completed) { skipped = true; break; }
+                        finishedPairs.Add((s, type));
                     }
+                    if (!skipped) pass.Complete(s);
+                }
             }
             else
             {
@@ -182,6 +223,30 @@ public sealed partial class ChameleonClient
                     if (SeedFound()) return;
                     done += chunk.Length;
                     await ReuseFoundKeys();
+                }
+                // A sector deferred mid-chunk when pairs were split across groups may still have untested keys.
+                while (Pending().Length > 0 && !SeedFound() && options.Session is { } session)
+                {
+                    var missed = false;
+                    foreach (var pair in Pending())
+                    {
+                        var missing = dictionary.Where(k => !session.Rejected
+                            .Contains((MifareClassic.SectorTrailerBlock(pair.Sector), pair.Type, MifareRecoverySession.Value(k)))).ToArray();
+                        if (missing.Length == 0) continue;
+                        missed = true;
+                        await CheckMifareKeysOfSectorsAsync([pair], missing.Take(MifareKeyCheckBatchLimit).ToArray(),
+                            onFound: Found, ct: ct, stopAfterFirstKey: options.StopAfterFirstKey,
+                            session: session, sectorControl: control,
+                            onChecking: (pairs, checkedCount) =>
+                            {
+                                foreach (var p in pairs)
+                                    progress?.Report(new(p.Sector, p.Type, MifareKeyPhase.Searching,
+                                        dictionary.Length - missing.Length + checkedCount, dictionary.Length, null));
+                            });
+                        await ReuseFoundKeys();
+                        break;
+                    }
+                    if (!missed) break;
                 }
                 foreach (var pair in Pending())
                     progress?.Report(new(pair.Sector, pair.Type, MifareKeyPhase.NotFound, dictionary.Length, dictionary.Length, null));

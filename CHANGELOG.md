@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: "Skip sector" during MIFARE key search and recovery attacks now moves the sector to the end of the queue instead of permanently skipping it (disabling the button on the last sector in the queue), and Auto and manual recovery attacks now honor the selected start sector and random sector order.
  - ChameLab: mobile Bluetooth discovery now requires a Chameleon device name instead of accepting the generic Nordic UART service, preventing unrelated BLE devices from appearing in the connection list.
  - ChameLab: Bluetooth connection timeouts now include a diagnostic stage code to distinguish connection, UART service discovery, RX/TX characteristic discovery, and notification setup failures.
  - Firmware v2.4.30-cl: fixed a device reboot when saving slots in reader mode (including clearing HF after closing `mfkey32` with an LF card still present); changing a slot's enable flag now leaves emulator hardware stopped until tag mode is entered.

@@ -11,8 +11,11 @@ public sealed partial class CardsViewModel
     private MifareSectorControl? _dumpSectorControl;
     public ICommand SkipSectorCommand { get; }
     public bool ShowSkipSector => _dumpCts is { IsCancellationRequested: false }
-        && _dumpSectorControl?.CurrentSector is >= 0;
-    public string SkipSectorTip => string.Format(Strings.Recovery_SkipSectorTip, _dumpSectorControl?.CurrentSector ?? -1);
+        && _dumpSectorControl is { HasActiveQueueOrSector: true };
+    public bool CanSkipSector => ShowSkipSector && _dumpSectorControl?.CanSkipCurrent == true;
+    public string SkipSectorTip => _dumpSectorControl?.CurrentSector is >= 0 and var sector
+        ? string.Format(Strings.Recovery_SkipSectorTip, sector)
+        : Strings.Recovery_SkipSector;
 
     private void BeginSectorControl()
     {
@@ -22,7 +25,7 @@ public sealed partial class CardsViewModel
 
     private void SkipSector()
     {
-        if (!ShowSkipSector || _dumpSectorControl is not { } control) return;
+        if (!CanSkipSector || _dumpSectorControl is not { } control) return;
         var sector = control.SkipCurrent();
         if (sector >= 0 && sector < DumpSectors.Count) DumpSectors[sector].StopSearch();
         RaiseDumpToolbar();
@@ -31,6 +34,7 @@ public sealed partial class CardsViewModel
     private void RefreshSkipSector()
     {
         this.RaisePropertyChanged(nameof(ShowSkipSector));
+        this.RaisePropertyChanged(nameof(CanSkipSector));
         this.RaisePropertyChanged(nameof(SkipSectorTip));
     }
 }

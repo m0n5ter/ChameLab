@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,9 +16,8 @@ public sealed partial class MifareKeyRecovery
     private async Task ReadableKeysBAsync(MifareDump dump, Action<int, MfKeyType, byte[]> store,
         MifareRecoverySession session, CancellationToken ct)
     {
-        for (var sector = 0; sector < dump.SectorCount; sector++)
+        foreach (var sector in _sectors.OrderSectors(Enumerable.Range(0, dump.SectorCount)))
         {
-            if (_sectors.IsSkipped(sector)) continue;
             if (dump.KeyA[sector] is not { } a || dump.KeyB[sector] is not null || session.TrailersChecked.Contains(sector)) continue;
             using var sectorScope = _sectors.Watch(sector);
             for (var attempt = 0; attempt < 2; attempt++)
@@ -43,10 +43,12 @@ public sealed partial class MifareKeyRecovery
         Action<int, MfKeyType, byte[]> store, IProgress<KeyRecoveryProgress>? progress, CancellationToken ct)
     {
         if (knownKeys is null) return;
-        foreach (var p in knownKeys.PositionsForUid(dump.Uid).Where(p => p.Sector < dump.SectorCount))
+        var queue = new Queue<KnownMifareKey>(
+            knownKeys.PositionsForUid(dump.Uid).Where(p => p.Sector < dump.SectorCount));
+        while (queue.Count > 0)
         {
+            var p = queue.Dequeue();
             if ((p.KeyType == MfKeyType.A ? dump.KeyA : dump.KeyB)[p.Sector] is not null) continue;
-            if (_sectors.IsSkipped(p.Sector)) continue;
             using var sectorScope = _sectors.Watch(p.Sector);
             progress?.Report(new(Strings.Recovery_CheckingPrevious, p.Sector, p.KeyType, KeyMark.Checking));
             if (await TryAuthAsync(MifareClassic.SectorTrailerBlock(p.Sector), p.KeyType, p.Key, ct, session.Rejected, session))
@@ -54,6 +56,8 @@ public sealed partial class MifareKeyRecovery
                 store(p.Sector, p.KeyType, p.Key);
                 if (p.KeyType == MfKeyType.A) await ReadableKeysBAsync(dump, store, session, ct);
             }
+            if (sectorScope.Canceled)
+                queue.Enqueue(p);
         }
         var saved = knownKeys.ForUid(dump.Uid);
         if (saved.Count == 0 || dump.KeyA.Concat(dump.KeyB).All(k => k is not null)) return;

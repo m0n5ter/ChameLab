@@ -546,25 +546,40 @@ public class KeyRecoveryPanelTests
         var cards = new CardsViewModel(new DeviceService([]), new CardLibrary(store), new DictionaryLibrary(store));
         IKeyRecoveryContext panel = write ? cards.WriteRecovery : cards;
         Assert.False(panel.ShowSkipSector);
+        Assert.False(panel.CanSkipSector);
         using var stop = new System.Threading.CancellationTokenSource();
         var control = new MifareSectorControl();
         var type = panel.GetType();
         type.GetField(write ? "_cts" : "_dumpCts", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, stop);
         type.GetField(write ? "_sectorControl" : "_dumpSectorControl", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(panel, control);
         panel.DumpSectors.Add(new DumpSectorRow(0));
+        panel.DumpSectors.Add(new DumpSectorRow(1));
         panel.DumpSectors[0].ApplyKey(new(0, MfKeyType.A, MifareKeyPhase.Found, 1, 10, new byte[6]));
         panel.DumpSectors[0].ApplyKey(new(0, MfKeyType.B, MifareKeyPhase.Searching, 1, 10, null));
-        using var scope = control.Watch(0);
-        type.GetMethod(write ? "Refresh" : "RaiseDumpToolbar", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!
-            .Invoke(panel, null);
+        using var pass = control.EnterPass([0, 1]);
+        var scope0 = control.Watch(0);
+        var refresh = type.GetMethod(write ? "Refresh" : "RaiseDumpToolbar", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!;
+        refresh.Invoke(panel, null);
         Assert.True(panel.ShowSkipSector);
+        Assert.True(panel.CanSkipSector);
         Assert.True(panel.SkipSectorCommand.CanExecute(null));
         panel.SkipSectorCommand.Execute(null);
-        Assert.True(control.IsSkipped(0));
+        Assert.True(control.IsDeferred(0));
         Assert.False(stop.IsCancellationRequested);
-        Assert.False(panel.ShowSkipSector);
+        Assert.True(panel.ShowSkipSector);
+        Assert.False(panel.CanSkipSector);
         Assert.Equal(KeyCellState.Found, panel.DumpSectors[0].KeyAState);
         Assert.Equal(KeyCellState.Unknown, panel.DumpSectors[0].KeyBState);
+        scope0.Dispose();
+
+        pass.Complete(1);
+        using var lastScope = control.Watch(0);
+        refresh.Invoke(panel, null);
+        Assert.False(control.IsDeferred(0));
+        Assert.True(panel.ShowSkipSector);
+        Assert.False(panel.CanSkipSector);
+        Assert.False(panel.SkipSectorCommand.CanExecute(null));
+
         panel.CancelDumpCommand.Execute(null);
         Assert.True(stop.IsCancellationRequested);
     }

@@ -72,7 +72,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         Mfkey32Command = ReactiveCommand.CreateFromTask(() => StartAsync(Mfkey32Async),
             this.WhenAnyValue(x => x.CanRunMfkey32));
         CancelDumpCommand = ReactiveCommand.Create(Cancel);
-        SkipSectorCommand = ReactiveCommand.Create(SkipSector, this.WhenAnyValue(x => x.ShowSkipSector));
+        SkipSectorCommand = ReactiveCommand.Create(SkipSector, this.WhenAnyValue(x => x.CanSkipSector));
     }
 
     private ICommand Attack(MifareRecoveryMethod method, IObservable<bool> availability) =>
@@ -92,12 +92,15 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public ICommand CancelDumpCommand { get; }
     public ICommand SkipSectorCommand { get; }
     public bool ShowSkipSector => _cts is { IsCancellationRequested: false } && !_writing && !_mfkey32
-        && _sectorControl?.CurrentSector is >= 0;
-    public string SkipSectorTip => string.Format(Strings.Recovery_SkipSectorTip, _sectorControl?.CurrentSector ?? -1);
+        && _sectorControl is { HasActiveQueueOrSector: true };
+    public bool CanSkipSector => ShowSkipSector && _sectorControl?.CanSkipCurrent == true;
+    public string SkipSectorTip => _sectorControl?.CurrentSector is >= 0 and var sector
+        ? string.Format(Strings.Recovery_SkipSectorTip, sector)
+        : Strings.Recovery_SkipSector;
 
     private void SkipSector()
     {
-        if (!ShowSkipSector || _sectorControl is not { } control) return;
+        if (!CanSkipSector || _sectorControl is not { } control) return;
         var sector = control.SkipCurrent();
         if (sector >= 0 && sector < DumpSectors.Count) DumpSectors[sector].StopSearch();
         Refresh();
@@ -428,7 +431,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         var progress = new CallbackProgress<KeyRecoveryProgress>(p => Dispatcher.UIThread.Post(() =>
         {
             if (version != _version) return;
-            if (_sectorControl?.IsSkipped(p.Sector) == true && p.Mark != KeyMark.Found) return;
+            if (_sectorControl?.IsDeferred(p.Sector) == true && p.Mark != KeyMark.Found) return;
             if (p.Prng is { } prng) _prng = prng;
             _progress = p.Status;
             _detail = p.Sector < 0 ? p.Detail
@@ -447,12 +450,13 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
             Refresh();
         }));
         var recovery = new MifareKeyRecovery(client, _hardnested, _dictionaries.KnownKeys, sectorControl: _sectorControl);
-        if (method is { } selected) await recovery.RecoverAsync(target, selected, progress, ct);
+        var searchOptions = KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _sectorControl };
+        if (method is { } selected) await recovery.RecoverAsync(target, selected, progress, ct, searchOptions);
         else
         {
             var keys = _sourceKeys().Concat(BuildKeyDictionary()).DistinctBy(Convert.ToHexString).ToArray();
             var result = await recovery.RecoverAutomaticallyAsync(target, keys, progress, ct,
-                KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _sectorControl },
+                searchOptions,
                 useKnownUidKeys: DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
             if (version == _version) _autoNotice = result.Message;
         }
@@ -490,7 +494,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public void ApplyKey(MifareKeyProgress p)
     {
         if (_writing) return;
-        if (_sectorControl?.IsSkipped(p.Sector) == true && p.Phase != MifareKeyPhase.Found) return;
+        if (_sectorControl?.IsDeferred(p.Sector) == true && p.Phase != MifareKeyPhase.Found) return;
         if (p.Sector < 0 || p.Sector >= DumpSectors.Count) return;
         DumpSectors[p.Sector].ApplyKey(p);
         if (_cts?.IsCancellationRequested == true) return;
@@ -519,6 +523,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     private void RefreshSkipSector()
     {
         this.RaisePropertyChanged(nameof(ShowSkipSector));
+        this.RaisePropertyChanged(nameof(CanSkipSector));
         this.RaisePropertyChanged(nameof(SkipSectorTip));
     }
     private static readonly string[] PresentationProperties = typeof(IKeyRecoveryContext).GetProperties()

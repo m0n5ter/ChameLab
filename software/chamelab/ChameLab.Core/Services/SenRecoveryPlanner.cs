@@ -54,17 +54,21 @@ internal sealed class SenRecoveryPlanner
         return path.Keys.Count;
     }
 
-    internal Path? Next(MifareRecoverySession session, Func<int, bool>? includeSector = null)
+    internal Path? Next(MifareRecoverySession session, Func<int, int>? deferCount = null)
     {
         Path? best = null;
+        var bestDefer = int.MaxValue;
         var bestCost = int.MaxValue;
         foreach (var path in Paths.OrderBy(p => p.Sector).ThenBy(p => p.Type))
         {
-            if (includeSector?.Invoke(path.Sector) == false || path.KnownKey is not null || path.Keys.Count == 0 || session.SenExhausted.Contains((path.Sector, path.Type))) continue;
+            if (path.KnownKey is not null || path.Keys.Count == 0 || session.SenExhausted.Contains((path.Sector, path.Type))) continue;
+            var defer = deferCount?.Invoke(path.Sector) ?? 0;
+            if (defer > bestDefer) continue;
             var cost = Cost(path);
-            if (path.Sector == 32 && path.Type == MfKeyType.B && best?.Sector == 32) cost = Math.Max(0, bestCost - 1);
-            if (best is null || cost < bestCost || cost == bestCost && path.Keys.Count < best.Keys.Count)
-            { best = path; bestCost = cost; }
+            if (defer == bestDefer && path.Sector == 32 && path.Type == MfKeyType.B && best?.Sector == 32)
+                cost = Math.Max(0, bestCost - 1);
+            if (best is null || defer < bestDefer || cost < bestCost || cost == bestCost && path.Keys.Count < best.Keys.Count)
+            { best = path; bestDefer = defer; bestCost = cost; }
         }
         return best;
     }

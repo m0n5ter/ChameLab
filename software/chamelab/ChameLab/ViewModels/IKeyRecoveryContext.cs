@@ -14,6 +14,7 @@ public interface IKeyRecoveryContext
     ICommand CancelDumpCommand { get; }
     ICommand SkipSectorCommand { get; }
     bool ShowSkipSector { get; }
+    bool CanSkipSector { get; }
     string SkipSectorTip { get; }
     ICommand AutoRecoveryCommand { get; }
     bool ShowAutoRecovery { get; }
