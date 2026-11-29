@@ -68,6 +68,7 @@ public static class KnownCardFamilies
         TagSpecificType.Pac => "PAC",
         TagSpecificType.Viking => "Viking",
         TagSpecificType.Jablotron => "Jablotron",
+        TagSpecificType.Indala => "Indala",
         TagSpecificType.Idteck => "IDTECK",
         _ => family switch
         {

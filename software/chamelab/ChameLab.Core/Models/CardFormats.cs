@@ -182,7 +182,7 @@ public static class CardTags
         t.IsMifareClassic()
         || t.UltralightPages() > 0
         || t is TagSpecificType.HidProx or TagSpecificType.IoProx or TagSpecificType.Viking
-             or TagSpecificType.Pac or TagSpecificType.Jablotron or TagSpecificType.Idteck or TagSpecificType.FarpointePyramid
+             or TagSpecificType.Pac or TagSpecificType.Jablotron or TagSpecificType.Indala or TagSpecificType.Idteck or TagSpecificType.FarpointePyramid
         || t.IsEm410x();
 
     /// <summary>Expected emulator-ID length for an LF tag type (0 = unknown / any).</summary>
@@ -196,6 +196,7 @@ public static class CardTags
         TagSpecificType.Viking => 4,
         TagSpecificType.Pac => 8,
         TagSpecificType.Jablotron => 5,
+        TagSpecificType.Indala => 8,
         TagSpecificType.Idteck => 8,
         TagSpecificType.FarpointePyramid => PyramidFrame.Length,
         _ => 0,

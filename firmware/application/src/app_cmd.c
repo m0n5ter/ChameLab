@@ -1118,12 +1118,20 @@ static data_frame_tx_t *cmd_processor_pyramid_scan(uint16_t cmd, uint16_t status
     return data_frame_make(cmd, STATUS_LF_TAG_OK, sizeof(card_data), card_data);
 }
 
-static data_frame_tx_t *cmd_processor_idteck_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *cmd_processor_psk1_scan(uint16_t cmd, uint16_t length, uint8_t (*scan_fn)(uint8_t *)) {
     if (length != 0) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     uint8_t card_data[8] = {0};
-    status = scan_idteck(card_data);
+    uint8_t status = scan_fn(card_data);
     return data_frame_make(cmd, status, status == STATUS_LF_TAG_OK ? sizeof(card_data) : 0,
                            status == STATUS_LF_TAG_OK ? card_data : NULL);
+}
+
+static data_frame_tx_t *cmd_processor_idteck_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_psk1_scan(cmd, length, scan_idteck);
+}
+
+static data_frame_tx_t *cmd_processor_indala_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_psk1_scan(cmd, length, scan_indala);
 }
 
 static data_frame_tx_t *cmd_processor_lf_auto_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1611,22 +1619,38 @@ static data_frame_tx_t *cmd_processor_ioprox_set_emu_id(uint16_t cmd, uint16_t s
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
-static data_frame_tx_t *cmd_processor_idteck_set_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    if (length != LF_IDTECK_TAG_ID_SIZE) {
+static data_frame_tx_t *cmd_processor_lf_set_emu_id_8(uint16_t cmd, tag_specific_type_t type, uint16_t length, uint8_t *data) {
+    if (length != 8) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    lf_replace_card(TAG_TYPE_IDTECK, data, LF_IDTECK_TAG_ID_SIZE);
+    lf_replace_card(type, data, 8);
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
-static data_frame_tx_t *cmd_processor_idteck_get_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *cmd_processor_lf_get_emu_id_8(uint16_t cmd, tag_specific_type_t type, uint8_t *data) {
     tag_slot_specific_type_t tag_types;
     tag_emulation_get_specific_types_by_slot(tag_emulation_get_slot(), &tag_types);
-    if (tag_types.tag_lf != TAG_TYPE_IDTECK) {
+    if (tag_types.tag_lf != type) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, data);
     }
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(TAG_TYPE_IDTECK);
-    return data_frame_make(cmd, STATUS_SUCCESS, LF_IDTECK_TAG_ID_SIZE, buffer->buffer);
+    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
+    return data_frame_make(cmd, STATUS_SUCCESS, 8, buffer->buffer);
+}
+
+static data_frame_tx_t *cmd_processor_idteck_set_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_lf_set_emu_id_8(cmd, TAG_TYPE_IDTECK, length, data);
+}
+
+static data_frame_tx_t *cmd_processor_idteck_get_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_lf_get_emu_id_8(cmd, TAG_TYPE_IDTECK, data);
+}
+
+static data_frame_tx_t *cmd_processor_indala_set_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_lf_set_emu_id_8(cmd, TAG_TYPE_INDALA, length, data);
+}
+
+static data_frame_tx_t *cmd_processor_indala_get_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_lf_get_emu_id_8(cmd, TAG_TYPE_INDALA, data);
 }
 
 static data_frame_tx_t *cmd_processor_seos_read_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1715,9 +1739,11 @@ static data_frame_tx_t *cmd_processor_seos_write_emu_keys(uint16_t cmd, uint16_t
 // T55xx clone is only available on Chameleon Ultra; the Lite firmware
 // has no LF reader hardware and does not compile the write_*_to_t55xx
 // helpers in lf_reader_main.c.
-static data_frame_tx_t *cmd_processor_idteck_write_to_t55xx(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *cmd_processor_psk1_write_to_t55xx(
+    uint16_t cmd, uint16_t length, uint8_t *data,
+    uint8_t (*write_fn)(uint8_t *, uint8_t *, uint8_t *, uint8_t)) {
     typedef struct {
-        uint8_t card_data[LF_IDTECK_TAG_ID_SIZE];
+        uint8_t card_data[8];
         uint8_t new_key[4];
         uint8_t old_keys[4];
     } PACKED payload_t;
@@ -1730,8 +1756,16 @@ static data_frame_tx_t *cmd_processor_idteck_write_to_t55xx(uint16_t cmd, uint16
     }
 
     uint8_t old_cnt = (length - offsetof(payload_t, old_keys)) / sizeof(payload->old_keys);
-    status = write_idteck_to_t55xx(payload->card_data, payload->new_key, payload->old_keys, old_cnt);
+    uint8_t status = write_fn(payload->card_data, payload->new_key, payload->old_keys, old_cnt);
     return data_frame_make(cmd, status, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_idteck_write_to_t55xx(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_psk1_write_to_t55xx(cmd, length, data, write_idteck_to_t55xx);
+}
+
+static data_frame_tx_t *cmd_processor_indala_write_to_t55xx(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return cmd_processor_psk1_write_to_t55xx(cmd, length, data, write_indala_to_t55xx);
 }
 #endif
 
@@ -3751,8 +3785,10 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_JABLOTRON_WRITE_TO_T55XX,     before_reader_run,           cmd_processor_jablotron_write_to_t55xx,      NULL                   },
     {    DATA_CMD_PYRAMID_SCAN,                 before_reader_run,           cmd_processor_pyramid_scan,                  NULL                   },
     {    DATA_CMD_IDTECK_SCAN,                  before_reader_run,           cmd_processor_idteck_scan,                   NULL                   },
+    {    DATA_CMD_INDALA_SCAN,                  before_reader_run,           cmd_processor_indala_scan,                   NULL                   },
     {    DATA_CMD_LF_AUTO_SCAN,                 before_reader_run,           cmd_processor_lf_auto_scan,                  NULL                   },
     {    DATA_CMD_IDTECK_WRITE_TO_T55XX,        before_reader_run,           cmd_processor_idteck_write_to_t55xx,         NULL                   },
+    {    DATA_CMD_INDALA_WRITE_TO_T55XX,        before_reader_run,           cmd_processor_indala_write_to_t55xx,         NULL                   },
     {    DATA_CMD_LF_T55XX_WRITE,               before_reader_run,           cmd_processor_lf_t55xx_write,                NULL                   },
     {    DATA_CMD_ADC_GENERIC_READ,             before_reader_run,           cmd_processor_generic_read,                  NULL                   },
 
@@ -3837,6 +3873,8 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_JABLOTRON_GET_EMU_ID,           NULL,                      cmd_processor_jablotron_get_emu_id,          NULL                   },
     {    DATA_CMD_IDTECK_SET_EMU_ID,              NULL,                      cmd_processor_idteck_set_emu_id,             NULL                   },
     {    DATA_CMD_IDTECK_GET_EMU_ID,              NULL,                      cmd_processor_idteck_get_emu_id,             NULL                   },
+    {    DATA_CMD_INDALA_SET_EMU_ID,              NULL,                      cmd_processor_indala_set_emu_id,             NULL                   },
+    {    DATA_CMD_INDALA_GET_EMU_ID,              NULL,                      cmd_processor_indala_get_emu_id,             NULL                   },
     {    DATA_CMD_PYRAMID_SET_EMU_ID,             NULL,                      cmd_processor_pyramid_set_emu_id,            NULL                   },
     {    DATA_CMD_PYRAMID_GET_EMU_ID,             NULL,                      cmd_processor_pyramid_get_emu_id,            NULL                   },
 

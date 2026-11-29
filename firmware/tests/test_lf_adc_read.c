@@ -12,6 +12,7 @@
 #include "protocols/ioprox.h"
 #include "protocols/pyramid.h"
 #include "protocols/idteck.h"
+#include "protocols/indala.h"
 #include "protocols/pac.h"
 
 static int16_t signal[64 * 128 * 6];
@@ -138,6 +139,17 @@ int main(int argc, char **argv) {
     assert(idteck_read(actual, 500));
     assert(memcmp(actual, idteck_id, sizeof(idteck_id)) == 0);
     assert(negatives > 0); // Signed PSK phase samples must survive the queue.
+
+    const uint8_t indala_id[] = {0xA0, 0x00, 0x00, 0x00, 0x87, 0xAE, 0x90, 0xE1};
+    signal_length = 32 * 64 * 4;
+    for (unsigned i = 0; i < signal_length; i++) {
+        unsigned bit = (i / 32) % 64;
+        unsigned value = (indala_id[bit / 8] >> (7 - bit % 8)) & 1;
+        signal[i] = ((i & 1) ^ value) ? 120 : -120;
+    }
+    assert(indala_read(actual, 500));
+    assert(memcmp(actual, indala_id, sizeof(indala_id)) == 0);
+    assert(negatives > 0);
 
     const uint8_t pac_id[8] = {'1', '2', '3', '4', 'A', 'B', '0', '0'};
     uint32_t pac_blocks[5];

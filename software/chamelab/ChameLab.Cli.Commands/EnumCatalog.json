@@ -155,12 +155,17 @@
     "IDTECK_GET_EMU_ID": 5013,
     "PYRAMID_SET_EMU_ID": 5900,
     "PYRAMID_GET_EMU_ID": 5901,
+    "INDALA_SET_EMU_ID": 5902,
+    "INDALA_GET_EMU_ID": 5903,
     "EM4X05_SCAN": 3030,
     "EM4X05_READSNIFF": 3032,
     "LF_SNIFF": 3031,
     "EM410X_WRITE_TO_EM4X05": 3034,
     "EM4X05_WRITE_WORD": 3035,
-    "EM4X05_READ_WORD": 3036
+    "EM4X05_READ_WORD": 3036,
+    "LF_AUTO_SCAN": 3037,
+    "INDALA_SCAN": 3038,
+    "INDALA_WRITE_TO_T55XX": 3039
   },
   "Status": {
     "HF_TAG_OK": 0,
@@ -220,6 +225,7 @@
     "HIDProx": 200,
     "ioProx": 201,
     "Pyramid": 202,
+    "Indala": 300,
     "IDTECK": 310,
     "TAG_TYPES_LF_END": 999,
     "MIFARE_Mini": 1000,

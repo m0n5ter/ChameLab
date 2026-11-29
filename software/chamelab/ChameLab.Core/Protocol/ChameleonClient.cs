@@ -1053,6 +1053,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Jablotron => (Command.JablotronScan, Array.Empty<byte>()),
             TagSpecificType.FarpointePyramid => (Command.PyramidScan, Array.Empty<byte>()),
             TagSpecificType.Idteck => (Command.IdteckScan, Array.Empty<byte>()),
+            TagSpecificType.Indala => (Command.IndalaScan, Array.Empty<byte>()),
             _ => throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, type.DisplayName())),
         };
 
@@ -1069,6 +1070,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     [
         TagSpecificType.Em410x, TagSpecificType.Viking, TagSpecificType.Jablotron, TagSpecificType.HidProx,
         TagSpecificType.IoProx, TagSpecificType.FarpointePyramid, TagSpecificType.Pac, TagSpecificType.Idteck,
+        TagSpecificType.Indala,
     ];
 
     /// <summary>
@@ -1099,7 +1101,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 return new LfScanResult(tag.Type, tag.Id);
             }
             catch (ChameleonException e) when (e.Status == Status.LfTagNoFound ||
-                (type == TagSpecificType.Idteck && e.Status is Status.InvalidCmd or Status.NotImplemented)) { }
+                (type is TagSpecificType.Idteck or TagSpecificType.Indala && e.Status is Status.InvalidCmd or Status.NotImplemented)) { }
         }
         throw new ChameleonException(string.Format(Strings.Device_NoLfTag, Status.LfTagNoFound.Describe()), Status.LfTagNoFound);
     }
@@ -1163,6 +1165,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Pac => Command.PacWriteToT55xx,
             TagSpecificType.Jablotron => Command.JablotronWriteToT55xx,
             TagSpecificType.Idteck => Command.IdteckWriteToT55xx,
+            TagSpecificType.Indala => Command.IndalaWriteToT55xx,
             TagSpecificType.FarpointePyramid => Command.LfT55xxWrite,
             _ => throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, type.DisplayName())),
         };
@@ -1729,6 +1732,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Pac => Command.PacSetEmuId,
             TagSpecificType.Jablotron => Command.JablotronSetEmuId,
             TagSpecificType.Idteck => Command.IdteckSetEmuId,
+            TagSpecificType.Indala => Command.IndalaSetEmuId,
             TagSpecificType.FarpointePyramid => Command.PyramidSetEmuId,
             _ => throw new NotSupportedException(string.Format(Strings.Device_CannotEmulate, type.DisplayName())),
         };
@@ -2147,6 +2151,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Pac => Command.PacGetEmuId,
             TagSpecificType.Jablotron => Command.JablotronGetEmuId,
             TagSpecificType.Idteck => Command.IdteckGetEmuId,
+            TagSpecificType.Indala => Command.IndalaGetEmuId,
             TagSpecificType.FarpointePyramid => Command.PyramidGetEmuId,
             _ => throw new NotSupportedException(string.Format(Strings.Device_CannotReadFromSlot, type.DisplayName())),
         };

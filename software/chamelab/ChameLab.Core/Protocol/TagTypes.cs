@@ -30,6 +30,7 @@ public enum TagSpecificType : ushort
     HidProx = 200,
     IoProx = 201,
     FarpointePyramid = 202,
+    Indala = 300,
     Idteck = 310,
     TagTypesLfEnd = 999,
 
@@ -74,6 +75,7 @@ public static class TagTypeExtensions
         TagSpecificType.Pac => "PAC / Stanley",
         TagSpecificType.Viking => "Viking",
         TagSpecificType.Jablotron => "Jablotron",
+        TagSpecificType.Indala => "Indala",
         TagSpecificType.Idteck => "IDTECK",
         TagSpecificType.MifareMini => "MIFARE Classic Mini",
         TagSpecificType.Mifare1024 => "MIFARE Classic 1K",
@@ -120,6 +122,7 @@ public static class TagTypeExtensions
         TagSpecificType.Pac => "PAC",
         TagSpecificType.Viking => "Viking",
         TagSpecificType.Jablotron => "Jablotron",
+        TagSpecificType.Indala => "Indala",
         TagSpecificType.Idteck => "IDTECK",
         TagSpecificType.Hf14a4 => "14A-4",
         TagSpecificType.Seos => "SEOS",

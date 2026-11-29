@@ -13,6 +13,7 @@
 #include "protocols/em410x.h"
 #include "protocols/hidprox.h"
 #include "protocols/idteck.h"
+#include "protocols/indala.h"
 #include "protocols/ioprox.h"
 #include "protocols/jablotron.h"
 #include "protocols/pac.h"
@@ -75,6 +76,7 @@ static const lf_tag_protocol_t m_lf_protocols[] = {
     {TAG_TYPE_PAC,               &pac,            LF_PAC_TAG_ID_SIZE},
     {TAG_TYPE_JABLOTRON,         &jablotron,      LF_JABLOTRON_TAG_ID_SIZE},
     {TAG_TYPE_IDTECK,            &idteck,         LF_IDTECK_TAG_ID_SIZE},
+    {TAG_TYPE_INDALA,            &indala,         LF_INDALA_TAG_ID_SIZE},
     {TAG_TYPE_FARPOINTE_PYRAMID, &pyramid,        LF_PYRAMID_TAG_ID_SIZE},
 };
 
@@ -558,6 +560,15 @@ bool lf_tag_idteck_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     uint8_t tag_id[LF_IDTECK_TAG_ID_SIZE] ALIGN_U32 = {
         0x49, 0x44, 0x54, 0x4B,   // "IDTK" preamble (MSB first)
         0xDE, 0xAD, 0xBE, 0xEF,   // default card data
+    };
+    return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
+}
+
+/** @brief Indala default frame: 32-bit preamble + 32-bit placeholder payload. */
+bool lf_tag_indala_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    uint8_t tag_id[LF_INDALA_TAG_ID_SIZE] ALIGN_U32 = {
+        0xA0, 0x00, 0x00, 0x00,   // 64-bit Indala preamble (MSB first)
+        0x80, 0x00, 0x00, 0x01,   // default card payload (bit 32 = 1)
     };
     return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
 }

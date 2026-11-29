@@ -109,6 +109,8 @@ public enum Command : ushort
     Em4x05WriteWord = 3035,
     Em4x05ReadWord = 3036,
     LfAutoScan = 3037,
+    IndalaScan = 3038,
+    IndalaWriteToT55xx = 3039,
 
     Mf1WriteEmuBlockData = 4000,
     Hf14aSetAntiCollData = 4001,
@@ -163,6 +165,8 @@ public enum Command : ushort
     // ChameLab-specific, numbered away from upstream's commands
     PyramidSetEmuId = 5900,
     PyramidGetEmuId = 5901,
+    IndalaSetEmuId = 5902,
+    IndalaGetEmuId = 5903,
     LfSetCycle = 5907,
     LfGetCycle = 5908,
     LfGetAllCycles = 5909,

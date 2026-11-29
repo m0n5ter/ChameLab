@@ -12,6 +12,7 @@
 #include "protocols/ioprox.h"
 #include "protocols/hidprox.h"
 #include "protocols/idteck.h"
+#include "protocols/indala.h"
 #include "protocols/t55xx.h"
 #include "protocols/jablotron.h"
 #include "protocols/pac.h"
@@ -131,6 +132,10 @@ uint8_t scan_idteck(uint8_t *data) {
     return idteck_read(data, g_timeout_readem_ms) ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND;
 }
 
+uint8_t scan_indala(uint8_t *data) {
+    return indala_read(data, g_timeout_readem_ms) ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND;
+}
+
 static bool read_hidprox_any(uint8_t *data, uint32_t timeout_ms) { return hidprox_read(data, 0, timeout_ms); }
 static bool read_ioprox_any(uint8_t *data, uint32_t timeout_ms) { return ioprox_read(data, 0, timeout_ms); }
 
@@ -156,6 +161,7 @@ static const lf_auto_reader_t lf_auto_readers[] = {
     { TAG_TYPE_FARPOINTE_PYRAMID,  16,     200, pyramid_read     },  // + 60 ms power cycle in the reader
     { TAG_TYPE_PAC,                8,      500, pac_read         },  // contiguous capture + coherent decoding, + 60 ms power cycle
     { TAG_TYPE_IDTECK,             8,      160, idteck_read      },  // two matching RF/32 PSK1 frames
+    { TAG_TYPE_INDALA,             8,      160, indala_read      },  // two matching RF/32 PSK1 frames
 };
 
 /**
@@ -308,6 +314,16 @@ uint8_t write_jablotron_to_t55xx(uint8_t *uid, uint8_t *new_passwd, uint8_t *old
 uint8_t write_idteck_to_t55xx(uint8_t *data, uint8_t *new_passwd, uint8_t *old_passwds, uint8_t old_passwd_count) {
     uint32_t blks[7] = {0x00};
     uint8_t blk_count = idteck_t55xx_writer(data, blks);
+    if (blk_count == 0) return STATUS_PAR_ERR;
+    return write_t55xx(blks, blk_count, new_passwd, old_passwds, old_passwd_count);
+}
+
+/**
+ * Write Indala 64-bit card data to t55xx (PSK1 RF/32, 64-bit frame).
+ */
+uint8_t write_indala_to_t55xx(uint8_t *data, uint8_t *new_passwd, uint8_t *old_passwds, uint8_t old_passwd_count) {
+    uint32_t blks[7] = {0x00};
+    uint8_t blk_count = indala_t55xx_writer(data, blks);
     if (blk_count == 0) return STATUS_PAR_ERR;
     return write_t55xx(blks, blk_count, new_passwd, old_passwds, old_passwd_count);
 }

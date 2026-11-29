@@ -166,10 +166,11 @@ public class LfSlotListTests
         var viking = new CardSave { Name = "Viking", Tag = TagSpecificType.Viking, Uid = Convert.FromHexString("DEADBEEF") };
         var hid = new CardSave { Name = "HID", Tag = TagSpecificType.HidProx, Uid = new byte[13] };
         var idteck = new CardSave { Name = "IDTECK", Tag = TagSpecificType.Idteck, Uid = Convert.FromHexString("4944544BDEADBEEF") };
-        list.Add(viking); list.Add(hid); list.Add(Card(1)); list.Add(idteck);
-        Assert.Equal(4, list.Cards.Count);
+        var indala = new CardSave { Name = "Indala", Tag = TagSpecificType.Indala, Uid = Convert.FromHexString("A000000087AE90E1") };
+        list.Add(viking); list.Add(hid); list.Add(Card(1)); list.Add(idteck); list.Add(indala);
+        Assert.Equal(5, list.Cards.Count);
         Assert.Equal(TagSpecificType.Viking, side.Type);
-        Assert.Equal(new[] { TagSpecificType.HidProx, TagSpecificType.Em410x, TagSpecificType.Idteck },
+        Assert.Equal(new[] { TagSpecificType.HidProx, TagSpecificType.Em410x, TagSpecificType.Idteck, TagSpecificType.Indala },
             list.Cycle().Extras.Select(c => c.Type));
         // A card whose data doesn't fit its type can't be cycled.
         Assert.False(list.CanChoose(new CardSave { Tag = TagSpecificType.HidProx, Uid = new byte[5] }));

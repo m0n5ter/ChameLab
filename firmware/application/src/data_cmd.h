@@ -227,6 +227,8 @@
 // ChameLab-specific, numbered away from upstream's commands
 #define DATA_CMD_PYRAMID_SET_EMU_ID             (5900)
 #define DATA_CMD_PYRAMID_GET_EMU_ID             (5901)
+#define DATA_CMD_INDALA_SET_EMU_ID              (5902)
+#define DATA_CMD_INDALA_GET_EMU_ID              (5903)
 
 #define DATA_CMD_EM4X05_SCAN                    (3030)
 #define DATA_CMD_LF_EDGE_CAPTURE                (3033)
@@ -236,5 +238,7 @@
 #define DATA_CMD_EM4X05_WRITE_WORD              (3035)
 #define DATA_CMD_EM4X05_READ_WORD               (3036)
 #define DATA_CMD_LF_AUTO_SCAN                   (3037)
+#define DATA_CMD_INDALA_SCAN                    (3038)
+#define DATA_CMD_INDALA_WRITE_TO_T55XX          (3039)
 
 #endif

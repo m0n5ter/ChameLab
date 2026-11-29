@@ -651,6 +651,7 @@ public class T55xxPasswordRecoveryTests
                     case Command.JablotronScan:
                     case Command.PyramidScan:
                     case Command.IdteckScan:
+                    case Command.IndalaScan:
                         status = Status.LfTagNoFound; break;
                     case Command.VikingScan:
                         status = !Missing && CurrentType == TagSpecificType.Viking ? Status.LfTagOk : Status.LfTagNoFound;

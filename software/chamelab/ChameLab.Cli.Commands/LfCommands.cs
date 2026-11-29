@@ -17,6 +17,7 @@ public sealed partial class CliSession
         ("viking", TagSpecificType.Viking, 3004, 3005),
         ("jablotron", TagSpecificType.Jablotron, 3019, 3020),
         ("idteck", TagSpecificType.Idteck, 3022, 3018),
+        ("indala", TagSpecificType.Indala, (int)Command.IndalaScan, (int)Command.IndalaWriteToT55xx),
         ("pyramid", TagSpecificType.FarpointePyramid, 3021, (int)Command.LfT55xxWrite)
     ];
 
@@ -174,6 +175,10 @@ public sealed partial class CliSession
                 var id = a.Hex("id"); if (id.Length == 4) id = [0x49, 0x44, 0x54, 0x4B, .. id];
                 if (id.Length != 8) throw new ArgumentException("IDTECK ID must contain four or eight bytes.");
                 return id;
+            case TagSpecificType.Indala:
+                var indala = a.Hex("id"); if (indala.Length == 4) indala = [0xA0, 0x00, 0x00, 0x00, .. indala];
+                if (indala.Length != 8) throw new ArgumentException("Indala ID must contain four or eight bytes.");
+                return indala;
             default: return a.Hex("id", type.LfIdLength());
         }
     }

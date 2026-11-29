@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: added Indala 64-bit (PSK1 RF/32) support for reading, auto-scan, emulation, multi-card LF cycling, T55xx cloning, and CLI (`lf indala read|write|econfig`, `lf clone -t indala`). Firmware v2.4.31-cl adds `TAG_TYPE_INDALA` (`300`), shared PSK1 RF/32 decoding/modulation, and `INDALA_*` commands.
  - ChameLab: fixed three-device sync when a second device invites a third while the first is offline; returning devices now establish direct sessions after membership catch-up, and interrupted invitations or device removal no longer strand offline members in a former relay room.
  - ChameLab: tagged releases now publish to Google Play production; successful pushes to any branch publish development builds to the closed alpha test, with unique Android build numbers across branches.
 

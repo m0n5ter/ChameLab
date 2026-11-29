@@ -14,6 +14,7 @@
 #define LF_PAC_TAG_ID_SIZE 8
 #define LF_JABLOTRON_TAG_ID_SIZE 5
 #define LF_IDTECK_TAG_ID_SIZE 8
+#define LF_INDALA_TAG_ID_SIZE 8
 #define LF_PYRAMID_TAG_ID_SIZE 16
 // Card cycle record. The slot's own card stays first for the legacy commands
 // (zero-padded to 16 bytes), then marker, version, total card count, five
@@ -34,5 +35,6 @@ bool lf_tag_viking_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_pac_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_jablotron_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_idteck_data_factory(uint8_t slot, tag_specific_type_t tag_type);
+bool lf_tag_indala_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_pyramid_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool is_lf_field_exists(void);
