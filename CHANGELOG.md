@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: fixed three-device sync when a second device invites a third while the first is offline; returning devices now establish direct sessions after membership catch-up, and interrupted invitations or device removal no longer strand offline members in a former relay room.
  - ChameLab: tagged releases now publish to Google Play production; successful pushes to any branch publish development builds to the closed alpha test, with unique Android build numbers across branches.
 
 ## [v1.9.65][2026-11-29] · firmware v2.4.30-cl

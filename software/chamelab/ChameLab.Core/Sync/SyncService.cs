@@ -83,6 +83,11 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     private readonly ConcurrentDictionary<string, SessionEntry> _sessions = new();
     private readonly Dictionary<string, DateTimeOffset> _lastSeen = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _lanTried = new();
+    private TaskCompletionSource _membersChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _retryUnknownPeers;
+    private readonly HashSet<string> _knownRooms = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CancellationTokenSource> _recoveryRooms = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _peerRooms = new(StringComparer.Ordinal);
 
     private DeviceIdentity? _device;
     private SyncDocument? _doc;
@@ -108,7 +113,11 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         try
         {
             _device = _storage.LoadDevice();
-            if (_device is not null) _doc = _storage.LoadDocument(_device.Id);
+            if (_device is not null)
+            {
+                _doc = _storage.LoadDocument(_device.Id);
+                _knownRooms.UnionWith(_storage.LoadRooms());
+            }
         }
         catch (Exception ex) when (ex is FormatException or System.Text.Json.JsonException or IOException)
         {
@@ -214,6 +223,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
             _device = device;
             _doc = doc;
+            _knownRooms.Clear();
+            _peerRooms.Clear();
         }
         Capture(CaptureMode.Normal, materialize: false);
         lock (_lock) _storage.SaveSnapshot(doc);
@@ -233,6 +244,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _storage.Clear();
             _device = null;
             _doc = null;
+            _knownRooms.Clear();
+            _peerRooms.Clear();
             _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
         }
         Status = SyncStatus.Off;
@@ -330,6 +343,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         var ct = _run.Token;
         MulticastLock?.Invoke(true);
         StartLan(ct);
+        StartRecoveryRooms();
         _ = Task.Run(() => RoomLoopAsync(ct));
         Status = SyncStatus.Connecting;
         RaiseChanged();
@@ -340,9 +354,14 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     {
         if (Interlocked.Exchange(ref _run, null) is not { } run) return;
         run.Cancel();
-        _roomCts?.Cancel();
+        CancelRoom();
         foreach (var entry in _sessions.Values) entry.Cancel();
         _sessions.Clear();
+        lock (_lock)
+        {
+            _recoveryRooms.Clear();
+            _retryUnknownPeers = false;
+        }
         _discovery?.Dispose();
         _discovery = null;
         _lan?.Dispose();
@@ -372,6 +391,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             if (secret is null) return;
             _roomSecret = secret;
             using var roomCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var roomToken = roomCts.Token;
             _roomCts = roomCts;
             try
             {
@@ -382,7 +402,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                 SetStatus(SyncStatus.Online, null);
                 delay = TimeSpan.FromSeconds(2);
                 await foreach (var arrival in room.Arrivals.ReadAllAsync(roomCts.Token))
-                    _ = Task.Run(() => ArrivedAsync(arrival.Link, arrival.Initiate, roomCts.Token));
+                    _ = Task.Run(() => ArrivedAsync(arrival.Link, arrival.Initiate, roomToken, roomSecret: secret));
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -448,10 +468,96 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     /// <summary>Room changed (a device was removed): reconnect to the new one, announce the new one locally.</summary>
     private void CheckRoom()
     {
+        StartRecoveryRooms();
         var secret = RoomSecret();
         if (secret is null || secret == _roomSecret) return;
-        _roomCts?.Cancel();
+        CancelRoom();
         _discovery?.Update(Announcement(secret));
+    }
+
+    private void CancelRoom()
+    {
+        try { _roomCts?.Cancel(); }
+        catch (ObjectDisposedException) { /* The previous room loop has already finished. */ }
+    }
+
+    private void StartRecoveryRooms()
+    {
+        lock (_lock)
+        {
+            var group = _doc?.Find(EntityTypes.Group, "group");
+            if (group is null || !group.Fields.TryGetValue("room", out var field)) return;
+            var current = (string?)field.Current.Value;
+            if (current is null) return;
+            var changed = false;
+            // Seed older installations/new joiners from history once. Subsequently the saved
+            // list also records rooms still needed after they fall out of the ten-value history.
+            if (_knownRooms.Count == 0)
+                foreach (var version in field.Versions)
+                    if ((string?)version.Value is { } secret) changed |= _knownRooms.Add(secret);
+            changed |= _knownRooms.Add(current);
+            if (changed) _storage.SaveRooms(_knownRooms);
+            if (PruneRecoveryRooms(current)) return;
+            if (_run is not { } run || run.IsCancellationRequested) return;
+            foreach (var secret in _knownRooms)
+            {
+                if (secret == current || _recoveryRooms.ContainsKey(secret)) continue;
+                var stop = CancellationTokenSource.CreateLinkedTokenSource(run.Token);
+                _recoveryRooms.Add(secret, stop);
+                _ = Task.Run(async () =>
+                {
+                    try { await RecoveryRoomLoopAsync(secret, stop.Token); }
+                    finally
+                    {
+                        lock (_lock)
+                            if (_recoveryRooms.GetValueOrDefault(secret) == stop) _recoveryRooms.Remove(secret);
+                        stop.Dispose();
+                    }
+                });
+            }
+        }
+    }
+
+    /// <summary>Called under the document lock; a current-room connection proves the peer has its secret.</summary>
+    private bool PruneRecoveryRooms(string current)
+    {
+        if (_doc is null || _doc.Entities.Any(e => e.Type == EntityTypes.Member && !e.IsDeleted
+            && e.Value("revoked") is null && e.Id != _device?.Id
+            && _peerRooms.GetValueOrDefault(e.Id) != current))
+            return false;
+        foreach (var stop in _recoveryRooms.Values) stop.Cancel();
+        _recoveryRooms.Clear();
+        if (_knownRooms.Count > 1)
+        {
+            _knownRooms.Clear();
+            _knownRooms.Add(current);
+            _storage.SaveRooms(_knownRooms);
+        }
+        return true;
+    }
+
+    private async Task RecoveryRoomLoopAsync(string secret, CancellationToken ct)
+    {
+        // Old room ids are rendezvous points only. ArrivedAsync still authenticates against
+        // the CURRENT member list, so revoked devices cannot receive the new secret or data.
+        var delay = TimeSpan.FromSeconds(2);
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var roomId = RoomId(secret);
+                var server = await PickRelayAsync(roomId, ct);
+                await using var room = await RelayRoom.JoinAsync(server, roomId, ct);
+                delay = TimeSpan.FromSeconds(2);
+                await foreach (var arrival in room.Arrivals.ReadAllAsync(ct))
+                    _ = Task.Run(() => ArrivedAsync(arrival.Link, arrival.Initiate, ct, recovery: true, roomSecret: secret));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception) { /* Retry without changing the current room's status. */ }
+            try { await Task.Delay(delay, ct); }
+            catch (OperationCanceledException) { return; }
+            delay = TimeSpan.FromSeconds(Math.Min(delay.TotalSeconds * 2, 60));
+        }
     }
 
     // ---- Local network ---------------------------------------------------------
@@ -490,12 +596,19 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
 
     private async Task FoundAsync(LanAnnouncement announcement, CancellationToken ct)
     {
-        if (RoomSecret() is not { } secret) return;
+        string[] secrets;
+        lock (_lock)
+        {
+            if (RoomSecret() is not { } secret) return;
+            secrets = _knownRooms.Append(secret).Distinct(StringComparer.Ordinal).ToArray();
+        }
         try
         {
             if (!announcement.Text.TryGetValue("n", out var n) || !announcement.Text.TryGetValue("h", out var h)) return;
-            var expected = SyncCrypto.HmacSha256(SyncCrypto.FromB64(secret), SyncCrypto.FromB64(n))[..12];
-            if (!SyncCrypto.Equal(expected, SyncCrypto.FromB64(h))) return;
+            var nonce = SyncCrypto.FromB64(n);
+            var actual = SyncCrypto.FromB64(h);
+            if (!secrets.Any(secret => SyncCrypto.Equal(
+                SyncCrypto.HmacSha256(SyncCrypto.FromB64(secret), nonce)[..12], actual))) return;
         }
         catch (FormatException) { return; }
         // Everyone already here over the local network: nothing to gain.
@@ -512,11 +625,13 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     // ---- Sessions --------------------------------------------------------------
 
     private sealed class SessionEntry(SyncSession session, string initiator, CancellationTokenSource cts,
-        TaskCompletionSource? joined = null)
+        TaskCompletionSource? joined = null, bool recovery = false)
     {
         public SyncSession Session => session;
         public string Initiator => initiator;
         public bool IsJoining => joined is not null && !joined.Task.IsCompletedSuccessfully;
+        public bool IsCanceled => cts.IsCancellationRequested;
+        public bool IsRecovery => recovery;
         public void Cancel()
         {
             try { cts.Cancel(); }
@@ -524,7 +639,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         }
     }
 
-    private async Task ArrivedAsync(IPacketLink link, bool initiate, CancellationToken ct)
+    private async Task ArrivedAsync(IPacketLink link, bool initiate, CancellationToken ct, bool recovery = false,
+        string? roomSecret = null)
     {
         if (_device is not { } device) { await link.DisposeAsync(); return; }
         SecureChannel channel;
@@ -549,26 +665,103 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         }
         var key = SyncCrypto.B64(channel.RemoteKey);
         string? member;
-        lock (_lock)
-            member = _doc?.Entities.FirstOrDefault(e => e.Type == EntityTypes.Member && !e.IsDeleted
-                                                        && e.Value("revoked") is null && e.Id != device.Id
-                                                        && (string?)e.Value("key") == key)?.Id;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(HandshakeTimeout);
+            member = await WaitForMemberAsync(key, device.Id, timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                lock (_lock)
+                {
+                    _retryUnknownPeers = true;
+                    // Admission may have arrived just as the authentication wait expired.
+                    if (_doc?.Entities.Any(e => e.Type == EntityTypes.Member && !e.IsDeleted
+                        && e.Value("revoked") is null && (string?)e.Value("key") == key) == true)
+                        RetryUnknownPeers();
+                }
+            }
+            await channel.DisposeAsync();
+            return;
+        }
         if (member is null)
         {
             await channel.DisposeAsync();
             return;
         }
-        await RunSessionAsync(channel, member, initiate ? device.Id : member, ct);
+        await RunSessionAsync(channel, member, initiate ? device.Id : member, ct,
+            recovery: recovery, roomSecret: roomSecret, requireMembership: true);
+    }
+
+    private async Task<string?> WaitForMemberAsync(string key, string deviceId, CancellationToken ct)
+    {
+        // An offline member can meet a newly added device before its inviter's membership
+        // update arrives. Keep the encrypted channel pending, without exchanging sync data,
+        // until a trusted session supplies that update (or the authentication timeout expires).
+        while (true)
+        {
+            Task changed;
+            lock (_lock)
+            {
+                if (_doc is null || _device?.Id != deviceId) return null;
+                var member = _doc.Entities.FirstOrDefault(e => e.Type == EntityTypes.Member
+                    && e.Id != deviceId && (string?)e.Value("key") == key);
+                if (member is not null)
+                    return !member.IsDeleted && member.Value("revoked") is null ? member.Id : null;
+                changed = _membersChanged.Task;
+            }
+            await changed.WaitAsync(ct);
+        }
+    }
+
+    /// <summary>Called with the document lock held after a membership change.</summary>
+    private void MembersChanged()
+    {
+        var changed = _membersChanged;
+        _membersChanged = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        changed.TrySetResult();
+        RetryUnknownPeers();
+    }
+
+    private void RetryUnknownPeers()
+    {
+        if (!_retryUnknownPeers) return;
+        _retryUnknownPeers = false;
+        // A trusted peer can return after the authentication timeout. Rejoin the room to
+        // recreate rejected links and ask LAN discovery again with the updated member list.
+        CancelRoom();
+        _lanTried.Clear();
+        _discovery?.Browse();
     }
 
     /// <summary>Runs a sync session with a member; keeps one connection per device (local network first).</summary>
     private async Task RunSessionAsync(SecureChannel channel, string member, string initiator, CancellationToken ct,
-        TaskCompletionSource? joined = null)
+        TaskCompletionSource? joined = null, bool recovery = false, string? roomSecret = null, bool requireMembership = false)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var session = new SyncSession(channel, member, this, () => joined?.TrySetResult());
-        var entry = new SessionEntry(session, initiator, cts, joined);
-        if (!Register(member, entry))
+        var entry = new SessionEntry(session, initiator, cts, joined, recovery);
+        bool registered;
+        lock (_lock)
+        {
+            // Recheck under the same lock used by revocation: membership may have changed
+            // after the authentication wait completed and before this session registered.
+            var entity = _doc?.Find(EntityTypes.Member, member);
+            var trusted = !requireMembership || (entity is { IsDeleted: false }
+                && entity.Value("revoked") is null && (string?)entity.Value("key") == SyncCrypto.B64(channel.RemoteKey));
+            registered = !cts.IsCancellationRequested && trusted && Register(member, entry);
+            // Even a duplicate room channel proves possession of its secret when a preferred
+            // LAN session already exists. Keep the proof independently of session selection.
+            if (!cts.IsCancellationRequested && trusted && !recovery && roomSecret is not null)
+            {
+                _peerRooms[member] = roomSecret;
+                if (RoomSecret() is { } current) PruneRecoveryRooms(current);
+            }
+        }
+        if (!registered)
         {
             joined?.TrySetException(new IOException(Strings.Sync_PairingFailed));
             await channel.DisposeAsync();
@@ -614,10 +807,12 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     /// <summary>A local link beats a relayed one; between two of a kind, both devices keep the one the smaller device id opened.</summary>
     private static bool Prefer(SessionEntry candidate, SessionEntry existing)
     {
+        if (existing.IsCanceled) return true;
         // Let the final pairing acknowledgment arrive before replacing its channel with a room/LAN link.
         if (existing.IsJoining) return false;
         var (a, b) = (candidate.Session.Kind == "lan", existing.Session.Kind == "lan");
         if (a != b) return a;
+        if (candidate.IsRecovery != existing.IsRecovery) return !candidate.IsRecovery;
         return string.CompareOrdinal(candidate.Initiator, existing.Initiator) < 0;
     }
 
@@ -650,6 +845,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             if (_doc is null) return;
             if (snapshot) _storage.SaveSnapshot(_doc);
             else _storage.Append(applied);
+            if (snapshot || applied.Any(op => op.Type == EntityTypes.Member)) MembersChanged();
             Compact();
             if (_catchUpTo is not null && _doc.Vector.Count > 0
                 && _catchUpTo.All(v => _doc.Seq(v.Key) >= v.Value))
@@ -718,7 +914,9 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             if (_doc is null) return;
             var before = _doc.Log.Count;
             change(_doc);
-            _storage.Append(_doc.Log.Skip(before).ToList());
+            var ops = _doc.Log.Skip(before).ToList();
+            _storage.Append(ops);
+            if (ops.Any(op => op.Type == EntityTypes.Member)) MembersChanged();
         }
         ScheduleMaterialize();
         PushAll();
@@ -893,6 +1091,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                 _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
                 _device = device;
                 _doc = new SyncDocument(device.Id);
+                _knownRooms.Clear();
+                _peerRooms.Clear();
                 _catchUpTo = target;
                 _caughtUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             }
@@ -945,6 +1145,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                 {
                     _device = null;
                     _doc = null;
+                    _knownRooms.Clear();
+                    _peerRooms.Clear();
                     _storage.Clear();
                 }
             }

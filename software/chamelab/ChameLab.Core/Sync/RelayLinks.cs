@@ -80,7 +80,11 @@ public sealed class RelayRoom : IAsyncDisposable
                 switch (buffer[0])
                 {
                     case Message:
-                        if (_peers.TryGetValue(peer, out var link)) link.Deliver(buffer.AsSpan(3, length - 3).ToArray());
+                        if (_peers.TryGetValue(peer, out var link))
+                        {
+                            if (length == 3) link.End();
+                            else link.Deliver(buffer.AsSpan(3, length - 3).ToArray());
+                        }
                         break;
                     case Joined:
                     case Present:
@@ -133,6 +137,7 @@ public sealed class RelayRoom : IAsyncDisposable
     private sealed class PeerLink(RelayRoom room, ushort peer) : IPacketLink
     {
         private readonly Channel<byte[]> _inbound = Channel.CreateUnbounded<byte[]>();
+        private int _disposed;
 
         public string Kind => "relay";
 
@@ -148,10 +153,15 @@ public sealed class RelayRoom : IAsyncDisposable
             catch (ChannelClosedException) { return null; }
         }
 
-        public ValueTask DisposeAsync()
+        public async ValueTask DisposeAsync()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             End();
-            return ValueTask.CompletedTask;
+            // Closing one peer must notify it without taking every other peer out of the room.
+            // Noise never emits an empty packet, so an empty payload is an unambiguous close.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try { await room.SendAsync(peer, ReadOnlyMemory<byte>.Empty, timeout.Token); }
+            catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or ObjectDisposedException) { }
         }
     }
 }

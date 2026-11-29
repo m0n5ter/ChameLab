@@ -19,7 +19,7 @@ namespace ChameLab.Tests.Sync;
 public sealed class SyncServiceCollection;
 
 [Collection("SyncService")]
-public class SyncServiceTests
+public partial class SyncServiceTests
 {
     private sealed class Node
     {
@@ -39,7 +39,11 @@ public class SyncServiceTests
         public Task OnUi(Action action)
         {
             var done = new TaskCompletionSource();
-            SyncService.Ui(() => { action(); done.SetResult(); });
+            SyncService.Ui(() =>
+            {
+                try { action(); done.SetResult(); }
+                catch (Exception ex) { done.SetException(ex); }
+            });
             return done.Task;
         }
     }

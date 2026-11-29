@@ -24,6 +24,7 @@ public sealed class SyncStorage(IKeyValueStore store)
     private const string DeviceKey = "sync/device";
     private const string SnapshotKey = "sync/snapshot";
     private const string LogKey = "sync/log";
+    private const string RoomsKey = "sync/rooms";
 
     /// <summary>Operations appended since the last snapshot.</summary>
     public int Logged { get; private set; }
@@ -50,6 +51,23 @@ public sealed class SyncStorage(IKeyValueStore store)
             ["name"] = device.Name,
             ["key"] = SyncCrypto.B64(device.Key.Private),
         }.ToJsonString());
+
+    /// <summary>Room secrets previously seen, retained so offline members can find a trusted peer after rotation.</summary>
+    public IReadOnlyList<string> LoadRooms()
+    {
+        try
+        {
+            return JsonNode.Parse(store.Read(RoomsKey) is { Length: > 0 } text ? text : "null") is JsonArray rooms
+                ? rooms.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var secret) ? secret : null)
+                    .OfType<string>().Distinct(StringComparer.Ordinal).ToList()
+                : Array.Empty<string>();
+        }
+        catch (System.Text.Json.JsonException) { return Array.Empty<string>(); }
+    }
+
+    public void SaveRooms(IEnumerable<string> secrets) =>
+        store.Write(RoomsKey, new JsonArray(secrets.OrderBy(s => s, StringComparer.Ordinal)
+            .Select(s => (JsonNode)JsonValue.Create(s)!).ToArray()).ToJsonString());
 
     /// <summary>The saved state: the snapshot, then the log on top.</summary>
     public SyncDocument LoadDocument(string deviceId)
@@ -100,6 +118,7 @@ public sealed class SyncStorage(IKeyValueStore store)
         store.Write(LogKey, string.Empty);
         store.Write(SnapshotKey, string.Empty);
         store.Write(DeviceKey, string.Empty);
+        store.Write(RoomsKey, string.Empty);
         Logged = 0;
     }
 }

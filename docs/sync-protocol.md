@@ -105,6 +105,13 @@ behind them were applied, and raises the vector to the snapshot's.
 
 Both sides check that the other's static key is the `key` of a member that is not revoked, then:
 
+When a returning device meets an unknown key before a known peer has forwarded that device's
+admission, it waits up to 20 seconds for a membership update over a trusted session. No sync
+messages are sent to the unknown key during this wait. If admission arrives after the timeout,
+the device retries its room connections and local discovery. Thus, when A adds B and B adds C,
+an offline A learns about C from B's operations or snapshot and can then sync directly with C.
+Until A receives this admission from a known peer, meeting C alone cannot authorize C.
+
 | Message | Meaning |
 | --- | --- |
 | `{"type": "hello", "device": "<id>", "vector": {...}}` | sent first by both; the vector holds, per author, the last `seq` applied |
@@ -115,6 +122,18 @@ Both sides check that the other's static key is the `key` of a member that is no
 After the first exchange, each side pushes new operations (its own and those it received from
 others) as they come. A device keeps one session per member: a local one replaces a relayed
 one; of two of a kind, the one opened by the smaller device id stays.
+
+After a room-secret rotation (including an interrupted invitation), devices retain previously
+seen secrets in `sync/rooms.json`. They also listen in these former rooms so a member that was
+offline can find a trusted peer, receive the current state and move to the current room.
+Authentication in former rooms uses the **current**, unrevoked member list; possession of an old
+room secret alone never permits sync. A current-room session takes precedence over a recovery
+session. Once every remaining member has connected in the current room, the device closes its
+recovery rooms and forgets their secrets. Retention survives application restarts and is independent
+of the ten-version field-history limit. Leaving the group clears retained secrets.
+
+Former-room rendezvous reveals continued presence there to holders of those former secrets until
+catch-up completes. It does not disclose the current room secret or data to revoked members.
 
 ## Adding a device (`p: join`)
 
@@ -171,6 +190,10 @@ room. Binary frames:
   device opens the handshake);
 - device → relay: `[peer: u16 BE][payload]`, at most 128 KiB.
 
+An empty payload closes that peer's packet link without closing the room WebSocket or other
+peer links. Noise packets are never empty. Older clients terminate their Noise session on this
+otherwise-invalid packet as well.
+
 All devices pick the same relay: the relays ordered by
 `hex(SHA-256(utf8("<room id>|<region>")))`, the first that answers `/healthz`.
 
@@ -179,6 +202,9 @@ All devices pick the same relay: the relays ordered by
 A node announces `_chamelab-sync._tcp.local` over mDNS / DNS-SD (PTR, SRV, TXT, A) with the TXT
 values `v=1`, `n=b64(8 random bytes)` and `h=b64(HMAC-SHA256(room secret, n)[:12])`. A member
 that recognises `h` connects over TCP and runs a sync session.
+Devices also recognise announcements made with retained former room secrets, so a current member
+can initiate catch-up to a returning member over LAN even without a relay. The peer's static key
+still has to match the current member list.
 
 ## Files
 
@@ -190,3 +216,4 @@ In the app's data folder (`IKeyValueStore`, plain JSON):
 | `sync/snapshot.json` | the snapshot as of its last write |
 | `sync/log.json` | operations since, one JSON object per line (a torn last line is dropped) |
 | `sync/seen.json` | when each other device was last connected |
+| `sync/rooms.json` | previously seen room secrets retained until all remaining members have reached the current room |

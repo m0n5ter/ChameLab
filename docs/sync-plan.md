@@ -63,7 +63,9 @@ platform including WebAssembly.
   (`HKDF(secret, "chamelab-sync/room/v1")`). Knowing it only lets someone into the room on the
   relay; peers still refuse any key that is not in the member list.
 - Revoking a device makes a new room secret, sent to the remaining members only, so the
-  revoked device cannot even find the group any more.
+  revoked device cannot find the current room. Former rooms remain authenticated rendezvous
+  points until offline members catch up; revoked devices can observe presence in those former
+  rooms but receive no new secret or data.
 
 ## Data model
 
@@ -168,6 +170,9 @@ new entities in the receiver's library.
 
 **Revoke a device.** Devices list → Remove: writes `revoke` and moves the group to a new room.
 Removing the current device leaves the group and deletes its sync files (the library stays).
+Retained former room secrets let members that were offline find a trusted peer and learn the new
+room, including after an interrupted invitation or application restart. Former rooms are closed
+once every remaining member has connected in the current room.
 
 **Backups.** Losing every device of a group loses its data. The existing library export
 covers that; the background node can also export the library to a folder of the user's choice
