@@ -335,7 +335,7 @@ public static class LfSniffLab
 
     /// <summary>
     /// Estimate the two envelope levels from a trimmed amplitude histogram. The split maximizes
-    /// between-class variance; cluster centers do not depend on Manchester's high/low duty cycle.
+    /// between-class variance; separate cluster centers avoid weighting the threshold by the high/low duty cycle.
     /// Trimming isolated tails keeps a few ADC spikes from defining the entire threshold range.
     /// </summary>
     private static (int Low, int High) EstimateSignalLevels(ReadOnlySpan<int> histogram, int count)
@@ -546,6 +546,14 @@ public static class LfSniffLab
         bool invert, IReadOnlyList<LfPhaseCandidate> ranking, CancellationToken ct)
     {
         if (clock % 2 != 0) return null;
+        // Keep physical cell boundaries unchanged when the user inverts the decoded bits.
+        if (invert)
+        {
+            levels = levels.Select(v => (byte)(v ^ 1)).ToArray();
+            var normalSums = new int[sums.Length];
+            for (var i = 0; i < sums.Length; i++) normalSums[i] = i - sums[i];
+            sums = normalSums;
+        }
         var half = clock / 2;
         var window = Math.Min(21, clock / 3) | 1;
         var delay = window / 2;
@@ -609,7 +617,7 @@ public static class LfSniffLab
                     Gap(start);
                     for (var b = 0; b < count; b++)
                     {
-                        var bit = b == 0 ? first : (byte)0;
+                        var bit = (byte)((b == 0 ? first : 0) ^ (invert ? 1 : 0));
                         bits.Add(bit);
                         symbols.Add(new LfBitSpan(start + b * clock, start + (b + 1) * clock, bit));
                     }
@@ -623,7 +631,8 @@ public static class LfSniffLab
                 best = new LfDemodulationResult(LfDemodulatorKind.Manchester, clock, -1, invert,
                     bits, errors, score, ranking, matches)
                 {
-                    Symbols = symbols, UsesEdgeTiming = true, DecisionSamples = ToDisplayLevels(decisions),
+                    Symbols = symbols, UsesEdgeTiming = true,
+                    DecisionSamples = ToDisplayLevels(invert ? decisions.Select(v => (byte)(v ^ 1)).ToArray() : decisions),
                 };
             }
         }
