@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: added an MCT-style option to override access conditions (trailer bytes 6–8) for every known MIFARE Classic sector while writing a dump, preserving keys and GPB and validating the encoding before writing.
  - ChameLab: removed copy buttons from LF result cards, tightened scrollbar gutters in Results/Bits/Samples, expanded error labels, and added a Reset icon.
  - ChameLab: LF waveform starts at 10 pixels per bit and caps zoom at 10 pixels per sample, offers a field-gap toggle, and follows caret navigation in decoded bits and both hex editors; result cards use two marquee lines, reserve a scrollbar gutter, and support mobile copying. The processed signal stays green, the cursor is red, and Show frame centers it at 80% of the plot width and scrolls the waveform into view.
  - ChameLab: reorganized the LF lab around a full-width waveform, a compact settings sidebar and tabbed results, decoded bits and raw samples; auto-probe highlights the active preset and the layout adapts to narrow windows.

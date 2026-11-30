@@ -309,6 +309,28 @@ public partial class MifareWorkflowTests
     }
 
     [Fact]
+    public async Task Write_SendsOverriddenAccessConditionsInEveryKnownTrailer()
+    {
+        var source = KnownCard();
+        for (var block = 0; block < source.BlockCount; block++) source.SetBlock(block, MifareClassic.BlankBlock(block));
+        source.SetBlock(MifareClassic.SectorTrailerBlock(1), null);
+        var accessConditions = Convert.FromHexString("08778F");
+        var dump = CardFormats.FromMifareDump(source).ToMifareWriteDump(accessConditions);
+        var transport = new CardTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+
+        var failed = await new ChameleonClient(connection).WriteMifareDumpToCardAsync(dump, [Key]);
+
+        Assert.Empty(failed);
+        var trailers = transport.Requests.Where(r => r.Command == Command.Mf1WriteOneBlock
+            && MifareClassic.IsTrailer(r.Data[1])).ToArray();
+        Assert.Equal(4, trailers.Length);
+        Assert.All(trailers, request => Assert.Equal(accessConditions, request.Data[14..17]));
+        Assert.All(trailers, request => Assert.Equal(0x69, request.Data[17]));
+    }
+
+    [Fact]
     public async Task Gen2_DefaultSkipsBlock0WithoutTryingKeysForAnOtherwiseEmptySector()
     {
         var dump = KnownCard();

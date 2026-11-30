@@ -915,6 +915,15 @@
   <data name="Cards_WriteAnother" xml:space="preserve">
     <value>再写一张</value>
   </data>
+  <data name="Cards_SetAccessConditionsForAllSectors" xml:space="preserve">
+    <value>设置所有扇区的访问条件</value>
+  </data>
+  <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
+    <value>替换每个已知扇区尾块中的第 6–8 字节。密钥 A、密钥 B 和用户字节（GPB）保持不变。</value>
+  </data>
+  <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
+    <value>访问条件无效。请输入恰好三个采用有效访问位编码的字节。</value>
+  </data>
   <data name="Cards_WriteBlock0UID" xml:space="preserve">
     <value>写入块 0（UID）</value>
   </data>

@@ -915,6 +915,15 @@
   <data name="Cards_WriteAnother" xml:space="preserve">
     <value>もう 1 枚書き込む</value>
   </data>
+  <data name="Cards_SetAccessConditionsForAllSectors" xml:space="preserve">
+    <value>すべてのセクターのアクセス条件を設定</value>
+  </data>
+  <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
+    <value>既知の各セクターのトレーラーのバイト 6–8 を置き換えます。キー A、キー B、ユーザーバイト（GPB）は変更されません。</value>
+  </data>
+  <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
+    <value>無効なアクセス条件です。有効なアクセスビット形式の 3 バイトを入力してください。</value>
+  </data>
   <data name="Cards_WriteBlock0UID" xml:space="preserve">
     <value>ブロック 0（UID）を書き込む</value>
   </data>

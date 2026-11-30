@@ -267,10 +267,12 @@ public static class CardFormats
     /// The dump to write onto a card. Block 0 carries the card's UID: built from the identity when the
     /// card has no block 0 (only scanned, or sector 0 never read), and with the UID (and the BCC of a
     /// 4-byte UID) put in when block 0 holds another one, so the UID shown is the UID written.
+    /// Optional access conditions replace trailer bytes 6–8 without changing keys or GPB.
     /// </summary>
-    public static MifareDump ToMifareWriteDump(this CardSave card)
+    public static MifareDump ToMifareWriteDump(this CardSave card, byte[]? accessConditions = null)
     {
         var dump = card.ToMifareDump();
+        if (accessConditions is not null) dump.SetAccessConditions(accessConditions);
         var uid = card.Uid;
         if (uid.Length is not (4 or 7 or 10)) return dump;
 

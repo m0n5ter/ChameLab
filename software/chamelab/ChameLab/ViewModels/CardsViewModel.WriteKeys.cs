@@ -94,12 +94,20 @@ public sealed partial class CardsViewModel
 
     private bool IncludeWriteBlock0 => SelectedGeneration != MagicGeneration.Gen2 || WriteGen2Block0;
 
+    private MifareDump BuildMifareWriteDump(CardSave card)
+    {
+        byte[]? accessConditions = null;
+        if (UseWriteAccessConditions && WriteAccessConditionsError is null)
+            Hex.TryParse(WriteAccessConditions, out accessConditions);
+        return card.ToMifareWriteDump(accessConditions);
+    }
+
     private void RefreshWritePreview()
     {
         if (!IsWriteOpen || !IsMifareWrite) return;
         try
         {
-            if (ActionCard() is { } card) WriteRecovery.PreviewWrite(card.Tag, card.ToMifareWriteDump(), IncludeWriteBlock0);
+            if (ActionCard() is { } card) WriteRecovery.PreviewWrite(card.Tag, BuildMifareWriteDump(card), IncludeWriteBlock0);
         }
         catch (FormatException)
         {

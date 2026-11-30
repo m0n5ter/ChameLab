@@ -444,6 +444,15 @@
   <data name="Cards_WriteAnother" xml:space="preserve">
     <value>Записать ещё</value>
   </data>
+  <data name="Cards_SetAccessConditionsForAllSectors" xml:space="preserve">
+    <value>Задать условия доступа для всех секторов</value>
+  </data>
+  <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
+    <value>Заменить байты 6–8 трейлера в каждом известном секторе. Key A, Key B и пользовательский байт (GPB) не изменяются.</value>
+  </data>
+  <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
+    <value>Неверные условия доступа. Введите ровно три байта с корректным кодированием битов доступа.</value>
+  </data>
   <data name="Cards_WriteBlock0UID" xml:space="preserve">
     <value>Записать блок 0 (UID)</value>
   </data>

@@ -65,10 +65,13 @@ public static class MifareClassic
     /// The access bits (trailer bytes 6–8) are stored twice, once inverted; a
     /// card refuses a trailer where the copies disagree and the sector is lost.
     /// </summary>
-    public static bool AccessBitsValid(ReadOnlySpan<byte> trailer)
+    public static bool AccessBitsValid(ReadOnlySpan<byte> trailer) =>
+        trailer.Length >= 9 && AccessConditionsValid(trailer.Slice(6, 3));
+
+    public static bool AccessConditionsValid(ReadOnlySpan<byte> accessConditions)
     {
-        if (trailer.Length < 9) return false;
-        int b6 = trailer[6], b7 = trailer[7], b8 = trailer[8];
+        if (accessConditions.Length != 3) return false;
+        int b6 = accessConditions[0], b7 = accessConditions[1], b8 = accessConditions[2];
         return (b7 >> 4) == (~b6 & 0x0F)          // C1 vs ~C1
             && (b8 & 0x0F) == ((~b6 >> 4) & 0x0F) // C2 vs ~C2
             && (b8 >> 4) == (~b7 & 0x0F);         // C3 vs ~C3
@@ -246,6 +249,21 @@ public sealed class MifareDump(MifareClassicType type, byte[]? uid = null, byte[
 
     public byte[]? GetBlock(int block) => _blocks[block];
     public void SetBlock(int block, byte[]? data) => _blocks[block] = data;
+
+    /// <summary>Replaces trailer bytes 6–8 in every known sector, preserving both keys and GPB.</summary>
+    public void SetAccessConditions(ReadOnlySpan<byte> accessConditions)
+    {
+        if (!MifareClassic.AccessConditionsValid(accessConditions))
+            throw new ArgumentException("Access conditions must contain three validly encoded bytes.", nameof(accessConditions));
+        for (var sector = 0; sector < SectorCount; sector++)
+        {
+            var block = MifareClassic.SectorTrailerBlock(sector);
+            if (GetBlock(block) is not { Length: 16 } current) continue;
+            var trailer = (byte[])current.Clone();
+            accessConditions.CopyTo(trailer.AsSpan(6, 3));
+            SetBlock(block, trailer);
+        }
+    }
 
     public int RecoveredBlocks => _blocks.Count(b => b is not null);
 

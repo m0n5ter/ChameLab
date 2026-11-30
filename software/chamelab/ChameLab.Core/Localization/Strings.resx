@@ -447,6 +447,15 @@
   <data name="Cards_WriteAnother" xml:space="preserve">
     <value>Write another</value>
   </data>
+  <data name="Cards_SetAccessConditionsForAllSectors" xml:space="preserve">
+    <value>Set access conditions for all sectors</value>
+  </data>
+  <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
+    <value>Replace trailer bytes 6–8 in every known sector. Key A, Key B and the user byte (GPB) stay unchanged.</value>
+  </data>
+  <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
+    <value>Invalid access conditions. Enter exactly three bytes with valid access-bit encoding.</value>
+  </data>
   <data name="Cards_WriteBlock0UID" xml:space="preserve">
     <value>Write block 0 (UID)</value>
   </data>

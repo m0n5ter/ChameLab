@@ -115,4 +115,53 @@ public class Block0IdentityTests
 
         Assert.Equal(Convert.FromHexString(Block0Uid4), card.ToMifareWriteDump().GetBlock(0));
     }
+
+    [Fact]
+    public void WriteDumpOverridesAccessConditionsWithoutChangingKeysOrGpb()
+    {
+        var first = Convert.FromHexString("A0A1A2A3A4A5FF078069D3F7D3F7D3F7");
+        var second = Convert.FromHexString("11223344556678778800AABBCCDDEEFF");
+        var card = new CardSave
+        {
+            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Uid = Convert.FromHexString("4D4F4E53"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
+        };
+        for (var block = 0; block < 12; block++)
+            card.Data.Add(block switch { 3 => first, 7 => second, _ => Array.Empty<byte>() });
+
+        var dump = card.ToMifareWriteDump(Convert.FromHexString("08778F"));
+
+        Assert.Equal(Convert.FromHexString("A0A1A2A3A4A508778F69D3F7D3F7D3F7"), dump.GetBlock(3));
+        Assert.Equal(Convert.FromHexString("11223344556608778F00AABBCCDDEEFF"), dump.GetBlock(7));
+        Assert.Null(dump.GetBlock(11));
+        Assert.Equal(first, card.Data[3]);
+        Assert.Equal(second, card.Data[7]);
+    }
+
+    [Theory]
+    [InlineData("FF0780", true)]
+    [InlineData("08778F", true)]
+    [InlineData("787788", true)]
+    [InlineData("000000", false)]
+    [InlineData("FF07", false)]
+    [InlineData("FF078000", false)]
+    public void AccessConditionsRequireThreeBytesWithValidRedundancy(string hex, bool valid)
+    {
+        Assert.Equal(valid, MifareClassic.AccessConditionsValid(Convert.FromHexString(hex)));
+    }
+
+    [Fact]
+    public void WriteDumpRejectsInvalidAccessConditionsBeforeChangingAnyTrailer()
+    {
+        var trailer = Convert.FromHexString("A0A1A2A3A4A5FF078069D3F7D3F7D3F7");
+        var card = new CardSave
+        {
+            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Uid = Convert.FromHexString("4D4F4E53"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
+            Data = [Array.Empty<byte>(), Array.Empty<byte>(), Array.Empty<byte>(), trailer],
+        };
+
+        Assert.Throws<ArgumentException>(() => card.ToMifareWriteDump(new byte[3]));
+        Assert.Equal(trailer, card.Data[3]);
+    }
 }

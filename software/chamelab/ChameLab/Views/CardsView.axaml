@@ -897,6 +897,25 @@
                   <CheckBox Content="{x:Static loc:Strings.Cards_WriteBlock0UID}" IsChecked="{Binding WriteGen2Block0}"
                             IsVisible="{Binding IsGen2Write}" IsEnabled="{Binding CanChangeWriteOptions}"
                             ToolTip.Tip="{x:Static loc:Strings.Cards_WriteTheSourceDumpsManufacturerBlock}" />
+                  <CheckBox Content="{x:Static loc:Strings.Cards_SetAccessConditionsForAllSectors}" IsChecked="{Binding UseWriteAccessConditions}"
+                            IsEnabled="{Binding CanChangeWriteOptions}"
+                            ToolTip.Tip="{x:Static loc:Strings.Cards_AccessConditionsForAllSectorsTip}" />
+                  <StackPanel Spacing="6" Margin="28,0,0,0" IsVisible="{Binding UseWriteAccessConditions}">
+                    <StackPanel Spacing="6" Orientation="Horizontal">
+                        <c:HexBox Text="{Binding WriteAccessConditions}" ByteLengths="3" MinWidth="120" MaxWidth="200"
+                                    HorizontalAlignment="Left" IsEnabled="{Binding CanChangeWriteOptions}"
+                                    ToolTip.Tip="{x:Static loc:Strings.Cards_AccessConditionsForAllSectorsTip}" />
+                        <Button Classes="mono" Content="FF 07 80" Command="{Binding UseDefaultWriteAccessConditionsCommand}"
+                            IsVisible="{Binding WriteAccessConditionsError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                            IsEnabled="{Binding CanChangeWriteOptions}" Padding="10,0" MinHeight="0" FontWeight="SemiBold"
+                            Background="Transparent" BorderThickness="0" VerticalAlignment="Center" Cursor="Hand"
+                            Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+                    </StackPanel>
+                    <WrapPanel ItemSpacing="5" LineSpacing="3"
+                               IsVisible="{Binding WriteAccessConditionsError, Converter={x:Static ObjectConverters.IsNotNull}}">
+                      <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding WriteAccessConditionsError}" />
+                    </WrapPanel>
+                  </StackPanel>
                 </StackPanel>
 
                 <!-- Ultralight / NTAG: optional password of the target card -->

@@ -915,6 +915,15 @@
   <data name="Cards_WriteAnother" xml:space="preserve">
     <value>En écrire une autre</value>
   </data>
+  <data name="Cards_SetAccessConditionsForAllSectors" xml:space="preserve">
+    <value>Définir les conditions d’accès pour tous les secteurs</value>
+  </data>
+  <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
+    <value>Remplace les octets 6–8 du trailer dans chaque secteur connu. La clé A, la clé B et l’octet utilisateur (GPB) restent inchangés.</value>
+  </data>
+  <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
+    <value>Conditions d’accès invalides. Saisissez exactement trois octets avec un codage des bits d’accès valide.</value>
+  </data>
   <data name="Cards_WriteBlock0UID" xml:space="preserve">
     <value>Écrire le bloc 0 (UID)</value>
   </data>

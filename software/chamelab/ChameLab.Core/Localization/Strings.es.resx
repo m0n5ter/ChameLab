@@ -915,6 +915,15 @@
   <data name="Cards_WriteAnother" xml:space="preserve">
     <value>Escribir otra</value>
   </data>
+  <data name="Cards_SetAccessConditionsForAllSectors" xml:space="preserve">
+    <value>Establecer condiciones de acceso para todos los sectores</value>
+  </data>
+  <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
+    <value>Sustituye los bytes 6–8 del tráiler en todos los sectores conocidos. La clave A, la clave B y el byte de usuario (GPB) no cambian.</value>
+  </data>
+  <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
+    <value>Condiciones de acceso no válidas. Introduce exactamente tres bytes con una codificación de bits de acceso válida.</value>
+  </data>
   <data name="Cards_WriteBlock0UID" xml:space="preserve">
     <value>Escribir el bloque 0 (UID)</value>
   </data>
