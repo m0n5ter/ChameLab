@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - Firmware v2.4.31-cl: ported u_n_k's Fudan reader-probe handling (7-bit HALT, REQA/WUPA, silent probe SELECT and unsupported-command responses), streaming Crypto1 RX/TX, and Gen1A state fixes to improve MIFARE Classic emulation and reader nonce capture.
 
  - ChameLab: fixed three-device sync when a second device invites a third while the first is offline; returning devices now establish direct sessions after membership catch-up, and interrupted invitations or device removal no longer strand offline members in a former relay room.
  - ChameLab: tagged releases now publish to Google Play production; successful pushes to any branch publish development builds to the closed alpha test, with unique Android build numbers across branches.
