@@ -24,6 +24,12 @@ void set_ble_connect_key(uint8_t *key);
 void register_lf_adc_callback(lf_adc_callback_t cb);
 // One contiguous EasyDMA capture; the caller owns the buffer until disable.
 void register_lf_adc_capture(lf_adc_callback_t cb, nrf_saadc_value_t *buffer, uint16_t count);
+// Double-buffered SAADC capture (polled; PPI chains END -> START in hardware).
+// Continuous read/stop return SIZE_MAX on failure; radio wrapper also checks continuity.
+void register_lf_adc_continuous(void);
+size_t lf_adc_continuous_read(nrf_saadc_value_t **buf_out);
+void lf_adc_continuous_next(void);
+size_t lf_adc_continuous_stop(nrf_saadc_value_t **buf_out);
 void unregister_lf_adc_callback(void);
 
 #endif

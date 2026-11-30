@@ -4,6 +4,7 @@
 #include "bsp_time.h"
 #include "lf_125khz_radio.h"
 #include "lf_reader_data.h"
+#include "lf_reader_generic.h"
 #include "protocols/pac.h"
 
 // Three complete PAC periods in one EasyDMA transfer. The legacy streaming
@@ -11,7 +12,9 @@
 // and remove part of an NRZ interval. No CPU service is needed within this span.
 #define PAC_FRAME_SAMPLES (128 * 32)
 #define PAC_CAPTURE_SAMPLES (3 * PAC_FRAME_SAMPLES)
-static nrf_saadc_value_t samples[PAC_CAPTURE_SAMPLES];
+#define PAC_CAPTURE_BYTES (PAC_CAPTURE_SAMPLES * sizeof(nrf_saadc_value_t))
+_Static_assert(sizeof(g_lf_capture_buf) >= PAC_CAPTURE_BYTES, "Shared LF capture buffer too small for PAC");
+static nrf_saadc_value_t *const samples = (nrf_saadc_value_t *)g_lf_capture_buf;
 static volatile bool samples_ready;
 
 static int16_t coherent_sample(unsigned position) {
@@ -30,10 +33,14 @@ static void pac_saadc_cb(nrf_saadc_value_t *buffer, size_t count) {
 }
 
 size_t pac_copy_last_capture(uint8_t *data, size_t offset, size_t length) {
-    if (!samples_ready || offset >= sizeof(samples)) return 0;
-    if (length > sizeof(samples) - offset) length = sizeof(samples) - offset;
+    if (!samples_ready || offset >= PAC_CAPTURE_BYTES) return 0;
+    if (length > PAC_CAPTURE_BYTES - offset) length = PAC_CAPTURE_BYTES - offset;
     memcpy(data, (const uint8_t *)samples + offset, length);
     return length;
+}
+
+void pac_invalidate_capture(void) {
+    samples_ready = false;
 }
 
 bool pac_read(uint8_t *data, uint32_t timeout_ms) {
@@ -55,6 +62,7 @@ bool pac_read(uint8_t *data, uint32_t timeout_ms) {
     bsp_delay_ms(10);
 
     bool ok = false;
+    lf_capture_invalidate();
     samples_ready = false;
     autotimer *timer = bsp_obtain_timer(0);
     // Do not replace the last complete snapshot with a partial capture when

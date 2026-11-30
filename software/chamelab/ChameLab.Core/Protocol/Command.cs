@@ -104,11 +104,11 @@ public enum Command : ushort
     IdteckScan = 3022,
     Em4x05Scan = 3030,
     LfSniff = 3031,
-    Em4x05ReadSniff = 3032,
     Em410xWriteToEm4x05 = 3034,
     Em4x05WriteWord = 3035,
     Em4x05ReadWord = 3036,
     LfAutoScan = 3037,
+    LfSniffChunk = 3032,
 
     Mf1WriteEmuBlockData = 4000,
     Hf14aSetAntiCollData = 4001,

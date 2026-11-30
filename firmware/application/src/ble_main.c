@@ -16,6 +16,7 @@
 #include "peer_manager_handler.h"
 
 #include "app_timer.h"
+#include "bsp_delay.h"
 #include "app_util_platform.h"
 
 #include "syssleep.h"
@@ -98,6 +99,22 @@ static void ble_radio_apply(ble_radio_event_t event);
 static uint16_t   m_ble_nus_max_data_len = BLE_GATT_ATT_MTU_DEFAULT - 3;            /**< Maximum length of data (in bytes) that can be transmitted to the peer by the Nordic UART service module. */
 lf_adc_callback_t m_lf_adc_callback      = NULL;
 static bool m_lf_adc_oneshot;
+static uint32_t m_lf_adc_cont_idx;
+static bool m_lf_adc_cont_failed;
+
+static bool lf_adc_wait(nrf_saadc_event_t event) {
+    for (unsigned us = 0; us < 1000; us++) {
+        if (nrf_saadc_event_check(event)) return true;
+        bsp_delay_us(1);
+    }
+    m_lf_adc_cont_failed = true;
+    return false;
+}
+
+static void lf_adc_continuous_sentinel(nrf_saadc_value_t *vals, size_t size) {
+    (void)vals;
+    (void)size;
+}
 
 static ble_uuid_t m_adv_uuids[]          =                                          /**< Universally unique service identifier. */
 {
@@ -882,6 +899,58 @@ void register_lf_adc_capture(lf_adc_callback_t cb, nrf_saadc_value_t *buffer, ui
     m_lf_adc_oneshot = true;
     ret_code_t err_code = nrfx_saadc_buffer_convert(buffer, count);
     APP_ERROR_CHECK(err_code);
+}
+
+void register_lf_adc_continuous(void) {
+    configure_lf_adc(lf_adc_continuous_sentinel);
+    m_lf_adc_oneshot = false;
+    m_lf_adc_cont_idx = 0;
+    m_lf_adc_cont_failed = false;
+
+    // Poll SAADC events directly so nrfx_saadc_irq_handler never fights PPI END -> START.
+    nrf_saadc_int_disable(NRF_SAADC_INT_ALL);
+    NVIC_ClearPendingIRQ(SAADC_IRQn);
+
+    nrf_saadc_enable();
+    nrf_saadc_buffer_init(&adc_buf[0][0], ADC_BUF_SIZE);
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_STARTED);
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_END);
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_STOPPED);
+    nrf_saadc_task_trigger(NRF_SAADC_TASK_START);
+    if (!lf_adc_wait(NRF_SAADC_EVENT_STARTED)) return;
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_STARTED);
+
+    // Pre-arm the second buffer in the double-buffered PTR/MAXCNT registers.
+    nrf_saadc_buffer_init(&adc_buf[1][0], ADC_BUF_SIZE);
+}
+
+size_t lf_adc_continuous_read(nrf_saadc_value_t **buf_out) {
+    if (m_lf_adc_cont_failed) return SIZE_MAX;
+    if (!nrf_saadc_event_check(NRF_SAADC_EVENT_END)) {
+        return 0;
+    }
+    // Wait briefly until PPI-triggered TASK_START latches the next buffer.
+    if (!lf_adc_wait(NRF_SAADC_EVENT_STARTED)) return SIZE_MAX;
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_END);
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_STARTED);
+    *buf_out = &adc_buf[m_lf_adc_cont_idx][0];
+    return ADC_BUF_SIZE;
+}
+
+void lf_adc_continuous_next(void) {
+    nrf_saadc_buffer_init(&adc_buf[m_lf_adc_cont_idx][0], ADC_BUF_SIZE);
+    m_lf_adc_cont_idx ^= 1u;
+}
+
+size_t lf_adc_continuous_stop(nrf_saadc_value_t **buf_out) {
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_STOPPED);
+    nrf_saadc_task_trigger(NRF_SAADC_TASK_STOP);
+    if (!lf_adc_wait(NRF_SAADC_EVENT_STOPPED)) return SIZE_MAX;
+    if (m_lf_adc_cont_failed) return SIZE_MAX;
+    nrf_saadc_event_clear(NRF_SAADC_EVENT_STOPPED);
+    uint32_t amount = NRF_SAADC->RESULT.AMOUNT;
+    *buf_out = &adc_buf[m_lf_adc_cont_idx][0];
+    return amount > ADC_BUF_SIZE ? ADC_BUF_SIZE : (size_t)amount;
 }
 
 void unregister_lf_adc_callback(void) {

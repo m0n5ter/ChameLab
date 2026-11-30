@@ -269,4 +269,78 @@ public class CommandTests
         Assert.Equal(2, await cli.ExecuteAsync("lf em 4x05 wrbl -b 1 -d 12345678"));
         Assert.DoesNotContain(device.Requests.Skip(count), r => r.RawCommand == 3035);
     }
+
+    [Fact]
+    public async Task LfSniffFetchesChunksWhenSupportedAndFallsBackOnLegacyFirmware()
+    {
+        var full = Enumerable.Range(0, 9500).Select(i => (byte)(i & 0xFF)).ToArray();
+        var caps = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(caps, (ushort)Command.LfSniffChunk);
+
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, TextWriter.Null);
+        var chunked = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.GetDeviceCapabilities) return ScriptedTransport.Reply(r, caps);
+            if (r.Command == Command.LfSniff)
+            {
+                Assert.Equal(4, r.Data.Length);
+                var len = new byte[8];
+                BinaryPrimitives.WriteUInt32BigEndian(len, 123);
+                BinaryPrimitives.WriteUInt32BigEndian(len.AsSpan(4), (uint)full.Length);
+                return ScriptedTransport.Reply(r, len, Status.LfTagOk);
+            }
+            if (r.Command == Command.LfSniffChunk)
+            {
+                Assert.Equal(10, r.Data.Length);
+                Assert.Equal(123u, BinaryPrimitives.ReadUInt32BigEndian(r.Data));
+                var off = (int)BinaryPrimitives.ReadUInt32BigEndian(r.Data.AsSpan(4, 4));
+                var reqLen = (int)BinaryPrimitives.ReadUInt16BigEndian(r.Data.AsSpan(8, 2));
+                return ScriptedTransport.Reply(r, full.AsSpan(off, Math.Min(reqLen, full.Length - off)).ToArray());
+            }
+            return ScriptedTransport.Reply(r);
+        });
+        await cli.AttachAsync(chunked);
+        Assert.Equal(0, await cli.ExecuteAsync("lf sniff --timeout 1500"));
+        Assert.Contains("\"SampleCount\": 9500", output.ToString());
+        Assert.Equal(3, chunked.Requests.Count(r => r.Command == Command.LfSniffChunk));
+
+        output.GetStringBuilder().Clear();
+        var legacy = new ScriptedTransport(r =>
+            r.Command == Command.LfSniff ? ScriptedTransport.Reply(r, full[..4000], Status.LfTagOk) : ScriptedTransport.Reply(r));
+        await cli.AttachAsync(legacy);
+        Assert.Equal(0, await cli.ExecuteAsync("lf sniff --timeout 1500"));
+        Assert.Contains("\"SampleCount\": 4000", output.ToString());
+        Assert.Equal(2, Assert.Single(legacy.Requests, r => r.Command == Command.LfSniff).Data.Length);
+    }
+    [Theory]
+    [InlineData(40000, 4000)]
+    [InlineData(9500, 3999)]
+    [InlineData(9500, 0)]
+    [InlineData(9500, 4001)]
+    public async Task LfSniffRejectsInvalidLengthAndIncompleteChunks(uint total, int chunkLength)
+    {
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, output);
+        await cli.AttachAsync(new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.GetDeviceCapabilities)
+            {
+                var caps = new byte[2];
+                BinaryPrimitives.WriteUInt16BigEndian(caps, (ushort)Command.LfSniffChunk);
+                return ScriptedTransport.Reply(r, caps);
+            }
+            if (r.Command == Command.LfSniff)
+            {
+                var descriptor = new byte[8];
+                BinaryPrimitives.WriteUInt32BigEndian(descriptor, 123);
+                BinaryPrimitives.WriteUInt32BigEndian(descriptor.AsSpan(4), total);
+                return ScriptedTransport.Reply(r, descriptor, Status.LfTagOk);
+            }
+            return ScriptedTransport.Reply(r, new byte[chunkLength]);
+        }));
+        Assert.Equal(1, await cli.ExecuteAsync("lf sniff"));
+        Assert.DoesNotContain("SampleCount", output.ToString());
+    }
+
 }

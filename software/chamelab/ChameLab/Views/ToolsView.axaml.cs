@@ -18,6 +18,22 @@ public partial class ToolsView : UserControl
     public ToolsView()
     {
         InitializeComponent();
+        LfWorkspace.SizeChanged += (_, e) => UpdateLfLayout(e.NewSize.Width);
+        LfBitsText.CaretChanged += (_, position) =>
+        {
+            if (_updatingLfEditors || _vm is null) return;
+            var text = LfBitsText.Text ?? "";
+            var bit = text.Take(Math.Clamp(position, 0, text.Length)).Count(c => c is '0' or '1' or '?');
+            _vm.NavigateLabBit(bit);
+        };
+        LfBitsHex.CaretChanged += (_, _) =>
+        {
+            if (!_updatingLfEditors) _vm?.NavigateLabBit((int)LfBitsHex.CaretOffset * 8);
+        };
+        LfSamplesHex.CaretChanged += (_, _) =>
+        {
+            if (!_updatingLfEditors) _vm?.NavigateLabSample(LfSamplesHex.CaretOffset);
+        };
         FramesList.SelectionChanged += (_, _) => UpdateCopyLabel();
         CopyFramesButton.Click += OnCopyFrames;
         FramesList.AddHandler(TappedEvent, OnFrameTapped, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -45,24 +61,64 @@ public partial class ToolsView : UserControl
         });
     }
 
+    private bool _lfWorkspaceStacked = true;
+    private bool _updatingLfEditors;
+
+    private void UpdateLfLayout(double width)
+    {
+        var stacked = width < 920;
+        if (_lfWorkspaceStacked == stacked) return;
+        _lfWorkspaceStacked = stacked;
+        LfWorkspace.ColumnDefinitions = new ColumnDefinitions(stacked ? "*" : "340,*");
+        LfWorkspace.RowDefinitions = new RowDefinitions(stacked ? "Auto,Auto" : "Auto");
+        Grid.SetRow(LfSettings, stacked ? 1 : 0);
+        Grid.SetColumn(LfResults, stacked ? 0 : 1);
+    }
+
+    private void OnLfSamplePixels(object? sender, RoutedEventArgs e) => LfPlot.SetSamplePixelScale();
+
+    private void OnLfFitCapture(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not null) _vm.Zoom = 1;
+    }
+
     private ToolsViewModel? _vm;
 
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_vm is not null) _vm.PropertyChanged -= OnViewModelChanged;
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnViewModelChanged;
+            _vm.LabFrameLocated -= OnLfFrameLocated;
+        }
         _vm = DataContext as ToolsViewModel;
         if (_vm is null) return;
         _vm.PropertyChanged += OnViewModelChanged;
+        _vm.LabFrameLocated += OnLfFrameLocated;
         ShowConsoleOutput(_vm.ConsoleText);
         ApplyConsoleWrap(_vm.ConsoleWrap);
     }
 
+    private void OnLfFrameLocated() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    {
+        ResultsScroll.Offset = default;
+        LfPlot.BringIntoView();
+    }, Avalonia.Threading.DispatcherPriority.Loaded);
+
     private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(ToolsViewModel.Bits) or nameof(ToolsViewModel.LabBitsBuffer))
+        {
+            _updatingLfEditors = true;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => _updatingLfEditors = false);
+        }
         if (_vm is not { } vm) return;
         switch (e.PropertyName)
         {
+            case nameof(ToolsViewModel.LabConsensusText) when vm.LabConsensusText.Length > 0:
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => LfBitsScroller.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Loaded);
+                break;
             // On a phone, focusing would pop the keyboard over the output before anything is asked for.
             case nameof(ToolsViewModel.IsConsole) when vm.IsConsole && !ToolsViewModel.IsTouchConsole:
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => ConsoleInput.Focus());

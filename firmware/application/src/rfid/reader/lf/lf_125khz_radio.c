@@ -18,9 +18,12 @@ nrfx_pwm_t m_pwm = NRFX_PWM_INSTANCE(0);
 nrfx_timer_t m_pwm_timer_counter = NRFX_TIMER_INSTANCE(2);
 nrf_ppi_channel_t m_pwm_saadc_sample_ppi_channel;
 nrf_ppi_channel_t m_pwm_timer_count_ppi_channel;
+static nrf_ppi_channel_t m_saadc_end_start_ppi_channel;
 static nrf_ppi_channel_t m_edge_capture_ppi_channel;
 static bool m_edge_capture_enabled;
 static uint32_t m_last_edge_count;
+static uint32_t m_cont_samples;
+static bool m_cont_overrun;
 
 // At present, only channel 1 is used, so only one channel can be configured
 static nrf_pwm_values_individual_t m_lf_125khz_pwm_seq_val[] = {
@@ -122,6 +125,15 @@ static void pwm_saadc_sample_ppi_init(void) {
                    nrfx_pwm_event_address_get(&m_pwm, NRF_PWM_EVENT_PWMPERIODEND),
                    nrf_saadc_task_address_get(NRF_SAADC_TASK_SAMPLE));
     APP_ERROR_CHECK(err_code);
+
+    err_code = nrfx_ppi_channel_alloc(&m_saadc_end_start_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+
+    err_code = nrfx_ppi_channel_assign(
+                   m_saadc_end_start_ppi_channel,
+                   nrf_saadc_event_address_get(NRF_SAADC_EVENT_END),
+                   nrf_saadc_task_address_get(NRF_SAADC_TASK_START));
+    APP_ERROR_CHECK(err_code);
 }
 
 void lf_125khz_radio_saadc_enable(lf_adc_callback_t cb) {
@@ -136,6 +148,54 @@ void lf_125khz_radio_saadc_capture_enable(lf_adc_callback_t cb, nrf_saadc_value_
     register_lf_adc_capture(cb, buffer, count);
     nrfx_err_t err_code = nrfx_ppi_channel_enable(m_pwm_saadc_sample_ppi_channel);
     APP_ERROR_CHECK(err_code);
+}
+
+void lf_125khz_radio_saadc_continuous_enable(void) {
+    register_lf_adc_continuous();
+    m_cont_samples = 0;
+    m_cont_overrun = false;
+    nrfx_timer_clear(&m_pwm_timer_counter);
+    nrfx_timer_enable(&m_pwm_timer_counter);
+    nrfx_err_t err_code = nrfx_ppi_channel_enable(m_pwm_timer_count_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+    err_code = nrfx_ppi_channel_enable(m_saadc_end_start_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+    err_code = nrfx_ppi_channel_enable(m_pwm_saadc_sample_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+}
+
+size_t lf_125khz_radio_saadc_continuous_read(nrf_saadc_value_t **buf_out) {
+    size_t count = lf_adc_continuous_read(buf_out);
+    if (count == SIZE_MAX) return count;
+    if (count > 0) {
+        uint32_t elapsed = nrfx_timer_capture(&m_pwm_timer_counter, NRF_TIMER_CC_CHANNEL3);
+        if (elapsed >= m_cont_samples + count * 2) m_cont_overrun = true;
+        m_cont_samples += count;
+    }
+    return m_cont_overrun ? SIZE_MAX : count;
+}
+
+void lf_125khz_radio_saadc_continuous_next(void) {
+    if (nrfx_timer_capture(&m_pwm_timer_counter, NRF_TIMER_CC_CHANNEL3) >= m_cont_samples + 2048) m_cont_overrun = true;
+    lf_adc_continuous_next();
+}
+
+size_t lf_125khz_radio_saadc_continuous_stop(nrf_saadc_value_t **buf_out) {
+    nrfx_err_t err_code = nrfx_ppi_channel_disable(m_pwm_saadc_sample_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+    err_code = nrfx_ppi_channel_disable(m_saadc_end_start_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+
+    err_code = nrfx_ppi_channel_disable(m_pwm_timer_count_ppi_channel);
+    APP_ERROR_CHECK(err_code);
+    uint32_t elapsed = nrfx_timer_capture(&m_pwm_timer_counter, NRF_TIMER_CC_CHANNEL3);
+    nrfx_timer_disable(&m_pwm_timer_counter);
+    size_t tail = lf_adc_continuous_stop(buf_out);
+    // A trigger in flight at STOP may contribute no sample. More than two
+    // missing conversions means the timeline is discontinuous: reject it.
+    if (tail != SIZE_MAX && elapsed > m_cont_samples + tail + 2) m_cont_overrun = true;
+    unregister_lf_adc_callback();
+    return m_cont_overrun ? SIZE_MAX : tail;
 }
 
 void lf_125khz_radio_saadc_disable(void) {
@@ -249,6 +309,7 @@ void lf_125khz_radio_init(void) {
 // uninitialize
 void lf_125khz_radio_uninit(void) {
     if (m_reader_inited) {
+        nrfx_ppi_channel_free(m_saadc_end_start_ppi_channel);
         nrfx_ppi_channel_free(m_pwm_saadc_sample_ppi_channel);
         nrfx_ppi_channel_free(m_pwm_timer_count_ppi_channel);
         nrfx_timer_uninit(&m_pwm_timer_counter);

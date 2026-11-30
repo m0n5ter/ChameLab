@@ -10,6 +10,14 @@
              x:DataType="vm:ToolsViewModel">
 
   <UserControl.Styles>
+    <!-- Compact secondary controls; preset text is allowed to wrap to its full height. -->
+    <Style Selector="Button.lfsmall">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="10,4" />
+    </Style>
+
+
     <!-- Tool tiles, like the Add card sources: icon beside a label and a one-line hint. -->
     <Style Selector="Button.tile.source">
       <Setter Property="Padding" Value="14" />
@@ -152,12 +160,29 @@
       <Setter Property="Height" Value="320" />
     </Style>
 
-    <!-- Pages keep a readable width; the console uses the whole window for long output lines. -->
+    <!-- Signal analysis and the console use the available window width. -->
     <Style Selector="Grid.page.tools">
       <Setter Property="MaxWidth" Value="980" />
     </Style>
     <Style Selector="Grid.page.tools.fullwidth">
       <Setter Property="MaxWidth" Value="Infinity" />
+    </Style>
+    <Style Selector="Button.lfprobe">
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinHeight" Value="68" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Padding" Value="12,10" />
+    </Style>
+    <Style Selector="Button.lfprobe.selected">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+    </Style>
+    <Style Selector="ScrollViewer.lfscroll ScrollBar:vertical">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="actipro:ThemeProperties.ScrollBarHasLineButtons" Value="False" />
     </Style>
     <!-- Dump comparison: a side's card, as a tile with the side's letter in a badge. -->
     <Style Selector="Button.compareside">
@@ -181,7 +206,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid Classes="page tools" Classes.fullwidth="{Binding IsConsole}" IsEnabled="{Binding !IsGen4Confirming}" RowDefinitions="Auto,*">
+  <Grid Classes="page tools" Classes.fullwidth="{Binding UsesFullWidth}" IsEnabled="{Binding !IsGen4Confirming}" RowDefinitions="Auto,*">
 
     <!-- ==================== Header: stays put while the results scroll ==================== -->
     <StackPanel Grid.Row="0" Spacing="10">
@@ -392,9 +417,11 @@
       <!-- LF -->
       <StackPanel Spacing="10" IsVisible="{Binding IsLf}">
         <TextBlock Classes="caption hint" TextWrapping="Wrap"
-                   Text="{x:Static loc:Strings.Tools_TurnsTheFieldOnAndRecords}" />
-        <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsConnected}"
-                   Text="{x:Static loc:Strings.Tools_ConnectAChameleonToCaptureA2}" />
+                   Text="{x:Static loc:Strings.Tools_TurnsTheFieldOnAndRecords}" IsVisible="{Binding !HasCapture}" />
+        <Border IsVisible="{Binding !HasCapture}">
+          <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsConnected}"
+                     Text="{x:Static loc:Strings.Tools_ConnectAChameleonToCaptureA2}" />
+        </Border>
         <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsUnsupported}"
                    Foreground="{DynamicResource BrandAmberBrush}"
                    Text="{x:Static loc:Strings.Tools_ThisFirmwareHasNoLFSniffing}" />
@@ -417,15 +444,19 @@
               <PathIcon Data="{StaticResource Icon.export}" /><TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
+          <Button Command="{Binding SaveLabSessionCommand}" IsVisible="{Binding CanUseFiles}"
+                  ToolTip.Tip="{x:Static loc:Strings.Tools_LabSaveSession}" AutomationProperties.Name="{x:Static loc:Strings.Tools_LabSaveSession}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.save}" /><TextBlock Text="{x:Static loc:Strings.Tools_LabSaveSession}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </c:ActionRow>
-        <TextBlock Classes="caption" Text="{Binding Source}"
-                   IsVisible="{Binding Source, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
     </StackPanel>
 
     <!-- ==================== Results ==================== -->
     <!-- Fills the height so the console can take what the window has. -->
-    <ScrollViewer Grid.Row="1" Margin="0,4,0,0">
+    <ScrollViewer Name="ResultsScroll" Grid.Row="1" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
       <c:FillStack Classes="panestack">
 
         <StackPanel Spacing="12" IsVisible="{Binding IsT55xx}">
@@ -1103,126 +1134,287 @@
           </Grid>
         </Border>
 
-        <!-- ========== LF ========== -->
+        <!-- ========== LF: signal above, controls and results below ========== -->
         <StackPanel Spacing="12" IsVisible="{Binding IsLf}">
-          <Border Classes="card" IsVisible="{Binding HasCapture}">
+          <Border Classes="card" Padding="16" IsVisible="{Binding HasCapture}">
             <StackPanel Spacing="10">
-              <TextBlock Text="{x:Static loc:Strings.Tools_Summary}" Classes="h2" />
-              <Grid Classes="facts" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
-                    ColumnSpacing="16" RowSpacing="6">
-                <TextBlock Grid.Row="0" Classes="caption" Text="{x:Static loc:Strings.Tools_Samples}" />
-                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding SamplesText}" TextWrapping="Wrap" />
-                <TextBlock Grid.Row="1" Classes="caption" Text="{x:Static loc:Strings.Tools_Range}" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RangeText}" TextWrapping="Wrap" />
-                <TextBlock Grid.Row="2" Classes="caption" Text="{x:Static loc:Strings.Tools_Gaps}" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding GapsText}" TextWrapping="Wrap" />
-                <TextBlock Grid.Row="3" Classes="caption" Text="{x:Static loc:Strings.Tools_Modulation}" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ModulationText}" TextWrapping="Wrap"
-                           ToolTip.Tip="{x:Static loc:Strings.Tools_AGuessFromTheLengthsOf}" />
-                <TextBlock Grid.Row="4" Classes="caption" Text="{x:Static loc:Strings.Tools_Clock}" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ClockText}" TextWrapping="Wrap" />
-              </Grid>
-            </StackPanel>
-          </Border>
-
-          <Border Classes="card" IsVisible="{Binding HasCapture}">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+              <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4">
                 <TextBlock Text="{x:Static loc:Strings.Tools_Waveform}" Classes="h2" VerticalAlignment="Center" />
-                <Slider Grid.Column="1" Width="160" Minimum="1" Maximum="{x:Static c:LfWaveform.MaxZoom}"
-                        Value="{Binding Zoom}" VerticalAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.Tools_Zoom}" />
-                <TextBlock Grid.Column="2" Text="{Binding ZoomText}" MinWidth="36" VerticalAlignment="Center" />
+                <c:TouchSelectableText Grid.Row="1" Grid.ColumnSpan="2" FontSize="12" Text="{Binding LabCaptureText}" TextWrapping="Wrap" />
+                <Button Grid.Column="1" Classes="accent" Command="{Binding AutoProbeCommand}"
+                    AutomationProperties.Name="{Binding LabAutoProbeLabel}" VerticalAlignment="Center">
+                  <Grid>
+                    <TextBlock Text="{x:Static loc:Strings.Tools_LabAutoProbe}" Opacity="0" />
+                    <TextBlock Text="{Binding LabAutoProbeLabel}" HorizontalAlignment="Center" />
+                  </Grid>
+                </Button>
               </Grid>
-              <Border CornerRadius="6" ClipToBounds="True"
-                      Background="{actipro:ThemeResource Container2BackgroundBrush}">
-                <c:LfWaveform Height="224" Margin="0,0,0,4" Samples="{Binding Samples}" Zoom="{Binding Zoom}"
-                              CursorIndex="{Binding CursorIndex}"
-                              Threshold="{Binding Summary?.Threshold, TargetNullValue=0}"
-                              GapThreshold="{Binding Summary?.GapThreshold, TargetNullValue=0}" />
+              <Border CornerRadius="6" ClipToBounds="True" Background="{actipro:ThemeResource Container2BackgroundBrush}">
+                <c:LfWaveform Name="LfPlot" Height="200" LineBrush="#29B765" CursorBrush="{DynamicResource BrandRedBrush}" Samples="{Binding DisplaySamples}" RawSamples="{Binding Samples}"
+                    DecisionSamples="{Binding LabDecisionSamples}" AutoBitScale="True" SamplesPerBit="{Binding ClockDivisor}"
+                    PixelWidth="{Binding LabPlotPixelWidth, Mode=OneWayToSource}"
+                    Zoom="{Binding Zoom}" ViewStart="{Binding LabViewStart}" ViewPadding="{Binding LabViewPadding}" CursorIndex="{Binding CursorIndex}"
+                    Threshold="{Binding DisplayThreshold}" GapThreshold="{Binding DisplayGapThreshold}"
+                    Symbols="{Binding LabSymbols}" Frames="{Binding LabFrames}" DecisionBrush="{DynamicResource BrandAmberBrush}"
+                    IsSelecting="{Binding LabSelecting}" SelectionStart="{Binding LabSelectionStart}" SelectionEnd="{Binding LabSelectionEnd}" />
               </Border>
-              <TextBlock Classes="caption" Text="{Binding CursorText}" TextWrapping="Wrap" />
-              <WrapPanel ItemSpacing="16" LineSpacing="4">
-                <StackPanel Classes="legend" Orientation="Horizontal" Spacing="6">
-                  <Border Width="14" Height="8" CornerRadius="2" Background="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
-                  <TextBlock Text="{x:Static loc:Strings.Tools_Signal}" />
-                </StackPanel>
-                <StackPanel Classes="legend" Orientation="Horizontal" Spacing="6">
-                  <Line StartPoint="0,0" EndPoint="16,0" StrokeThickness="1.5" StrokeDashArray="2,2"
-                        Stroke="{actipro:ThemeResource DefaultForegroundBrushTertiary}" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Summary?.Threshold, StringFormat={x:Static loc:Strings.Tools_DecodeThreshold}, TargetNullValue=''}" />
-                </StackPanel>
-                <StackPanel Classes="legend" Orientation="Horizontal" Spacing="6">
-                  <Line StartPoint="0,0" EndPoint="16,0" StrokeThickness="1.5" StrokeDashArray="1,2"
-                        Stroke="{actipro:ThemeResource ControlBackgroundBrushSolidDanger}" VerticalAlignment="Center" />
-                  <TextBlock Text="{Binding Summary?.GapThreshold, StringFormat={x:Static loc:Strings.Tools_GapThreshold}, TargetNullValue=''}" />
-                </StackPanel>
-                <StackPanel Classes="legend" Orientation="Horizontal" Spacing="6">
-                  <Border Width="14" Height="10" CornerRadius="2" Background="{actipro:ThemeResource ControlBackgroundBrushSolidDanger}" Opacity="0.3" />
-                  <TextBlock Text="{x:Static loc:Strings.Tools_FieldGap}" />
-                </StackPanel>
-                <StackPanel Classes="legend" Orientation="Horizontal" Spacing="6">
-                  <Border Width="2" Height="12" Background="{DynamicResource BrandAmberBrush}" />
-                  <TextBlock Text="{x:Static loc:Strings.Tools_Cursor}" />
-                </StackPanel>
-                <StackPanel Classes="legend" Orientation="Horizontal" Spacing="6">
-                  <Border Width="14" Height="10" CornerRadius="2" BorderThickness="1.5"
-                          BorderBrush="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
-                  <TextBlock Text="{x:Static loc:Strings.Tools_ViewInTheCapture}" />
-                </StackPanel>
-              </WrapPanel>
+              <c:FlowGrid ColumnSpacing="16" RowSpacing="8">
+                <WrapPanel ItemSpacing="14" LineSpacing="4">
+                  <CheckBox IsChecked="{Binding #LfPlot.ShowRaw, Mode=TwoWay}">
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabRaw}" />
+                  </CheckBox>
+                  <CheckBox IsChecked="{Binding #LfPlot.ShowProcessed, Mode=TwoWay}">
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabProcessed}" />
+                  </CheckBox>
+                  <CheckBox IsChecked="{Binding #LfPlot.ShowDecision, Mode=TwoWay}" ToolTip.Tip="{Binding LabDecisionLabel}">
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabDecisionOverlay}" Foreground="{DynamicResource BrandAmberBrush}" />
+                  </CheckBox>
+                  <CheckBox IsChecked="{Binding #LfPlot.ShowFieldGaps, Mode=TwoWay}">
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_FieldGap}" />
+                  </CheckBox>
+                  <CheckBox IsChecked="{Binding LabSelecting}">
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabSelectRange}" />
+                  </CheckBox>
+                </WrapPanel>
+                <Grid c:FlowGrid.ItemWidth="320" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                  <Button Classes="lfsmall" Content="{x:Static loc:Strings.Tools_LabSamplePixels}" Click="OnLfSamplePixels" />
+                  <Button Grid.Column="1" Classes="lfsmall" Content="{x:Static loc:Strings.Tools_LabFitCapture}" Click="OnLfFitCapture" />
+                  <Slider Grid.Column="2" Minimum="0" Maximum="{Binding LabMaxZoomLevel}" Value="{Binding ZoomLevel}" VerticalAlignment="Center"
+                      ToolTip.Tip="{x:Static loc:Strings.Tools_Zoom}" />
+                  <TextBlock Grid.Column="3" Classes="caption" Text="{Binding ZoomText}" MinWidth="38" VerticalAlignment="Center" />
+                </Grid>
+              </c:FlowGrid>
+              <c:TouchSelectableText FontSize="12" Text="{Binding CursorText}" ToolTip.Tip="{Binding WaveformHint}" />
             </StackPanel>
           </Border>
 
-          <Border Classes="card" IsVisible="{Binding HasCapture}">
-            <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Text="{x:Static loc:Strings.Tools_ManchesterDecode}" Classes="h2" />
-                  <TextBlock Classes="caption" Text="{Binding DecodeText}" TextWrapping="Wrap" />
+          <Grid Name="LfWorkspace" RowDefinitions="Auto,Auto" RowSpacing="12" ColumnSpacing="12" IsVisible="{Binding HasCapture}">
+            <Border Name="LfSettings" Grid.Row="1" Classes="card" Padding="16" VerticalAlignment="Top">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Classes="h2" Text="{x:Static loc:Strings.Tools_LabDemodulation}" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="lfsmall" Command="{Binding ResetLabCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.reset}" />
+                      <TextBlock Text="{x:Static loc:Strings.Tools_LabReset}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabModulation}" />
+                  <ComboBox ItemsSource="{Binding LabDemodulators}" SelectedItem="{Binding SelectedLabDemodulator}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LfDemodulatorOption"><TextBlock Text="{Binding Label}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
                 </StackPanel>
-                <ComboBox Grid.Column="1" ItemsSource="{Binding ClockDivisors}" SelectedItem="{Binding ClockDivisor}"
-                          VerticalAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.Tools_CarrierCyclesPerBit}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="x:Int32">
-                      <TextBlock Text="{Binding StringFormat='RF/{0}'}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <CheckBox Grid.Column="2" Content="{x:Static loc:Strings.Tools_Invert}" IsChecked="{Binding Invert}" VerticalAlignment="Center"
-                          ToolTip.Tip="{x:Static loc:Strings.Tools_SwapHighAndLowDecodesThe}" />
-              </Grid>
-              <Grid Classes="facts" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12"
-                    RowSpacing="2" IsVisible="{Binding HasBits}">
-                <TextBlock Grid.Row="0" Classes="caption" Text="{x:Static loc:Strings.Tools_Bits}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                <SelectableTextBlock Grid.Row="0" Grid.Column="1" Classes="mono" FontSize="12" Text="{Binding Bits}"
-                                     TextWrapping="Wrap" VerticalAlignment="Center" />
-                <Button Grid.Row="0" Grid.Column="2" Classes="icon" VerticalAlignment="Top"
-                        b:CopyToClipboard.Text="{Binding BitsPlain}">
-                  <PathIcon Data="{StaticResource Icon.copy}" />
-                </Button>
-                <TextBlock Grid.Row="1" Classes="caption" Text="Hex" />
-                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="mono" FontSize="12" Text="{Binding BitsHex}"
-                                     TextWrapping="Wrap" VerticalAlignment="Center" />
-                <Button Grid.Row="1" Grid.Column="2" Classes="icon" b:CopyToClipboard.Text="{Binding BitsHex}">
-                  <PathIcon Data="{StaticResource Icon.copy}" />
-                </Button>
-              </Grid>
-            </StackPanel>
-          </Border>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_Clock}" />
+                    <ComboBox ItemsSource="{Binding ClockDivisors}" SelectedItem="{Binding ClockDivisor}" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_CarrierCyclesPerBit}">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:Int32"><TextBlock Text="{Binding StringFormat='RF/{0}'}" /></DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <CheckBox Grid.Column="1" Content="{x:Static loc:Strings.Tools_Invert}" IsChecked="{Binding Invert}" VerticalAlignment="Bottom"
+                      Margin="0,0,0,4" ToolTip.Tip="{x:Static loc:Strings.Tools_SwapHighAndLowDecodesThe}" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="4">
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabPhase}" VerticalAlignment="Center" />
+                  <CheckBox Grid.Column="1" Grid.ColumnSpan="2" Content="{x:Static loc:Strings.Tools_LabAuto}" IsChecked="{Binding LabAutoPhase}" HorizontalAlignment="Right" />
+                  <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="{Binding LabMaxPhase}" Value="{Binding LabManualPhase}"
+                      IsEnabled="{Binding !LabAutoPhase}" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Classes="mono" Text="{Binding LabManualPhase}" MinWidth="28" VerticalAlignment="Center" />
+                </Grid>
+                <c:TouchSelectableText FontSize="12" Text="{Binding LabTimingText}" TextWrapping="Wrap" />
+                <Expander Header="{x:Static loc:Strings.Tools_LabTopPhases}" IsVisible="{Binding HasLabTopPhases}">
+                  <ItemsControl ItemsSource="{Binding LabTopPhases}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:LfPhaseChip">
+                        <Button Classes="lfsmall" Command="{Binding SelectCommand}" Classes.accent="{Binding IsSelected}" Padding="8,4">
+                          <TextBlock Text="{Binding Label}" FontSize="12" />
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
+                <Expander Header="{x:Static loc:Strings.Tools_LabAdvancedFilters}">
+                  <StackPanel Spacing="12">
+                    <c:TileGrid MinItemWidth="130" MaxColumns="2" ColumnSpacing="10" RowSpacing="10">
+                      <StackPanel Spacing="4">
+                        <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabSettle}" />
+                        <ComboBox ItemsSource="{Binding LabSettleOptions}" SelectedItem="{Binding LabSettleSamples}"
+                            HorizontalAlignment="Stretch" />
+                      </StackPanel>
+                      <StackPanel Spacing="4">
+                        <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabMedian}" />
+                        <ComboBox ItemsSource="{Binding LabMedianOptions}" SelectedItem="{Binding SelectedLabMedian}"
+                            HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LfIntOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
+                      <StackPanel Spacing="4" IsVisible="{Binding LabUsesThreshold}">
+                        <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabHysteresis}" IsVisible="{Binding LabUsesThreshold}" />
+                        <ComboBox IsVisible="{Binding LabUsesThreshold}" ItemsSource="{Binding LabHysteresisOptions}" SelectedItem="{Binding SelectedLabHysteresis}"
+                            HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LfIntOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Classes="caption hint" Text="{Binding HysteresisRangeText}"
+                            IsVisible="{Binding HysteresisRangeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                      </StackPanel>
+                      <StackPanel Spacing="4" IsVisible="{Binding LabUsesThreshold}">
+                        <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabMinPulse}" IsVisible="{Binding LabUsesThreshold}" />
+                        <ComboBox IsVisible="{Binding LabUsesThreshold}" ItemsSource="{Binding LabMinPulseOptions}" SelectedItem="{Binding SelectedLabMinPulse}"
+                            HorizontalAlignment="Stretch">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LfIntOption">
+                              <TextBlock Text="{Binding Label}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
+                    </c:TileGrid>
 
-          <!-- Every sample: a read-only hex view that draws only the rows in sight. -->
-          <Border Classes="card" IsVisible="{Binding HasCapture}">
-            <StackPanel Spacing="10">
-              <StackPanel Spacing="2">
-                <TextBlock Text="{x:Static loc:Strings.Tools_Samples}" Classes="h2" />
-                <TextBlock Classes="caption hint" TextWrapping="Wrap"
-                           Text="{x:Static loc:Strings.Tools_OneBytePerCarrierCycleSelect}" />
+                    <WrapPanel ItemSpacing="16" LineSpacing="8">
+                      <CheckBox Content="{x:Static loc:Strings.Tools_LabDcBlock}" IsChecked="{Binding LabDcBlock}" VerticalAlignment="Center" />
+                      <CheckBox Content="{x:Static loc:Strings.Tools_LabSpikeClip}" IsChecked="{Binding LabSpikeClip}" VerticalAlignment="Center" />
+                      <CheckBox Content="{x:Static loc:Strings.Tools_LabAuto}" IsChecked="{Binding LabAutoThreshold}" IsVisible="{Binding LabUsesThreshold}" VerticalAlignment="Center" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding LabUsesThreshold}">
+                        <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabThreshold}" VerticalAlignment="Center" />
+                        <Slider Width="120" Minimum="0" Maximum="255" Value="{Binding LabManualThreshold}"
+                            IsEnabled="{Binding !LabAutoThreshold}" VerticalAlignment="Center" />
+                        <TextBlock Classes="mono" Text="{Binding DisplayThreshold, StringFormat='0x{0:X2}'}"
+                            MinWidth="38" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </WrapPanel>
+                  </StackPanel>
+                </Expander>
+                <Expander Header="{x:Static loc:Strings.Tools_LabSelection}">
+                  <StackPanel Spacing="8">
+                    <c:TouchSelectableText FontSize="12" Text="{Binding LabSelectionText}" TextWrapping="Wrap" />
+                    <CheckBox Content="{x:Static loc:Strings.Tools_LabAnalyzeSelection}" IsChecked="{Binding LabAnalyzeSelection}" IsEnabled="{Binding HasLabSelection}" />
+                    <Button Classes="lfsmall" Content="{x:Static loc:Strings.Common_Clear}" Command="{Binding ClearLabSelectionCommand}" IsEnabled="{Binding HasLabSelection}" />
+                  </StackPanel>
+                </Expander>
+                <Expander Header="{x:Static loc:Strings.Tools_Summary}">
+                  <StackPanel Spacing="8">
+                    <c:TouchSelectableText FontSize="12" Text="{Binding ModulationText}" TextWrapping="Wrap" />
+                    <c:TouchSelectableText FontSize="12" Text="{Binding ClockText}" TextWrapping="Wrap" />
+                    <c:TouchSelectableText FontSize="12" Text="{Binding RangeText}" TextWrapping="Wrap" />
+                    <c:TouchSelectableText FontSize="12" Text="{Binding GapsText}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </Expander>
               </StackPanel>
-              <ScrollViewer Classes="samples" HorizontalScrollBarVisibility="Disabled">
-                <c:HexEditor Buffer="{Binding SamplesBuffer}" ShowGroupHeaders="False" />
-              </ScrollViewer>
-            </StackPanel>
-          </Border>
+            </Border>
+
+            <Border Name="LfResults" Classes="card" Padding="16,12,8,12" VerticalAlignment="Top">
+              <TabControl Height="446" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <TabItem Header="{x:Static loc:Strings.Tools_LabResults}">
+                  <ScrollViewer Classes="lfscroll" Theme="{actipro:ControlTheme ScrollViewer}" AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Spacing="16" Margin="0,12,4,0">
+                      <TextBlock Classes="caption hint" Text="{x:Static loc:Strings.Tools_LabNoCards}" IsVisible="{Binding NoLabMatches}" TextWrapping="Wrap" />
+                      <ItemsControl ItemsSource="{Binding LabMatches}" IsVisible="{Binding HasLabMatches}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LfMatchItem">
+                            <Border Classes="inset" Padding="10,8">
+                              <StackPanel Spacing="6">
+                                <c:Marquee b:CopyToClipboard.Text="{Binding Protocol}">
+                                  <TextBlock Text="{Binding Protocol}" FontWeight="SemiBold" FontSize="18"
+                                             Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+                                </c:Marquee>
+                                <c:Marquee b:CopyToClipboard.Text="{Binding Detail}">
+                                  <TextBlock Classes="mono" FontSize="12" Text="{Binding Detail}" />
+                                </c:Marquee>
+                                <WrapPanel ItemSpacing="8" LineSpacing="4">
+                                  <Button Classes="lfsmall" Content="{x:Static loc:Strings.Tools_LabLocate}" Command="{Binding LocateCommand}" />
+                                  <Button Classes="lfsmall" Content="{x:Static loc:Strings.Tools_LabSaveCard}" Command="{Binding SaveCommand}" IsVisible="{Binding CanSave}" />
+                                </WrapPanel>
+                              </StackPanel>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <StackPanel Spacing="8" IsVisible="{Binding HasLabProbeResults}">
+                        <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabProbeResults}" />
+                        <ItemsControl ItemsSource="{Binding LabProbeResults}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><c:TileGrid MinItemWidth="250" MaxColumns="2" ColumnSpacing="8" RowSpacing="8" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LfProbeResultItem">
+                              <Button Classes="lfprobe" Classes.selected="{Binding IsSelected}" Command="{Binding ApplyCommand}">
+                                <StackPanel Spacing="4">
+                                  <c:Marquee><TextBlock Text="{Binding Title}" FontWeight="SemiBold" /></c:Marquee>
+                                  <c:Marquee><TextBlock Classes="caption" Text="{Binding Detail}" /></c:Marquee>
+                                </StackPanel>
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </StackPanel>
+                  </ScrollViewer>
+                </TabItem>
+                <TabItem Header="{x:Static loc:Strings.Tools_Bits}">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,0,0">
+                    <WrapPanel ItemSpacing="8" LineSpacing="6" IsVisible="{Binding HasBits}">
+                      <TextBlock Classes="caption" Text="{x:Static loc:Strings.Tools_LabRepeatBits}" VerticalAlignment="Center" />
+                      <ComboBox ItemsSource="{Binding LabRepeatOptions}" SelectedItem="{Binding LabRepeatBits}" />
+                      <Button Classes="lfsmall" Content="{x:Static loc:Strings.Tools_LabRecover}" Command="{Binding RecoverLabRepeatsCommand}" />
+                    </WrapPanel>
+                    <ScrollViewer Classes="lfscroll" Theme="{actipro:ControlTheme ScrollViewer}" AllowAutoHide="False" Name="LfBitsScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel Spacing="12" Margin="0,0,4,0" IsVisible="{Binding HasBits}">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <c:TouchSelectableText Name="LfBitsText" EnableCaretNavigation="True" Classes="mono" FontSize="12" Text="{Binding Bits}" TextWrapping="Wrap" />
+                          <Button Grid.Column="1" Classes="icon lfsmall" VerticalAlignment="Top" b:CopyToClipboard.Text="{Binding BitsPlain}">
+                            <PathIcon Data="{StaticResource Icon.copy}" />
+                          </Button>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Classes="caption" Text="Hex" VerticalAlignment="Center" />
+                          <Button Grid.Column="1" Classes="icon lfsmall" b:CopyToClipboard.Text="{Binding BitsHex}">
+                            <PathIcon Data="{StaticResource Icon.copy}" />
+                          </Button>
+                        </Grid>
+                        <c:HexEditor Name="LfBitsHex" Buffer="{Binding LabBitsBuffer}" ShowGroupHeaders="False" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <c:TouchSelectableText Classes="mono" FontSize="12" Text="{Binding LabConsensusText}" TextWrapping="Wrap" />
+                          <Button Grid.Column="1" Classes="icon lfsmall" VerticalAlignment="Top" b:CopyToClipboard.Text="{Binding LabConsensusText}"
+                                  IsVisible="{Binding LabConsensusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <PathIcon Data="{StaticResource Icon.copy}" />
+                          </Button>
+                        </Grid>
+                      </StackPanel>
+                    </ScrollViewer>
+                  </Grid>
+                </TabItem>
+                <TabItem Header="{x:Static loc:Strings.Tools_Samples}">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,0,0">
+                    <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_OneBytePerCarrierCycleSelect}" />
+                    <ScrollViewer Classes="lfscroll" Theme="{actipro:ControlTheme ScrollViewer}" AllowAutoHide="False" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                      <c:HexEditor Name="LfSamplesHex" Margin="0,0,4,0" Buffer="{Binding SamplesBuffer}" ShowGroupHeaders="False" />
+                    </ScrollViewer>
+                  </Grid>
+                </TabItem>
+              </TabControl>
+            </Border>
+          </Grid>
         </StackPanel>
       </c:FillStack>
     </ScrollViewer>

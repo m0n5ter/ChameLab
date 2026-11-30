@@ -13,21 +13,16 @@ namespace ChameLab.ViewModels;
 
 /// <summary>
 /// The Tools page: a choice of tools, each opening its own view with a Back button (like Add card). HF sniffing
-/// is in ToolsViewModel.Hf.cs. LF sniffing records the 125 kHz antenna signal (<c>LF_SNIFF</c>), shows it as a plot, sums up its levels,
-/// guesses its modulation and decodes it as Manchester. Captures save to and load from raw <c>.bin</c> files
-/// (one byte per sample, the same as the CLI's <c>lf sniff --out</c>), so a saved one can be studied without
-/// a device.
+/// is in ToolsViewModel.Hf.cs; LF sniffing and the signal analysis lab are split with ToolsViewModel.LfLab.cs.
+/// Captures save to and load from raw <c>.bin</c> files (one byte per sample, the same as the CLI's
+/// <c>lf sniff --out</c>), so a saved one can be studied without a device.
 /// </summary>
 public sealed partial class ToolsViewModel : PageViewModelBase
 {
-    /// <summary>How long the firmware may wait for samples; its 4000-sample buffer fills in 32 ms.</summary>
-    private const int CaptureTimeoutMs = 2000;
-
     private readonly DeviceService _device;
     private byte[]? _samples;
     private LfSniffSummary? _summary;
     private LfModulationResult? _modulation;
-    private LfManchesterDecode? _decode;
     private int _clockDivisor = 64;
     private bool _invert;
     private double _zoom = 1;
@@ -44,6 +39,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         CaptureCommand = ReactiveCommand.CreateFromTask(CaptureAsync, canCapture);
         LoadCommand = ReactiveCommand.CreateFromTask(LoadAsync, idle);
         SaveCommand = ReactiveCommand.CreateFromTask(SaveAsync, hasCapture);
+        InitLfLab(cards ?? AppServices.Cards);
         InitHf(idle);
         InitT55xx(dictionaries ?? AppServices.Dictionaries, idle);
         InitGen4(idle);
@@ -100,6 +96,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             this.RaisePropertyChanged(nameof(IsT55xx));
             this.RaisePropertyChanged(nameof(IsGen4));
             this.RaisePropertyChanged(nameof(IsConsole));
+            this.RaisePropertyChanged(nameof(UsesFullWidth));
             this.RaisePropertyChanged(nameof(IsCompare));
             this.RaisePropertyChanged(nameof(CurrentToolTitle));
         }
@@ -108,6 +105,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     public bool IsHome => _tool == SniffTool.None;
     public bool IsHf => _tool == SniffTool.Hf;
     public bool IsLf => _tool == SniffTool.Lf;
+    public bool UsesFullWidth => IsLf || IsConsole;
     public bool IsT55xx => _tool == SniffTool.T55xx;
     public bool IsGen4 => _tool == SniffTool.Gen4;
     public string CurrentToolTitle => _tool switch
@@ -157,19 +155,20 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             _modulation = value is null ? null : LfSniff.DetectModulation(value, _summary);
             // Decode at the bit rate the capture appears to use.
             if (_modulation?.ClockDivisor is { } clock) _clockDivisor = clock;
-            Zoom = 1;
             CursorIndex = -1;
             this.RaisePropertyChanged(nameof(ClockDivisor));
             this.RaisePropertyChanged(nameof(HasCapture));
             this.RaisePropertyChanged(nameof(Summary));
             this.RaisePropertyChanged(nameof(SamplesText));
+            this.RaisePropertyChanged(nameof(LabCaptureText));
+            this.RaisePropertyChanged(nameof(LabMaxZoomLevel));
             this.RaisePropertyChanged(nameof(RangeText));
             this.RaisePropertyChanged(nameof(GapsText));
             this.RaisePropertyChanged(nameof(ModulationText));
             this.RaisePropertyChanged(nameof(ClockText));
             SamplesBuffer = value is null ? null : SampleRows(value);
             this.RaisePropertyChanged(nameof(SamplesBuffer));
-            Redecode();
+            OnCaptureLoaded();
         }
     }
 
@@ -179,7 +178,11 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     public string? Source
     {
         get;
-        private set => this.RaiseAndSetIfChanged(ref field, value);
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(LabCaptureText));
+        }
     }
 
     private Task CaptureAsync() => RunAwakeAsync(async () =>
@@ -208,13 +211,18 @@ public sealed partial class ToolsViewModel : PageViewModelBase
 
     private Task LoadAsync() => RunAsync(async () =>
     {
-        if (await StorageService.OpenAsync(Strings.Tools_LoadLfTitle, "bin") is not { } file) return;
+        if (await StorageService.OpenAsync(Strings.Tools_LoadLfTitle, "bin", "lflab") is not { } file) return;
         if (file.Data.Length == 0) throw new InvalidOperationException(string.Format(Strings.Tools_FileEmpty, file.Name));
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        if (file.Name.EndsWith(".lflab", StringComparison.OrdinalIgnoreCase))
         {
-            Samples = file.Data;
-            Source = file.Name;
-        });
+            var session = await Task.Run(() => LfLabSession.Decode(file.Data));
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => RestoreLabSession(session, file.Name));
+        }
+        else
+        {
+            if (file.Data.Length > LfLabSession.MaxSamples) throw new FormatException(Strings.Tools_LabInvalidCapture);
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { Samples = file.Data; Source = file.Name; });
+        }
     });
 
     private Task SaveAsync() => RunAsync(async () =>
@@ -243,9 +251,10 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             : string.Format(Strings.Tools_GapSamples, s.GapCount, s.GapThreshold)
         : "";
 
-    public string ModulationText => _modulation is { } m ? m.Kind.Label() : "";
+    public string ModulationText => _labResult is { } result ? LabDemodulators.First(d => d.Value == result.Kind).Label
+        : _modulation is { } m ? m.Kind.Label() : "";
 
-    public string ClockText => _modulation is { ClockDivisor: { } clock, RunSamples: { } run }
+    public string ClockText => _labResult is { } result ? $"RF/{result.ClockDivisor}" : _modulation is { ClockDivisor: { } clock, RunSamples: { } run }
         ? string.Format(Strings.Tools_ClockRun, clock, run, run * LfSniff.SampleUs)
         : "-";
 
@@ -256,9 +265,19 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         get => _zoom;
         set
         {
-            this.RaiseAndSetIfChanged(ref _zoom, Math.Clamp(value, 1, Controls.LfWaveform.MaxZoom));
+            var zoom = Math.Clamp(value, 1, LabMaximumZoom);
+            // The logarithmic slider must not turn round-off into another zoom gesture.
+            if (Math.Abs(zoom - _zoom) <= _zoom * 1e-10) return;
+            this.RaiseAndSetIfChanged(ref _zoom, zoom);
             this.RaisePropertyChanged(nameof(ZoomText));
+            this.RaisePropertyChanged(nameof(ZoomLevel));
         }
+    }
+
+    public double ZoomLevel
+    {
+        get => Math.Log2(_zoom);
+        set => Zoom = Math.Pow(2, value);
     }
 
     public string ZoomText => $"{_zoom:0.#}×";
@@ -275,10 +294,10 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     }
 
     /// <summary>Where the cursor is and what the signal reads there.</summary>
-    public string CursorText => _samples is { } s && _cursorIndex >= 0 && _cursorIndex < s.Length && _summary is { } sum
-        ? string.Format(Strings.Tools_CursorSample, _cursorIndex, _cursorIndex * LfSniff.SampleUs / 1000.0, s[_cursorIndex]) +
-          (s[_cursorIndex] < sum.GapThreshold ? Strings.Tools_Gap : s[_cursorIndex] > sum.Threshold ? Strings.Tools_High : Strings.Tools_Low)
-        : WaveformHint;
+    public string CursorText => _samples is { } raw && DisplaySamples is { } processed && _cursorIndex >= 0 &&
+        _cursorIndex < raw.Length && _cursorIndex < processed.Length
+        ? string.Format(Strings.Tools_LabCursor, _cursorIndex, _cursorIndex * LfSniff.SampleUs / 1000.0,
+            raw[_cursorIndex], processed[_cursorIndex]) : Strings.Tools_LabCursorHint;
 
     /// <summary>How to zoom and pan, for the input the device has.</summary>
     public static string WaveformHint { get; } = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()
@@ -287,15 +306,16 @@ public sealed partial class ToolsViewModel : PageViewModelBase
 
     // ---- Decode --------------------------------------------------------
 
-    public IReadOnlyList<int> ClockDivisors => LfSniff.ClockDivisors;
+    public IReadOnlyList<int> ClockDivisors => LfSniff.ClockDivisors.Append(_clockDivisor).Distinct().Order().ToArray();
 
     public int ClockDivisor
     {
         get => _clockDivisor;
         set
         {
-            if (value <= 0 || value == _clockDivisor) return;
+            if (_applyingLabSettings || value <= 0 || value == _clockDivisor) return;
             this.RaiseAndSetIfChanged(ref _clockDivisor, value);
+            ClampManualPhase();
             Redecode();
         }
     }
@@ -305,25 +325,17 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         get => _invert;
         set
         {
-            if (value == _invert) return;
+            if (_applyingLabSettings || value == _invert) return;
             this.RaiseAndSetIfChanged(ref _invert, value);
             Redecode();
         }
     }
 
-    private void Redecode()
-    {
-        _decode = _samples is { Length: > 0 } s ? LfSniff.DecodeManchester(s, _clockDivisor, _invert, _summary) : null;
-        this.RaisePropertyChanged(nameof(HasBits));
-        this.RaisePropertyChanged(nameof(DecodeText));
-        this.RaisePropertyChanged(nameof(Bits));
-        this.RaisePropertyChanged(nameof(BitsHex));
-        this.RaisePropertyChanged(nameof(BitsPlain));
-    }
+    private void Redecode() => ScheduleLabAnalysis();
 
-    public bool HasBits => _decode is { Bits.Count: > 0 };
+    public bool HasBits => _labResult is { Bits.Count: > 0 };
 
-    public string DecodeText => _decode switch
+    public string DecodeText => _labResult switch
     {
         null => "",
         { Bits.Count: 0 } => Strings.Tools_NoBits,
@@ -332,12 +344,12 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     };
 
     /// <summary>The decoded bits in groups of eight, wrapping with the width.</summary>
-    public string Bits => _decode is { } d ? string.Join(' ', d.BitString.Chunk(8).Select(c => new string(c))) : "";
+    public string Bits => _labResult is { } d ? string.Join(' ', d.BitString.Chunk(8).Select(c => new string(c))) : "";
 
     /// <summary>The decoded bits in one run, for the clipboard.</summary>
-    public string BitsPlain => _decode?.BitString ?? "";
+    public string BitsPlain => _labResult?.BitString ?? "";
 
-    public string BitsHex => _decode?.Hex ?? "";
+    public string BitsHex => _labBitsHexText;
 
     // ---- Hex -----------------------------------------------------------
 
@@ -349,6 +361,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         {
             IsReadOnly = true,
             RowLabel = row => (row * 16).ToString("X4"),
+            KnownNibbles = offset => offset < samples.Length ? (byte)3 : (byte)0,
         };
 }
 

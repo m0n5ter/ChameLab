@@ -2614,22 +2614,72 @@ static data_frame_tx_t *cmd_processor_em4x05_read_word(uint16_t cmd, uint16_t st
     return data_frame_make(cmd, STATUS_LF_TAG_OK, sizeof(be), (uint8_t *)&be);
 }
 
+static size_t m_lf_sniff_len = 0;
+static uint32_t m_lf_sniff_id;
+
 static data_frame_tx_t *cmd_processor_lf_sniff(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    /* Optional 2-byte big-endian timeout in ms from host (default 2000ms) */
+    /* Optional 2-byte big-endian timeout in ms (default 2000ms), and optional
+     * 2-byte big-endian max sample count (4-byte request = chunked mode, returns [capture_id:be32,total_len:be32]). */
     uint32_t timeout_ms = 2000;
     if (length >= 2) {
         timeout_ms = ((uint32_t)data[0] << 8) | data[1];
         if (timeout_ms == 0 || timeout_ms > 10000) timeout_ms = 2000;
     }
 
-    static uint8_t sniff_buf[LF_SNIFF_MAX_SAMPLES];
+    bool chunked = (length >= 4);
+    size_t max_samples = LF_SNIFF_LEGACY_MAX_SAMPLES;
+    if (chunked) {
+        max_samples = ((size_t)data[2] << 8) | data[3];
+        if (max_samples == 0 || max_samples > LF_SNIFF_MAX_SAMPLES) {
+            max_samples = LF_SNIFF_MAX_SAMPLES;
+        }
+    }
+
+    lf_capture_invalidate();
+    m_lf_sniff_id = g_lf_capture_id;
+    m_lf_sniff_len = 0;
     size_t outlen = 0;
-    raw_read_to_buffer(sniff_buf, LF_SNIFF_MAX_SAMPLES, timeout_ms, &outlen);
+    if (!raw_read_to_buffer(g_lf_capture_buf, max_samples, timeout_ms, &outlen)) {
+        return data_frame_make(cmd, STATUS_CMD_ERR, 0, NULL);
+    }
+    m_lf_sniff_len = outlen;
 
     if (outlen == 0) {
         return data_frame_make(cmd, STATUS_LF_TAG_NO_FOUND, 0, NULL);
     }
-    return data_frame_make(cmd, STATUS_LF_TAG_OK, (uint16_t)outlen, sniff_buf);
+    if (chunked) {
+        uint8_t total_be[8] = {
+            (uint8_t)(m_lf_sniff_id >> 24),
+            (uint8_t)(m_lf_sniff_id >> 16),
+            (uint8_t)(m_lf_sniff_id >> 8),
+            (uint8_t)m_lf_sniff_id,
+            (uint8_t)(outlen >> 24),
+            (uint8_t)(outlen >> 16),
+            (uint8_t)(outlen >> 8),
+            (uint8_t)outlen,
+        };
+        return data_frame_make(cmd, STATUS_LF_TAG_OK, sizeof(total_be), total_be);
+    }
+    return data_frame_make(cmd, STATUS_LF_TAG_OK, (uint16_t)outlen, g_lf_capture_buf);
+}
+
+static data_frame_tx_t *cmd_processor_lf_sniff_chunk(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 10) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint32_t id = ((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
+                  ((uint32_t)data[2] << 8) | data[3];
+    uint32_t offset = ((uint32_t)data[4] << 24) | ((uint32_t)data[5] << 16) |
+                      ((uint32_t)data[6] << 8) | data[7];
+    uint16_t req_len = ((uint16_t)data[8] << 8) | data[9];
+    if (id != m_lf_sniff_id || id != g_lf_capture_id ||
+            offset >= m_lf_sniff_len || req_len == 0) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    size_t avail = m_lf_sniff_len - offset;
+    size_t chunk_len = MIN(avail, (size_t)req_len);
+    chunk_len = MIN(chunk_len, (size_t)LF_SNIFF_LEGACY_MAX_SAMPLES);
+    return data_frame_make(cmd, STATUS_SUCCESS, (uint16_t)chunk_len, g_lf_capture_buf + offset);
 }
 
 /* ========================================================================
@@ -3769,6 +3819,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_EM4X05_WRITE_WORD,            before_reader_run,           cmd_processor_em4x05_write_word,             NULL                   },
     {    DATA_CMD_EM4X05_READ_WORD,             before_reader_run,           cmd_processor_em4x05_read_word,              NULL                   },
     {    DATA_CMD_LF_SNIFF,                     before_reader_run,           cmd_processor_lf_sniff,                      NULL                   },
+    {    DATA_CMD_LF_SNIFF_CHUNK,               NULL,                        cmd_processor_lf_sniff_chunk,                NULL                   },
     {    DATA_CMD_HF14A_SNIFF,                  NULL,                        cmd_processor_hf14a_sniff,                   NULL                   },
     {    DATA_CMD_HF14A_AUTH_TRACE,             before_hf_reader_run,        cmd_processor_hf14a_auth_trace,              after_hf_reader_run    },
 

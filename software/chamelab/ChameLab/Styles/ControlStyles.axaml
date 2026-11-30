@@ -173,6 +173,9 @@
   <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
     <Setter Property="FontFamily" Value="{x:Static c:AppFonts.Mono}" />
   </Style>
+  <Style Selector="c|TouchSelectableText.mono">
+    <Setter Property="FontFamily" Value="{x:Static c:AppFonts.Mono}" />
+  </Style>
   <Style Selector="TextBox.connectioncode">
     <Setter Property="FontFamily" Value="{x:Static c:AppFonts.Mono}" />
     <Setter Property="TextInputOptions.Uppercase" Value="True" />

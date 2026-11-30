@@ -130,6 +130,8 @@ public sealed class HexEditor : Control
 
     // Caret / selection, as byte offsets into the buffer.
     private long _caret;
+    public long CaretOffset => _caret;
+    public event EventHandler? CaretChanged;
     private bool _lowNibble;
     private long _anchor = -1;
     private Pane _pane = Pane.Hex;
@@ -694,6 +696,14 @@ public sealed class HexEditor : Control
         return ft;
     }
 
+    private static string HexText(HexBuffer buffer, long offset, byte value)
+    {
+        var mask = buffer.KnownNibbles(offset);
+        return mask == 3 ? HexBytes[value]
+            : string.Concat((mask & 2) != 0 ? "0123456789ABCDEF"[value >> 4] : '?',
+                (mask & 1) != 0 ? "0123456789ABCDEF"[value & 15] : '?');
+    }
+
     private void DrawCentered(DrawingContext ctx, string s, IBrush brush, double centerX, double y)
     {
         var ft = Text(s, brush);
@@ -756,9 +766,9 @@ public sealed class HexEditor : Control
                 : buf.IsChanged(offset) ? changed
                 : buf.Marked(buf.RowAt(offset), buf.ColumnAt(offset)) ? marked
                 : KindBrush(buf.Classify(buf.RowAt(offset), buf.ColumnAt(offset)), fg);
-            Add(read || template is not null ? HexBytes[b] : "--", brush, ByteX(col) + _digitW);
+            Add(read ? HexText(buf, offset, b) : template is not null ? HexBytes[b] : "--", brush, ByteX(col) + _digitW);
             if (_showAscii)
-                Add(read || template is not null ? AsciiBytes[b] : "·", read && AsciiBytes[b] != "·" ? brush : dim, AsciiX(col) + _digitW / 2);
+                Add((read && buf.KnownNibbles(offset) == 3) || template is not null ? AsciiBytes[b] : "·", read && AsciiBytes[b] != "·" ? brush : dim, AsciiX(col) + _digitW / 2);
         }
         return labelDrawn;
     }
@@ -922,8 +932,8 @@ public sealed class HexEditor : Control
                 {
                     var b = buf[offset];
                     brush = buf.IsChanged(offset) ? changed : KindBrush(buf.Classify(cellRow, rowCol), fg);
-                    hex = HexBytes[b];
-                    ascii = AsciiBytes[b];
+                    hex = HexText(buf, offset, b);
+                    ascii = buf.KnownNibbles(offset) == 3 ? AsciiBytes[b] : "·";
                 }
 
                 DrawCentered(ctx, hex, brush, ByteX(col) + _digitW, y);
@@ -1023,6 +1033,7 @@ public sealed class HexEditor : Control
         _caret = Math.Clamp(offset, 0, _buffer.ViewLength - 1);
         _lowNibble = low && !extend;
         _ime.CaretMoved();
+        CaretChanged?.Invoke(this, EventArgs.Empty);
         // A row's tail cell gets a line of its own while the caret is on it (typing past a full line).
         if (old != _caret && _lineY.Length > 0 && (TailOnOwnLine(old) || TailOnOwnLine(_caret)))
         {
@@ -1065,7 +1076,7 @@ public sealed class HexEditor : Control
         else if (buf.IsRead(_caret))
         {
             var b = buf[_caret];
-            value = $"{b:X2} {b,4} {Convert.ToString(b, 2).PadLeft(8, '0')}";
+            value = buf.KnownNibbles(_caret) == 3 ? $"{b:X2} {b,4} {Convert.ToString(b, 2).PadLeft(8, '0')}" : HexText(buf, _caret, b);
         }
         else if (buf.IsTemplateKnown(_caret) && buf.TemplateAt(_caret) is { } k)
             value = $"{k:X2} {k,4} {Convert.ToString(k, 2).PadLeft(8, '0')}";
@@ -1090,6 +1101,11 @@ public sealed class HexEditor : Control
             var note = Strings.Hex_FromIdentity;
             SelectionStatus = new(title, detail is null ? note : $"{detail} · {note}", position, known.ToString("X2"),
                 known.ToString(CultureInfo.InvariantCulture), Convert.ToString(known, 2).PadLeft(8, '0'), null);
+            return;
+        }
+        if (!HasSelection && buf.IsRead(_caret) && buf.KnownNibbles(_caret) != 3)
+        {
+            SelectionStatus = new(title, detail, position, HexText(buf, _caret, buf[_caret]), null, null, null);
             return;
         }
         SelectionStatus = !HasSelection && buf.IsRead(_caret)
@@ -1459,7 +1475,7 @@ public sealed class HexEditor : Control
                 {
                     // Variable-length rows: only bytes, not the cells after them.
                     if (buf.VariableRowLength && !buf.IsRead(o)) continue;
-                    sb.Append(buf.IsRead(o) && buf[o] is >= 0x20 and < 0x7F ? (char)buf[o] : '.');
+                    sb.Append(buf.IsRead(o) && buf.KnownNibbles(o) == 3 && buf[o] is >= 0x20 and < 0x7F ? (char)buf[o] : '.');
                 }
                 text = sb.ToString();
             }
@@ -1472,14 +1488,14 @@ public sealed class HexEditor : Control
                         var start = buf.RowStart(row);
                         return string.Join(' ', Enumerable.Range(0, buf.RowDataLength(row))
                             .Where(c => start + c >= from && start + c <= to)
-                            .Select(c => buf[start + c].ToString("X2")));
+                            .Select(c => HexText(buf, start + c, buf[start + c])));
                     })
                     .Where(line => line.Length > 0));
             }
             else
             {
                 text = string.Join(' ', Enumerable.Range(0, (int)(to - from + 1))
-                    .Select(i => buf.IsRead(from + i) ? buf[from + i].ToString("X2") : "??"));
+                    .Select(i => buf.IsRead(from + i) ? HexText(buf, from + i, buf[from + i]) : "??"));
             }
 
             try { await clipboard.SetTextAsync(text); }

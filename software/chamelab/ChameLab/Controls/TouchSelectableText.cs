@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using ChameLab.Localization;
 
 namespace ChameLab.Controls;
@@ -40,6 +41,7 @@ public sealed class TouchSelectableText : Panel
 
     private readonly InnerSelectableTextBlock _textBlock;
     private readonly TouchSelectionLayer _touchLayer;
+    private readonly CaretLayer _caretLayer;
     private Rect _viewport;
 
     private bool _touchSelect, _touchBarShown;
@@ -51,6 +53,16 @@ public sealed class TouchSelectableText : Panel
     private bool _handleIsStart;
     private int _handleAnchor;
     private Vector _handleGrab;
+    private bool _suppressCaret, _caretPending;
+    private int _textVersion;
+    private int _caretPosition;
+    private bool _hasCaret;
+    private bool _enableCaretNavigation;
+    public bool EnableCaretNavigation
+    {
+        get => _enableCaretNavigation;
+        set { _enableCaretNavigation = value; _textBlock.Focusable = value; }
+    }
 
     public TouchSelectableText()
     {
@@ -58,8 +70,14 @@ public sealed class TouchSelectableText : Panel
         SetValue(IsHoldingEnabledProperty, true);
 
         _textBlock = new InnerSelectableTextBlock(this);
+        _textBlock.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == SelectableTextBlock.SelectionEndProperty) QueueCaretChanged();
+        };
+        _caretLayer = new CaretLayer(this) { IsHitTestVisible = false };
         _touchLayer = new TouchSelectionLayer(this) { ZIndex = 1 };
         Children.Add(_textBlock);
+        Children.Add(_caretLayer);
         Children.Add(_touchLayer);
 
         EffectiveViewportChanged += (_, e) =>
@@ -128,6 +146,61 @@ public sealed class TouchSelectableText : Panel
         }
     }
 
+    /// <summary>Active text position after a mouse, keyboard or touch action.</summary>
+    public event EventHandler<int>? CaretChanged;
+
+    private void QueueCaretChanged()
+    {
+        if (_suppressCaret || _caretPending) return;
+        _caretPending = true;
+        var version = _textVersion;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _caretPending = false;
+            if (version == _textVersion) ReportCaret(_textBlock.SelectionEnd);
+        }, DispatcherPriority.Input);
+    }
+
+    private void ReportCaret(int position)
+    {
+        _caretPosition = Math.Clamp(position, 0, CurrentTextLength());
+        _hasCaret = true;
+        if (EnableCaretNavigation) _caretLayer.InvalidateVisual();
+        CaretChanged?.Invoke(this, _caretPosition);
+    }
+
+    private bool NavigateCaret(KeyEventArgs e)
+    {
+        if (!EnableCaretNavigation || e.KeyModifiers.HasFlag(KeyModifiers.Control)
+            || e.KeyModifiers.HasFlag(KeyModifiers.Meta)) return false;
+        var text = CurrentText();
+        var at = Math.Clamp(_caretPosition, 0, text.Length);
+        var rect = _textBlock.TextLayout.HitTestTextPosition(at);
+        var origin = TextOrigin();
+        var lineHeight = CurrentLineHeight();
+        switch (e.Key)
+        {
+            case Key.Left: at = Math.Max(0, at - 1); while (at > 0 && char.IsWhiteSpace(text[at])) at--; break;
+            case Key.Right: at = Math.Min(text.Length, at + 1); while (at < text.Length && char.IsWhiteSpace(text[at])) at++; break;
+            case Key.Up: at = HitTestPosition(new Point(rect.X + origin.X, rect.Y + origin.Y - lineHeight / 2)); break;
+            case Key.Down: at = HitTestPosition(new Point(rect.X + origin.X, rect.Y + origin.Y + lineHeight * 1.5)); break;
+            case Key.Home: at = HitTestPosition(new Point(origin.X, rect.Y + origin.Y + lineHeight / 2)); break;
+            case Key.End: at = HitTestPosition(new Point(Bounds.Width, rect.Y + origin.Y + lineHeight / 2)); break;
+            default: return false;
+        }
+        _suppressCaret = true;
+        try
+        {
+            if (!e.KeyModifiers.HasFlag(KeyModifiers.Shift)) _textBlock.SelectionStart = at;
+            _textBlock.SelectionEnd = at;
+        }
+        finally { _suppressCaret = false; }
+        ReportCaret(at);
+        var caret = _textBlock.TextLayout.HitTestTextPosition(at).Translate(new Vector(origin.X, origin.Y));
+        _textBlock.BringIntoView(caret);
+        return true;
+    }
+
     public int SelectionStart
     {
         get => _textBlock.SelectionStart;
@@ -157,7 +230,9 @@ public sealed class TouchSelectableText : Panel
 
     public void ClearSelection()
     {
-        _textBlock.ClearSelection();
+        _suppressCaret = true;
+        try { _textBlock.ClearSelection(); }
+        finally { _suppressCaret = false; }
         EndTouchSelection();
     }
 
@@ -185,7 +260,13 @@ public sealed class TouchSelectableText : Panel
         else if (change.Property == ForegroundProperty) _textBlock.Foreground = Foreground;
         else if (change.Property == TextProperty)
         {
-            _textBlock.Text = Text;
+            _textVersion++;
+            _hasCaret = false;
+            _caretLayer.InvalidateVisual();
+            _suppressCaret = true;
+            try { _textBlock.Text = Text; }
+            finally { _suppressCaret = false; }
+            _caretPosition = Math.Clamp(_caretPosition, 0, CurrentTextLength());
             SyncAfterTextChange();
         }
         else if (change.Property == TextWrappingProperty)
@@ -208,6 +289,7 @@ public sealed class TouchSelectableText : Panel
     protected override Size MeasureOverride(Size availableSize)
     {
         _textBlock.Measure(availableSize);
+        _caretLayer.Measure(availableSize);
         _touchLayer.Measure(availableSize);
         return _textBlock.DesiredSize;
     }
@@ -215,6 +297,7 @@ public sealed class TouchSelectableText : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         _textBlock.Arrange(new Rect(finalSize));
+        _caretLayer.Arrange(new Rect(finalSize));
         _touchLayer.Arrange(new Rect(finalSize));
         return finalSize;
     }
@@ -286,6 +369,11 @@ public sealed class TouchSelectableText : Panel
             UpdateTouchUi();
             return;
         }
+        if (tap)
+        {
+            if (EnableCaretNavigation) _textBlock.Focus();
+            ReportCaret(HitTestPosition(pos));
+        }
         if (_touchSelect && tap)
         {
             if (IsPointInSelection(pos))
@@ -344,7 +432,9 @@ public sealed class TouchSelectableText : Panel
         if (!_touchSelect) return;
         _touchSelect = false;
         _touchBarShown = false;
-        _textBlock.ClearSelection();
+        _suppressCaret = true;
+        try { _textBlock.ClearSelection(); }
+        finally { _suppressCaret = false; }
         UpdateTouchUi();
     }
 
@@ -485,6 +575,21 @@ public sealed class TouchSelectableText : Panel
     private static bool IsWordChar(char c) =>
         !char.IsWhiteSpace(c) && c is not ('=' or ',' or ';' or ':' or '(' or ')' or '[' or ']' or '{' or '}' or '<' or '>' or '"' or '\'' or '`');
 
+    private sealed class CaretLayer(TouchSelectableText owner) : Control
+    {
+        public override void Render(DrawingContext context)
+        {
+            if (!owner.EnableCaretNavigation || !owner._hasCaret || owner.HasSelection) return;
+            var rect = owner._textBlock.TextLayout.HitTestTextPosition(owner._caretPosition);
+            var origin = owner.TextOrigin();
+            var x = rect.X + origin.X;
+            context.DrawLine(new Pen(owner.HandleBrush ?? owner.Foreground ?? Brushes.Gray, 1),
+                new Point(x, rect.Top + origin.Y), new Point(x, rect.Bottom + origin.Y));
+        }
+
+        protected override Type StyleKeyOverride => typeof(Control);
+    }
+
     private sealed class InnerSelectableTextBlock : SelectableTextBlock
     {
         private readonly TouchSelectableText _owner;
@@ -504,6 +609,12 @@ public sealed class TouchSelectableText : Panel
 
         protected override Type StyleKeyOverride => typeof(SelectableTextBlock);
 
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (_owner.NavigateCaret(e)) { e.Handled = true; return; }
+            base.OnKeyDown(e);
+        }
+
         protected override void OnPointerPressed(PointerPressedEventArgs e)
         {
             if (e.Pointer.Type == PointerType.Touch)
@@ -513,6 +624,7 @@ public sealed class TouchSelectableText : Panel
             }
             _owner.EndTouchSelection();
             base.OnPointerPressed(e);
+            if (_owner.EnableCaretNavigation) Focus();
         }
 
         protected override void OnPointerMoved(PointerEventArgs e)
@@ -533,6 +645,7 @@ public sealed class TouchSelectableText : Panel
                 return;
             }
             base.OnPointerReleased(e);
+            _owner.QueueCaretChanged();
         }
 
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)

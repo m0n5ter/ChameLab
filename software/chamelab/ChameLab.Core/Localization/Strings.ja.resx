@@ -3076,7 +3076,7 @@
     <value>キャプチャするには Chameleon を接続してください。保存済みの Proxmark3 トレース（.trace）はデバイスなしで読み込めます。</value>
   </data>
   <data name="Tools_ConnectAChameleonToCaptureA2" xml:space="preserve">
-    <value>キャプチャするには Chameleon を接続してください。保存済みのキャプチャ（.bin）はデバイスなしで読み込めます。</value>
+    <value>キャプチャするには Chameleon を接続してください。保存済みのキャプチャ（.bin / .lflab）はデバイスなしで読み込めます。</value>
   </data>
   <data name="Tools_ConnectToCapture" xml:space="preserve">
     <value>キャプチャするには Chameleon を接続してください。</value>
@@ -3208,7 +3208,7 @@
     <value>Proxmark3 トレース（.trace）を開く</value>
   </data>
   <data name="Tools_OpenARawCaptureBinOne" xml:space="preserve">
-    <value>生キャプチャ（.bin）を開く: 1 サンプル 1 バイト</value>
+    <value>生キャプチャ（.bin / .lflab）を開く: 1 サンプル 1 バイト</value>
   </data>
   <data name="Tools_Range" xml:space="preserve">
     <value>範囲</value>
@@ -4639,5 +4639,178 @@ B - インポート</value>
   </data>
   <data name="Mfkey32_RecoveredCount" xml:space="preserve">
     <value>{0} を復旧</value>
+  </data>
+  <data name="Tools_LabFilters" xml:space="preserve">
+    <value>信号フィルター</value>
+  </data>
+  <data name="Tools_LabDemodulation" xml:space="preserve">
+    <value>復調と位相</value>
+  </data>
+  <data name="Tools_LabAutoProbe" xml:space="preserve">
+    <value>自動検出</value>
+  </data>
+  <data name="Tools_LabReset" xml:space="preserve">
+    <value>リセット</value>
+  </data>
+  <data name="Tools_LabSettle" xml:space="preserve">
+    <value>先頭スキップ</value>
+  </data>
+  <data name="Tools_LabMedian" xml:space="preserve">
+    <value>メディアン</value>
+  </data>
+  <data name="Tools_LabDcBlock" xml:space="preserve">
+    <value>DC 除去</value>
+  </data>
+  <data name="Tools_LabSpikeClip" xml:space="preserve">
+    <value>スパイク制限</value>
+  </data>
+  <data name="Tools_LabHysteresis" xml:space="preserve">
+    <value>ヒステリシス</value>
+  </data>
+  <data name="Tools_LabMinPulse" xml:space="preserve">
+    <value>最小パルス</value>
+  </data>
+  <data name="Tools_LabThreshold" xml:space="preserve">
+    <value>しきい値</value>
+  </data>
+  <data name="Tools_LabAuto" xml:space="preserve">
+    <value>自動</value>
+  </data>
+  <data name="Tools_LabModulation" xml:space="preserve">
+    <value>変調方式</value>
+  </data>
+  <data name="Tools_LabPhase" xml:space="preserve">
+    <value>位相</value>
+  </data>
+  <data name="Tools_LabDetectedCards" xml:space="preserve">
+    <value>認識されたカード</value>
+  </data>
+  <data name="Tools_LabNoCards" xml:space="preserve">
+    <value>既知のカード形式は見つかりませんでした。</value>
+  </data>
+  <data name="Tools_LabTopPhases" xml:space="preserve">
+    <value>上位の位相</value>
+  </data>
+  <data name="Tools_LabProbeResults" xml:space="preserve">
+    <value>自動検出結果</value>
+  </data>
+  <data name="Tools_LabOff" xml:space="preserve">
+    <value>オフ</value>
+  </data>
+  <data name="Tools_LabPhaseSummary" xml:space="preserve">
+    <value>位相 {0} · エラー {1}</value>
+  </data>
+  <data name="Tools_LabPresetSummary" xml:space="preserve">
+    <value>{0} · RF/{1} · 位相 {2} · エラー {3}</value>
+  </data>
+  <data name="Tools_LabHysteresisRange" xml:space="preserve">
+    <value>0x{0:X2}–0x{1:X2}</value>
+  </data>
+  <data name="Tools_LabInvalidCapture" xml:space="preserve">
+    <value>LFキャプチャまたは解析セッションが無効か不完全です。</value>
+  </data>
+  <data name="Tools_LabRaw" xml:space="preserve">
+    <value>生ADC</value>
+  </data>
+  <data name="Tools_LabProcessed" xml:space="preserve">
+    <value>処理後の信号</value>
+  </data>
+  <data name="Tools_LabLevels" xml:space="preserve">
+    <value>デジタルレベルと復調ビット</value>
+  </data>
+  <data name="Tools_LabFskBalance" xml:space="preserve">
+    <value>FSKトーンバランス（fc/10とfc/8）</value>
+  </data>
+  <data name="Tools_LabPskCorrelation" xml:space="preserve">
+    <value>PSK位相相関</value>
+  </data>
+  <data name="Tools_LabSelectRange" xml:space="preserve">
+    <value>範囲を選択</value>
+  </data>
+  <data name="Tools_LabAnalyzeSelection" xml:space="preserve">
+    <value>選択範囲を解析</value>
+  </data>
+  <data name="Tools_LabSelectionRange" xml:space="preserve">
+    <value>サンプル {0}–{1} · {2:0.###} ms</value>
+  </data>
+  <data name="Tools_LabSelectionHint" xml:space="preserve">
+    <value>範囲選択を有効にし、波形上をドラッグしてください。</value>
+  </data>
+  <data name="Tools_LabSaveSession" xml:space="preserve">
+    <value>解析を保存</value>
+  </data>
+  <data name="Tools_LabAnalyzing" xml:space="preserve">
+    <value>解析中…</value>
+  </data>
+  <data name="Tools_LabEdgeTiming" xml:space="preserve">
+    <value>エッジに同期します。手動位相は固定グリッドを使用します。</value>
+  </data>
+  <data name="Tools_LabGridTiming" xml:space="preserve">
+    <value>固定ビットグリッドで同期します。</value>
+  </data>
+  <data name="Tools_LabConfirmed" xml:space="preserve">
+    <value>確認済み</value>
+  </data>
+  <data name="Tools_LabValidated" xml:space="preserve">
+    <value>有効なフレーム</value>
+  </data>
+  <data name="Tools_LabHypothesis" xml:space="preserve">
+    <value>仮説</value>
+  </data>
+  <data name="Tools_LabEvidence" xml:space="preserve">
+    <value>{0} · 一致フレーム数: {1} · {2}</value>
+  </data>
+  <data name="Tools_LabChecksPassed" xml:space="preserve">
+    <value>パリティ／チェックサム正常</value>
+  </data>
+  <data name="Tools_LabNoChecksum" xml:space="preserve">
+    <value>チェックサム未検証</value>
+  </data>
+  <data name="Tools_LabLocate" xml:space="preserve">
+    <value>フレームを表示</value>
+  </data>
+  <data name="Tools_LabSaveCard" xml:space="preserve">
+    <value>ライブラリに追加</value>
+  </data>
+  <data name="Tools_LabCardSaved" xml:space="preserve">
+    <value>カードをライブラリに追加しました。</value>
+  </data>
+  <data name="Tools_LabRepeatBits" xml:space="preserve">
+    <value>フレーム長（ビット）</value>
+  </data>
+  <data name="Tools_LabRecover" xml:space="preserve">
+    <value>繰り返しを復元</value>
+  </data>
+  <data name="Tools_LabNeedRepeats" xml:space="preserve">
+    <value>少なくとも3周期分の完全なデータが必要です。</value>
+  </data>
+  <data name="Tools_LabConsensus" xml:space="preserve">
+    <value>{0}周期から復元（測定フレームとは別）：
+{1}
+{2}</value>
+  </data>
+  <data name="Tools_LabAdvancedFilters" xml:space="preserve">
+    <value>詳細フィルター</value>
+  </data>
+  <data name="Tools_LabCursor" xml:space="preserve">
+    <value>#{0} · {1:0.###} ms · {2:X2}→{3:X2}</value>
+  </data>
+  <data name="Tools_LabSamplePixels" xml:space="preserve">
+    <value>1 px/サンプル</value>
+  </data>
+  <data name="Tools_LabFitCapture" xml:space="preserve">
+    <value>全体を表示</value>
+  </data>
+  <data name="Tools_LabResults" xml:space="preserve">
+    <value>結果</value>
+  </data>
+  <data name="Tools_LabSelection" xml:space="preserve">
+    <value>選択範囲</value>
+  </data>
+  <data name="Tools_LabDecisionOverlay" xml:space="preserve">
+    <value>復調</value>
+  </data>
+  <data name="Tools_LabCursorHint" xml:space="preserve">
+    <value>信号をタップして値を表示</value>
   </data>
 </root>

@@ -1019,22 +1019,55 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return new Em410xTag(type, id);
     }
 
+    public const int LfSniffMaxSamples = 32768;
+    private const int LfSniffChunkSize = 4000;
+
     /// <summary>
     /// Turns the 125 kHz field on and records the antenna envelope, one 8-bit ADC sample per carrier
-    /// cycle (8 µs). The firmware stops at its buffer size (4000 samples, 32 ms) or after
-    /// <paramref name="timeoutMs"/>; an empty array when nothing was captured. Needs reader mode.
+    /// cycle (8 µs). Newer firmware captures up to <see cref="LfSniffMaxSamples"/> (32 768 samples,
+    /// ~262 ms) and returns it in chunks; older firmware caps at 4000 samples (32 ms).
+    /// Returns an empty array when nothing was captured. Needs reader mode.
     /// </summary>
-    public async Task<byte[]> LfSniffAsync(int timeoutMs = 2000, CancellationToken ct = default)
+    public async Task<byte[]> LfSniffAsync(int timeoutMs = 2000, CancellationToken ct = default,
+        int maxSamples = LfSniffMaxSamples)
+    {
+        byte[] result = [];
+        await conn.RunExclusiveAsync(async () => result = await LfSniffCoreAsync(timeoutMs, ct, maxSamples), ct);
+        return result;
+    }
+
+    private async Task<byte[]> LfSniffCoreAsync(int timeoutMs, CancellationToken ct, int maxSamples)
     {
         timeoutMs = Math.Clamp(timeoutMs, 1, 10000);
-        var f = await conn.SendAsync(Command.LfSniff, [(byte)(timeoutMs >> 8), (byte)timeoutMs],
-            timeoutMs: timeoutMs + 3000, ct: ct);
-        return f.Status switch
+        maxSamples = Math.Clamp(maxSamples, 1, LfSniffMaxSamples);
+        var chunked = (await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfSniffChunk);
+        var request = chunked
+            ? new byte[] { (byte)(timeoutMs >> 8), (byte)timeoutMs, (byte)(maxSamples >> 8), (byte)maxSamples }
+            : [(byte)(timeoutMs >> 8), (byte)timeoutMs];
+        var f = await conn.SendAsync(Command.LfSniff, request, timeoutMs: timeoutMs + 3000, ct: ct);
+        if (f.Status == Status.LfTagNoFound) return [];
+        if (f.Status != Status.LfTagOk)
+            throw new ChameleonException(string.Format(Strings.Device_LfSniffFailed, f.Status.Describe()), f.Status);
+        if (!chunked) return f.Data;
+        if (f.Data.Length != 8) throw new InvalidOperationException(Strings.Tools_LabInvalidCapture);
+        var captureId = BinaryPrimitives.ReadUInt32BigEndian(f.Data);
+        var total = BinaryPrimitives.ReadUInt32BigEndian(f.Data.AsSpan(4));
+        if (captureId == 0 || total == 0 || total > maxSamples)
+            throw new InvalidOperationException(Strings.Tools_LabInvalidCapture);
+        var samples = new byte[(int)total];
+        for (var offset = 0; offset < samples.Length;)
         {
-            Status.LfTagOk => f.Data,
-            Status.LfTagNoFound => [],
-            _ => throw new ChameleonException(string.Format(Strings.Device_LfSniffFailed, f.Status.Describe()), f.Status),
-        };
+            var count = Math.Min(LfSniffChunkSize, samples.Length - offset);
+            var req = new byte[10];
+            BinaryPrimitives.WriteUInt32BigEndian(req, captureId);
+            BinaryPrimitives.WriteUInt32BigEndian(req.AsSpan(4), (uint)offset);
+            BinaryPrimitives.WriteUInt16BigEndian(req.AsSpan(8), (ushort)count);
+            var chunk = await conn.SendExpectAsync(Command.LfSniffChunk, Status.Success, req, timeoutMs: 3000, ct: ct);
+            if (chunk.Data.Length != count) throw new InvalidOperationException(Strings.Tools_LabInvalidCapture);
+            chunk.Data.CopyTo(samples, offset);
+            offset += count;
+        }
+        return samples;
     }
 
     /// <summary>

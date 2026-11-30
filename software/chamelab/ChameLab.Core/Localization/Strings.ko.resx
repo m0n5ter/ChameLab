@@ -3076,7 +3076,7 @@
     <value>캡처하려면 Chameleon을 연결하세요. 저장된 Proxmark3 트레이스(.trace)는 장치 없이도 불러올 수 있습니다.</value>
   </data>
   <data name="Tools_ConnectAChameleonToCaptureA2" xml:space="preserve">
-    <value>캡처하려면 Chameleon을 연결하세요. 저장된 캡처(.bin)는 장치 없이도 불러올 수 있습니다.</value>
+    <value>캡처하려면 Chameleon을 연결하세요. 저장된 캡처(.bin / .lflab)는 장치 없이도 불러올 수 있습니다.</value>
   </data>
   <data name="Tools_ConnectToCapture" xml:space="preserve">
     <value>캡처하려면 Chameleon을 연결하세요.</value>
@@ -3208,7 +3208,7 @@
     <value>Proxmark3 트레이스(.trace) 열기</value>
   </data>
   <data name="Tools_OpenARawCaptureBinOne" xml:space="preserve">
-    <value>원시 캡처(.bin) 열기: 샘플당 1바이트</value>
+    <value>원시 캡처(.bin / .lflab) 열기: 샘플당 1바이트</value>
   </data>
   <data name="Tools_Range" xml:space="preserve">
     <value>범위</value>
@@ -4639,5 +4639,178 @@ B - 가져온 항목</value>
   </data>
   <data name="Mfkey32_RecoveredCount" xml:space="preserve">
     <value>복구됨: {0}</value>
+  </data>
+  <data name="Tools_LabFilters" xml:space="preserve">
+    <value>신호 필터</value>
+  </data>
+  <data name="Tools_LabDemodulation" xml:space="preserve">
+    <value>복조 및 위상</value>
+  </data>
+  <data name="Tools_LabAutoProbe" xml:space="preserve">
+    <value>자동 탐색</value>
+  </data>
+  <data name="Tools_LabReset" xml:space="preserve">
+    <value>초기화</value>
+  </data>
+  <data name="Tools_LabSettle" xml:space="preserve">
+    <value>시작 건너뛰기</value>
+  </data>
+  <data name="Tools_LabMedian" xml:space="preserve">
+    <value>미디언</value>
+  </data>
+  <data name="Tools_LabDcBlock" xml:space="preserve">
+    <value>DC 제거</value>
+  </data>
+  <data name="Tools_LabSpikeClip" xml:space="preserve">
+    <value>스파이크 제한</value>
+  </data>
+  <data name="Tools_LabHysteresis" xml:space="preserve">
+    <value>히스테리시스</value>
+  </data>
+  <data name="Tools_LabMinPulse" xml:space="preserve">
+    <value>최소 펄스</value>
+  </data>
+  <data name="Tools_LabThreshold" xml:space="preserve">
+    <value>임계값</value>
+  </data>
+  <data name="Tools_LabAuto" xml:space="preserve">
+    <value>자동</value>
+  </data>
+  <data name="Tools_LabModulation" xml:space="preserve">
+    <value>변조</value>
+  </data>
+  <data name="Tools_LabPhase" xml:space="preserve">
+    <value>위상</value>
+  </data>
+  <data name="Tools_LabDetectedCards" xml:space="preserve">
+    <value>인식된 카드</value>
+  </data>
+  <data name="Tools_LabNoCards" xml:space="preserve">
+    <value>이 비트스트림에서 일치하는 카드 형식이 없습니다.</value>
+  </data>
+  <data name="Tools_LabTopPhases" xml:space="preserve">
+    <value>상위 위상</value>
+  </data>
+  <data name="Tools_LabProbeResults" xml:space="preserve">
+    <value>자동 탐색 결과</value>
+  </data>
+  <data name="Tools_LabOff" xml:space="preserve">
+    <value>끔</value>
+  </data>
+  <data name="Tools_LabPhaseSummary" xml:space="preserve">
+    <value>위상 {0} · 오류 {1}</value>
+  </data>
+  <data name="Tools_LabPresetSummary" xml:space="preserve">
+    <value>{0} · RF/{1} · 위상 {2} · 오류 {3}</value>
+  </data>
+  <data name="Tools_LabHysteresisRange" xml:space="preserve">
+    <value>0x{0:X2}–0x{1:X2}</value>
+  </data>
+  <data name="Tools_LabInvalidCapture" xml:space="preserve">
+    <value>LF 캡처 또는 분석 세션이 잘못되었거나 불완전합니다.</value>
+  </data>
+  <data name="Tools_LabRaw" xml:space="preserve">
+    <value>원본 ADC</value>
+  </data>
+  <data name="Tools_LabProcessed" xml:space="preserve">
+    <value>처리된 신호</value>
+  </data>
+  <data name="Tools_LabLevels" xml:space="preserve">
+    <value>디지털 레벨 및 복조 비트</value>
+  </data>
+  <data name="Tools_LabFskBalance" xml:space="preserve">
+    <value>FSK 톤 균형 (fc/10 및 fc/8)</value>
+  </data>
+  <data name="Tools_LabPskCorrelation" xml:space="preserve">
+    <value>PSK 위상 상관</value>
+  </data>
+  <data name="Tools_LabSelectRange" xml:space="preserve">
+    <value>범위 선택</value>
+  </data>
+  <data name="Tools_LabAnalyzeSelection" xml:space="preserve">
+    <value>선택 영역 분석</value>
+  </data>
+  <data name="Tools_LabSelectionRange" xml:space="preserve">
+    <value>샘플 {0}–{1} · {2:0.###} ms</value>
+  </data>
+  <data name="Tools_LabSelectionHint" xml:space="preserve">
+    <value>범위 선택을 켜고 파형 위에서 드래그하세요.</value>
+  </data>
+  <data name="Tools_LabSaveSession" xml:space="preserve">
+    <value>분석 저장</value>
+  </data>
+  <data name="Tools_LabAnalyzing" xml:space="preserve">
+    <value>분석 중…</value>
+  </data>
+  <data name="Tools_LabEdgeTiming" xml:space="preserve">
+    <value>에지에 동기화합니다. 수동 위상은 고정 격자를 사용합니다.</value>
+  </data>
+  <data name="Tools_LabGridTiming" xml:space="preserve">
+    <value>고정 비트 격자로 동기화합니다.</value>
+  </data>
+  <data name="Tools_LabConfirmed" xml:space="preserve">
+    <value>확인됨</value>
+  </data>
+  <data name="Tools_LabValidated" xml:space="preserve">
+    <value>유효한 프레임</value>
+  </data>
+  <data name="Tools_LabHypothesis" xml:space="preserve">
+    <value>가설</value>
+  </data>
+  <data name="Tools_LabEvidence" xml:space="preserve">
+    <value>{0} · 일치하는 프레임: {1} · {2}</value>
+  </data>
+  <data name="Tools_LabChecksPassed" xml:space="preserve">
+    <value>패리티 / 체크섬 통과</value>
+  </data>
+  <data name="Tools_LabNoChecksum" xml:space="preserve">
+    <value>체크섬 미검증</value>
+  </data>
+  <data name="Tools_LabLocate" xml:space="preserve">
+    <value>프레임 표시</value>
+  </data>
+  <data name="Tools_LabSaveCard" xml:space="preserve">
+    <value>라이브러리에 추가</value>
+  </data>
+  <data name="Tools_LabCardSaved" xml:space="preserve">
+    <value>카드를 라이브러리에 추가했습니다.</value>
+  </data>
+  <data name="Tools_LabRepeatBits" xml:space="preserve">
+    <value>프레임 길이 (비트)</value>
+  </data>
+  <data name="Tools_LabRecover" xml:space="preserve">
+    <value>반복 복원</value>
+  </data>
+  <data name="Tools_LabNeedRepeats" xml:space="preserve">
+    <value>완전한 주기가 최소 3개 필요합니다.</value>
+  </data>
+  <data name="Tools_LabConsensus" xml:space="preserve">
+    <value>{0}개 주기에서 복원 (측정 프레임과 별도):
+{1}
+{2}</value>
+  </data>
+  <data name="Tools_LabAdvancedFilters" xml:space="preserve">
+    <value>고급 필터</value>
+  </data>
+  <data name="Tools_LabCursor" xml:space="preserve">
+    <value>#{0} · {1:0.###} ms · {2:X2}→{3:X2}</value>
+  </data>
+  <data name="Tools_LabSamplePixels" xml:space="preserve">
+    <value>샘플당 1 px</value>
+  </data>
+  <data name="Tools_LabFitCapture" xml:space="preserve">
+    <value>전체 캡처</value>
+  </data>
+  <data name="Tools_LabResults" xml:space="preserve">
+    <value>결과</value>
+  </data>
+  <data name="Tools_LabSelection" xml:space="preserve">
+    <value>선택 영역</value>
+  </data>
+  <data name="Tools_LabDecisionOverlay" xml:space="preserve">
+    <value>복조</value>
+  </data>
+  <data name="Tools_LabCursorHint" xml:space="preserve">
+    <value>신호를 탭하면 값이 표시됩니다</value>
   </data>
 </root>

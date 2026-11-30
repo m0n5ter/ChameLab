@@ -8,6 +8,13 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: removed copy buttons from LF result cards, tightened scrollbar gutters in Results/Bits/Samples, expanded error labels, and added a Reset icon.
+ - ChameLab: LF waveform starts at 10 pixels per bit and caps zoom at 10 pixels per sample, offers a field-gap toggle, and follows caret navigation in decoded bits and both hex editors; result cards use two marquee lines, reserve a scrollbar gutter, and support mobile copying. The processed signal stays green, the cursor is red, and Show frame centers it at 80% of the plot width and scrolls the waveform into view.
+ - ChameLab: reorganized the LF lab around a full-width waveform, a compact settings sidebar and tabbed results, decoded bits and raw samples; auto-probe highlights the active preset and the layout adapts to narrow windows.
+ - ChameLab: LF analysis uses the full window width and one waveform with switchable layers, starts at one pixel per sample, and keeps the page position when applying presets, resetting filters or reconstructing repeats; auto-probe tiles show both lines in full.
+ - ChameLab: LF auto-probe now prefers confirmed Electra extensions over additional compatible EM410x base frames and can confirm identical extended frames across a damaged repeat.
+ - ChameLab: added a 32K-sample LF analysis lab with asynchronous demodulation, verified frame repeats, unknown-bit markers, overlaid signal and bit annotations, range analysis, repeat reconstruction, portable analysis sessions, and saving confirmed cards to the library.
+ - Firmware v2.4.32-cl: added bounded, continuity-checked LF ADC capture and snapshot IDs for safe chunked downloads; shared PAC captures invalidate older LF snapshots.
  - Firmware v2.4.31-cl: ported u_n_k's Fudan reader-probe handling (7-bit HALT, REQA/WUPA, silent probe SELECT and unsupported-command responses), streaming Crypto1 RX/TX, and Gen1A state fixes to improve MIFARE Classic emulation and reader nonce capture.
 
  - ChameLab: fixed three-device sync when a second device invites a third while the first is offline; returning devices now establish direct sessions after membership catch-up, and interrupted invitations or device removal no longer strand offline members in a former relay room.

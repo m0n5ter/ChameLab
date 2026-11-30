@@ -52,6 +52,7 @@ public sealed class HexBuffer
         TemplateKnown = (row, col) => parent.TemplateKnown(firstRow + row, col);
         Marked = (row, col) => parent.Marked(firstRow + row, col);
         RowsPerLine = parent.RowsPerLine;
+        KnownNibbles = offset => parent.KnownNibbles(offset + (long)firstRow * RowLength);
     }
 
     /// <summary>A fixed range sharing edits, original bytes and undo history with this buffer.</summary>
@@ -94,6 +95,9 @@ public sealed class HexBuffer
 
     /// <summary>The editor only shows and copies the bytes: typing, pasting and undo are off.</summary>
     public bool IsReadOnly { get; init; }
+
+    /// <summary>Known nibble mask: bit 1 is high, bit 0 is low; missing data is shown and copied as '?'.</summary>
+    public Func<long, byte> KnownNibbles { get; set; } = _ => 3;
 
     /// <summary>
     /// Rows the editor shows: a resizable buffer ends with one more, empty row that typing or

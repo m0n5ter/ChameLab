@@ -3076,7 +3076,7 @@
     <value>Connectez un Chameleon pour capturer. Une trace Proxmark3 enregistrée (.trace) peut être chargée sans lui.</value>
   </data>
   <data name="Tools_ConnectAChameleonToCaptureA2" xml:space="preserve">
-    <value>Connectez un Chameleon pour capturer. Une capture enregistrée (.bin) peut être chargée sans lui.</value>
+    <value>Connectez un Chameleon pour capturer. Une capture enregistrée (.bin / .lflab) peut être chargée sans lui.</value>
   </data>
   <data name="Tools_ConnectToCapture" xml:space="preserve">
     <value>Connectez un Chameleon pour capturer.</value>
@@ -3208,7 +3208,7 @@
     <value>Ouvrir une trace Proxmark3 (.trace)</value>
   </data>
   <data name="Tools_OpenARawCaptureBinOne" xml:space="preserve">
-    <value>Ouvrir une capture brute (.bin) : un octet par échantillon</value>
+    <value>Ouvrir une capture brute (.bin / .lflab) : un octet par échantillon</value>
   </data>
   <data name="Tools_Range" xml:space="preserve">
     <value>Plage</value>
@@ -4639,5 +4639,178 @@ B - importé</value>
   </data>
   <data name="Mfkey32_RecoveredCount" xml:space="preserve">
     <value>Récupérées : {0}</value>
+  </data>
+  <data name="Tools_LabFilters" xml:space="preserve">
+    <value>Filtres du signal</value>
+  </data>
+  <data name="Tools_LabDemodulation" xml:space="preserve">
+    <value>Démodulation et phase</value>
+  </data>
+  <data name="Tools_LabAutoProbe" xml:space="preserve">
+    <value>Tout tester</value>
+  </data>
+  <data name="Tools_LabReset" xml:space="preserve">
+    <value>Réinitialiser</value>
+  </data>
+  <data name="Tools_LabSettle" xml:space="preserve">
+    <value>Ignorer le début</value>
+  </data>
+  <data name="Tools_LabMedian" xml:space="preserve">
+    <value>Médiane</value>
+  </data>
+  <data name="Tools_LabDcBlock" xml:space="preserve">
+    <value>Blocage DC</value>
+  </data>
+  <data name="Tools_LabSpikeClip" xml:space="preserve">
+    <value>Écrêtage</value>
+  </data>
+  <data name="Tools_LabHysteresis" xml:space="preserve">
+    <value>Hystérésis</value>
+  </data>
+  <data name="Tools_LabMinPulse" xml:space="preserve">
+    <value>Impulsion min.</value>
+  </data>
+  <data name="Tools_LabThreshold" xml:space="preserve">
+    <value>Seuil</value>
+  </data>
+  <data name="Tools_LabAuto" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="Tools_LabModulation" xml:space="preserve">
+    <value>Modulation</value>
+  </data>
+  <data name="Tools_LabPhase" xml:space="preserve">
+    <value>Phase</value>
+  </data>
+  <data name="Tools_LabDetectedCards" xml:space="preserve">
+    <value>Cartes reconnues</value>
+  </data>
+  <data name="Tools_LabNoCards" xml:space="preserve">
+    <value>Aucun format de carte connu trouvé dans ce flux.</value>
+  </data>
+  <data name="Tools_LabTopPhases" xml:space="preserve">
+    <value>Meilleures phases</value>
+  </data>
+  <data name="Tools_LabProbeResults" xml:space="preserve">
+    <value>Résultats auto</value>
+  </data>
+  <data name="Tools_LabOff" xml:space="preserve">
+    <value>Désactivé</value>
+  </data>
+  <data name="Tools_LabPhaseSummary" xml:space="preserve">
+    <value>Phase {0} · erreurs: {1}</value>
+  </data>
+  <data name="Tools_LabPresetSummary" xml:space="preserve">
+    <value>{0} · RF/{1} · phase {2} · erreurs: {3}</value>
+  </data>
+  <data name="Tools_LabHysteresisRange" xml:space="preserve">
+    <value>0x{0:X2}–0x{1:X2}</value>
+  </data>
+  <data name="Tools_LabInvalidCapture" xml:space="preserve">
+    <value>Capture LF ou session d’analyse invalide ou incomplète.</value>
+  </data>
+  <data name="Tools_LabRaw" xml:space="preserve">
+    <value>ADC brut</value>
+  </data>
+  <data name="Tools_LabProcessed" xml:space="preserve">
+    <value>Signal traité</value>
+  </data>
+  <data name="Tools_LabLevels" xml:space="preserve">
+    <value>Niveaux numériques et bits décodés</value>
+  </data>
+  <data name="Tools_LabFskBalance" xml:space="preserve">
+    <value>Équilibre des tons FSK (fc/10 et fc/8)</value>
+  </data>
+  <data name="Tools_LabPskCorrelation" xml:space="preserve">
+    <value>Corrélation de phase PSK</value>
+  </data>
+  <data name="Tools_LabSelectRange" xml:space="preserve">
+    <value>Sélectionner une plage</value>
+  </data>
+  <data name="Tools_LabAnalyzeSelection" xml:space="preserve">
+    <value>Analyser la sélection</value>
+  </data>
+  <data name="Tools_LabSelectionRange" xml:space="preserve">
+    <value>Échantillons {0}–{1} · {2:0.###} ms</value>
+  </data>
+  <data name="Tools_LabSelectionHint" xml:space="preserve">
+    <value>Activez la sélection puis faites glisser sur le signal.</value>
+  </data>
+  <data name="Tools_LabSaveSession" xml:space="preserve">
+    <value>Enregistrer l’analyse</value>
+  </data>
+  <data name="Tools_LabAnalyzing" xml:space="preserve">
+    <value>Analyse en cours…</value>
+  </data>
+  <data name="Tools_LabEdgeTiming" xml:space="preserve">
+    <value>Synchronisation sur les fronts ; la phase manuelle utilise une grille fixe.</value>
+  </data>
+  <data name="Tools_LabGridTiming" xml:space="preserve">
+    <value>Synchronisation sur une grille de bits fixe.</value>
+  </data>
+  <data name="Tools_LabConfirmed" xml:space="preserve">
+    <value>Confirmé</value>
+  </data>
+  <data name="Tools_LabValidated" xml:space="preserve">
+    <value>Trame valide</value>
+  </data>
+  <data name="Tools_LabHypothesis" xml:space="preserve">
+    <value>Hypothèse</value>
+  </data>
+  <data name="Tools_LabEvidence" xml:space="preserve">
+    <value>{0} · {1} trames identiques · {2}</value>
+  </data>
+  <data name="Tools_LabChecksPassed" xml:space="preserve">
+    <value>Parité / somme de contrôle valide</value>
+  </data>
+  <data name="Tools_LabNoChecksum" xml:space="preserve">
+    <value>Somme de contrôle non vérifiée</value>
+  </data>
+  <data name="Tools_LabLocate" xml:space="preserve">
+    <value>Afficher la trame</value>
+  </data>
+  <data name="Tools_LabSaveCard" xml:space="preserve">
+    <value>Ajouter à la bibliothèque</value>
+  </data>
+  <data name="Tools_LabCardSaved" xml:space="preserve">
+    <value>Carte ajoutée à la bibliothèque.</value>
+  </data>
+  <data name="Tools_LabRepeatBits" xml:space="preserve">
+    <value>Longueur de trame (bits)</value>
+  </data>
+  <data name="Tools_LabRecover" xml:space="preserve">
+    <value>Reconstruire les répétitions</value>
+  </data>
+  <data name="Tools_LabNeedRepeats" xml:space="preserve">
+    <value>Au moins trois périodes complètes sont nécessaires.</value>
+  </data>
+  <data name="Tools_LabConsensus" xml:space="preserve">
+    <value>Reconstruit à partir de {0} périodes (séparé des trames mesurées) :
+{1}
+{2}</value>
+  </data>
+  <data name="Tools_LabAdvancedFilters" xml:space="preserve">
+    <value>Filtres avancés</value>
+  </data>
+  <data name="Tools_LabCursor" xml:space="preserve">
+    <value>#{0} · {1:0.###} ms · {2:X2}→{3:X2}</value>
+  </data>
+  <data name="Tools_LabSamplePixels" xml:space="preserve">
+    <value>1 px/échantillon</value>
+  </data>
+  <data name="Tools_LabFitCapture" xml:space="preserve">
+    <value>Toute la capture</value>
+  </data>
+  <data name="Tools_LabResults" xml:space="preserve">
+    <value>Résultats</value>
+  </data>
+  <data name="Tools_LabSelection" xml:space="preserve">
+    <value>Sélection</value>
+  </data>
+  <data name="Tools_LabDecisionOverlay" xml:space="preserve">
+    <value>Démodulation</value>
+  </data>
+  <data name="Tools_LabCursorHint" xml:space="preserve">
+    <value>Touchez le signal pour lire les valeurs</value>
   </data>
 </root>

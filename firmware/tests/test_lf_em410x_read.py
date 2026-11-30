@@ -38,6 +38,10 @@ typedef struct { union { const nrf_pwm_values_wave_form_t *p_wave_form; } values
 typedef void (*lf_adc_callback_t)(nrf_saadc_value_t *, size_t);
 void lf_125khz_radio_saadc_enable(lf_adc_callback_t);
 void lf_125khz_radio_saadc_capture_enable(lf_adc_callback_t, nrf_saadc_value_t *, uint16_t);
+void lf_125khz_radio_saadc_continuous_enable(void);
+size_t lf_125khz_radio_saadc_continuous_read(nrf_saadc_value_t **);
+void lf_125khz_radio_saadc_continuous_next(void);
+size_t lf_125khz_radio_saadc_continuous_stop(nrf_saadc_value_t **);
 void lf_125khz_radio_saadc_disable(void);
 void start_lf_125khz_radio(void);
 void stop_lf_125khz_radio(void);

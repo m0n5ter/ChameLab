@@ -3076,7 +3076,7 @@
     <value>连接 Chameleon 才能捕获。无需设备即可加载已保存的 Proxmark3 跟踪（.trace）。</value>
   </data>
   <data name="Tools_ConnectAChameleonToCaptureA2" xml:space="preserve">
-    <value>连接 Chameleon 才能捕获。无需设备即可加载已保存的捕获（.bin）。</value>
+    <value>连接 Chameleon 才能捕获。无需设备即可加载已保存的捕获（.bin / .lflab）。</value>
   </data>
   <data name="Tools_ConnectToCapture" xml:space="preserve">
     <value>连接 Chameleon 才能捕获。</value>
@@ -3208,7 +3208,7 @@
     <value>打开 Proxmark3 跟踪（.trace）</value>
   </data>
   <data name="Tools_OpenARawCaptureBinOne" xml:space="preserve">
-    <value>打开原始捕获（.bin）：每个采样一个字节</value>
+    <value>打开原始捕获（.bin / .lflab）：每个采样一个字节</value>
   </data>
   <data name="Tools_Range" xml:space="preserve">
     <value>范围</value>
@@ -4639,5 +4639,178 @@ B - 导入</value>
   </data>
   <data name="Mfkey32_RecoveredCount" xml:space="preserve">
     <value>已恢复 {0}</value>
+  </data>
+  <data name="Tools_LabFilters" xml:space="preserve">
+    <value>信号滤波器</value>
+  </data>
+  <data name="Tools_LabDemodulation" xml:space="preserve">
+    <value>解调与相位</value>
+  </data>
+  <data name="Tools_LabAutoProbe" xml:space="preserve">
+    <value>自动探测全部</value>
+  </data>
+  <data name="Tools_LabReset" xml:space="preserve">
+    <value>重置</value>
+  </data>
+  <data name="Tools_LabSettle" xml:space="preserve">
+    <value>跳过开头</value>
+  </data>
+  <data name="Tools_LabMedian" xml:space="preserve">
+    <value>中值滤波</value>
+  </data>
+  <data name="Tools_LabDcBlock" xml:space="preserve">
+    <value>去除直流</value>
+  </data>
+  <data name="Tools_LabSpikeClip" xml:space="preserve">
+    <value>尖峰限幅</value>
+  </data>
+  <data name="Tools_LabHysteresis" xml:space="preserve">
+    <value>滞回</value>
+  </data>
+  <data name="Tools_LabMinPulse" xml:space="preserve">
+    <value>最小脉冲</value>
+  </data>
+  <data name="Tools_LabThreshold" xml:space="preserve">
+    <value>阈值</value>
+  </data>
+  <data name="Tools_LabAuto" xml:space="preserve">
+    <value>自动</value>
+  </data>
+  <data name="Tools_LabModulation" xml:space="preserve">
+    <value>调制方式</value>
+  </data>
+  <data name="Tools_LabPhase" xml:space="preserve">
+    <value>相位</value>
+  </data>
+  <data name="Tools_LabDetectedCards" xml:space="preserve">
+    <value>识别到的卡片</value>
+  </data>
+  <data name="Tools_LabNoCards" xml:space="preserve">
+    <value>此比特流中未匹配到已知卡格式。</value>
+  </data>
+  <data name="Tools_LabTopPhases" xml:space="preserve">
+    <value>最佳相位</value>
+  </data>
+  <data name="Tools_LabProbeResults" xml:space="preserve">
+    <value>自动探测结果</value>
+  </data>
+  <data name="Tools_LabOff" xml:space="preserve">
+    <value>关</value>
+  </data>
+  <data name="Tools_LabPhaseSummary" xml:space="preserve">
+    <value>相位 {0} · {1} 错误</value>
+  </data>
+  <data name="Tools_LabPresetSummary" xml:space="preserve">
+    <value>{0} · RF/{1} · 相位 {2} · {3} 错误</value>
+  </data>
+  <data name="Tools_LabHysteresisRange" xml:space="preserve">
+    <value>0x{0:X2}–0x{1:X2}</value>
+  </data>
+  <data name="Tools_LabInvalidCapture" xml:space="preserve">
+    <value>LF 采集或分析会话无效或不完整。</value>
+  </data>
+  <data name="Tools_LabRaw" xml:space="preserve">
+    <value>原始 ADC</value>
+  </data>
+  <data name="Tools_LabProcessed" xml:space="preserve">
+    <value>处理后信号</value>
+  </data>
+  <data name="Tools_LabLevels" xml:space="preserve">
+    <value>数字电平和解调位</value>
+  </data>
+  <data name="Tools_LabFskBalance" xml:space="preserve">
+    <value>FSK 音调平衡（fc/10 与 fc/8）</value>
+  </data>
+  <data name="Tools_LabPskCorrelation" xml:space="preserve">
+    <value>PSK 相位相关</value>
+  </data>
+  <data name="Tools_LabSelectRange" xml:space="preserve">
+    <value>选择范围</value>
+  </data>
+  <data name="Tools_LabAnalyzeSelection" xml:space="preserve">
+    <value>分析选区</value>
+  </data>
+  <data name="Tools_LabSelectionRange" xml:space="preserve">
+    <value>采样 {0}–{1} · {2:0.###} 毫秒</value>
+  </data>
+  <data name="Tools_LabSelectionHint" xml:space="preserve">
+    <value>启用范围选择，然后在波形上拖动。</value>
+  </data>
+  <data name="Tools_LabSaveSession" xml:space="preserve">
+    <value>保存分析</value>
+  </data>
+  <data name="Tools_LabAnalyzing" xml:space="preserve">
+    <value>正在分析…</value>
+  </data>
+  <data name="Tools_LabEdgeTiming" xml:space="preserve">
+    <value>按边沿同步；手动相位使用固定网格。</value>
+  </data>
+  <data name="Tools_LabGridTiming" xml:space="preserve">
+    <value>使用固定比特网格同步。</value>
+  </data>
+  <data name="Tools_LabConfirmed" xml:space="preserve">
+    <value>已确认</value>
+  </data>
+  <data name="Tools_LabValidated" xml:space="preserve">
+    <value>有效帧</value>
+  </data>
+  <data name="Tools_LabHypothesis" xml:space="preserve">
+    <value>假设</value>
+  </data>
+  <data name="Tools_LabEvidence" xml:space="preserve">
+    <value>{0} · 相同帧数：{1} · {2}</value>
+  </data>
+  <data name="Tools_LabChecksPassed" xml:space="preserve">
+    <value>奇偶校验／校验和通过</value>
+  </data>
+  <data name="Tools_LabNoChecksum" xml:space="preserve">
+    <value>未验证校验和</value>
+  </data>
+  <data name="Tools_LabLocate" xml:space="preserve">
+    <value>显示帧</value>
+  </data>
+  <data name="Tools_LabSaveCard" xml:space="preserve">
+    <value>添加到卡库</value>
+  </data>
+  <data name="Tools_LabCardSaved" xml:space="preserve">
+    <value>卡片已添加到卡库。</value>
+  </data>
+  <data name="Tools_LabRepeatBits" xml:space="preserve">
+    <value>帧长（位）</value>
+  </data>
+  <data name="Tools_LabRecover" xml:space="preserve">
+    <value>恢复重复帧</value>
+  </data>
+  <data name="Tools_LabNeedRepeats" xml:space="preserve">
+    <value>至少需要三个完整周期。</value>
+  </data>
+  <data name="Tools_LabConsensus" xml:space="preserve">
+    <value>根据 {0} 个周期重建（与实测帧分开）：
+{1}
+{2}</value>
+  </data>
+  <data name="Tools_LabAdvancedFilters" xml:space="preserve">
+    <value>高级滤波器</value>
+  </data>
+  <data name="Tools_LabCursor" xml:space="preserve">
+    <value>#{0} · {1:0.###} ms · {2:X2}→{3:X2}</value>
+  </data>
+  <data name="Tools_LabSamplePixels" xml:space="preserve">
+    <value>每采样 1 px</value>
+  </data>
+  <data name="Tools_LabFitCapture" xml:space="preserve">
+    <value>完整采集</value>
+  </data>
+  <data name="Tools_LabResults" xml:space="preserve">
+    <value>结果</value>
+  </data>
+  <data name="Tools_LabSelection" xml:space="preserve">
+    <value>选区</value>
+  </data>
+  <data name="Tools_LabDecisionOverlay" xml:space="preserve">
+    <value>解调</value>
+  </data>
+  <data name="Tools_LabCursorHint" xml:space="preserve">
+    <value>点击信号查看数值</value>
   </data>
 </root>

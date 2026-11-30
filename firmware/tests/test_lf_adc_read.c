@@ -71,6 +71,22 @@ void lf_125khz_radio_saadc_capture_enable(lf_adc_callback_t callback, nrf_saadc_
     callback(buffer, count);
 }
 void lf_125khz_radio_saadc_disable(void) { adc_callback = NULL; }
+static size_t cont_pos;
+void lf_125khz_radio_saadc_continuous_enable(void) { cont_pos = 0; }
+size_t lf_125khz_radio_saadc_continuous_read(nrf_saadc_value_t **buf_out) {
+    if (cont_pos >= signal_length) return 0;
+    size_t count = signal_length - cont_pos;
+    if (count > 2048) count = 2048;
+    *buf_out = &signal[cont_pos];
+    cont_pos += count;
+    timer.time = cont_pos / 125;
+    return count;
+}
+void lf_125khz_radio_saadc_continuous_next(void) {}
+size_t lf_125khz_radio_saadc_continuous_stop(nrf_saadc_value_t **buf_out) {
+    *buf_out = NULL;
+    return 0;
+}
 
 static void synthesize(const uint8_t *bits, unsigned count, unsigned bitrate) {
     signal_length = 0;

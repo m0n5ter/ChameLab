@@ -1147,7 +1147,7 @@
     <value>Подключите Chameleon для захвата. Сохранённую трассу Proxmark3 (.trace) можно загрузить и без него.</value>
   </data>
   <data name="Tools_ConnectAChameleonToCaptureA2" xml:space="preserve">
-    <value>Подключите Chameleon для захвата. Сохранённый захват (.bin) можно загрузить и без него.</value>
+    <value>Подключите Chameleon для захвата. Сохранённый захват (.bin / .lflab) можно загрузить и без него.</value>
   </data>
   <data name="Tools_CopyAll" xml:space="preserve">
     <value>Копировать всё</value>
@@ -1201,7 +1201,7 @@
     <value>Открыть трассу Proxmark3 (.trace)</value>
   </data>
   <data name="Tools_OpenARawCaptureBinOne" xml:space="preserve">
-    <value>Открыть сырой захват (.bin): один байт на отсчёт</value>
+    <value>Открыть сырой захват (.bin / .lflab): один байт на отсчёт</value>
   </data>
   <data name="Tools_Range" xml:space="preserve">
     <value>Диапазон</value>
@@ -1261,7 +1261,7 @@
     <value>Инструменты</value>
   </data>
   <data name="Tools_TurnsTheFieldOnAndRecords" xml:space="preserve">
-    <value>Включает поле и записывает 32 мс сигнала антенны, по одному отсчёту на период несущей (8 мкс). Держите метку у антенны, пока идёт запись.</value>
+    <value>Включает поле и записывает до 262 мс (32 768 отсчётов; 32 мс на старой прошивке) сигнала антенны, по одному отсчёту на период несущей (8 мкс). Держите метку у антенны, пока идёт запись.</value>
   </data>
   <data name="Tools_ViewInTheCapture" xml:space="preserve">
     <value>Показать в захвате</value>
@@ -4653,5 +4653,178 @@ B - импортируемый объект</value>
   </data>
   <data name="Mfkey32_RecoveredCount" xml:space="preserve">
     <value>Найдено: {0}</value>
+  </data>
+  <data name="Tools_LabFilters" xml:space="preserve">
+    <value>Фильтры сигнала</value>
+  </data>
+  <data name="Tools_LabDemodulation" xml:space="preserve">
+    <value>Демодуляция и фаза</value>
+  </data>
+  <data name="Tools_LabAutoProbe" xml:space="preserve">
+    <value>Автоподбор</value>
+  </data>
+  <data name="Tools_LabReset" xml:space="preserve">
+    <value>Сброс</value>
+  </data>
+  <data name="Tools_LabSettle" xml:space="preserve">
+    <value>Пропуск начала</value>
+  </data>
+  <data name="Tools_LabMedian" xml:space="preserve">
+    <value>Медиана</value>
+  </data>
+  <data name="Tools_LabDcBlock" xml:space="preserve">
+    <value>DC-блок</value>
+  </data>
+  <data name="Tools_LabSpikeClip" xml:space="preserve">
+    <value>Срез выбросов</value>
+  </data>
+  <data name="Tools_LabHysteresis" xml:space="preserve">
+    <value>Гистерезис</value>
+  </data>
+  <data name="Tools_LabMinPulse" xml:space="preserve">
+    <value>Мин. импульс</value>
+  </data>
+  <data name="Tools_LabThreshold" xml:space="preserve">
+    <value>Порог</value>
+  </data>
+  <data name="Tools_LabAuto" xml:space="preserve">
+    <value>Авто</value>
+  </data>
+  <data name="Tools_LabModulation" xml:space="preserve">
+    <value>Модуляция</value>
+  </data>
+  <data name="Tools_LabPhase" xml:space="preserve">
+    <value>Фаза</value>
+  </data>
+  <data name="Tools_LabDetectedCards" xml:space="preserve">
+    <value>Распознанные карты</value>
+  </data>
+  <data name="Tools_LabNoCards" xml:space="preserve">
+    <value>Известные форматы карт в этом потоке не найдены.</value>
+  </data>
+  <data name="Tools_LabTopPhases" xml:space="preserve">
+    <value>Лучшие фазы</value>
+  </data>
+  <data name="Tools_LabProbeResults" xml:space="preserve">
+    <value>Результаты автоподбора</value>
+  </data>
+  <data name="Tools_LabOff" xml:space="preserve">
+    <value>Выкл</value>
+  </data>
+  <data name="Tools_LabPhaseSummary" xml:space="preserve">
+    <value>Фаза {0} · ошибок: {1}</value>
+  </data>
+  <data name="Tools_LabPresetSummary" xml:space="preserve">
+    <value>{0} · RF/{1} · фаза {2} · ошибок: {3}</value>
+  </data>
+  <data name="Tools_LabHysteresisRange" xml:space="preserve">
+    <value>0x{0:X2}–0x{1:X2}</value>
+  </data>
+  <data name="Tools_LabInvalidCapture" xml:space="preserve">
+    <value>Некорректный или неполный LF-захват либо сеанс анализа.</value>
+  </data>
+  <data name="Tools_LabRaw" xml:space="preserve">
+    <value>Исходный ADC</value>
+  </data>
+  <data name="Tools_LabProcessed" xml:space="preserve">
+    <value>Обработанный сигнал</value>
+  </data>
+  <data name="Tools_LabLevels" xml:space="preserve">
+    <value>Цифровые уровни и декодированные биты</value>
+  </data>
+  <data name="Tools_LabFskBalance" xml:space="preserve">
+    <value>Баланс тонов FSK (fc/10 и fc/8)</value>
+  </data>
+  <data name="Tools_LabPskCorrelation" xml:space="preserve">
+    <value>Фазовая корреляция PSK</value>
+  </data>
+  <data name="Tools_LabSelectRange" xml:space="preserve">
+    <value>Выделить диапазон</value>
+  </data>
+  <data name="Tools_LabAnalyzeSelection" xml:space="preserve">
+    <value>Анализ выделения</value>
+  </data>
+  <data name="Tools_LabSelectionRange" xml:space="preserve">
+    <value>Отсчёты {0}–{1} · {2:0.###} мс</value>
+  </data>
+  <data name="Tools_LabSelectionHint" xml:space="preserve">
+    <value>Включите выделение и протяните по осциллограмме.</value>
+  </data>
+  <data name="Tools_LabSaveSession" xml:space="preserve">
+    <value>Сохранить анализ</value>
+  </data>
+  <data name="Tools_LabAnalyzing" xml:space="preserve">
+    <value>Идёт анализ…</value>
+  </data>
+  <data name="Tools_LabEdgeTiming" xml:space="preserve">
+    <value>Синхронизация по фронтам; ручная фаза включает фиксированную сетку.</value>
+  </data>
+  <data name="Tools_LabGridTiming" xml:space="preserve">
+    <value>Синхронизация по фиксированной битовой сетке.</value>
+  </data>
+  <data name="Tools_LabConfirmed" xml:space="preserve">
+    <value>Подтверждено</value>
+  </data>
+  <data name="Tools_LabValidated" xml:space="preserve">
+    <value>Валидный кадр</value>
+  </data>
+  <data name="Tools_LabHypothesis" xml:space="preserve">
+    <value>Гипотеза</value>
+  </data>
+  <data name="Tools_LabEvidence" xml:space="preserve">
+    <value>{0} · совпадающих кадров: {1} · {2}</value>
+  </data>
+  <data name="Tools_LabChecksPassed" xml:space="preserve">
+    <value>Чётность / контрольная сумма верны</value>
+  </data>
+  <data name="Tools_LabNoChecksum" xml:space="preserve">
+    <value>Контрольная сумма не проверена</value>
+  </data>
+  <data name="Tools_LabLocate" xml:space="preserve">
+    <value>Показать кадр</value>
+  </data>
+  <data name="Tools_LabSaveCard" xml:space="preserve">
+    <value>В библиотеку</value>
+  </data>
+  <data name="Tools_LabCardSaved" xml:space="preserve">
+    <value>Карта добавлена в библиотеку.</value>
+  </data>
+  <data name="Tools_LabRepeatBits" xml:space="preserve">
+    <value>Длина кадра (бит)</value>
+  </data>
+  <data name="Tools_LabRecover" xml:space="preserve">
+    <value>Восстановить повторы</value>
+  </data>
+  <data name="Tools_LabNeedRepeats" xml:space="preserve">
+    <value>Нужно не менее трёх полных периодов.</value>
+  </data>
+  <data name="Tools_LabConsensus" xml:space="preserve">
+    <value>Восстановлено по {0} периодам (отдельно от измеренных кадров):
+{1}
+{2}</value>
+  </data>
+  <data name="Tools_LabAdvancedFilters" xml:space="preserve">
+    <value>Расширенные фильтры</value>
+  </data>
+  <data name="Tools_LabCursor" xml:space="preserve">
+    <value>#{0} · {1:0.###} мс · {2:X2}→{3:X2}</value>
+  </data>
+  <data name="Tools_LabSamplePixels" xml:space="preserve">
+    <value>1 px/отсчёт</value>
+  </data>
+  <data name="Tools_LabFitCapture" xml:space="preserve">
+    <value>Весь захват</value>
+  </data>
+  <data name="Tools_LabResults" xml:space="preserve">
+    <value>Результаты</value>
+  </data>
+  <data name="Tools_LabSelection" xml:space="preserve">
+    <value>Выделение</value>
+  </data>
+  <data name="Tools_LabDecisionOverlay" xml:space="preserve">
+    <value>Демодуляция</value>
+  </data>
+  <data name="Tools_LabCursorHint" xml:space="preserve">
+    <value>Коснитесь сигнала для просмотра</value>
   </data>
 </root>
