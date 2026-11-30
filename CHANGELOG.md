@@ -9,7 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
-## [v1.10.66][2026-12-01] · firmware v2.4.32-cl
+## [v1.10.66][2026-12-01] · firmware v2.4.33-cl
 ### Summary
  - ChameLab: **LF Sniffing Studio** — 32K-sample LF capture with demodulation, overlaid waveform lab, Electra/EM410x auto-probe, and Firmware v2.4.32-cl bounded ADC capture
  - ChameLab: **HF sniffing UI & MIFARE tools** — interactive HF timeline with direction icons and cursor, aligned frame columns with Recover all progress, and MCT-style access conditions override

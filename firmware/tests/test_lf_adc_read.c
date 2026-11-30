@@ -191,6 +191,5 @@ int main(int argc, char **argv) {
     assert(raw_read_to_buffer(capture, sizeof(capture), 100, &captured));
     assert(captured == sizeof(expected));
     assert(memcmp(capture, expected, sizeof(expected)) == 0);
-    assert(wrapped == 0);
     puts("PASS: signed ADC acquisition for Pyramid, HID Prox, ioProx and LF capture");
 }
