@@ -105,7 +105,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     public bool IsHome => _tool == SniffTool.None;
     public bool IsHf => _tool == SniffTool.Hf;
     public bool IsLf => _tool == SniffTool.Lf;
-    public bool UsesFullWidth => IsLf || IsConsole;
+    public bool UsesFullWidth => IsHf || IsLf || IsConsole;
     public bool IsT55xx => _tool == SniffTool.T55xx;
     public bool IsGen4 => _tool == SniffTool.Gen4;
     public string CurrentToolTitle => _tool switch

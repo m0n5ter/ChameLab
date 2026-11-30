@@ -77,11 +77,12 @@ public sealed partial class ToolsViewModel
             HfAnnotated = HfSniff.Annotate(value);
             HfAuthGroups.Clear();
             foreach (var g in HfSniff.GroupAuths(HfSniff.AuthExchanges(value)))
-                HfAuthGroups.Add(new HfAuthGroupViewModel(g));
+                HfAuthGroups.Add(new HfAuthGroupViewModel(g, UpdateHfKeyState));
             this.RaisePropertyChanged(nameof(HfAnnotated));
+            HfSelectedFrame = HfAnnotated.FirstOrDefault();
             this.RaisePropertyChanged(nameof(HfHasCapture));
             this.RaisePropertyChanged(nameof(HfHasAuths));
-            this.RaisePropertyChanged(nameof(HfCanRecoverAll));
+            UpdateHfKeyState();
             this.RaisePropertyChanged(nameof(HfCountsText));
             this.RaisePropertyChanged(nameof(HfCardText));
             this.RaisePropertyChanged(nameof(HfSessionText));
@@ -187,6 +188,12 @@ public sealed partial class ToolsViewModel
 
     public IReadOnlyList<HfAnnotatedFrame> HfAnnotated { get; private set; } = [];
 
+    public HfAnnotatedFrame? HfSelectedFrame
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
     /// <summary>Frames as text, one a line, for the clipboard.</summary>
     public static string FramesText(IEnumerable<HfAnnotatedFrame> frames) => string.Join('\n', frames
         .OrderBy(a => a.Index)
@@ -198,19 +205,88 @@ public sealed partial class ToolsViewModel
     public ObservableCollection<HfAuthGroupViewModel> HfAuthGroups { get; } = new();
 
     public bool HfHasAuths => HfAuthGroups.Count > 0;
-    public bool HfCanRecoverAll => HfAuthGroups.Count(g => g.CanRecover) > 1;
+    public bool HfHasRecoverable => HfAuthGroups.Any(g => g.CanRecover);
+    public bool HfCanRecoverAll => HfAuthGroups.Any(g => g is { CanRecover: true, Key: null });
+    public bool HfAllKeysRecovered => HfHasRecoverable && !HfCanRecoverAll;
+    public string HfKeyActionText => HfIsRecoveringAll
+        ? $"{Strings.Tools_Recovering} {HfRecoveryProgressText}"
+        : HfAllKeysRecovered ? Strings.Tools_CopyAll : Strings.Tools_RecoverAll;
+    public string HfAllKeysText => HfAllKeysRecovered
+        ? string.Join('\n', HfAuthGroups.Where(g => g.Key is not null).Select(g => $"{g.Title}: {g.Key}"))
+        : "";
+
+    private void UpdateHfKeyState()
+    {
+        this.RaisePropertyChanged(nameof(HfHasRecoverable));
+        this.RaisePropertyChanged(nameof(HfCanRecoverAll));
+        this.RaisePropertyChanged(nameof(HfAllKeysRecovered));
+        this.RaisePropertyChanged(nameof(HfKeyActionText));
+        this.RaisePropertyChanged(nameof(HfAllKeysText));
+    }
+
+    public bool HfIsRecoveringAll
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HfKeyActionText));
+            this.RaisePropertyChanged(nameof(HfRecoveryIndeterminate));
+        }
+    }
+
+    public int HfRecoveryCompleted
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HfRecoveryProgressText));
+            this.RaisePropertyChanged(nameof(HfKeyActionText));
+        }
+    }
+
+    public int HfRecoveryTotal
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HfRecoveryProgressText));
+            this.RaisePropertyChanged(nameof(HfKeyActionText));
+            this.RaisePropertyChanged(nameof(HfRecoveryIndeterminate));
+        }
+    }
+
+    public string HfRecoveryProgressText => $"{HfRecoveryCompleted} / {HfRecoveryTotal}";
+
+    /// <summary>A single key has no steps to count: the bar just shows that work is going on.</summary>
+    public bool HfRecoveryIndeterminate => HfIsRecoveringAll && HfRecoveryTotal <= 1;
 
     public ICommand HfRecoverAllCommand => field ??= ReactiveCommand.CreateFromTask(async () =>
     {
-        await using var wakeLock = await AppServices.WakeLock.AcquireAsync();
-        foreach (var g in HfAuthGroups.Where(g => g is { CanRecover: true, Key: null }).ToList())
-            await g.RecoverAsync();
+        if (HfIsRecoveringAll) return;
+        var pending = HfAuthGroups.Where(g => g is { CanRecover: true, Key: null }).ToList();
+        if (pending.Count == 0) return;
+        HfRecoveryTotal = pending.Count;
+        HfRecoveryCompleted = 0;
+        HfIsRecoveringAll = true;
+        try
+        {
+            await using var wakeLock = await AppServices.WakeLock.AcquireAsync();
+            foreach (var g in pending)
+            {
+                await g.RecoverAsync();
+                HfRecoveryCompleted++;
+            }
+        }
+        finally
+        {
+            HfIsRecoveringAll = false;
+        }
     });
 
     // ---- View helpers --------------------------------------------------
-
-    public static readonly Avalonia.Data.Converters.IValueConverter DirectionLabel =
-        new Avalonia.Data.Converters.FuncValueConverter<bool, string>(reader => reader ? Strings.Chameleon_Reader : Strings.Common_Card);
 
     public static readonly Avalonia.Data.Converters.IValueConverter CaptureLabel =
         new Avalonia.Data.Converters.FuncValueConverter<bool, string>(capturing => capturing ? Strings.Tools_Listening : Strings.Tools_Capture);
@@ -220,19 +296,19 @@ public sealed partial class ToolsViewModel
 public sealed class HfAuthGroupViewModel : ViewModelBase
 {
     private readonly HfAuthGroup _group;
+    private readonly Action _stateChanged;
 
-    public HfAuthGroupViewModel(HfAuthGroup group)
+    public HfAuthGroupViewModel(HfAuthGroup group, Action stateChanged)
     {
         _group = group;
-        RecoverCommand = ReactiveCommand.CreateFromTask(RecoverAsync,
-            this.WhenAnyValue(x => x.IsRecovering, recovering => !recovering));
+        _stateChanged = stateChanged;
     }
 
     public string Title =>
         string.Format(Strings.Tools_AuthGroupHeader, _group.Block, _group.Sector, _group.KeyChar, _group.Uid);
 
-    public string Exchanges => string.Join('\n', _group.Exchanges.Select((e, i) =>
-        $"{i + 1}. nt {e.Nt:X8}  nr {e.NrEnc:X8}  ar {e.ArEnc:X8}" + (e.AtEnc is { } at ? $"  at {at:X8}" : "")));
+    public string Exchanges => string.Join('\n', _group.Exchanges.Select(e =>
+        $"nt {e.Nt:X8}  nr {e.NrEnc:X8}  ar {e.ArEnc:X8}" + (e.AtEnc is { } at ? $"  at {at:X8}" : "")));
 
     /// <summary>mfkey64 needs the card's answer; mfkey32 two runs.</summary>
     public bool CanRecover => _group.Exchanges.Any(e => e.AtEnc is not null) || _group.Exchanges.Count >= 2;
@@ -240,15 +316,6 @@ public sealed class HfAuthGroupViewModel : ViewModelBase
     public string Hint => CanRecover
         ? ""
         : Strings.Tools_OneAuthOnly;
-
-    /// <summary>The <c>mfkey32v2</c> command for the first two exchanges, to run elsewhere.</summary>
-    public string? Mfkey32Command => _group.Exchanges.Count >= 2
-        ? $"mfkey32v2 {_group.Uid:X8} {E(0).Nt:X8} {E(0).NrEnc:X8} {E(0).ArEnc:X8} {E(1).Nt:X8} {E(1).NrEnc:X8} {E(1).ArEnc:X8}"
-        : null;
-
-    private HfAuthExchange E(int i) => _group.Exchanges[i];
-
-    public ICommand RecoverCommand { get; }
 
     public bool IsRecovering
     {
@@ -259,7 +326,11 @@ public sealed class HfAuthGroupViewModel : ViewModelBase
     public string? Key
     {
         get;
-        private set => this.RaiseAndSetIfChanged(ref field, value);
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            _stateChanged();
+        }
     }
 
     /// <summary>Which attack found <see cref="Key"/>: mfkey32 or mfkey64.</summary>

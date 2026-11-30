@@ -36,6 +36,8 @@
             <SolidColorBrush x:Key="BrandRedBrush" Color="{StaticResource BrandRed}" />
             <SolidColorBrush x:Key="BrandBlueSoftBrush" Color="#2E3DA9FC" />
             <SolidColorBrush x:Key="BrandAmberSoftBrush" Color="#2EF6A623" />
+            <SolidColorBrush x:Key="BrandBlueFaintBrush" Color="#0A3DA9FC" />
+            <SolidColorBrush x:Key="BrandAmberFaintBrush" Color="#0AF6A623" />
             <SolidColorBrush x:Key="HexKeyBBrush" Color="#B07CF5" />
             <SolidColorBrush x:Key="HexManufacturerBrush" Color="#2EBD85" />
             <LinearGradientBrush x:Key="BrandLogoBrush" StartPoint="0%,0%" EndPoint="100%,100%">

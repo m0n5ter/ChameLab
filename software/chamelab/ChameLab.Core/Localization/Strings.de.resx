@@ -3775,10 +3775,10 @@
     <value>Keiner der Relay-Server ist erreichbar. Prüfe die Internetverbindung.</value>
   </data>
   <data name="Tools_FrameTime" xml:space="preserve">
-    <value>+{0:F3} ms</value>
+    <value>{0:F3} ms</value>
   </data>
   <data name="Tools_FrameGap" xml:space="preserve">
-    <value>Δ {0:F1} µs</value>
+    <value>+{0:F1} µs</value>
   </data>
   <data name="Tools_FrameTimingHint" xml:space="preserve">
     <value>Zeit seit Aufzeichnungsbeginn; Δ ist die Pause seit dem Ende des vorherigen Frames.</value>

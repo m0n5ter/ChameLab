@@ -35,6 +35,10 @@ public partial class ToolsView : UserControl
             if (!_updatingLfEditors) _vm?.NavigateLabSample(LfSamplesHex.CaretOffset);
         };
         FramesList.SelectionChanged += (_, _) => UpdateCopyLabel();
+        FramesList.SizeChanged += (_, e) =>
+        {
+            if (e.WidthChanged) FramesList.Classes.Set("narrow", e.NewSize.Width < 720);
+        };
         CopyFramesButton.Click += OnCopyFrames;
         FramesList.AddHandler(TappedEvent, OnFrameTapped, RoutingStrategies.Bubble, handledEventsToo: true);
         FramesHint.Text = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()
@@ -116,6 +120,9 @@ public partial class ToolsView : UserControl
         if (_vm is not { } vm) return;
         switch (e.PropertyName)
         {
+            case nameof(ToolsViewModel.HfSelectedFrame) when vm.HfSelectedFrame is { } selected:
+                FramesList.ScrollIntoView(selected);
+                break;
             case nameof(ToolsViewModel.LabConsensusText) when vm.LabConsensusText.Length > 0:
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => LfBitsScroller.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Loaded);
                 break;

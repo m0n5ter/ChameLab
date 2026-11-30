@@ -37,10 +37,16 @@ public sealed record HfAnnotatedFrame(int Index, HfFrame Frame, string Label, bo
     /// <summary>Pause from the previous frame's end to this frame's start, in carrier periods.</summary>
     public long? Gap { get; init; }
     public bool HasTiming => Frame.Timestamp.HasValue;
-    public string TimingText => Frame.Timestamp is { } start
-        ? string.Format(Strings.Tools_FrameTime, start / 13560.0) +
-          (Gap is { } gap ? " · " + string.Format(Strings.Tools_FrameGap, gap / 13.56) : "")
+    public string TimeText => Frame.Timestamp is { } start
+        ? string.Format(Strings.Tools_FrameTime, start / 13560.0)
         : "";
+    public string GapText => HasTiming && Gap is { } gap
+        ? string.Format(Strings.Tools_FrameGap, gap / 13.56)
+        : "";
+    public string TimingText => HasTiming
+        ? TimeText + (GapText.Length > 0 ? " · " + GapText : "")
+        : "";
+    public string SpacedHex => string.Join(' ', Frame.Data.Select(b => b.ToString("X2")));
 }
 
 /// <summary>

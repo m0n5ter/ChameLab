@@ -59,18 +59,63 @@
       <Setter Property="HorizontalAlignment" Value="Left" />
     </Style>
 
-    <!-- Frames: who sent each one; the card's answers are indented under the reader's commands. -->
+    <!-- Frames: a direction-colored row, with wide and narrow layouts chosen from the list's own width. -->
     <Style Selector="ListBox.frames ListBoxItem">
-      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Padding" Value="0" />
       <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
-    <Style Selector="TextBlock.dir">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="FontWeight" Value="SemiBold" />
+    <Style Selector="ListBox.frames ListBoxItem /template/ ContentPresenter, ListBox.frames ListBoxItem:pointerover /template/ ContentPresenter, ListBox.frames ListBoxItem:selected /template/ ContentPresenter, ListBox.frames ListBoxItem:pressed /template/ ContentPresenter, ListBox.frames ListBoxItem:selected:pointerover /template/ ContentPresenter, ListBox.frames ListBoxItem:selected:focus /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.frame">
+      <Setter Property="Padding" Value="4,3" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="Border.frame.reader">
+      <Setter Property="Background" Value="{DynamicResource BrandAmberFaintBrush}" />
+    </Style>
+    <Style Selector="Border.frame.card">
+      <Setter Property="Background" Value="{DynamicResource BrandBlueFaintBrush}" />
+    </Style>
+    <Style Selector="ListBox.frames ListBoxItem:selected Border.frame">
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    </Style>
+    <Style Selector="PathIcon.dir">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Foreground" Value="{DynamicResource BrandAmberBrush}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="PathIcon.dir.card">
       <Setter Property="Foreground" Value="{DynamicResource BrandBlueBrush}" />
     </Style>
-    <Style Selector="TextBlock.dir.card">
-      <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+    <Style Selector="ListBox.frames Border.frame TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <!-- Number, timing and comment: muted like captions, but at the regular text size. -->
+    <Style Selector="TextBlock.meta">
+      <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+    </Style>
+    <Style Selector="TextBlock.bytes">
+      <Setter Property="Foreground" Value="{DynamicResource BrandAmberBrush}" />
+    </Style>
+    <Style Selector="TextBlock.bytes.card">
+      <Setter Property="Foreground" Value="{DynamicResource BrandBlueBrush}" />
+    </Style>
+    <Style Selector="ListBox.frames.narrow Grid.frame-wide">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.frames Grid.frame-narrow">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.frames.narrow Grid.frame-narrow">
+      <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="ListBox.frames">
       <Setter Property="Height" Value="460" />
@@ -904,9 +949,20 @@
                   <TextBlock Classes="caption hint" TextWrapping="Wrap"
                              Text="{x:Static loc:Strings.Tools_TheReadersKeyFromItsAuthentications}" />
                 </StackPanel>
-                <Button Grid.Column="1" VerticalAlignment="Top" Content="{x:Static loc:Strings.Tools_RecoverAll}"
-                        Command="{Binding HfRecoverAllCommand}" IsVisible="{Binding HfCanRecoverAll}" />
+                <Button Grid.Column="1" Classes="accent" VerticalAlignment="Top"
+                        Command="{Binding HfRecoverAllCommand}" IsVisible="{Binding HfHasRecoverable}"
+                        b:CopyToClipboard.Text="{Binding HfAllKeysText}" ToolTip.Tip="{Binding HfKeyActionText}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.key}" IsVisible="{Binding !HfAllKeysRecovered}" />
+                    <PathIcon Data="{StaticResource Icon.copy}" IsVisible="{Binding HfAllKeysRecovered}" />
+                    <TextBlock Text="{Binding HfKeyActionText}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </Grid>
+              <!-- Recover all: how many of the pending keys are done. -->
+              <ProgressBar IsVisible="{Binding HfIsRecoveringAll}" Minimum="0"
+                           Maximum="{Binding HfRecoveryTotal}" Value="{Binding HfRecoveryCompleted}"
+                           IsIndeterminate="{Binding HfRecoveryIndeterminate}" />
               <ItemsControl ItemsSource="{Binding HfAuthGroups}">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
@@ -915,10 +971,13 @@
                   <DataTemplate x:DataType="vm:HfAuthGroupViewModel">
                     <StackPanel Spacing="8">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <SelectableTextBlock Classes="mono" FontSize="12" Text="{Binding Exchanges}" TextWrapping="Wrap" />
+                      <ScrollViewer Margin="20,0,0,0" HorizontalScrollBarVisibility="Auto"
+                                    VerticalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock Classes="mono" FontSize="12" Text="{Binding Exchanges}" TextWrapping="NoWrap" />
+                      </ScrollViewer>
                       <TextBlock Classes="caption" Text="{Binding Hint}" TextWrapping="Wrap"
                                  IsVisible="{Binding !CanRecover}" />
-                      <!-- The key once found, else the actions to find it. -->
+                      <!-- The key once found. -->
                       <StackPanel Orientation="Horizontal" Spacing="10"
                                   IsVisible="{Binding Key, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <Border Classes="keybadge" VerticalAlignment="Center">
@@ -931,20 +990,6 @@
                           <PathIcon Data="{StaticResource Icon.copy}" />
                         </Button>
                       </StackPanel>
-                      <c:ActionRow IsVisible="{Binding Key, Converter={x:Static StringConverters.IsNullOrEmpty}}">
-                        <Button Classes="accent" Command="{Binding RecoverCommand}" IsVisible="{Binding CanRecover}"
-                                c:ActionRow.Priority="1" ToolTip.Tip="{x:Static loc:Strings.Tools_ComputeTheKeyFromTheseAuthentications}">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.key}" /><TextBlock Text="{x:Static loc:Strings.Tools_RecoverKey}" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Button>
-                        <Button IsVisible="{Binding Mfkey32Command, Converter={x:Static ObjectConverters.IsNotNull}}"
-                                b:CopyToClipboard.Text="{Binding Mfkey32Command}">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.copy}" /><TextBlock Text="{x:Static loc:Strings.Tools_Mfkey32v2Command}" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Button>
-                      </c:ActionRow>
                       <TextBlock Classes="caption" Text="{Binding Result}" TextWrapping="Wrap"
                                  IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>
@@ -969,25 +1014,56 @@
                   </StackPanel>
                 </Button>
               </Grid>
+              <c:HfTimeline Height="72" Frames="{Binding HfAnnotated}" SelectedFrame="{Binding HfSelectedFrame, Mode=TwoWay}"
+                            ReaderBrush="{DynamicResource BrandAmberBrush}"
+                            CardBrush="{DynamicResource BrandBlueBrush}"
+                            CursorBrush="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}"
+                            CursorOutlineBrush="{actipro:ThemeResource DefaultForegroundBrush}"
+                            ReaderIcon="{StaticResource Icon.arrowRightBold}"
+                            CardIcon="{StaticResource Icon.arrowLeftBold}"
+                            TrackBrush="{actipro:ThemeResource Container1BorderBrush}"
+                            TextBrush="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
               <ListBox Name="FramesList" Classes="frames" ItemsSource="{Binding HfAnnotated}" SelectionMode="Multiple"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                       SelectedItem="{Binding HfSelectedFrame, Mode=TwoWay}" ScrollViewer.HorizontalScrollBarVisibility="Auto">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="m:HfAnnotatedFrame">
-                    <!-- Number, sender, then the bytes with their meaning beside them, or under the bytes when
-                         there is no room. -->
-                    <Grid ColumnDefinitions="36,54,*" Classes.dim="{Binding IsEncrypted}">
-                      <TextBlock Classes="caption" Text="{Binding Index}" VerticalAlignment="Top" Margin="0,1,0,0" />
-                      <TextBlock Grid.Column="1" Classes="dir" Classes.card="{Binding !Frame.IsReader}" VerticalAlignment="Top"
-                                 Text="{Binding Frame.IsReader, Converter={x:Static vm:ToolsViewModel.DirectionLabel}}" />
-                      <StackPanel Grid.Column="2" Spacing="2">
-                        <TextBlock Classes="caption mono" Text="{Binding TimingText}" IsVisible="{Binding HasTiming}"
-                                   ToolTip.Tip="{x:Static loc:Strings.Tools_FrameTimingHint}" TextWrapping="Wrap" />
-                        <c:InlineStack Spacing="14">
-                          <TextBlock Classes="mono" FontSize="12" Text="{Binding Frame.Hex}" TextWrapping="Wrap" />
-                          <TextBlock Classes="caption" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Top" />
-                        </c:InlineStack>
-                      </StackPanel>
-                    </Grid>
+                    <Border Classes="frame" Classes.reader="{Binding Frame.IsReader}" Classes.card="{Binding !Frame.IsReader}">
+                      <Panel Classes.dim="{Binding IsEncrypted}">
+                        <!-- Wide: number, direction, time, delta, bytes and comment in aligned columns. -->
+                        <Grid Classes="frame-wide" ColumnDefinitions="40,32,124,110,Auto,*" ColumnSpacing="14">
+                          <TextBlock Classes="meta" Text="{Binding Index}" TextAlignment="Right" VerticalAlignment="Center" />
+                          <Panel Grid.Column="1" VerticalAlignment="Center">
+                            <PathIcon Classes="dir" Data="{StaticResource Icon.arrowRightBold}" IsVisible="{Binding Frame.IsReader}" />
+                            <PathIcon Classes="dir card" Data="{StaticResource Icon.arrowLeftBold}" IsVisible="{Binding !Frame.IsReader}" />
+                          </Panel>
+                          <TextBlock Grid.Column="2" Classes="meta" Text="{Binding TimeText}" TextWrapping="NoWrap"
+                                     TextAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.Tools_FrameTimingHint}" />
+                          <TextBlock Grid.Column="3" Classes="meta" Text="{Binding GapText}" TextWrapping="NoWrap"
+                                     TextAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.Tools_FrameTimingHint}" />
+                          <TextBlock Grid.Column="4" Classes="mono bytes" Classes.card="{Binding !Frame.IsReader}" FontWeight="Bold"
+                                     Text="{Binding SpacedHex}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="5" Classes="meta" Text="{Binding Label}" TextWrapping="NoWrap"
+                                     VerticalAlignment="Center" />
+                        </Grid>
+                        <!-- Narrow: number/direction, time/delta and bytes/comment in three two-row columns. -->
+                        <Grid Classes="frame-narrow" ColumnDefinitions="40,Auto,*" RowDefinitions="Auto,Auto"
+                              ColumnSpacing="12" RowSpacing="0">
+                          <TextBlock Classes="meta" Text="{Binding Index}" TextAlignment="Right" />
+                          <Panel Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <PathIcon Classes="dir" Data="{StaticResource Icon.arrowRightBold}" IsVisible="{Binding Frame.IsReader}" />
+                            <PathIcon Classes="dir card" Data="{StaticResource Icon.arrowLeftBold}" IsVisible="{Binding !Frame.IsReader}" />
+                          </Panel>
+                          <TextBlock Grid.Column="1" Classes="meta" Text="{Binding TimeText}" TextWrapping="NoWrap"
+                                     TextAlignment="Right" ToolTip.Tip="{x:Static loc:Strings.Tools_FrameTimingHint}" />
+                          <TextBlock Grid.Row="1" Grid.Column="1" Classes="meta" Text="{Binding GapText}" TextWrapping="NoWrap"
+                                     TextAlignment="Right" ToolTip.Tip="{x:Static loc:Strings.Tools_FrameTimingHint}" />
+                          <TextBlock Grid.Column="2" Classes="mono bytes" Classes.card="{Binding !Frame.IsReader}" FontWeight="Bold"
+                                     Text="{Binding SpacedHex}" TextWrapping="NoWrap" TextAlignment="Left" />
+                          <TextBlock Grid.Row="1" Grid.Column="2" Classes="meta" Text="{Binding Label}"
+                                     TextWrapping="NoWrap" TextAlignment="Left" />
+                        </Grid>
+                      </Panel>
+                    </Border>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
