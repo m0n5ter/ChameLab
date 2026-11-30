@@ -8,6 +8,15 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+
+## [v1.10.66][2026-12-01] · firmware v2.4.32-cl
+### Summary
+ - ChameLab: **LF Sniffing Studio** — 32K-sample LF capture with demodulation, overlaid waveform lab, Electra/EM410x auto-probe, and Firmware v2.4.32-cl bounded ADC capture
+ - ChameLab: **HF sniffing UI & MIFARE tools** — interactive HF timeline with direction icons and cursor, aligned frame columns with Recover all progress, and MCT-style access conditions override
+ - Firmware v2.4.31-cl & Sync: **Fudan probes & 3-device sync** — Fudan reader-probe handling and streaming Crypto1 RX/TX, plus 3-device sync admission and offline room recovery
+
+### Details
+ - ChameLab: refined the HF sniffing UI with an interactive timeline (direction icons and a single ringed cursor marker), split frame time and gap into aligned wide/narrow columns with direction icons, regular font sizes, softer row backgrounds, and Recover all progress; kept physical cell boundaries when inverting Manchester bits in the LF lab.
  - ChameLab: added an MCT-style option to override access conditions (trailer bytes 6–8) for every known MIFARE Classic sector while writing a dump, preserving keys and GPB and validating the encoding before writing.
  - ChameLab: removed copy buttons from LF result cards, tightened scrollbar gutters in Results/Bits/Samples, expanded error labels, and added a Reset icon.
  - ChameLab: LF waveform starts at 10 pixels per bit and caps zoom at 10 pixels per sample, offers a field-gap toggle, and follows caret navigation in decoded bits and both hex editors; result cards use two marquee lines, reserve a scrollbar gutter, and support mobile copying. The processed signal stays green, the cursor is red, and Show frame centers it at 80% of the plot width and scrolls the waveform into view.
