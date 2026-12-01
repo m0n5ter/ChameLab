@@ -502,7 +502,7 @@
           <Border Name="KnownKeysBox" Classes="inset" Padding="8,6" MinHeight="80"
                   IsVisible="{Binding KnownEditor.Selected?.IsClassic, TargetNullValue=False}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <c:HexEditor Name="KnownKeysEditor" Buffer="{Binding KnownEditor.Selected?.Form.Keys}" />
+              <c:HexEditor Name="KnownKeysEditor" Buffer="{Binding KnownEditor.Selected?.Form?.Keys}" />
             </ScrollViewer>
           </Border>
         </c:BalancedSplit>
