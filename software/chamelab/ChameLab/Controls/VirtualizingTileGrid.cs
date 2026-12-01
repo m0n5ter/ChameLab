@@ -130,17 +130,17 @@ public class VirtualizingTileGrid : VirtualizingPanel
 
     private (double Top, double Bottom) GetExtendedViewportRange(double fallbackHeight)
     {
+        var hostHeight = FindBoundedScrollViewportHeight();
         double viewTop;
         double viewBottom;
 
         if (_hasViewport && !double.IsInfinity(_viewport.Height) && _viewport.Height > 0)
         {
             viewTop = Math.Max(0, _viewport.Top);
-            viewBottom = _viewport.Bottom;
+            viewBottom = hostHeight > 0 ? Math.Min(_viewport.Bottom, viewTop + hostHeight) : _viewport.Bottom;
         }
         else
         {
-            var hostHeight = FindBoundedScrollViewportHeight();
             viewTop = 0;
             viewBottom = hostHeight > 0 ? hostHeight : fallbackHeight;
         }
@@ -152,12 +152,15 @@ public class VirtualizingTileGrid : VirtualizingPanel
 
     private double FindBoundedScrollViewportHeight()
     {
+        // CardList/DictList sit inside an outer ScrollViewer + StackPanel, so ListBox's own
+        // PART_ScrollViewer expands to the full extent; pick the tightest bounded ScrollViewer.
+        var minHeight = double.PositiveInfinity;
         for (Visual? cur = this.GetVisualParent(); cur is not null; cur = cur.GetVisualParent())
         {
             if (cur is ScrollViewer sv && sv.Viewport.Height > 0 && !double.IsInfinity(sv.Viewport.Height))
-                return sv.Viewport.Height;
+                minHeight = Math.Min(minHeight, sv.Viewport.Height);
         }
-        return 0;
+        return double.IsInfinity(minHeight) ? 0 : minHeight;
     }
 
     protected override Size MeasureOverride(Size availableSize)

@@ -136,19 +136,21 @@ public sealed class T55xxKeySelectionViewModel : ViewModelBase
         }));
     }
 
-    private void UpdateCount() => RunAsyncOrSyncInTests(() => UpdateCountAsync());
+    private void UpdateCount() => RunAsyncOrSyncInTests(() => UpdateCountAsync(_refreshCts?.Token ?? CancellationToken.None));
 
     private async Task UpdateCountAsync(CancellationToken ct = default)
     {
+        var snapshot = Sources.ToArray();
         var extraKeys = new List<byte[]>();
         var dictIds = new List<string>();
-        foreach (var source in Sources)
+        foreach (var source in snapshot)
         {
             if (!source.IsSelected) continue;
             if (source.IsKnownCardKeys)
             {
                 if (_library.IsReady)
                     extraKeys.AddRange(await _library.KnownKeys.AllT55xxPasswordsAsync(ct));
+                if (ct.IsCancellationRequested) return;
             }
             else if (source.Keys.Count > 0)
             {
@@ -159,9 +161,11 @@ public sealed class T55xxKeySelectionViewModel : ViewModelBase
                 dictIds.Add(source.Id);
             }
         }
-        Count = _library.IsReady && dictIds.Count > 0
+        var count = _library.IsReady && dictIds.Count > 0
             ? await _library.CountUniqueKeysAsync(dictIds, 4, extraKeys, ct)
             : extraKeys.Where(k => k.Length == 4).DistinctBy(Convert.ToHexString).Count();
+        if (ct.IsCancellationRequested) return;
+        Count = count;
         this.RaisePropertyChanged(nameof(CountText));
     }
 }
