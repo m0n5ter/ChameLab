@@ -18,6 +18,7 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
 {
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
+        DiagnosticLog.Initialize(new FileKeyValueStore());
         AppServices.Register(new ITransportScanner[] { new BleScanner() }, dfu: new IDfuLocator[] { new BleDfuLocator() },
             feedback: new IosFeedbackPlayer(), hardnested: new ManagedHardnestedEngine(),
             wakeLock: new WakeLockService(IosWakeLock.AcquireAsync), qrCamera: new IosQrCamera());

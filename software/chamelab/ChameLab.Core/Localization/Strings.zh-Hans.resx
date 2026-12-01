@@ -2025,6 +2025,9 @@
   <data name="Lf_ModNone" xml:space="preserve">
     <value>无（平坦载波）</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>正在加载资料库…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>无法读取已保存的卡片：{0}</value>
   </data>
@@ -4821,5 +4824,14 @@ B - 导入</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>点击信号查看数值</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>运行记录</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>导出近期的应用操作和错误信息。</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>导出运行记录</value>
   </data>
 </root>

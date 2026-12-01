@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -110,16 +111,33 @@ public sealed class KnownCardKeys
     }
 
     public KnownCardKeys(IKeyValueStore store)
+        : this(store, load: true)
+    {
+    }
+
+    private KnownCardKeys(IKeyValueStore store, bool load)
     {
         _store = store;
+        if (load) LoadAsync(null).GetAwaiter().GetResult();
+    }
+
+    internal static async Task<KnownCardKeys> LoadInBrowserAsync(IKeyValueStore store, LibraryLoadYield pause)
+    {
+        var keys = new KnownCardKeys(store, load: false);
+        await keys.LoadAsync(pause);
+        return keys;
+    }
+
+    private async ValueTask LoadAsync(LibraryLoadYield? pause)
+    {
         try
         {
-            if (store.Read(Id) is { } json) _cards = Parse(JsonNode.Parse(json));
+            if (_store.Read(Id) is { } json) _cards = await ParseAsync(JsonNode.Parse(json), pause);
         }
         catch (Exception ex) { LoadError = string.Format(Strings.Library_KnownKeysLoadError, ex.Message); }
     }
 
-    public string? LoadError { get; }
+    public string? LoadError { get; private set; }
     public event Action? Changed;
     public int CardCount => _cards.Count;
     public int KeyCount => _cards.Values.Sum(e => e.Keys.Count);
@@ -329,13 +347,16 @@ public sealed class KnownCardKeys
         return new JsonObject { ["version"] = FormatVersion, ["cards"] = list };
     }
 
-    private static Dictionary<KnownCardId, Entry> Parse(JsonNode? node)
+    private static Dictionary<KnownCardId, Entry> Parse(JsonNode? node) =>
+        ParseAsync(node, null).GetAwaiter().GetResult();
+
+    private static ValueTask<Dictionary<KnownCardId, Entry>> ParseAsync(JsonNode? node, LibraryLoadYield? pause)
     {
         if (node is not JsonObject root) throw new FormatException(Strings.Keys_ExpectedGrouped);
-        return root.ContainsKey("version") ? ParseCards(root) : ParseLegacy(root);
+        return root.ContainsKey("version") ? ParseCardsAsync(root, pause) : ParseLegacyAsync(root, pause);
     }
 
-    private static Dictionary<KnownCardId, Entry> ParseCards(JsonObject root)
+    private static async ValueTask<Dictionary<KnownCardId, Entry>> ParseCardsAsync(JsonObject root, LibraryLoadYield? pause)
     {
         if (root["version"]?.GetValue<int>() is not FormatVersion || root["cards"] is not JsonArray cards)
             throw new FormatException(Strings.Keys_ExpectedGrouped);
@@ -353,7 +374,7 @@ public sealed class KnownCardKeys
             if (family == KnownCardFamily.MifareClassic)
             {
                 if (card["keys"] is not JsonArray keys) throw new FormatException(Strings.Keys_InvalidUidGroup);
-                AddKeys(result, id, tag, keys);
+                await AddKeysAsync(result, id, tag, keys, pause);
                 if (card["sectors"] is JsonArray positions)
                     foreach (var nodePosition in positions)
                     {
@@ -370,11 +391,12 @@ public sealed class KnownCardKeys
                     }
             }
             else result[id] = new(tag, new(), ParsePassword(card["password"]?.GetValue<string>()));
+            if (pause is not null) await pause.CheckpointAsync();
         }
         return result;
     }
 
-    private static Dictionary<KnownCardId, Entry> ParseLegacy(JsonObject root)
+    private static async ValueTask<Dictionary<KnownCardId, Entry>> ParseLegacyAsync(JsonObject root, LibraryLoadYield? pause)
     {
         var result = new Dictionary<KnownCardId, Entry>();
         foreach (var (uid, value) in root)
@@ -383,27 +405,32 @@ public sealed class KnownCardKeys
             {
                 if (value is not JsonObject section) throw new FormatException(Strings.Keys_InvalidPasswordSection);
                 foreach (var (cardUid, pwd) in section)
+                {
                     result[new(KnownCardFamily.Ultralight, ParseUid(cardUid))] =
                         new(null, new(), ParsePassword(pwd?.GetValue<string>()));
+                    if (pause is not null) await pause.CheckpointAsync();
+                }
                 continue;
             }
             if (value is not JsonArray keys) throw new FormatException(Strings.Keys_InvalidUidGroup);
-            AddKeys(result, new(KnownCardFamily.MifareClassic, ParseUid(uid)), null, keys);
+            await AddKeysAsync(result, new(KnownCardFamily.MifareClassic, ParseUid(uid)), null, keys, pause);
         }
         return result;
     }
 
-    private static void AddKeys(Dictionary<KnownCardId, Entry> result, KnownCardId id, TagSpecificType? tag, JsonArray keys)
+    private static async ValueTask AddKeysAsync(Dictionary<KnownCardId, Entry> result, KnownCardId id,
+        TagSpecificType? tag, JsonArray keys, LibraryLoadYield? pause)
     {
-        var values = new List<string>();
+        if (!result.TryGetValue(id, out var entry)) result[id] = entry = new(tag, new(), null);
+        var existing = entry.Keys.ToHashSet(StringComparer.Ordinal);
         foreach (var key in keys)
         {
             var bytes = Convert.FromHexString(key?.GetValue<string>() ?? "");
             if (bytes.Length != 6) throw new FormatException(Strings.Keys_InvalidKey);
-            values.Add(Convert.ToHexString(bytes));
+            var hex = Convert.ToHexString(bytes);
+            if (existing.Add(hex)) entry.Keys.Add(hex);
+            if (pause is not null) await pause.CheckpointAsync();
         }
-        if (!result.TryGetValue(id, out var existing)) result[id] = existing = new(tag, new(), null);
-        foreach (var key in values) if (!existing.Keys.Contains(key)) existing.Keys.Add(key);
     }
 
     private static string ParseUid(string? uid)

@@ -2025,6 +2025,9 @@
   <data name="Lf_ModNone" xml:space="preserve">
     <value>なし（平坦な搬送波）</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>ライブラリを読み込み中…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>保存済みのカードを読み込めませんでした: {0}</value>
   </data>
@@ -4821,5 +4824,14 @@ B - インポート</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>信号をタップして値を表示</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>アプリログ</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>アプリの最近のイベントとエラーを含むレポートを出力します。</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>ログをエクスポート</value>
   </data>
 </root>

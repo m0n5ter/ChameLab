@@ -18,6 +18,7 @@ sealed class Program
         var background = Array.Exists(args, static arg => arg == Autostart.BackgroundArgument);
         using var singleInstance = SingleInstance.TryAcquire(activateExisting: !background);
         if (singleInstance is null) return;
+        DiagnosticLog.Initialize(new FileKeyValueStore());
         singleInstance.Subscribe(App.ActivateDesktopAsync);
         DesktopHost.BringToFront = DesktopPlatform.BringToFront;
         DesktopHost.ShowTrayBalloon = DesktopPlatform.ShowTrayBalloon;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using ChameLab.Transport;
 
 namespace ChameLab.Services;
@@ -14,6 +15,8 @@ public static class AppServices
 {
     private static DeviceService? _device;
     private static IKeyValueStore? _store;
+    private static CardLibrary? _cards;
+    private static DictionaryLibrary? _dictionaries;
     private static IReadOnlyList<IDfuLocator> _dfu = Array.Empty<IDfuLocator>();
     private static IFeedbackPlayer? _feedback;
     public static IHardnestedEngine Hardnested { get; private set; } = new UnavailableHardnestedEngine();
@@ -29,12 +32,32 @@ public static class AppServices
     /// <summary>Persistent app data; files under LocalApplicationData unless a head overrides it.</summary>
     public static IKeyValueStore Store => _store ??= new FileKeyValueStore();
 
-    public static CardLibrary Cards => field ??= new CardLibrary(Store);
+    public static CardLibrary Cards => _cards ??= new CardLibrary(Store);
 
-    public static DictionaryLibrary Dictionaries => field ??= new DictionaryLibrary(Store);
+    public static DictionaryLibrary Dictionaries => _dictionaries ??= new DictionaryLibrary(Store);
 
     /// <summary>Device sync of the libraries (set <see cref="Sync.SyncService.Ui"/> before the first use).</summary>
-    public static Sync.SyncService Sync => field ??= new Sync.SyncService(Store, Cards, Dictionaries);
+    public static Sync.SyncService Sync => field ??= new Sync.SyncService(Store, Cards, Dictionaries, reconcileOnCurrentThread: true);
+
+    /// <summary>Loads the libraries and reconciles saved sync state before the GUI opens them.</summary>
+    public static async Task<Sync.SyncService> LoadLibrariesAsync()
+    {
+        if (!OperatingSystem.IsBrowser())
+            return await Task.Run(() => Sync).ConfigureAwait(false);
+
+        // Browser storage belongs to the page thread. Build the libraries in batches before
+        // publishing them, giving the dispatcher a turn even for a single large dictionary.
+        var pause = new LibraryLoadYield();
+        var store = Store;
+        await pause.NextTurnAsync();
+        var cards = _cards ?? await CardLibrary.LoadInBrowserAsync(store, pause);
+        await pause.NextTurnAsync();
+        var dictionaries = _dictionaries ?? await DictionaryLibrary.LoadInBrowserAsync(store, pause);
+        await pause.NextTurnAsync();
+        _cards = cards;
+        _dictionaries = dictionaries;
+        return Sync;
+    }
 
     /// <summary>Sharing a local device over the internet through the relay.</summary>
     public static DeviceSharingService Sharing => field ??= new DeviceSharingService(Device, WakeLock);

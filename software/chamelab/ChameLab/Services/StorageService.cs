@@ -22,6 +22,7 @@ public static class StorageService
     public static Func<TopLevel?>? TopLevelAccessor { get; set; }
 
     public static bool IsAvailable => TopLevelAccessor?.Invoke()?.StorageProvider is { CanOpen: true };
+    public static bool CanSave => TopLevelAccessor?.Invoke()?.StorageProvider is { CanSave: true };
 
     private static IStorageProvider Provider =>
         TopLevelAccessor?.Invoke()?.StorageProvider

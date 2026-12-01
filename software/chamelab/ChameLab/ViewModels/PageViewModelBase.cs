@@ -154,6 +154,7 @@ public abstract class PageViewModelBase : ViewModelBase
         }
         catch (Exception ex)
         {
+            DiagnosticLog.Record($"Page operation failed: {GetType().Name}", ex);
             Console.WriteLine($"[{GetType().Name}] {ex}");
             report(ex.Message);
         }

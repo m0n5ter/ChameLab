@@ -397,6 +397,24 @@
         </StackPanel>
       </Border>
 
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Classes="iconwell blue"><PathIcon Data="{StaticResource Icon.info}" /></Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{x:Static loc:Strings.Settings_Diagnostics}" FontWeight="SemiBold" />
+              <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Settings_DiagnosticsCaption}" />
+            </StackPanel>
+          </Grid>
+          <Button Command="{Binding ExportDiagnosticLogCommand}" IsEnabled="{Binding CanSaveFiles}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.export}" />
+              <TextBlock Text="{x:Static loc:Strings.Settings_ExportDiagnosticLog}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Border>
+
       <!-- About -->
       <Border Classes="card">
         <StackPanel Spacing="10">

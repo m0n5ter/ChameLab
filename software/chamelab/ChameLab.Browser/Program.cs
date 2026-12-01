@@ -12,6 +12,8 @@ internal sealed partial class Program
 {
     private static Task Main(string[] args)
     {
+        var store = new LocalStorageStore();
+        DiagnosticLog.Initialize(store);
         // Web Serial (navigator.serial) reaches USB-serial devices from the page, and Web
         // Bluetooth (navigator.bluetooth, where the browser has it) nearby ones over BLE;
         // TCP is added automatically for a USB-serial→TCP bridge.
@@ -21,7 +23,7 @@ internal sealed partial class Program
         // Firmware reaches the bootloader over the same APIs, once the user picks it in the chooser.
         var dfu = new List<IDfuLocator> { new WebSerialDfuLocator() };
         if (bluetooth) dfu.Add(new WebBluetoothDfuLocator());
-        AppServices.Register(scanners, new LocalStorageStore(), dfu: dfu, feedback: new WebFeedbackPlayer(),
+        AppServices.Register(scanners, store, dfu: dfu, feedback: new WebFeedbackPlayer(),
             hardnested: new WebHardnestedEngine(), keyRecovery: new WebKeyRecoveryEngine(),
             wakeLock: new WakeLockService(WebWakeLock.AcquireAsync),
             qrCamera: WebQrCamera.IsAvailable() ? new WebQrCamera() : null);

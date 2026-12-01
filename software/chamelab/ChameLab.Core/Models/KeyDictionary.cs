@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using ChameLab.Localization;
+using ChameLab.Services;
 
 namespace ChameLab.Models;
 
@@ -94,7 +96,9 @@ public sealed class KeyDictionary
         return o;
     }
 
-    public static KeyDictionary FromJson(JsonNode node)
+    public static KeyDictionary FromJson(JsonNode node) => FromJsonAsync(node, null).GetAwaiter().GetResult();
+
+    internal static async ValueTask<KeyDictionary> FromJsonAsync(JsonNode node, LibraryLoadYield? pause)
     {
         if (node is not JsonObject o) throw new FormatException(Strings.Import_DictNotObject);
         var dict = new KeyDictionary
@@ -109,7 +113,9 @@ public sealed class KeyDictionary
                 : (string?)o["type"] == nameof(KeyDictionaryType.T55xx) ? 4 : 6,
         };
         if (o["keys"] is JsonArray keys)
+        {
             foreach (var k in keys)
+            {
                 if (k is JsonArray a)
                 {
                     var bytes = a.Select(v => (byte)((int?)v ?? 0)).ToArray();
@@ -117,6 +123,9 @@ public sealed class KeyDictionary
                         throw new FormatException(Strings.Dictionaries_InvalidKeyLength);
                     dict.Keys.Add(bytes);
                 }
+                if (pause is not null) await pause.CheckpointAsync();
+            }
+        }
         return dict;
     }
 

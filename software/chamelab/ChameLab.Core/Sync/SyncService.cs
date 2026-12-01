@@ -103,6 +103,12 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     private Dictionary<string, long>? _catchUpTo;
 
     public SyncService(IKeyValueStore store, CardLibrary cards, DictionaryLibrary dictionaries)
+        : this(store, cards, dictionaries, reconcileOnCurrentThread: false)
+    {
+    }
+
+    internal SyncService(IKeyValueStore store, CardLibrary cards, DictionaryLibrary dictionaries,
+        bool reconcileOnCurrentThread)
     {
         _store = store;
         _storage = new SyncStorage(store);
@@ -126,7 +132,13 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _doc = null;
         }
         Status = _device is null ? SyncStatus.Off : SyncStatus.Paused;
-        if (_doc is not null) Ui(() => Capture(CaptureMode.Startup, materialize: true));
+        if (_doc is not null)
+        {
+            // The app loads a private library before handing it to the UI. Finish the startup
+            // reconciliation there, before the library can be edited or sync starts connecting.
+            if (reconcileOnCurrentThread) Capture(CaptureMode.Startup, materialize: true);
+            else Ui(() => Capture(CaptureMode.Startup, materialize: true));
+        }
     }
 
     /// <summary>Raised on the UI thread when the status, the devices or the connections change.</summary>

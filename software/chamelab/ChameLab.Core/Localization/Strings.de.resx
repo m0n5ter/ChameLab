@@ -2025,6 +2025,9 @@
   <data name="Lf_ModNone" xml:space="preserve">
     <value>Keine (flacher Träger)</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>Bibliothek wird geladen…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>Gespeicherte Karten konnten nicht gelesen werden: {0}</value>
   </data>
@@ -4821,5 +4824,14 @@ B - importiert</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>Signal antippen, um Werte zu sehen</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>Diagnose</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>Exportieren Sie einen Bericht mit den letzten App-Ereignissen und Fehlern.</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>Diagnoseprotokoll exportieren</value>
   </data>
 </root>

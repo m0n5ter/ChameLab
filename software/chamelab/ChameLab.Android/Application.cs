@@ -1,4 +1,5 @@
 ﻿using Android.App;
+using Android.Content;
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
@@ -6,6 +7,8 @@ using ReactiveUI.Avalonia;
 using ChameLab.Mobile;
 using ChameLab.Services;
 using ChameLab.Transport;
+using System;
+using System.Text;
 
 namespace ChameLab.Android
 {
@@ -14,6 +17,40 @@ namespace ChameLab.Android
     {
         protected Application(nint javaReference, JniHandleOwnership transfer) : base(javaReference, transfer)
         {
+        }
+
+        public override void OnCreate()
+        {
+            DiagnosticLog.Initialize(new FileKeyValueStore(NoBackupFilesDir?.AbsolutePath), GetProcessExitHistory);
+            AndroidEnvironment.UnhandledExceptionRaiser += (_, e) =>
+                DiagnosticLog.Record("Unhandled .NET exception at the Android boundary", e.Exception);
+            var pid = global::Android.OS.Process.MyPid();
+            var sdk = (int)global::Android.OS.Build.VERSION.SdkInt;
+            DiagnosticLog.Record($"Android process | PID {pid} | API {sdk}");
+            base.OnCreate();
+        }
+
+        private string GetProcessExitHistory()
+        {
+            if (!OperatingSystem.IsAndroidVersionAtLeast(30))
+                return "Android process exit history requires Android 11 or later.";
+            if (GetSystemService(Context.ActivityService) is not ActivityManager manager)
+                return "Android process exit history is unavailable.";
+
+            var report = new StringBuilder("Recent Android process exits (newest first)\n");
+            var exits = manager.GetHistoricalProcessExitReasons(PackageName, 0, 8);
+            if (exits.Count == 0) report.AppendLine("No process exits reported by Android.");
+            foreach (var exit in exits)
+            {
+                using (exit)
+                {
+                    var timestamp = DateTimeOffset.FromUnixTimeMilliseconds(exit.Timestamp);
+                    var reason = (ApplicationExitInfoReason)exit.Reason;
+                    report.AppendLine(FormattableString.Invariant(
+                        $"[{timestamp:O}] PID {exit.Pid} | {reason} | status {exit.Status} | importance {exit.Importance} | PSS {exit.Pss} kB | RSS {exit.Rss} kB"));
+                }
+            }
+            return report.ToString();
         }
 
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)

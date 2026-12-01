@@ -2565,6 +2565,9 @@
   <data name="Keys_KeyLength" xml:space="preserve">
     <value>Each key must contain 6 bytes.</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>Loading library…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>Saved cards could not be read: {0}</value>
   </data>
@@ -4838,5 +4841,14 @@ B - imported</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>Tap the signal for values</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>Diagnostics</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>Export a report with recent app events and errors.</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>Export diagnostic log</value>
   </data>
 </root>

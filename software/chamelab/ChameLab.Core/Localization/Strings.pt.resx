@@ -2025,6 +2025,9 @@
   <data name="Lf_ModNone" xml:space="preserve">
     <value>Nenhuma (portadora plana)</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>A carregar a biblioteca…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>Não foi possível ler os cartões salvos: {0}</value>
   </data>
@@ -4821,5 +4824,14 @@ B - importado</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>Toque no sinal para ler os valores</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>Diagnóstico</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>Exporte um relatório com os eventos e erros recentes do app.</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>Exportar registro de diagnóstico</value>
   </data>
 </root>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Localization;
 
@@ -22,13 +23,27 @@ public sealed class DictionaryLibrary : IFolderLibrary
     private readonly FolderList<KeyDictionary> _folders;
 
     public DictionaryLibrary(IKeyValueStore store)
+        : this(store, new KnownCardKeys(store))
+    {
+        LoadAsync(null).GetAwaiter().GetResult();
+    }
+
+    private DictionaryLibrary(IKeyValueStore store, KnownCardKeys knownKeys)
     {
         _store = store;
         _folders = new FolderList<KeyDictionary>(_dicts, d => d.Folder, (d, f) => d.Folder = f);
-        KnownKeys = new KnownCardKeys(store);
+        KnownKeys = knownKeys;
         KnownKeys.Changed += () => Changed?.Invoke();
         _folders.Relocated += (from, to) => FolderRelocated?.Invoke(from, to);
-        Load();
+    }
+
+    internal static async Task<DictionaryLibrary> LoadInBrowserAsync(IKeyValueStore store, LibraryLoadYield pause)
+    {
+        var knownKeys = await KnownCardKeys.LoadInBrowserAsync(store, pause);
+        await pause.NextTurnAsync();
+        var library = new DictionaryLibrary(store, knownKeys);
+        await library.LoadAsync(pause);
+        return library;
     }
 
     public IReadOnlyList<KeyDictionary> Dictionaries => _dicts;
@@ -72,7 +87,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
     /// <summary>True while <see cref="Changed"/> reports changes made on another device.</summary>
     public bool IsApplyingSync { get; private set; }
 
-    private void Load()
+    private async ValueTask LoadAsync(LibraryLoadYield? pause)
     {
         string? json;
         try { json = _store.Read(StoreKey); }
@@ -81,8 +96,13 @@ public sealed class DictionaryLibrary : IFolderLibrary
         try
         {
             if (!string.IsNullOrWhiteSpace(json) && JsonNode.Parse(json) is JsonArray list)
+            {
                 foreach (var node in list)
-                    if (node is not null) _dicts.Add(KeyDictionary.FromJson(node));
+                {
+                    if (node is not null) _dicts.Add(await KeyDictionary.FromJsonAsync(node, pause));
+                    if (pause is not null) await pause.CheckpointAsync();
+                }
+            }
         }
         catch (Exception ex)
         {

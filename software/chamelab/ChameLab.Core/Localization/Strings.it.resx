@@ -2025,6 +2025,9 @@
   <data name="Lf_ModNone" xml:space="preserve">
     <value>Nessuna (portante piatta)</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>Caricamento della libreria…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>Impossibile leggere le schede salvate: {0}</value>
   </data>
@@ -4821,5 +4824,14 @@ B - importato</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>Tocca il segnale per leggere i valori</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>Diagnostica</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>Esporta un rapporto con gli eventi e gli errori recenti dell’app.</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>Esporta registro diagnostico</value>
   </data>
 </root>

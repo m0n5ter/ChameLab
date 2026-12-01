@@ -2025,6 +2025,9 @@
   <data name="Lf_ModNone" xml:space="preserve">
     <value>없음(평탄한 반송파)</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>라이브러리 불러오는 중…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>저장된 카드를 읽을 수 없습니다: {0}</value>
   </data>
@@ -4821,5 +4824,14 @@ B - 가져온 항목</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>신호를 탭하면 값이 표시됩니다</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>진단</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>최근 앱 동작과 오류를 기록한 보고서를 내보냅니다.</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>진단 로그 내보내기</value>
   </data>
 </root>

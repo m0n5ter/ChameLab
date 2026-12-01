@@ -5,7 +5,9 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using ChameLab.Localization;
@@ -26,9 +28,13 @@ public partial class App : Application
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainViewModel? _desktopVm;
     private TrayIcon? _tray;
+    private readonly TaskCompletionSource<string?> _libraryReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private SyncService? _sync;
+    private bool _syncInForeground = true;
 
     public override void Initialize()
     {
+        Dispatcher.UIThread.UnhandledException += (_, e) => DiagnosticLog.Record("Unhandled UI exception", e.Exception);
         // Migrate saved key search defaults once, before any recovery panel reads them.
         _ = MifareKeySearchSettingsViewModel.Shared;
         // Before any XAML loads, so every view reads its strings in the chosen language.
@@ -47,7 +53,7 @@ public partial class App : Application
 #if DEBUG
     public bool KeepsRunning => false;
 #else
-    public bool KeepsRunning => _desktop is not null && AppServices.Sync.IsEnabled && SyncService.RunInBackground;
+    public bool KeepsRunning => _desktop is not null && _sync?.IsEnabled == true && SyncService.RunInBackground;
 #endif
 
     public static Task ActivateDesktopAsync()
@@ -68,13 +74,13 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         AppearanceService.ApplySaved();
-        StartSync();
-        var vm = new MainViewModel(AppServices.Device, AppServices.Cards, AppServices.Dictionaries, AppServices.Firmware);
+        SyncService.Ui = action => Dispatcher.UIThread.Post(action);
+        LibrarySync.ConflictSuffix = () => Strings.Sync_ConflictSuffix;
+        TrackSyncLifetime();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _desktop = desktop;
-            _desktopVm = vm;
             bool pendingActivation;
             lock (ActivationGate)
             {
@@ -84,53 +90,168 @@ public partial class App : Application
             }
             desktop.Exit += (_, _) =>
             {
+                IsQuitting = true;
+                DiagnosticLog.Record("App exited");
                 lock (ActivationGate)
                 {
                     if (ReferenceEquals(_desktopInstance, this)) _desktopInstance = null;
                 }
             };
             // Started with the system: only the tray icon until the user opens the window.
-            var background = !pendingActivation && desktop.Args?.Contains(Autostart.BackgroundArgument) == true && KeepsRunning;
-            if (!background) desktop.MainWindow = new MainWindow { DataContext = vm };
-            UpdateBackground();
+            var background = !pendingActivation && desktop.Args?.Contains(Autostart.BackgroundArgument) == true;
+            if (background) desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            else desktop.MainWindow = CreateMainWindow();
             SyncViewModel.BackgroundChanged += UpdateBackground;
-            AppServices.Sync.Changed += UpdateBackground;
             if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
                 activatable.Activated += (_, e) => { if (e.Kind == ActivationKind.Reopen) Dispatcher.UIThread.Post(ShowWindow); };
         }
         else if (ApplicationLifetime is IActivityApplicationLifetime activityLifetime)
         {
-            activityLifetime.MainViewFactory = () => new MainView { DataContext = new MainViewModel(AppServices.Device, AppServices.Cards, AppServices.Dictionaries, AppServices.Firmware) };
+            activityLifetime.MainViewFactory = () => CreateMainHost();
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
         {
-            singleViewPlatform.MainView = new MainView { DataContext = vm };
+            singleViewPlatform.MainView = CreateMainHost();
         }
 
         base.OnFrameworkInitializationCompleted();
+        DiagnosticLog.Record("App initialization completed");
+        Dispatcher.UIThread.Post(() => _ = LoadLibrariesAsync(), DispatcherPriority.Background);
+    }
+
+    private async Task LoadLibrariesAsync()
+    {
+        SyncService? sync = null;
+        string? error = null;
+        try
+        {
+            DiagnosticLog.Record("Library loading started");
+            sync = await AppServices.LoadLibrariesAsync();
+            DiagnosticLog.Record("Library loading completed");
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Library loading failed", ex);
+            error = ex.Message;
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            _libraryReady.SetResult(error);
+            if (IsQuitting) return;
+            _sync = sync;
+            if (_sync is not null)
+            {
+                _sync.Changed += UpdateBackground;
+                if (_syncInForeground) _sync.Start();
+            }
+            if (_desktop is { MainWindow: null } && !KeepsRunning) ShowWindow();
+            UpdateBackground();
+        });
+    }
+
+    private MainWindow CreateMainWindow()
+    {
+        var window = new MainWindow();
+        window.Content = CreateMainHost(window);
+        return window;
+    }
+
+    private Control CreateMainHost(MainWindow? window = null)
+    {
+        var host = new ContentControl
+        {
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Content = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = Strings.Library_Loading, TextAlignment = TextAlignment.Center },
+                    new ProgressBar { Width = 160, Height = 4, MinHeight = 4, IsIndeterminate = true },
+                },
+            },
+        };
+        _ = ShowMainViewWhenReadyAsync(host, window);
+        return host;
+    }
+
+    private async Task ShowMainViewWhenReadyAsync(ContentControl host, MainWindow? window)
+    {
+        var error = await _libraryReady.Task;
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (IsQuitting) return;
+            if (error is not null)
+            {
+                ShowStartupError(host, error);
+                return;
+            }
+
+            static MainViewModel CreateViewModel() =>
+                new(AppServices.Device, AppServices.Cards, AppServices.Dictionaries, AppServices.Firmware);
+
+            try
+            {
+                var vm = window is null ? CreateViewModel() : _desktopVm ??= CreateViewModel();
+                var view = new MainView();
+                host.Content = view;
+                if (window is not null) window.DataContext = vm;
+                view.DataContext = vm;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Record("Main view initialization failed", ex);
+                ShowStartupError(host, ex.Message);
+            }
+        });
+    }
+
+    private static void ShowStartupError(ContentControl host, string error)
+    {
+        host.Content = new TextBlock
+        {
+            Text = $"{Strings.Common_Error}\n{error}",
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(24),
+        };
     }
 
     /// <summary>
     /// Sync edits the libraries on the UI thread and runs while the app runs; phones connect only
     /// while ChameLab is in the foreground (the system would cut the connection anyway).
     /// </summary>
-    private void StartSync()
+    private void TrackSyncLifetime()
     {
-        SyncService.Ui = action => Dispatcher.UIThread.Post(action);
-        LibrarySync.ConflictSuffix = () => Strings.Sync_ConflictSuffix;
-        var sync = AppServices.Sync;
-        sync.Start();
         if ((OperatingSystem.IsAndroid() || OperatingSystem.IsIOS()) && this.TryGetFeature<IActivatableLifetime>() is { } lifetime)
         {
-            lifetime.Activated += (_, e) => { if (e.Kind == ActivationKind.Background) sync.Start(); };
-            lifetime.Deactivated += (_, e) => { if (e.Kind == ActivationKind.Background) _ = sync.StopAsync(); };
+            lifetime.Activated += (_, e) =>
+            {
+                if (e.Kind != ActivationKind.Background) return;
+                DiagnosticLog.Record("App entered foreground");
+                _syncInForeground = true;
+                _sync?.Start();
+            };
+            lifetime.Deactivated += (_, e) =>
+            {
+                if (e.Kind != ActivationKind.Background) return;
+                DiagnosticLog.Record("App entered background");
+                _syncInForeground = false;
+                if (_sync is not null) _ = _sync.StopAsync();
+            };
         }
     }
 
     /// <summary>Shows the tray icon and keeps the app alive with no window while syncing in the background.</summary>
     private void UpdateBackground()
     {
-        if (_desktop is null) return;
+        if (_desktop is null || !_libraryReady.Task.IsCompleted) return;
         var keep = KeepsRunning;
         _desktop.ShutdownMode = keep ? ShutdownMode.OnExplicitShutdown : ShutdownMode.OnMainWindowClose;
         if (keep && _tray is null)
@@ -161,7 +282,7 @@ public partial class App : Application
     private void ShowWindow()
     {
         if (_desktop is null) return;
-        if (_desktop.MainWindow is null) _desktop.MainWindow = new MainWindow { DataContext = _desktopVm };
+        if (_desktop.MainWindow is null) _desktop.MainWindow = CreateMainWindow();
         var window = _desktop.MainWindow;
         window.Show();
         if (window is MainWindow main) main.RestoreIfMinimized();
@@ -194,7 +315,7 @@ public partial class App : Application
     private void Quit()
     {
         IsQuitting = true;
-        _ = AppServices.Sync.StopAsync();
+        if (_sync is not null) _ = _sync.StopAsync();
         _desktop?.Shutdown();
     }
 }

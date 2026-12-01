@@ -2562,6 +2562,9 @@
   <data name="Keys_KeyLength" xml:space="preserve">
     <value>Каждый ключ должен быть длиной 6 байт.</value>
   </data>
+  <data name="Library_Loading" xml:space="preserve">
+    <value>Загрузка библиотеки…</value>
+  </data>
   <data name="Library_CardsLoadError" xml:space="preserve">
     <value>Не удалось прочитать сохранённые карты: {0}</value>
   </data>
@@ -4835,5 +4838,14 @@ B - импортируемый объект</value>
   </data>
   <data name="Tools_LabCursorHint" xml:space="preserve">
     <value>Коснитесь сигнала для просмотра</value>
+  </data>
+  <data name="Settings_Diagnostics" xml:space="preserve">
+    <value>Диагностика</value>
+  </data>
+  <data name="Settings_DiagnosticsCaption" xml:space="preserve">
+    <value>Сохраните отчёт о последних событиях и ошибках приложения.</value>
+  </data>
+  <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
+    <value>Экспортировать журнал</value>
   </data>
 </root>

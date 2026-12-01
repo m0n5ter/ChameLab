@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -28,6 +29,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         _dictionaries = dictionaries;
 
         ExportBackupCommand = ReactiveCommand.CreateFromTask(ExportBackupAsync);
+        ExportDiagnosticLogCommand = ReactiveCommand.CreateFromTask(ExportDiagnosticLogAsync);
         ImportBackupCommand = ReactiveCommand.CreateFromTask(ImportBackupAsync);
         ConfirmBackupImportCommand = ReactiveCommand.Create(ConfirmBackupImport);
         CancelBackupImportCommand = ReactiveCommand.Create(CancelBackupImport);
@@ -57,6 +59,7 @@ public sealed class SettingsViewModel : PageViewModelBase
     }
 
     public bool CanUseFiles => StorageService.IsAvailable;
+    public bool CanSaveFiles => StorageService.CanSave;
 
     /// <summary>Read afresh when the views are rebuilt for a new language.</summary>
     public IReadOnlyList<ThemeOption> Themes =>
@@ -196,6 +199,7 @@ public sealed class SettingsViewModel : PageViewModelBase
     }
 
     public ICommand ExportBackupCommand { get; }
+    public ICommand ExportDiagnosticLogCommand { get; }
     public ICommand ImportBackupCommand { get; }
     public ICommand ConfirmBackupImportCommand { get; }
     public ICommand CancelBackupImportCommand { get; }
@@ -205,6 +209,17 @@ public sealed class SettingsViewModel : PageViewModelBase
         var data = BackupService.Export(_cards, _dictionaries);
         var name = await StorageService.SaveAsync(Strings.Settings_ExportBackup, "chamelab-backup.json", data, "json");
         if (name is not null) Notify(string.Format(Strings.Settings_BackupSaved, name));
+    });
+
+    private Task ExportDiagnosticLogAsync() => RunAsync(async () =>
+    {
+        // The browser's localStorage and download picker run on the UI thread.
+        var data = OperatingSystem.IsBrowser()
+            ? DiagnosticLog.Export()
+            : await Task.Run(DiagnosticLog.Export);
+        var name = await StorageService.SaveAsync(Strings.Settings_ExportDiagnosticLog,
+            $"chamelab-diagnostics-{DateTimeOffset.UtcNow:yyyy-MM-dd_HHmmss}.txt", data, "txt");
+        if (name is not null) Notify(string.Format(Strings.Common_SavedFile, name));
     });
 
     private System.Threading.Tasks.Task ImportBackupAsync() => RunAsync(async () =>

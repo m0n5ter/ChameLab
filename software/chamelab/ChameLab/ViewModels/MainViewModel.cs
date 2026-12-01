@@ -41,6 +41,7 @@ public sealed class MainViewModel : ViewModelBase
         NavPages = new ObservableCollection<PageViewModelBase>(_disconnectedPages);
 
         _currentPage = _connect;
+        DiagnosticLog.Record("Page: connect");
 
         NavigateCommand = ReactiveCommand.CreateFromTask<PageViewModelBase>(NavigateAsync);
         DisconnectCommand = ReactiveCommand.CreateFromTask(DisconnectAsync,
@@ -117,6 +118,7 @@ public sealed class MainViewModel : ViewModelBase
         get => _currentPage;
         private set
         {
+            if (!ReferenceEquals(_currentPage, value)) DiagnosticLog.Record($"Page: {value.Icon}");
             this.RaiseAndSetIfChanged(ref _currentPage, value);
             RaiseNavSelectionProperties();
             UpdateWatching();
@@ -448,6 +450,7 @@ public sealed class MainViewModel : ViewModelBase
 
     private void OnStateChanged(ConnectionState state)
     {
+        DiagnosticLog.Record($"Device connection: {state}");
         Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
         {
             IsConnected = state == ConnectionState.Connected;

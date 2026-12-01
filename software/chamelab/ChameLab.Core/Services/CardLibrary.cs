@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Localization;
@@ -26,11 +27,23 @@ public sealed class CardLibrary : IFolderLibrary
     private readonly FolderList<CardSave> _folders;
 
     public CardLibrary(IKeyValueStore store)
+        : this(store, load: true)
+    {
+    }
+
+    private CardLibrary(IKeyValueStore store, bool load)
     {
         _store = store;
         _folders = new FolderList<CardSave>(_cards, c => c.Folder, (c, f) => c.Folder = f);
         _folders.Relocated += (from, to) => FolderRelocated?.Invoke(from, to);
-        Load();
+        if (load) LoadAsync(null).GetAwaiter().GetResult();
+    }
+
+    internal static async Task<CardLibrary> LoadInBrowserAsync(IKeyValueStore store, LibraryLoadYield pause)
+    {
+        var library = new CardLibrary(store, load: false);
+        await library.LoadAsync(pause);
+        return library;
     }
 
     public IReadOnlyList<CardSave> Cards => _cards;
@@ -75,7 +88,7 @@ public sealed class CardLibrary : IFolderLibrary
     /// <summary>True while <see cref="Changed"/> reports changes made on another device.</summary>
     public bool IsApplyingSync { get; private set; }
 
-    private void Load()
+    private async ValueTask LoadAsync(LibraryLoadYield? pause)
     {
         string? json;
         try { json = _store.Read(StoreKey); }
@@ -85,15 +98,24 @@ public sealed class CardLibrary : IFolderLibrary
         {
             // No cards saved yet (empty folders may still be).
             if (!string.IsNullOrWhiteSpace(json) && JsonNode.Parse(json) is JsonArray list)
+            {
                 foreach (var node in list)
+                {
                     if (node is not null) _cards.Add(CardSave.FromJson(node));
+                    if (pause is not null) await pause.CheckpointAsync();
+                }
+            }
         }
         catch (Exception ex)
         {
             LoadError = string.Format(Strings.Library_CardsLoadError, ex.Message);
             _cards.Clear();
         }
-        RebuildIndex();
+        foreach (var card in _cards)
+        {
+            IndexCard(card);
+            if (pause is not null) await pause.CheckpointAsync();
+        }
         LoadFolders();
     }
 
