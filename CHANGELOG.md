@@ -8,6 +8,12 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+
+## [v1.10.67][2026-12-01] · firmware v2.4.33-cl
+### Summary
+ - ChameLab: **Startup library loading & diagnostic log** — load cards and dictionaries in the background at startup before enabling search or sync, and export a local diagnostic log in Settings (with process exit reasons on Android 11+)
+
+### Details
  - ChameLab: load the library during startup and wait for cards and dictionaries before enabling search or device sync.
  - ChameLab: added a local diagnostic log with text export in Settings on every app platform. Android 11 and later also report recent process exit reasons.
 
