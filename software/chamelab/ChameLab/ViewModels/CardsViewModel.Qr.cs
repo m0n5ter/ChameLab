@@ -215,16 +215,16 @@ public sealed partial class CardsViewModel
             return new QrScanStep(false, status);
         }
 
-        Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(async () =>
         {
             ScanFeedback.Found();
             // Reviewed (name, color, identity) before it is saved, like an imported file.
             ResetAddState();
             QrScanStatus = null;
             card!.Folder = FolderTree.Location;
-            card.Name = _library.FreeName(card.Name);
+            if (_library.IsReady) card.Name = await _library.FreeNameAsync(card.Name);
             Form = new CardEditorViewModel(card);
-            SetScanMatches(card);
+            await SetScanMatchesAsync(card);
             FormSource = Strings.Qr_FromQrCode;
         });
         return new QrScanStep(true, Strings.Qr_CardReceived);

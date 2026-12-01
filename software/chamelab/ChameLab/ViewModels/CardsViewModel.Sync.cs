@@ -161,7 +161,7 @@ public sealed partial class CardsViewModel
     private void LoadHistory()
     {
         HistoryItems.Clear();
-        if (_selected?.Card.Id is not { } id) return;
+        if (_selected?.Id is not { } id) return;
         var items = AppServices.Sync.History(EntityTypes.Card, id);
         // The newest entry is how the card is now: restoring it would change nothing.
         foreach (var item in items.Skip(1))
@@ -244,11 +244,11 @@ public sealed partial class CardsViewModel
                 cts.Token);
             var folder = CurrentFolder?.Path ?? string.Empty;
             foreach (var card in cards) card.Folder = folder;
-            _library.EnsureUniqueNames(cards);
-            _library.AddRange(cards);
+            await _library.EnsureUniqueNamesAsync(cards);
+            await _library.AddRangeAsync(cards);
             IsReceiveOpen = false;
             ReceiveCode = null;
-            if (cards.Count == 1) OpenCard(cards[0].Id);
+            if (cards.Count == 1) await OpenCardAsync(cards[0].Id);
             Notify(string.Format(Strings.Sync_CardsReceived, Loc.Plural(Strings.Plural_Cards, cards.Count)));
         }
         catch (OperationCanceledException) { }

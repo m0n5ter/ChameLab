@@ -31,7 +31,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         ExportBackupCommand = ReactiveCommand.CreateFromTask(ExportBackupAsync);
         ExportDiagnosticLogCommand = ReactiveCommand.CreateFromTask(ExportDiagnosticLogAsync);
         ImportBackupCommand = ReactiveCommand.CreateFromTask(ImportBackupAsync);
-        ConfirmBackupImportCommand = ReactiveCommand.Create(ConfirmBackupImport);
+        ConfirmBackupImportCommand = ReactiveCommand.CreateFromTask(ConfirmBackupImportAsync);
         CancelBackupImportCommand = ReactiveCommand.Create(CancelBackupImport);
         OpenLinkCommand = ReactiveCommand.CreateFromTask<string>(OpenLinkAsync);
         _theme = Themes.First(t => t.Variant == AppearanceService.LoadTheme());
@@ -206,7 +206,7 @@ public sealed class SettingsViewModel : PageViewModelBase
 
     private System.Threading.Tasks.Task ExportBackupAsync() => RunAsync(async () =>
     {
-        var data = BackupService.Export(_cards, _dictionaries);
+        var data = await BackupService.ExportAsync(_cards, _dictionaries);
         var name = await StorageService.SaveAsync(Strings.Settings_ExportBackup, "chamelab-backup.json", data, "json");
         if (name is not null) Notify(string.Format(Strings.Settings_BackupSaved, name));
     });
@@ -226,10 +226,10 @@ public sealed class SettingsViewModel : PageViewModelBase
     {
         var picked = await StorageService.OpenAsync(Strings.Settings_ImportBackup, "json");
         if (picked is not { } file) return;
-        var plan = BackupService.PlanImport(file.Data, _cards, _dictionaries);
+        var plan = await BackupService.PlanImportAsync(file.Data, _cards, _dictionaries);
         if (!plan.HasConflicts)
         {
-            var (c, d) = BackupService.ApplyImport(plan, _cards, _dictionaries);
+            var (c, d) = await BackupService.ApplyImportAsync(plan, _cards, _dictionaries);
             Notify(string.Format(Strings.Settings_ImportedBackup, Loc.Plural(Strings.Plural_Cards, c), Loc.Plural(Strings.Plural_Dictionaries, d)));
             return;
         }
@@ -246,16 +246,16 @@ public sealed class SettingsViewModel : PageViewModelBase
         IsBackupImportDialogOpen = true;
     });
 
-    private void ConfirmBackupImport()
+    private System.Threading.Tasks.Task ConfirmBackupImportAsync() => RunAsync(async () =>
     {
         if (_pendingBackupPlan is not { } plan) return;
         _pendingBackupPlan = null;
         CardConflicts.Clear();
         DictionaryConflicts.Clear();
         IsBackupImportDialogOpen = false;
-        var (c, d) = BackupService.ApplyImport(plan, _cards, _dictionaries);
+        var (c, d) = await BackupService.ApplyImportAsync(plan, _cards, _dictionaries);
         Notify(string.Format(Strings.Settings_ImportedBackup, Loc.Plural(Strings.Plural_Cards, c), Loc.Plural(Strings.Plural_Dictionaries, d)));
-    }
+    });
 
     private void CancelBackupImport()
     {

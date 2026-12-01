@@ -821,7 +821,7 @@
          own transparent padding, so there is no hole a click or hover falls through. -->
     <Setter Property="ItemsPanel">
       <ItemsPanelTemplate>
-        <c:TileGrid MinItemWidth="280" />
+        <c:VirtualizingTileGrid MinItemWidth="280" />
       </ItemsPanelTemplate>
     </Setter>
   </Style>
@@ -1249,6 +1249,36 @@
   </Style>
   <Style Selector="Border.notice PathIcon.state">
     <Setter Property="Foreground" Value="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" />
+  </Style>
+
+  <!-- Informational floating pill (library opening / migrating on startup). -->
+  <Style Selector="Border.notice.info">
+    <Setter Property="Background" Value="{actipro:ThemeResource InfoBarBackgroundBrushInformation}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource NotificationBorderBrushInformation}" />
+  </Style>
+  <Style Selector="Border.notice.info Ellipse.spinner-track">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stroke" Value="{actipro:ThemeResource NotificationBorderBrushInformation}" />
+    <Setter Property="Opacity" Value="0.25" />
+  </Style>
+  <Style Selector="Border.notice.info Arc.spinner">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stroke" Value="{actipro:ThemeResource NotificationBorderBrushInformation}" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+  </Style>
+  <Style Selector="Border.notice.info.on Arc.spinner">
+    <Style.Animations>
+      <Animation Duration="0:0:0.85" IterationCount="INFINITE">
+        <KeyFrame Cue="0%">
+          <Setter Property="RotateTransform.Angle" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="RotateTransform.Angle" Value="360" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
   </Style>
 
   <!-- Why the edits could not be saved: in the save bar, above its buttons. -->

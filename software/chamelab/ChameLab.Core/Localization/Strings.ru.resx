@@ -4848,4 +4848,31 @@ B - импортируемый объект</value>
   <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
     <value>Экспортировать журнал</value>
   </data>
+  <data name="Dictionaries_NextPage" xml:space="preserve">
+    <value>Следующая страница</value>
+  </data>
+  <data name="Dictionaries_PageOf" xml:space="preserve">
+    <value>Страница {0} из {1}</value>
+  </data>
+  <data name="Dictionaries_PrevPage" xml:space="preserve">
+    <value>Предыдущая страница</value>
+  </data>
+  <data name="Library_ExportRawData" xml:space="preserve">
+    <value>Экспортировать исходные данные</value>
+  </data>
+  <data name="Library_LockedByOtherTab" xml:space="preserve">
+    <value>Библиотека уже открыта в другой вкладке браузера. Закройте её и повторите попытку.</value>
+  </data>
+  <data name="Library_Migrating" xml:space="preserve">
+    <value>Миграция библиотеки…</value>
+  </data>
+  <data name="Library_Opening" xml:space="preserve">
+    <value>Открытие библиотеки…</value>
+  </data>
+  <data name="Library_QuotaExceeded" xml:space="preserve">
+    <value>Недостаточно места для открытия или миграции библиотеки.</value>
+  </data>
+  <data name="Library_StorageUnavailable" xml:space="preserve">
+    <value>Хранилище браузера недоступно в этом режиме.</value>
+  </data>
 </root>

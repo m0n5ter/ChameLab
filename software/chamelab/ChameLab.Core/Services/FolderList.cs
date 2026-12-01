@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Localization;
 
@@ -55,6 +57,8 @@ internal static class UniqueName
 /// </summary>
 public interface IFolderLibrary
 {
+    bool IsReady { get; }
+
     /// <summary>Every folder's path, in tree order (a folder, then the folders in it).</summary>
     IReadOnlyList<string> Folders { get; }
 
@@ -76,7 +80,16 @@ public interface IFolderLibrary
     /// <summary>Deletes a folder and the folders in it; their items move up to the folder that held it.</summary>
     void RemoveFolder(string path);
 
+    Task<IReadOnlyList<string>> GetFoldersAsync(CancellationToken ct = default);
+    Task<IReadOnlyDictionary<string, int>> GetFolderCountsAsync(CancellationToken ct = default);
+    Task<string?> FindFolderAsync(string? path, CancellationToken ct = default);
+    Task<string?> AddFolderAsync(string path, CancellationToken ct = default);
+    Task<string?> RenameFolderAsync(string path, string newName, CancellationToken ct = default);
+    Task<string?> MoveFolderAsync(string path, string parent, CancellationToken ct = default);
+    Task<bool> RemoveFolderAsync(string path, CancellationToken ct = default);
+
     event Action? Changed;
+    event Action? StateChanged;
 }
 
 /// <summary>

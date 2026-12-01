@@ -17,7 +17,7 @@ public sealed class ContinuousScanViewModel : ViewModelBase
     private const string NewHfColor = "#00FFFF";
     private const string NewLfColor = "#FFFF00";
     private readonly DeviceService _device;
-    private readonly Func<CardSave, CardSave?> _findSaved;
+    private readonly Func<CardSave, Task<CardSave?>> _findSavedAsync;
     private readonly Action<string> _reportError;
     private readonly Action _found;
     private CancellationTokenSource? _cts;
@@ -25,13 +25,20 @@ public sealed class ContinuousScanViewModel : ViewModelBase
     private bool _tagWasPresent;
 
     public ContinuousScanViewModel(DeviceService device, Func<CardSave, CardSave?> findSaved, Action<string> reportError)
-        : this(device, findSaved, reportError, ScanFeedback.Found) { }
+        : this(device, c => Task.FromResult(findSaved(c)), reportError, ScanFeedback.Found) { }
+
+    internal static ContinuousScanViewModel CreateAsync(DeviceService device, Func<CardSave, Task<CardSave?>> findSavedAsync, Action<string> reportError) =>
+        new(device, findSavedAsync, reportError, ScanFeedback.Found);
 
     internal ContinuousScanViewModel(DeviceService device, Func<CardSave, CardSave?> findSaved,
         Action<string> reportError, Action found)
+        : this(device, c => Task.FromResult(findSaved(c)), reportError, found) { }
+
+    private ContinuousScanViewModel(DeviceService device, Func<CardSave, Task<CardSave?>> findSavedAsync,
+        Action<string> reportError, Action found)
     {
         _device = device;
-        _findSaved = findSaved;
+        _findSavedAsync = findSavedAsync;
         _reportError = reportError;
         _found = found;
     }
@@ -129,7 +136,7 @@ public sealed class ContinuousScanViewModel : ViewModelBase
                                 if (inspection.Type is { } type) card.Tag = MifareClassic.ToSlotTagType(type);
                                 card.Extra.MifareInfo = inspection;
                             }
-                            Observe(card, inspection);
+                            await ObserveAsync(card, inspection);
                         }
                         if (tags.Count > 0 && (!_tagWasPresent || !ReferenceEquals(previous, Selected))) _found();
                         _tagWasPresent = tags.Count > 0;
@@ -137,7 +144,7 @@ public sealed class ContinuousScanViewModel : ViewModelBase
                     else
                     {
                         var tag = await client.LfAutoScanAsync(cts.Token);
-                        Observe(new CardSave
+                        await ObserveAsync(new CardSave
                         {
                             Name = $"{tag.Type.DisplayName()} {tag.IdHex}",
                             Tag = tag.Type,
@@ -188,7 +195,16 @@ public sealed class ContinuousScanViewModel : ViewModelBase
         _reportError(ex.Message);
     }
 
-    internal bool Observe(CardSave card, MifareCardInfo? inspection = null)
+    internal bool Observe(CardSave card, MifareCardInfo? inspection = null) =>
+        ObserveWithSaved(card, _findSavedAsync(card).GetAwaiter().GetResult(), inspection);
+
+    internal async Task<bool> ObserveAsync(CardSave card, MifareCardInfo? inspection = null)
+    {
+        var saved = await _findSavedAsync(card);
+        return ObserveWithSaved(card, saved, inspection);
+    }
+
+    private bool ObserveWithSaved(CardSave card, CardSave? saved, MifareCardInfo? inspection)
     {
         card.Color = card.Sense switch
         {
@@ -196,9 +212,8 @@ public sealed class ContinuousScanViewModel : ViewModelBase
             TagSenseType.Lf => NewLfColor,
             _ => CardSave.DefaultColor,
         };
-        var saved = _findSaved(card);
         var existing = Cards.FirstOrDefault(row => SameCard(row.Card, card)
-            || saved is not null && row.IsSavedMatch && row.Card.Id == saved.Id);
+            || saved is not null && row.IsSavedMatch && row.Id == saved.Id);
         if (existing is not null)
         {
             if (inspection is not null) existing.Inspection = inspection;

@@ -4851,4 +4851,31 @@ B - imported</value>
   <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
     <value>Export diagnostic log</value>
   </data>
+  <data name="Dictionaries_NextPage" xml:space="preserve">
+    <value>Next page</value>
+  </data>
+  <data name="Dictionaries_PageOf" xml:space="preserve">
+    <value>Page {0} of {1}</value>
+  </data>
+  <data name="Dictionaries_PrevPage" xml:space="preserve">
+    <value>Previous page</value>
+  </data>
+  <data name="Library_ExportRawData" xml:space="preserve">
+    <value>Export raw data</value>
+  </data>
+  <data name="Library_LockedByOtherTab" xml:space="preserve">
+    <value>Library is already open in another browser tab. Close the other tab and retry.</value>
+  </data>
+  <data name="Library_Migrating" xml:space="preserve">
+    <value>Migrating library…</value>
+  </data>
+  <data name="Library_Opening" xml:space="preserve">
+    <value>Opening library…</value>
+  </data>
+  <data name="Library_QuotaExceeded" xml:space="preserve">
+    <value>Not enough storage space to open or migrate the library.</value>
+  </data>
+  <data name="Library_StorageUnavailable" xml:space="preserve">
+    <value>Browser storage is unavailable in this mode.</value>
+  </data>
 </root>

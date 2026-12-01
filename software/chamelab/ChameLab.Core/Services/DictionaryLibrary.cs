@@ -1,258 +1,269 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Models;
-using ChameLab.Localization;
+using ChameLab.Services.Sqlite;
 
 namespace ChameLab.Services;
 
 /// <summary>
-/// The user's saved key dictionaries, persisted via an <see cref="IKeyValueStore"/>. Dictionaries
-/// are filed in nested folders like cards (see <see cref="FolderPath"/>); the folders are kept
-/// apart as well, so a folder stays while it is empty.
+/// The user's saved key dictionaries, persisted in SQLite through <see cref="LibraryStore"/>.
+/// Provides async summary/paged queries and on-demand batched key reading alongside
+/// synchronous helpers for CLI and tests.
 /// </summary>
 public sealed class DictionaryLibrary : IFolderLibrary
 {
-    private const string StoreKey = "dictionaries";
-    private const string FoldersKey = "dictionaryFolders";
-    private readonly IKeyValueStore _store;
-    private readonly List<KeyDictionary> _dicts = new();
-    private readonly FolderList<KeyDictionary> _folders;
+    private readonly LibraryStore _store;
 
     public DictionaryLibrary(IKeyValueStore store)
-        : this(store, new KnownCardKeys(store))
+        : this(LibraryStore.For(store), ensureReadySync: true)
     {
-        LoadAsync(null).GetAwaiter().GetResult();
     }
 
-    private DictionaryLibrary(IKeyValueStore store, KnownCardKeys knownKeys)
+    internal DictionaryLibrary(LibraryStore store, bool ensureReadySync)
     {
         _store = store;
-        _folders = new FolderList<KeyDictionary>(_dicts, d => d.Folder, (d, f) => d.Folder = f);
-        KnownKeys = knownKeys;
+        KnownKeys = new KnownCardKeys(store, ensureReadySync);
         KnownKeys.Changed += () => Changed?.Invoke();
-        _folders.Relocated += (from, to) => FolderRelocated?.Invoke(from, to);
+        _store.DictionariesChanged += () => Changed?.Invoke();
+        _store.StateChanged += () => StateChanged?.Invoke();
+        _store.DictionaryFolderRelocated += (from, to) => FolderRelocated?.Invoke(from, to);
+        if (ensureReadySync && !OperatingSystem.IsBrowser())
+            TryEnsureReadySync();
     }
 
-    internal static async Task<DictionaryLibrary> LoadInBrowserAsync(IKeyValueStore store, LibraryLoadYield pause)
-    {
-        var knownKeys = await KnownCardKeys.LoadInBrowserAsync(store, pause);
-        await pause.NextTurnAsync();
-        var library = new DictionaryLibrary(store, knownKeys);
-        await library.LoadAsync(pause);
-        return library;
-    }
-
-    public IReadOnlyList<KeyDictionary> Dictionaries => _dicts;
+    internal LibraryStore Store => _store;
+    public bool IsReady => _store.IsReady;
     public KnownCardKeys KnownKeys { get; }
 
-    /// <summary>Folder paths in tree order.</summary>
-    public IReadOnlyList<string> Folders => _folders.Paths;
+    private void TryEnsureReadySync()
+    {
+        try { _store.EnsureReadySync(); }
+        catch (LibraryDatabaseException) { }
+        catch (Exception) { }
+    }
 
-    public IEnumerable<string> ItemFolders => _folders.ItemFolders;
+    private void EnsureWritable()
+    {
+        if (!OperatingSystem.IsBrowser()) TryEnsureReadySync();
+        if (_store.State == LibraryStoreState.Error)
+            throw new InvalidOperationException(_store.ErrorMessage ?? "Dictionary library failed to load.");
+    }
 
-    public string? LoadError { get; private set; }
+    public string? LoadError => _store.State == LibraryStoreState.Error ? _store.ErrorMessage : null;
+    public bool IsApplyingSync => _store.IsApplyingSync;
 
     public event Action? Changed;
-
-    /// <summary>A folder moved or was renamed (old path, new path), raised before <see cref="Changed"/>.</summary>
+    public event Action? StateChanged;
     public event Action<string, string>? FolderRelocated;
 
-    /// <summary>
-    /// Puts exactly these dictionaries and folders in the library, in this order (sync applying other
-    /// devices' changes). Entries that did not change keep their objects, so open pages keep them.
-    /// </summary>
+    // ---- Async summary / paged APIs -------------------------------------
+
+    public Task<PagedResult<DictionarySummary>> QueryPageAsync(DictionaryQuery query, int offset, int limit, CancellationToken ct = default) =>
+        _store.QueryDictionariesPageAsync(query, offset, limit, ct);
+
+    public Task<DictionarySummary?> GetSummaryAsync(string id, CancellationToken ct = default) =>
+        _store.GetDictionarySummaryAsync(id, ct);
+
+    public Task<IReadOnlyList<DictionarySummary>> GetAllSummariesAsync(int? requiredKeyLength = null, CancellationToken ct = default) =>
+        _store.GetAllDictionarySummariesAsync(requiredKeyLength, ct);
+
+    public Task<IReadOnlyList<byte[]>> GetKeysPageAsync(string id, int offset, int limit, CancellationToken ct = default) =>
+        _store.GetDictionaryKeysPageAsync(id, offset, limit, ct);
+
+    public Task<IReadOnlyList<byte[]>> GetKeysOfLengthAsync(string id, int keyLength, CancellationToken ct = default) =>
+        _store.GetDictionaryKeysOfLengthAsync(id, keyLength, ct);
+
+    public Task<IReadOnlyList<byte[]>> GetKeysFromDictionariesAsync(IReadOnlyList<string> dictionaryIds, int keyLength, CancellationToken ct = default) =>
+        _store.GetKeysFromDictionariesAsync(dictionaryIds, keyLength, ct);
+
+    public Task<int> CountUniqueKeysAsync(IReadOnlyList<string> dictionaryIds, int keyLength, IReadOnlyList<byte[]> extraKeys, CancellationToken ct = default) =>
+        _store.CountUniqueKeysAsync(dictionaryIds, keyLength, extraKeys, ct);
+
+    public Task<KeyDictionary?> GetDictionaryAsync(string id, CancellationToken ct = default) =>
+        _store.GetDictionaryAsync(id, ct);
+
+    public Task<IReadOnlyList<string>> GetFoldersAsync(CancellationToken ct = default) =>
+        _store.GetFoldersAsync(1, ct);
+
+    public Task<IReadOnlyDictionary<string, int>> GetFolderCountsAsync(CancellationToken ct = default) =>
+        _store.GetFolderCountsAsync(1, ct);
+
+    public Task<string?> FindFolderAsync(string? path, CancellationToken ct = default) =>
+        _store.FindFolderAsync(1, path, ct);
+
+    public Task<string?> AddFolderAsync(string path, CancellationToken ct = default) =>
+        _store.AddFolderAsync(1, path, ct);
+
+    public Task AddFoldersAsync(IEnumerable<string> folders, CancellationToken ct = default) =>
+        _store.AddFoldersAsync(1, folders, ct);
+
+    public Task<string?> RenameFolderAsync(string path, string newName, CancellationToken ct = default) =>
+        _store.RenameFolderAsync(1, path, newName, ct);
+
+    public Task<string?> MoveFolderAsync(string path, string parent, CancellationToken ct = default) =>
+        _store.MoveFolderAsync(1, path, parent, ct);
+
+    public Task<bool> RemoveFolderAsync(string path, CancellationToken ct = default) =>
+        _store.RemoveFolderAsync(1, path, ct);
+
+    public Task AddAsync(KeyDictionary dict, CancellationToken ct = default) =>
+        _store.AddDictionariesAsync(new[] { dict }, ct);
+
+    public Task AddRangeAsync(IEnumerable<KeyDictionary> dicts, CancellationToken ct = default) =>
+        _store.AddDictionariesAsync(dicts, ct);
+
+    public Task UpdateAsync(KeyDictionary dict, CancellationToken ct = default) =>
+        _store.UpdateDictionaryAsync(dict, ct);
+
+    public Task UpdatePagedAsync(string id, string name, string color, int emptyKeyLength, int pageSize,
+        IReadOnlyDictionary<int, IReadOnlyList<byte[]>> modifiedPages, int? truncatedEndCount, CancellationToken ct = default) =>
+        _store.UpdateDictionaryPagedAsync(id, name, color, emptyKeyLength, pageSize, modifiedPages, truncatedEndCount, ct);
+
+    public Task<int> AppendKeysAsync(string id, IReadOnlyList<byte[]> keys, CancellationToken ct = default) =>
+        _store.AppendKeysToDictionaryAsync(id, keys, ct);
+
+    public Task ReorderAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
+        _store.ReorderDictionariesAsync(ids, ct);
+
+    public Task<bool> RemoveAsync(string id, CancellationToken ct = default) =>
+        _store.RemoveDictionaryAsync(id, ct);
+
+    public Task<string?> MoveToFolderAsync(string id, string folder, CancellationToken ct = default) =>
+        _store.MoveDictionaryToFolderAsync(id, folder, ct);
+
+    public Task<string> FreeNameAsync(string? name, CancellationToken ct = default) =>
+        _store.FreeDictionaryNameAsync(name, ct);
+
+    public Task EnsureUniqueNamesAsync(IEnumerable<KeyDictionary> dicts, CancellationToken ct = default) =>
+        _store.EnsureUniqueDictionaryNamesAsync(dicts, ct);
+
+    public Task<IReadOnlyList<byte[]>> AllKeysAsync(KeyDictionaryType type = KeyDictionaryType.MifareClassic, CancellationToken ct = default) =>
+        _store.GetAllKeysAsync(type, ct);
+
+    // ---- Synchronous APIs (CLI, sync, tests, and compatibility) ----------
+
+    public IReadOnlyList<KeyDictionary> Dictionaries
+    {
+        get
+        {
+            TryEnsureReadySync();
+            return LoadError is not null ? Array.Empty<KeyDictionary>() : _store.GetAllDictionariesAsync().GetAwaiter().GetResult();
+        }
+    }
+
+    public IReadOnlyList<string> Folders
+    {
+        get
+        {
+            TryEnsureReadySync();
+            return LoadError is not null ? Array.Empty<string>() : _store.GetFoldersAsync(1).GetAwaiter().GetResult();
+        }
+    }
+
+    public IEnumerable<string> ItemFolders
+    {
+        get
+        {
+            TryEnsureReadySync();
+            return LoadError is not null
+                ? Array.Empty<string>()
+                : _store.GetAllDictionarySummariesAsync().GetAwaiter().GetResult().Select(d => d.Folder);
+        }
+    }
+
     public void ReplaceFromSync(IReadOnlyList<KeyDictionary> items, IEnumerable<string> folders)
     {
         if (LoadError is not null) return;
-        var current = _dicts.GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First());
-        var next = new List<KeyDictionary>(items.Count);
-        foreach (var item in items)
-            next.Add(current.TryGetValue(item.Id, out var old) && JsonNode.DeepEquals(old.ToJson(), item.ToJson()) ? old : item);
-        _dicts.Clear();
-        _dicts.AddRange(next);
-        _folders.ReplaceAll(folders);
-        IsApplyingSync = true;
-        try
-        {
-            foreach (var item in _dicts) _folders.File(item, item.Folder);
-            Save();
-        }
-        finally { IsApplyingSync = false; }
-    }
-
-    /// <summary>True while <see cref="Changed"/> reports changes made on another device.</summary>
-    public bool IsApplyingSync { get; private set; }
-
-    private async ValueTask LoadAsync(LibraryLoadYield? pause)
-    {
-        string? json;
-        try { json = _store.Read(StoreKey); }
-        catch (Exception ex) { LoadError = ex.Message; return; }
-
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(json) && JsonNode.Parse(json) is JsonArray list)
-            {
-                foreach (var node in list)
-                {
-                    if (node is not null) _dicts.Add(await KeyDictionary.FromJsonAsync(node, pause));
-                    if (pause is not null) await pause.CheckpointAsync();
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            LoadError = string.Format(Strings.Library_DictionariesLoadError, ex.Message);
-            _dicts.Clear();
-        }
-
-        JsonNode? names = null;
-        try { names = JsonNode.Parse(_store.Read(FoldersKey) ?? "[]"); }
-        catch (Exception)
-        {
-            // Lost names only drop empty folders; the dictionaries' own folders come back.
-        }
-        _folders.Load(names);
-    }
-
-    private void Save()
-    {
-        if (LoadError is not null) return;
-        var array = new JsonArray(_dicts.Select(d => (JsonNode)d.ToJson()).ToArray());
-        _store.Write(StoreKey, array.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
-        _store.Write(FoldersKey, _folders.ToJson().ToJsonString());
-        Changed?.Invoke();
+        _store.ReplaceDictionariesFromSyncAsync(items, folders).GetAwaiter().GetResult();
     }
 
     public void Add(KeyDictionary dict) => AddRange(new[] { dict });
 
     public void AddRange(IEnumerable<KeyDictionary> dicts)
     {
-        foreach (var dict in dicts)
-        {
-            if (_dicts.Any(d => d.Id == dict.Id)) dict.Id = Guid.NewGuid().ToString();
-            _dicts.Add(dict);
-            _folders.File(dict, dict.Folder);
-        }
-        Save();
+        EnsureWritable();
+        _store.AddDictionariesAsync(dicts).GetAwaiter().GetResult();
     }
 
-    /// <summary>Creates the folders listed (empty ones too), e.g. from a backup.</summary>
     public void AddFolders(IEnumerable<string> folders)
     {
-        foreach (var folder in folders) _folders.Add(folder);
-        Save();
+        EnsureWritable();
+        _store.AddFoldersAsync(1, folders).GetAwaiter().GetResult();
     }
 
     public void Update(KeyDictionary dict)
     {
-        var i = _dicts.FindIndex(d => d.Id == dict.Id);
-        if (i < 0) _dicts.Add(dict); else _dicts[i] = dict;
-        _folders.File(dict, dict.Folder);
-        Save();
+        EnsureWritable();
+        _store.UpdateDictionaryAsync(dict).GetAwaiter().GetResult();
     }
 
-    /// <summary>
-    /// Puts the given dictionaries in the given order. Only the places they already take in the
-    /// library are reshuffled, so dictionaries left out (filtered from view) keep theirs.
-    /// </summary>
     public void Reorder(IReadOnlyList<string> ids)
     {
-        var byId = _dicts.GroupBy(d => d.Id).ToDictionary(g => g.Key, g => g.First());
-        if (ids.Distinct().Count() != ids.Count || !ids.All(byId.ContainsKey)) return;
-        var wanted = ids.ToHashSet();
-        var slots = new List<int>();
-        for (var i = 0; i < _dicts.Count; i++)
-            if (wanted.Contains(_dicts[i].Id)) slots.Add(i);
-        var moved = ids.Select(id => byId[id]).ToList();
-        if (slots.Count != moved.Count) return;
-        var changed = false;
-        for (var i = 0; i < slots.Count; i++)
-        {
-            if (ReferenceEquals(_dicts[slots[i]], moved[i])) continue;
-            _dicts[slots[i]] = moved[i];
-            changed = true;
-        }
-        if (changed) Save();
+        EnsureWritable();
+        _store.ReorderDictionariesAsync(ids).GetAwaiter().GetResult();
     }
 
     public void Remove(KeyDictionary dict)
     {
-        if (_dicts.RemoveAll(d => d.Id == dict.Id) > 0) Save();
+        EnsureWritable();
+        _store.RemoveDictionaryAsync(dict.Id).GetAwaiter().GetResult();
     }
 
-    /// <summary>
-    /// Returns <paramref name="name"/>, or appends / increments a trailing <c>(n)</c> index
-    /// when another saved dictionary already uses it (case-insensitive).
-    /// </summary>
-    public string FreeName(string? name) => UniqueName.Next(name, _dicts.Select(d => d.Name));
+    public string FreeName(string? name)
+    {
+        TryEnsureReadySync();
+        return LoadError is not null ? (name?.Trim() ?? string.Empty) : _store.FreeDictionaryNameAsync(name).GetAwaiter().GetResult();
+    }
 
-    /// <summary>
-    /// Assigns unique indexed names to <paramref name="dicts"/> against the library and each other.
-    /// </summary>
     public void EnsureUniqueNames(IEnumerable<KeyDictionary> dicts)
     {
-        var taken = _dicts.Select(d => d.Name.Trim()).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-        foreach (var dict in dicts) dict.Name = UniqueName.Next(dict.Name, taken);
+        TryEnsureReadySync();
+        if (LoadError is null) _store.EnsureUniqueDictionaryNamesAsync(dicts).GetAwaiter().GetResult();
     }
 
-    // ---- Folders --------------------------------------------------------
-
-    public string? FindFolder(string? path) => _folders.Find(path);
+    public string? FindFolder(string? path)
+    {
+        TryEnsureReadySync();
+        return LoadError is not null ? null : _store.FindFolderAsync(1, path).GetAwaiter().GetResult();
+    }
 
     public string? AddFolder(string path)
     {
-        if (FolderPath.Normalize(path).Length == 0 || _folders.Find(path) is not null) return null;
-        var added = _folders.Add(path);
-        Save();
-        return added;
+        EnsureWritable();
+        return _store.AddFolderAsync(1, path).GetAwaiter().GetResult();
     }
 
     public string? RenameFolder(string path, string newName)
     {
-        var old = _folders.Find(path);
-        var renamed = _folders.Rename(path, newName);
-        if (renamed is not null && renamed != old) Save();
-        return renamed;
+        EnsureWritable();
+        return _store.RenameFolderAsync(1, path, newName).GetAwaiter().GetResult();
     }
 
     public string? MoveFolder(string path, string parent)
     {
-        var old = _folders.Find(path);
-        var moved = _folders.Move(path, parent);
-        if (moved is not null && moved != old) Save();
-        return moved;
+        EnsureWritable();
+        return _store.MoveFolderAsync(1, path, parent).GetAwaiter().GetResult();
     }
 
-    /// <summary>Deletes a folder and the folders in it; their dictionaries move up to the folder that held it.</summary>
     public void RemoveFolder(string path)
     {
-        if (_folders.Remove(path)) Save();
+        EnsureWritable();
+        _store.RemoveFolderAsync(1, path).GetAwaiter().GetResult();
     }
 
-    /// <summary>Files a dictionary in a folder (empty for none), creating the folder if needed.</summary>
     public void MoveToFolder(KeyDictionary dict, string folder)
     {
-        if (_dicts.FirstOrDefault(d => d.Id == dict.Id) is not { } saved) return;
-        var path = _folders.Find(folder) ?? FolderPath.Normalize(folder);
-        if (saved.Folder == path) return;
-        path = _folders.File(saved, path);
-        if (!ReferenceEquals(saved, dict)) dict.Folder = path;
-        Save();
+        EnsureWritable();
+        if (_store.MoveDictionaryToFolderAsync(dict.Id, folder).GetAwaiter().GetResult() is { } resolved)
+            dict.Folder = resolved;
     }
 
-    /// <summary>All keys from every dictionary, de-duplicated, for a dump pass.</summary>
     public IReadOnlyList<byte[]> AllKeys(KeyDictionaryType type = KeyDictionaryType.MifareClassic)
     {
-        var seen = new HashSet<string>();
-        var keys = new List<byte[]>();
-        var length = type == KeyDictionaryType.T55xx ? 4 : 6;
-        foreach (var k in _dicts.SelectMany(d => d.Keys).Where(k => k.Length == length))
-            if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
-        return keys;
+        TryEnsureReadySync();
+        return LoadError is not null ? Array.Empty<byte[]>() : _store.GetAllKeysAsync(type).GetAwaiter().GetResult();
     }
 }

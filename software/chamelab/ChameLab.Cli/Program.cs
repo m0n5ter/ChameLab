@@ -8,9 +8,10 @@ public static class Program
     [STAThread]
     public static async Task<int> Main(string[] args)
     {
+        Services.NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
+        ChameLab.Sqlite.NativeSqliteRegistration.Register();
         if (args.Length == 3 && args[0] == "--plot-capture")
         {
-            Services.NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
             Plot.WaveformApplication.Run(args[1], int.Parse(args[2], CultureInfo.InvariantCulture));
             return 0;
         }

@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: store saved cards, key dictionaries, folders, and known card keys in SQLite (`library.sqlite3` on Desktop/Android/iOS/CLI and OPFS in the browser) with automatic streaming migration from legacy JSON and paged on-demand loading for large libraries.
 
 ## [v1.10.67][2026-12-01] · firmware v2.4.33-cl
 ### Summary

@@ -14,6 +14,7 @@
     <None Include="../ChameLab.Core/Crypto/Hardnested/NOTICE.md" Link="notices/hardnested.md" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../ChameLab.Cli.Commands/ChameLab.Cli.Commands.csproj" />
     <ProjectReference Include="../ChameLab.Serial/ChameLab.Serial.csproj" />
+    <ProjectReference Include="../ChameLab.Sqlite/ChameLab.Sqlite.csproj" />
     <ProjectReference Include="../ChameLab.Cli.Plot/ChameLab.Cli.Plot.csproj" />
     <InternalsVisibleTo Include="ChameLab.Cli.Tests" />
   </ItemGroup>

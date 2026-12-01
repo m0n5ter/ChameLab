@@ -5,10 +5,14 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Avalonia;
 using Avalonia.Media;
+using Avalonia.Threading;
 using ChameLab.Behaviors;
+using ChameLab.Collections;
 using ChameLab.Controls;
 using ChameLab.Converters;
 using ChameLab.Models;
@@ -18,38 +22,77 @@ using ChameLab.Localization;
 
 namespace ChameLab.ViewModels;
 
-/// <summary>One dictionary in the list.</summary>
-public sealed class DictionaryItemViewModel(KeyDictionary dict) : ViewModelBase
+/// <summary>One dictionary in the list (summary-backed for SQLite paging, or wrapping an in-memory <see cref="KeyDictionary"/>).</summary>
+public sealed class DictionaryItemViewModel : ViewModelBase
 {
-    public KeyDictionary Dictionary { get; } = dict;
-    public string Name => string.IsNullOrWhiteSpace(Dictionary.Name) ? Strings.Common_NoName : Dictionary.Name;
-    public string CountLabel => Loc.Plural(Strings.Plural_Keys, Dictionary.Count);
-    public IBrush ColorBrush => HexBrushConverter.Brush(Dictionary.Color) ?? Brushes.OrangeRed;
+    public DictionaryItemViewModel(KeyDictionary dict)
+    {
+        LoadedDictionary = dict;
+        DictionarySummary = new DictionarySummary(
+            dict.Id,
+            dict.Folder,
+            0,
+            dict.Name,
+            dict.Color,
+            dict.KeyLength,
+            dict.Count,
+            PredominantLength(dict),
+            dict.Keys.Select(k => k.Length).Distinct().ToArray());
+    }
+
+    public DictionaryItemViewModel(DictionarySummary summary)
+    {
+        DictionarySummary = summary;
+    }
+
+    private static int PredominantLength(KeyDictionary dict) =>
+        dict.Keys.Count == 0
+            ? dict.KeyLength
+            : dict.Keys.GroupBy(k => k.Length).OrderByDescending(g => g.Count()).First().Key;
+
+    public DictionarySummary DictionarySummary { get; }
+    public KeyDictionary? LoadedDictionary { get; }
+    public KeyDictionary Dictionary => LoadedDictionary ?? throw new InvalidOperationException("Dictionary keys have not been loaded yet.");
+
+    public string Id => DictionarySummary.Id;
+    public string Folder => DictionarySummary.Folder;
+    public string Name => string.IsNullOrWhiteSpace(DictionarySummary.Name) ? Strings.Common_NoName : DictionarySummary.Name;
+    public string CountLabel => Loc.Plural(Strings.Plural_Keys, DictionarySummary.KeyCount);
+    public IBrush ColorBrush => HexBrushConverter.Brush(DictionarySummary.Color) ?? Brushes.OrangeRed;
 
     /// <summary>The name contains the search, or (two hex digits or more) one of the keys does.</summary>
     public bool Matches(string? f)
     {
         if (string.IsNullOrWhiteSpace(f) || Name.Contains(f, StringComparison.OrdinalIgnoreCase)) return true;
+        if (LoadedDictionary is null) return false;
         var hex = f.Replace(" ", string.Empty);
         return hex.Length >= 2 && hex.All(Uri.IsHexDigit)
-            && Dictionary.Keys.Any(k => Convert.ToHexString(k).Contains(hex, StringComparison.OrdinalIgnoreCase));
+            && LoadedDictionary.Keys.Any(k => Convert.ToHexString(k).Contains(hex, StringComparison.OrdinalIgnoreCase));
     }
 }
 
 /// <summary>
 /// Editable working copy of a dictionary: name, color and keys, edited in a hex editor with one
-/// key per row; keys can differ in length (4–16 bytes). <see cref="IsDirty"/> tells whether
-/// anything differs from what the editor was opened with.
+/// key per row; keys can differ in length (4–16 bytes). Supports paged editing over SQLite for
+/// large dictionaries while keeping in-memory editing identical for unit tests and new entries.
 /// </summary>
 public sealed class DictionaryEditorViewModel : ViewModelBase
 {
+    public const int DefaultPageSize = 500;
+
     // What an empty dictionary is made for (the list's length filter when it was created).
     private readonly int _keyLength;
 
     private readonly string _id;
-    // The dictionary opened: its folder may change (moved from the list) while it is being edited.
-    private readonly KeyDictionary _source;
+    private readonly string _folder;
+    private readonly DictionaryLibrary? _library;
+    private readonly string _origName;
+    private readonly string _origColor;
+    private readonly int _originalTotalCount;
+    private readonly bool _isPaged;
     private readonly string _baseline;
+    private readonly Dictionary<int, IReadOnlyList<byte[]>> _modifiedPages = new();
+    private readonly Dictionary<int, int> _pageCountDeltas = new();
     private readonly List<byte[]> _rows;
     // Rows whose key already appears higher up, with the row it repeats.
     private readonly Dictionary<int, int> _repeats = new();
@@ -58,18 +101,82 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
     private string _name;
     private string _color;
     private int _emptyRows;
+    private int _currentPage;
+    private int _originalPageKeyCount;
+    private string _currentPageBaseline = string.Empty;
 
     public DictionaryEditorViewModel(KeyDictionary source)
     {
         _id = source.Id;
-        _source = source;
+        _folder = source.Folder;
+        _origName = source.Name;
+        _origColor = CardSave.NormalizeColor(source.Color);
         _name = source.Name;
         _color = source.Color;
         _keyLength = source.KeyLength;
+        _isPaged = false;
+        PageSize = int.MaxValue;
         _rows = source.Keys.Select(k => (byte[])k.Clone()).ToList();
+        _originalTotalCount = _rows.Count;
+        _originalPageKeyCount = _rows.Count;
+        PrevPageCommand = ReactiveCommand.Create(() => { });
+        NextPageCommand = ReactiveCommand.Create(() => { });
         Keys = CreateBuffer();
         Analyze();
         _baseline = Fingerprint();
+        _currentPageBaseline = _baseline;
+    }
+
+    internal DictionaryEditorViewModel(
+        DictionarySummary summary,
+        DictionaryLibrary library,
+        IReadOnlyList<byte[]> initialPageKeys,
+        int pageSize = DefaultPageSize)
+    {
+        _id = summary.Id;
+        _folder = summary.Folder;
+        _library = library;
+        _origName = summary.Name;
+        _origColor = CardSave.NormalizeColor(summary.Color);
+        _name = summary.Name;
+        _color = summary.Color;
+        _keyLength = summary.EmptyKeyLength;
+        _isPaged = true;
+        PageSize = pageSize;
+        _originalTotalCount = summary.KeyCount;
+        _rows = initialPageKeys.Select(k => (byte[])k.Clone()).ToList();
+        _originalPageKeyCount = _rows.Count;
+        PrevPageCommand = ReactiveCommand.CreateFromTask(() => GoToPageAsync(_currentPage - 1),
+            this.WhenAnyValue(x => x.CanPrevPage));
+        NextPageCommand = ReactiveCommand.CreateFromTask(() => GoToPageAsync(_currentPage + 1),
+            this.WhenAnyValue(x => x.CanNextPage));
+        Keys = CreateBuffer();
+        Analyze();
+        _baseline = string.Empty;
+        _currentPageBaseline = CurrentPageFingerprint();
+    }
+
+    public string Id => _id;
+    public bool IsPaged => _isPaged;
+    public int PageSize { get; }
+    public int CurrentPage => _currentPage;
+
+    public int EffectiveTotalCount => Math.Max(0, _originalTotalCount + _pageCountDeltas.Values.Sum() + CurrentPageDelta());
+
+    public int TotalPages => !_isPaged ? 1 : Math.Max(1, (Math.Max(_originalTotalCount, EffectiveTotalCount) + PageSize - 1) / PageSize);
+    public bool HasMultiplePages => _isPaged && TotalPages > 1;
+    public bool CanPrevPage => _isPaged && _currentPage > 0;
+    public bool CanNextPage => _isPaged && _currentPage + 1 < TotalPages;
+    public string PageText => string.Format(Strings.Dictionaries_PageOf, _currentPage + 1, TotalPages);
+
+    public ICommand PrevPageCommand { get; }
+    public ICommand NextPageCommand { get; }
+
+    private int CurrentPageDelta()
+    {
+        if (!_isPaged || _modifiedPages.ContainsKey(_currentPage)) return 0;
+        var currentValid = _rows.Count(r => r.Length > 0);
+        return currentValid - _originalPageKeyCount;
     }
 
     private HexBuffer CreateBuffer()
@@ -78,7 +185,7 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
         {
             VariableRowLength = true,
             CanResize = true,
-            RowLabel = row => (row + 1).ToString(),
+            RowLabel = row => (_isPaged ? _currentPage * PageSize + row + 1 : row + 1).ToString(),
             // Repeated keys show in the access-bits color (see the legend).
             Classify = (row, _) => _repeats.ContainsKey(row) ? HexCellKind.AccessBits : HexCellKind.Data,
             Describe = (row, _) => Describe(row),
@@ -109,14 +216,16 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
     /// the end adds a key; Enter opens a row, Delete removes rows, Backspace and Insert delete and
     /// insert bytes.
     /// </summary>
-    public HexBuffer Keys { get; }
+    public HexBuffer Keys { get; private set; }
 
     /// <summary>“12 keys · 2 repeated · 1 empty”.</summary>
     public string KeyCountText
     {
         get
         {
-            var unique = _rows.Count - _repeats.Count - _emptyRows;
+            var unique = _isPaged && HasMultiplePages
+                ? EffectiveTotalCount
+                : _rows.Count - _repeats.Count - _emptyRows;
             var parts = new List<string> { Loc.Plural(Strings.Plural_Keys, unique) };
             if (_repeats.Count > 0) parts.Add(string.Format(Strings.Dictionaries_Repeated2, _repeats.Count));
             if (_emptyRows > 0) parts.Add(Loc.Plural(Strings.Plural_EmptyRows, _emptyRows));
@@ -132,12 +241,13 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
 
     private string? Describe(int row)
     {
+        var rowNumber = (_isPaged ? _currentPage * PageSize : 0) + row + 1;
         if (row >= _rows.Count) return Strings.Dictionaries_NewKeyRow;
-        if (_rows[row].Length == 0) return string.Format(Strings.Dictionaries_KeyEmpty, row + 1);
-        if (_short.Contains(row)) return string.Format(Strings.Dictionaries_KeyTooShort, row + 1, KeyDictionary.MinKeyLength);
+        if (_rows[row].Length == 0) return string.Format(Strings.Dictionaries_KeyEmpty, rowNumber);
+        if (_short.Contains(row)) return string.Format(Strings.Dictionaries_KeyTooShort, rowNumber, KeyDictionary.MinKeyLength);
         return _repeats.TryGetValue(row, out var first)
-            ? string.Format(Strings.Dictionaries_KeyRepeats, row + 1, first + 1)
-            : string.Format(Strings.Dictionaries_KeyN, row + 1);
+            ? string.Format(Strings.Dictionaries_KeyRepeats, rowNumber, (_isPaged ? _currentPage * PageSize : 0) + first + 1)
+            : string.Format(Strings.Dictionaries_KeyN, rowNumber);
     }
 
     private void Analyze()
@@ -155,18 +265,128 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
             else seen[hex] = i;
         }
         this.RaisePropertyChanged(nameof(KeyCountText));
+        if (_isPaged)
+        {
+            this.RaisePropertyChanged(nameof(TotalPages));
+            this.RaisePropertyChanged(nameof(HasMultiplePages));
+            this.RaisePropertyChanged(nameof(CanPrevPage));
+            this.RaisePropertyChanged(nameof(CanNextPage));
+            this.RaisePropertyChanged(nameof(PageText));
+        }
     }
 
     private void Touch()
     {
         // Called from setters before the constructor sets the baseline.
-        if (_baseline is null) return;
+        if (!_isPaged && _baseline is null) return;
+        if (_isPaged)
+        {
+            IsDirty = _name.Trim() != _origName.Trim()
+                || CardSave.NormalizeColor(_color) != _origColor
+                || _modifiedPages.Count > 0
+                || CurrentPageFingerprint() != _currentPageBaseline;
+            return;
+        }
         IsDirty = Fingerprint() != _baseline;
     }
 
+    private string CurrentPageFingerprint() =>
+        string.Join(",", _rows.Select(r => r.Length == 0 ? "-" : Convert.ToHexString(r)));
+
     private string Fingerprint() =>
-        _name.Trim() + "|" + CardSave.NormalizeColor(_color) + "|"
-        + string.Join(",", _rows.Select(r => r.Length == 0 ? "-" : Convert.ToHexString(r)));
+        _name.Trim() + "|" + CardSave.NormalizeColor(_color) + "|" + CurrentPageFingerprint();
+
+    private void ValidateCurrentPageRows()
+    {
+        if (_short.Count > 0)
+        {
+            var rowNum = (_isPaged ? _currentPage * PageSize : 0) + _short.Min + 1;
+            throw new FormatException(string.Format(Strings.Dictionaries_KeyTooShort, rowNum, KeyDictionary.MinKeyLength));
+        }
+    }
+
+    private void FlushCurrentPage()
+    {
+        if (!_isPaged) return;
+        ValidateCurrentPageRows();
+        if (CurrentPageFingerprint() != _currentPageBaseline || _modifiedPages.ContainsKey(_currentPage))
+        {
+            var valid = _rows.Where(r => r.Length > 0).Select(r => (byte[])r.Clone()).ToArray();
+            _modifiedPages[_currentPage] = valid;
+            _pageCountDeltas[_currentPage] = valid.Length - _originalPageKeyCount;
+        }
+    }
+
+    public async Task GoToPageAsync(int page)
+    {
+        if (!_isPaged || _library is null || page < 0 || page >= TotalPages || page == _currentPage) return;
+        FlushCurrentPage();
+        IReadOnlyList<byte[]> nextRows;
+        if (_modifiedPages.TryGetValue(page, out var cached))
+        {
+            nextRows = cached;
+            _originalPageKeyCount = cached.Count - _pageCountDeltas.GetValueOrDefault(page);
+        }
+        else
+        {
+            nextRows = await _library.GetKeysPageAsync(_id, page * PageSize, PageSize);
+            _originalPageKeyCount = nextRows.Count;
+        }
+        _currentPage = page;
+        _rows.Clear();
+        foreach (var k in nextRows) _rows.Add((byte[])k.Clone());
+        _currentPageBaseline = CurrentPageFingerprint();
+        Keys = CreateBuffer();
+        Analyze();
+        this.RaisePropertyChanged(nameof(Keys));
+        this.RaisePropertyChanged(nameof(CurrentPage));
+        this.RaisePropertyChanged(nameof(TotalPages));
+        this.RaisePropertyChanged(nameof(HasMultiplePages));
+        this.RaisePropertyChanged(nameof(CanPrevPage));
+        this.RaisePropertyChanged(nameof(CanNextPage));
+        this.RaisePropertyChanged(nameof(PageText));
+        Touch();
+    }
+
+    public async Task SavePagedAsync(DictionaryLibrary library, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(_name)) throw new FormatException(Strings.Common_EnterName);
+        FlushCurrentPage();
+        await library.UpdatePagedAsync(_id, _name.Trim(), CardSave.NormalizeColor(_color), _keyLength,
+            PageSize, _modifiedPages, truncatedEndCount: null, ct);
+    }
+
+    public async Task<KeyDictionary> BuildFullAsync(DictionaryLibrary? library = null, CancellationToken ct = default)
+    {
+        if (!_isPaged || (!HasMultiplePages && _modifiedPages.Count == 0))
+            return Build();
+
+        if (string.IsNullOrWhiteSpace(_name)) throw new FormatException(Strings.Common_EnterName);
+        FlushCurrentPage();
+        var lib = library ?? _library ?? throw new InvalidOperationException("Dictionary library is not available.");
+        var stored = await lib.GetDictionaryAsync(_id, ct) ?? throw new InvalidOperationException("Dictionary no longer exists.");
+        var totalPages = Math.Max((stored.Keys.Count + PageSize - 1) / PageSize, _modifiedPages.Count > 0 ? _modifiedPages.Keys.Max() + 1 : 0);
+        var merged = new List<byte[]>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var p = 0; p < totalPages; p++)
+        {
+            IEnumerable<byte[]> pageRows = _modifiedPages.TryGetValue(p, out var edited)
+                ? edited
+                : stored.Keys.Skip(p * PageSize).Take(PageSize);
+            foreach (var k in pageRows)
+                if (k.Length >= KeyDictionary.MinKeyLength && seen.Add(Convert.ToHexString(k)))
+                    merged.Add((byte[])k.Clone());
+        }
+        return new KeyDictionary
+        {
+            Id = _id,
+            Name = _name.Trim(),
+            Color = CardSave.NormalizeColor(_color),
+            Folder = stored.Folder,
+            KeyLength = _keyLength,
+            Keys = merged,
+        };
+    }
 
     /// <summary>
     /// The dictionary as edited (same id; repeats and empty rows dropped); throws with a
@@ -175,14 +395,13 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
     public KeyDictionary Build()
     {
         if (string.IsNullOrWhiteSpace(_name)) throw new FormatException(Strings.Common_EnterName);
-        if (_short.Count > 0)
-            throw new FormatException(string.Format(Strings.Dictionaries_KeyTooShort, _short.Min + 1, KeyDictionary.MinKeyLength));
+        ValidateCurrentPageRows();
         return new KeyDictionary
         {
             Id = _id,
             Name = _name.Trim(),
             Color = CardSave.NormalizeColor(_color),
-            Folder = _source.Folder,
+            Folder = _folder,
             KeyLength = _keyLength,
             Keys = _rows.Where((r, i) => r.Length > 0 && !_repeats.ContainsKey(i)).Select(r => (byte[])r.Clone()).ToList(),
         };
@@ -267,6 +486,15 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     private DictionaryLengthFilter _keyLengthFilter = new(0);
     private DictionarySort _sort = LoadSort();
     private bool _rebuilding;
+    private int _totalInScopeCount;
+    private int _totalLibraryCount;
+    private KnownCardCounts _knownCounts = new(0, 0, 0, 0);
+    private bool _pendingRebuild;
+    private int _rebuildGeneration;
+    private CancellationTokenSource? _rebuildCts;
+    private CancellationTokenSource? _openSelectionCts;
+
+    internal Task PendingRefresh { get; private set; } = Task.CompletedTask;
 
     // Page margins 56 + list 280 + gap 18 + details 420 (see DictionariesView).
     public override double MinContentWidth => 774;
@@ -294,7 +522,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         var open = this.WhenAnyValue(x => x.Selected).Select(s => s is not null);
         var hasForm = this.WhenAnyValue(x => x.Form).Select(f => f is not null);
 
-        NewCommand = ReactiveCommand.Create(() => LeaveThen(BeginNew));
+        NewCommand = ReactiveCommand.Create(() => LeaveThen(() => RunAsyncOrSyncInTests(BeginNewAsync)));
         AddCommand = ReactiveCommand.Create(() => LeaveThen(BeginAdd),
             this.WhenAnyValue(x => x.Pane).Select(p => p != DictionariesPane.Add));
         ShowDownloadsCommand = ReactiveCommand.Create(() => { Pane = DictionariesPane.Download; });
@@ -307,34 +535,30 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         {
             SetSelected(null);
             Form = null;
-            KnownEditor.Reset();
+            RunAsyncOrSyncInTests(KnownEditor.ResetAsync);
             Pane = DictionariesPane.KnownKeys;
         }));
         ImportCommand = ReactiveCommand.Create(() => LeaveThen(() => _ = ImportAsync()));
         CloseCommand = ReactiveCommand.Create(() => LeaveThen(ClosePane));
-        SaveAndLeaveCommand = ReactiveCommand.Create(() => ResolveLeave(run: Save()));
+        SaveAndLeaveCommand = AsyncCommand(async () => ResolveLeave(run: await SaveAsync()));
         DiscardAndLeaveCommand = ReactiveCommand.Create(() => ResolveLeave(run: true));
         StayCommand = ReactiveCommand.Create(() => ResolveLeave(run: false));
 
-        SaveCommand = ReactiveCommand.Create(() => { Save(); },
+        SaveCommand = AsyncCommand(SaveAsync,
             this.WhenAnyValue(x => x.HasPane));
-        DiscardCommand = ReactiveCommand.Create(Discard);
+        DiscardCommand = AsyncCommand(DiscardAsync);
         CancelNewCommand = ReactiveCommand.Create(ClosePane);
-        DuplicateCommand = ReactiveCommand.Create(Duplicate, open);
+        DuplicateCommand = AsyncCommand(DuplicateAsync, open);
         ExportCommand = ReactiveCommand.CreateFromTask(ExportAsync, hasForm);
         DeleteCommand = ReactiveCommand.Create(() => { IsConfirmingDelete = true; }, open);
         CancelDeleteCommand = ReactiveCommand.Create(() => { IsConfirmingDelete = false; });
-        ConfirmDeleteCommand = ReactiveCommand.Create(ConfirmDelete);
+        ConfirmDeleteCommand = AsyncCommand(ConfirmDeleteAsync);
         ResetFiltersCommand = ReactiveCommand.Create(() => { Filter = null; KeyLengthFilter = KeyLengthFilters[0]; },
             this.WhenAnyValue(x => x.Filter, x => x.KeyLengthFilter,
                 (text, length) => !string.IsNullOrWhiteSpace(text) || length.Length != 0));
 
-        // Library edits made on the UI thread rebuild synchronously so a new dictionary can be selected right away.
-        _library.Changed += () =>
-        {
-            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Rebuild();
-            else Avalonia.Threading.Dispatcher.UIThread.Post(Rebuild);
-        };
+        _library.Changed += () => DispatchOrRun(Rebuild);
+        _library.StateChanged += () => DispatchOrRun(() => PendingRefresh = OnLibraryStateChangedAsync());
         Rebuild();
         if (_library.LoadError is { } err) ReportError(err);
         if (_library.KnownKeys.LoadError is { } knownError) ReportError(knownError);
@@ -342,30 +566,31 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
     // ---- List ----------------------------------------------------------
 
-    public ObservableCollection<DictionaryItemViewModel> Dictionaries { get; } = new();
+    public BulkObservableCollection<DictionaryItemViewModel> Dictionaries { get; } = new();
     public ICommand OpenKnownKeysCommand { get; }
     public KnownKeysEditorViewModel KnownEditor { get; }
-    public string KnownKeysCountText => string.Format(Strings.Dictionaries_KnownKeysCount, Loc.Plural(Strings.Plural_UidsKeys, _library.KnownKeys.CardCount),
-            Loc.Plural(Strings.Plural_Keys, _library.KnownKeys.KeyCount))
-        + (_library.KnownKeys.PasswordCount > 0 ? Loc.Plural(Strings.Plural_NtagPasswords, _library.KnownKeys.PasswordCount) : "")
-        + (_library.KnownKeys.T55xxPasswordCount > 0 ? Loc.Plural(Strings.Plural_T55xxPasswords, _library.KnownKeys.T55xxPasswordCount) : "");
+
+    public string KnownKeysCountText => string.Format(Strings.Dictionaries_KnownKeysCount,
+            Loc.Plural(Strings.Plural_UidsKeys, _knownCounts.CardCount),
+            Loc.Plural(Strings.Plural_Keys, _knownCounts.KeyCount))
+        + (_knownCounts.PasswordCount > 0 ? Loc.Plural(Strings.Plural_NtagPasswords, _knownCounts.PasswordCount) : "")
+        + (_knownCounts.T55xxPasswordCount > 0 ? Loc.Plural(Strings.Plural_T55xxPasswords, _knownCounts.T55xxPasswordCount) : "");
+
     public bool IsKnownKeys => _pane == DictionariesPane.KnownKeys;
     public bool IsEditorPane => _pane is DictionariesPane.New or DictionariesPane.Dictionary;
 
-    public bool IsEmpty => _library.Dictionaries.Count == 0 && !FolderTree.HasFolders;
+    public bool IsEmpty => _library.IsReady && _totalLibraryCount == 0 && !FolderTree.HasFolders;
 
     /// <summary>The search or the key length hides every dictionary of the folder (or of Dictionaries) shown.</summary>
-    public bool NoMatches => HasFilters && Dictionaries.Count == 0 && _library.Dictionaries.Any(InView);
+    public bool NoMatches => _library.IsReady && HasFilters && Dictionaries.Count == 0 && _totalInScopeCount > 0;
 
     /// <summary>The open folder has no dictionaries and no folders.</summary>
-    public bool IsFolderEmpty => FolderTree.IsInFolder && !FolderTree.ShowsTiles && !_library.Dictionaries.Any(InView);
+    public bool IsFolderEmpty => _library.IsReady && FolderTree.IsInFolder && !FolderTree.ShowsTiles && _totalInScopeCount == 0;
 
     private bool HasFilters => !string.IsNullOrWhiteSpace(_filter) || _keyLengthFilter.Length != 0;
 
-    public string CountText => Loc.Plural(Strings.Plural_Dictionaries, _library.Dictionaries.Count(InView));
+    public string CountText => Loc.Plural(Strings.Plural_Dictionaries, _totalInScopeCount);
 
-    /// <summary>The dictionary belongs where the list is: the folder shown, or no folder for Dictionaries.</summary>
-    private bool InView(KeyDictionary dict) => dict.Folder == FolderTree.Location;
     public bool CanUseFiles => StorageService.IsAvailable;
 
     public string? Filter
@@ -423,7 +648,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     }
 
     IList IReorderableList.ReorderItems => Dictionaries;
-    string IReorderableList.ReorderKey(object item) => ((DictionaryItemViewModel)item).Dictionary.Id;
+    string IReorderableList.ReorderKey(object item) => ((DictionaryItemViewModel)item).Id;
     void IReorderableList.OpenItem(object item) => Selected = (DictionaryItemViewModel)item;
 
     public void MoveItem(int from, int to)
@@ -438,56 +663,125 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
     public void CommitOrder()
     {
-        if (CanReorder) _library.Reorder(Dictionaries.Select(d => d.Dictionary.Id).ToList());
+        if (CanReorder && _library.IsReady)
+            RunAsyncOrSyncInTests(() => _library.ReorderAsync(Dictionaries.Select(d => d.Id).ToList()));
     }
 
-    private void Rebuild()
+    private async Task OnLibraryStateChangedAsync()
     {
-        this.RaisePropertyChanged(nameof(KnownKeysCountText));
-        var selectedId = _selected?.Dictionary.Id;
-        FolderTree.Rebuild();
-        _rebuilding = true;
+        if (_library.IsReady)
+        {
+            if (_pendingRebuild || Dictionaries.Count == 0)
+            {
+                _pendingRebuild = false;
+                await RebuildAsync();
+            }
+        }
+        else if (_library.LoadError is { } err)
+        {
+            ReportError(err);
+        }
+        if (_library.KnownKeys.LoadError is { } knownErr)
+            ReportError(knownErr);
+    }
+
+    private void Rebuild() =>
+        RunAsyncOrSyncInTests(() => PendingRefresh = RebuildAsync());
+
+    private static DictionarySortOrder ToSortOrder(DictionarySort sort) => sort switch
+    {
+        DictionarySort.Name => DictionarySortOrder.Name,
+        DictionarySort.NameDesc => DictionarySortOrder.NameDesc,
+        DictionarySort.Size => DictionarySortOrder.Size,
+        DictionarySort.SizeAsc => DictionarySortOrder.SizeAsc,
+        _ => DictionarySortOrder.Manual,
+    };
+
+    private DictionaryQuery BuildQuery() => new(
+        Folder: FolderTree.Location,
+        Filter: _filter,
+        KeyLengthFilter: _keyLengthFilter.Length,
+        Sort: ToSortOrder(_sort),
+        UnnamedLabel: Strings.Common_NoName);
+
+    internal async Task RebuildAsync(string? ensureIncludedId = null)
+    {
+        if (!_library.IsReady)
+        {
+            _pendingRebuild = true;
+            _totalInScopeCount = 0;
+            _totalLibraryCount = 0;
+            RaiseListStateProperties();
+            return;
+        }
+
+        _pendingRebuild = false;
+        _rebuildCts?.Cancel();
+        _rebuildCts?.Dispose();
+        var cts = _rebuildCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        var generation = ++_rebuildGeneration;
+        var selectedId = _selected?.Id;
+
         try
         {
-            var items = _library.Dictionaries
-                .Where(InView)
-                .Select(d => new DictionaryItemViewModel(d))
-                .Where(d => (_keyLengthFilter.Length == 0 || d.Dictionary.HasKeysOfLength(_keyLengthFilter.Length))
-                    && d.Matches(_filter));
-            items = _sort switch
+            await FolderTree.RebuildAsync();
+            if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+
+            var countsTask = _library.KnownKeys.GetCountsAsync(ct);
+            var page = await _library.QueryPageAsync(BuildQuery(), 0, int.MaxValue, ct);
+            var knownCounts = await countsTask;
+            if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+
+            _knownCounts = knownCounts;
+            this.RaisePropertyChanged(nameof(KnownKeysCountText));
+
+            IReadOnlyList<DictionarySummary> items = page.Items;
+            if (ensureIncludedId is not null && items.All(d => d.Id != ensureIncludedId))
             {
-                DictionarySort.Name => items.OrderBy(d => d.Name, NaturalStringComparer.Instance),
-                DictionarySort.NameDesc => items.OrderByDescending(d => d.Name, NaturalStringComparer.Instance),
-                DictionarySort.Size => items.OrderByDescending(d => d.Dictionary.Count)
-                    .ThenBy(d => d.Name, NaturalStringComparer.Instance),
-                DictionarySort.SizeAsc => items.OrderBy(d => d.Dictionary.Count)
-                    .ThenBy(d => d.Name, NaturalStringComparer.Instance),
-                _ => items,
-            };
-            Dictionaries.Clear();
-            foreach (var d in items) Dictionaries.Add(d);
-        }
-        finally { _rebuilding = false; }
+                var target = await _library.GetSummaryAsync(ensureIncludedId, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+                if (target is not null)
+                    items = items.Append(target).ToArray();
+            }
 
-        var reselect = selectedId is null ? null : Dictionaries.FirstOrDefault(d => d.Dictionary.Id == selectedId);
-        if (reselect is not null && _form is not null && _pane == DictionariesPane.Dictionary)
-        {
-            // Same dictionary, new list item: keep the editor (and any unsaved edits) as they are.
-            _selected = reselect;
-            this.RaisePropertyChanged(nameof(Selected));
-        }
-        else if (selectedId is not null && _form is not null && _pane == DictionariesPane.Dictionary
-            && _library.Dictionaries.Any(d => d.Id == selectedId))
-        {
-            // Filtering the list must not discard the open editor or its unsaved keys.
-            _selected = new DictionaryItemViewModel(_library.Dictionaries.First(d => d.Id == selectedId));
-            this.RaisePropertyChanged(nameof(Selected));
-        }
-        else if (!ReferenceEquals(reselect, _selected))
-        {
-            SetSelected(reselect);
-        }
+            _totalInScopeCount = page.TotalInScopeCount;
+            _totalLibraryCount = page.TotalLibraryCount;
 
+            _rebuilding = true;
+            try
+            {
+                Dictionaries.ReplaceAll(items.Select(summary => new DictionaryItemViewModel(summary)));
+            }
+            finally { _rebuilding = false; }
+
+            var reselect = selectedId is null ? null : Dictionaries.FirstOrDefault(d => d.Id == selectedId);
+            if (reselect is not null && _form is not null && _pane == DictionariesPane.Dictionary)
+            {
+                // Same dictionary, new list item: keep the editor (and any unsaved edits) as they are.
+                _selected = reselect;
+                this.RaisePropertyChanged(nameof(Selected));
+            }
+            else if (selectedId is not null && _form is not null && _pane == DictionariesPane.Dictionary
+                && await _library.GetSummaryAsync(selectedId, ct) is { } filteredSummary)
+            {
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+                // Filtering the list must not discard the open editor or its unsaved keys.
+                _selected = new DictionaryItemViewModel(filteredSummary);
+                this.RaisePropertyChanged(nameof(Selected));
+            }
+            else if (!ReferenceEquals(reselect, _selected))
+            {
+                SetSelected(reselect);
+            }
+
+            RaiseListStateProperties();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void RaiseListStateProperties()
+    {
         this.RaisePropertyChanged(nameof(IsEmpty));
         this.RaisePropertyChanged(nameof(NoMatches));
         this.RaisePropertyChanged(nameof(IsFolderEmpty));
@@ -513,19 +807,24 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     /// <summary>The open dictionary's folder; picking another moves it, and the list follows it there.</summary>
     public FolderOption? SelectedDictionaryFolder
     {
-        get => _selected is { } s ? new FolderOption(s.Dictionary.Folder, string.Empty) : null;
+        get => _selected is { } s ? new FolderOption(s.Folder, string.Empty) : null;
         set
         {
-            if (_rebuilding || value is null || _selected is not { } s || s.Dictionary.Folder == value.Path) return;
-            FolderTree.Show(value.Path);
-            _library.MoveToFolder(s.Dictionary, value.Path);
-            Notify(MovedText(s.Name, value.Path));
+            if (_rebuilding || value is null || _selected is not { } s || s.Folder == value.Path || !_library.IsReady) return;
+            RunAsyncOrSyncInTests(() => MoveSelectedDictionaryAsync(s, value.Path));
         }
+    }
+
+    private async Task MoveSelectedDictionaryAsync(DictionaryItemViewModel item, string folder)
+    {
+        await FolderTree.ShowAsync(folder);
+        await _library.MoveToFolderAsync(item.Id, folder);
+        Notify(MovedText(item.Name, folder));
     }
 
     /// <summary>Label of the open dictionary's folder button.</summary>
     public string DictionaryFolderLabel =>
-        _selected is { Dictionary.Folder: { Length: > 0 } folder } ? FolderPath.Name(folder) : Strings.Cards_Folder;
+        _selected is { Folder: { Length: > 0 } folder } ? FolderPath.Name(folder) : Strings.Cards_Folder;
 
     private static string MovedText(string name, string folder) => folder.Length == 0
         ? string.Format(Strings.Cards_MovedOutOfFolder, name)
@@ -535,26 +834,32 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     /// Moves a dictionary to a folder (empty for none). Taking the open one out of the folder shown
     /// closes it, so unsaved edits are asked about first.
     /// </summary>
-    private void MoveDictionary(KeyDictionary dict, string folder)
+    private void MoveDictionary(DictionaryItemViewModel dict, string folder)
     {
-        var name = string.IsNullOrWhiteSpace(dict.Name) ? Strings.Common_NoName : dict.Name;
+        var name = dict.Name;
         void Move()
         {
-            _library.MoveToFolder(dict, folder);
-            Notify(MovedText(name, folder));
+            RunAsyncOrSyncInTests(() => MoveDictionaryCoreAsync(dict.Id, folder, name));
         }
-        if (folder != FolderTree.Location && _selected?.Dictionary.Id == dict.Id) LeaveThen(Move);
+        if (folder != FolderTree.Location && _selected?.Id == dict.Id) LeaveThen(Move);
         else Move();
+    }
+
+    private async Task MoveDictionaryCoreAsync(string id, string folder, string name)
+    {
+        if (!_library.IsReady) return;
+        await _library.MoveToFolderAsync(id, folder);
+        Notify(MovedText(name, folder));
     }
 
     // Dictionaries are dropped onto a folder (its row in the navigation pane, its tile), or onto Dictionaries
     // to take them out of theirs.
     bool IDropOutList.CanDropOut(object item, object target) =>
-        item is DictionaryItemViewModel d && TargetFolder(target) is { } folder && d.Dictionary.Folder != folder;
+        item is DictionaryItemViewModel d && TargetFolder(target) is { } folder && d.Folder != folder;
 
     void IDropOutList.DropOut(object item, object target)
     {
-        if (item is DictionaryItemViewModel d && TargetFolder(target) is { } folder) MoveDictionary(d.Dictionary, folder);
+        if (item is DictionaryItemViewModel d && TargetFolder(target) is { } folder) MoveDictionary(d, folder);
     }
 
     private string? TargetFolder(object target) => target switch
@@ -564,7 +869,11 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         _ => null,
     };
 
-    private void SelectById(string id) => SetSelected(Dictionaries.FirstOrDefault(d => d.Dictionary.Id == id));
+    private async Task SelectByIdAsync(string id)
+    {
+        await RebuildAsync();
+        SetSelected(Dictionaries.FirstOrDefault(d => d.Id == id));
+    }
 
     /// <summary>The saved dictionary open in the editor; picking another one with unsaved edits asks first.</summary>
     public DictionaryItemViewModel? Selected
@@ -592,20 +901,44 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     private void SetSelected(DictionaryItemViewModel? value)
     {
         if (ReferenceEquals(value, _selected)) return;
+        _openSelectionCts?.Cancel();
+        _openSelectionCts?.Dispose();
+        _openSelectionCts = null;
+
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
         this.RaisePropertyChanged(nameof(SelectedDictionaryFolder));
         this.RaisePropertyChanged(nameof(DictionaryFolderLabel));
         IsConfirmingDelete = false;
         if (value is not null)
         {
-            Form = new DictionaryEditorViewModel(value.Dictionary);
-            Pane = DictionariesPane.Dictionary;
+            if (value.LoadedDictionary is { } loaded)
+            {
+                Form = new DictionaryEditorViewModel(loaded);
+                Pane = DictionariesPane.Dictionary;
+                return;
+            }
+            var cts = _openSelectionCts = new CancellationTokenSource();
+            RunAsyncOrSyncInTests(() => OpenSelectedSummaryAsync(value, cts.Token));
+            return;
         }
-        else if (_pane == DictionariesPane.Dictionary)
+        if (_pane == DictionariesPane.Dictionary)
         {
             Form = null;
             Pane = DictionariesPane.None;
         }
+    }
+
+    private async Task OpenSelectedSummaryAsync(DictionaryItemViewModel row, CancellationToken ct)
+    {
+        try
+        {
+            var firstPage = await _library.GetKeysPageAsync(row.Id, 0, DictionaryEditorViewModel.DefaultPageSize, ct);
+            var latestSummary = await _library.GetSummaryAsync(row.Id, ct) ?? row.DictionarySummary;
+            if (ct.IsCancellationRequested || !ReferenceEquals(_selected, row)) return;
+            Form = new DictionaryEditorViewModel(latestSummary, _library, firstPage);
+            Pane = DictionariesPane.Dictionary;
+        }
+        catch (OperationCanceledException) { }
     }
 
     private void ClosePane()
@@ -731,12 +1064,13 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             {
                 throw new InvalidOperationException(string.Format(Strings.Dictionaries_DlFailed, item.FileName, ex.Message), ex);
             }
+            var freeName = _library.IsReady ? await _library.FreeNameAsync(dict.Name) : dict.Name;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 // Only while the downloads are still shown: going elsewhere meanwhile drops it.
                 if (_pane != DictionariesPane.Download) return;
                 dict.Folder = FolderTree.Location;
-                dict.Name = _library.FreeName(dict.Name);
+                dict.Name = freeName;
                 OpenNew(dict, null);
                 _newFromDownload = true;
                 this.RaisePropertyChanged(nameof(EditorBackTip));
@@ -757,12 +1091,18 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     /// <summary>The new dictionary was downloaded: dropping it returns to the downloads.</summary>
     private bool _newFromDownload;
 
-    private void BeginNew() => OpenNew(new KeyDictionary
+    private async Task BeginNewAsync()
     {
-        Name = _library.FreeName(Strings.Dictionaries_NewDictionary),
-        Folder = FolderTree.Location,
-        KeyLength = _keyLengthFilter.Length == 0 ? 6 : _keyLengthFilter.Length,
-    }, null);
+        var name = _library.IsReady
+            ? await _library.FreeNameAsync(Strings.Dictionaries_NewDictionary)
+            : Strings.Dictionaries_NewDictionary;
+        OpenNew(new KeyDictionary
+        {
+            Name = name,
+            Folder = FolderTree.Location,
+            KeyLength = _keyLengthFilter.Length == 0 ? 6 : _keyLengthFilter.Length,
+        }, null);
+    }
 
     /// <param name="source">Where it came from, under its name; none for one typed by hand.</param>
     private void OpenNew(KeyDictionary dict, string? source)
@@ -834,25 +1174,47 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     // ---- Save / actions ---------------------------------------------------
 
     /// <returns>False when the dictionary could not be saved (it stays open).</returns>
-    private bool Save()
+    private async Task<bool> SaveAsync()
     {
         if (IsKnownKeys)
         {
             ClearSaveError();
-            try { KnownEditor.Save(); return true; }
+            try { await KnownEditor.SaveAsync(); return true; }
             catch (Exception ex) { ReportSaveError(string.Format(Strings.Common_CouldNotSave, ex.Message)); return false; }
         }
-        if (_form is not { } form) return false;
+        if (_form is not { } form || !_library.IsReady) return false;
         ClearSaveError();
+
+        var isNew = _pane == DictionariesPane.New;
+        if (!isNew && form.IsPaged)
+        {
+            try
+            {
+                await form.SavePagedAsync(_library);
+            }
+            catch (FormatException ex) { ReportSaveError(ex.Message); return false; }
+            catch (Exception ex) { ReportSaveError(string.Format(Strings.Common_CouldNotSave, ex.Message)); return false; }
+
+            var freshSummary = await _library.GetSummaryAsync(form.Id);
+            if (freshSummary is not null)
+            {
+                var firstPage = await _library.GetKeysPageAsync(freshSummary.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
+                _selected = Dictionaries.FirstOrDefault(item => item.Id == freshSummary.Id)
+                    ?? new DictionaryItemViewModel(freshSummary);
+                this.RaisePropertyChanged(nameof(Selected));
+                Form = new DictionaryEditorViewModel(freshSummary, _library, firstPage);
+            }
+            return true;
+        }
+
         KeyDictionary dict;
         try { dict = form.Build(); }
         catch (FormatException ex) { ReportSaveError(ex.Message); return false; }
 
-        var isNew = _pane == DictionariesPane.New;
         if (isNew) dict.Folder = FolderTree.Location;
         try
         {
-            if (isNew) _library.Add(dict); else _library.Update(dict);
+            if (isNew) await _library.AddAsync(dict); else await _library.UpdateAsync(dict);
         }
         catch (Exception ex) { ReportSaveError(string.Format(Strings.Common_CouldNotSave, ex.Message)); return false; }
 
@@ -863,47 +1225,52 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             if (!new DictionaryItemViewModel(dict).Matches(_filter)) Filter = null;
             Pane = DictionariesPane.None;
             Form = null;
-            SelectById(dict.Id);
+            await SelectByIdAsync(dict.Id);
             return true;
         }
 
         // Fresh editor so the saved state becomes the new baseline.
-        // The library's Changed callback may still be queued on the UI dispatcher.
-        _selected = Dictionaries.FirstOrDefault(item => ReferenceEquals(item.Dictionary, dict))
+        _selected = Dictionaries.FirstOrDefault(item => item.Id == dict.Id)
             ?? new DictionaryItemViewModel(dict);
         this.RaisePropertyChanged(nameof(Selected));
         Form = new DictionaryEditorViewModel(dict);
         return true;
     }
 
-    private void Discard()
+    private async Task DiscardAsync()
     {
         ClearSaveError();
-        if (IsKnownKeys) { KnownEditor.Reset(); return; }
-        if (_selected is { } s) Form = new DictionaryEditorViewModel(s.Dictionary);
+        if (IsKnownKeys) { await KnownEditor.ResetAsync(); return; }
+        if (_selected is not { } s) return;
+        if (s.LoadedDictionary is { } loaded)
+            Form = new DictionaryEditorViewModel(loaded);
+        else if (_library.IsReady)
+        {
+            var firstPage = await _library.GetKeysPageAsync(s.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
+            var summary = await _library.GetSummaryAsync(s.Id) ?? s.DictionarySummary;
+            Form = new DictionaryEditorViewModel(summary, _library, firstPage);
+        }
     }
 
-    /// <summary>The open dictionary as edited (throws with a user-facing message when incomplete).</summary>
-    private KeyDictionary? ActionDictionary() => _form?.Build();
-
-    private void Duplicate()
+    private async Task DuplicateAsync()
     {
-        KeyDictionary? dict;
-        try { dict = ActionDictionary(); }
+        if (_form is not { } form || !_library.IsReady) return;
+        KeyDictionary dict;
+        try { dict = await form.BuildFullAsync(_library); }
         catch (FormatException ex) { ReportError(ex.Message); return; }
-        if (dict is null) return;
         // The copy takes the unsaved edits; the original stays as last saved.
         var copy = dict.Clone();
-        copy.Name = _library.FreeName(dict.Name);
-        _library.Add(copy);
-        SelectById(copy.Id);
+        copy.Name = await _library.FreeNameAsync(dict.Name);
+        await _library.AddAsync(copy);
+        await SelectByIdAsync(copy.Id);
     }
 
-    private void ConfirmDelete()
+    private async Task ConfirmDeleteAsync()
     {
-        if (_selected is not { } s) return;
+        if (_selected is not { } s || !_library.IsReady) return;
+        var id = s.Id;
         SetSelected(null);
-        _library.Remove(s.Dictionary);
+        await _library.RemoveAsync(id);
     }
 
     private Task ImportAsync() => RunAsync(async () =>
@@ -912,7 +1279,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         if (picked is not { } file) return;
 
         var dicts = ParseImportedDictionaries(file.Name, file.Data);
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyImportedDictionaries(file.Name, dicts));
+        await ApplyImportedDictionariesAsync(file.Name, dicts);
     });
 
     internal static IReadOnlyList<KeyDictionary> ParseImportedDictionaries(string fileName, byte[] data)
@@ -951,13 +1318,16 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         return nonEmpty;
     }
 
-    internal void ApplyImportedDictionaries(string fileName, IReadOnlyList<KeyDictionary> dicts)
+    internal void ApplyImportedDictionaries(string fileName, IReadOnlyList<KeyDictionary> dicts) =>
+        RunAsyncOrSyncInTests(() => ApplyImportedDictionariesAsync(fileName, dicts));
+
+    internal async Task ApplyImportedDictionariesAsync(string fileName, IReadOnlyList<KeyDictionary> dicts)
     {
         var target = FolderTree.Location;
         if (dicts.Count == 1)
         {
             var dict = dicts[0];
-            dict.Name = _library.FreeName(dict.Name);
+            if (_library.IsReady) dict.Name = await _library.FreeNameAsync(dict.Name);
             dict.Folder = target;
             // Reviewed (name, color, keys) before it is saved, like a new one.
             OpenNew(dict, string.Format(Strings.Common_ImportedFrom, fileName));
@@ -966,15 +1336,16 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         if (target.Length > 0)
             foreach (var d in dicts)
                 d.Folder = FolderPath.Combine(target, FolderPath.Normalize(d.Folder));
-        _library.EnsureUniqueNames(dicts);
-        _library.AddRange(dicts);
-        SelectById(dicts[^1].Id);
+        await _library.EnsureUniqueNamesAsync(dicts);
+        await _library.AddRangeAsync(dicts);
+        await SelectByIdAsync(dicts[^1].Id);
         Notify(string.Format(Strings.Common_ImportedFrom, fileName));
     }
 
     private Task ExportAsync() => RunAsync(async () =>
     {
-        if (ActionDictionary() is not { } dict) return;
+        if (_form is not { } form) return;
+        var dict = await form.BuildFullAsync(_library);
         var safe = string.Concat(dict.Name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         var data = Encoding.UTF8.GetBytes(dict.ToText());
         var name = await StorageService.SaveAsync(Strings.Dictionaries_ExportTitle, $"{safe}.dic", data, "dic");

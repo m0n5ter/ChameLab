@@ -78,7 +78,10 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     private readonly object _lock = new();
     private readonly SyncStorage _storage;
     private readonly IKeyValueStore _store;
+    private readonly CardLibrary _cards;
+    private readonly DictionaryLibrary _dictionaries;
     private readonly ISyncedLibrary[] _sources;
+    private readonly SemaphoreSlim _librarySyncGate = new(1, 1);
     private LibrarySync[] _libraries;
     private readonly ConcurrentDictionary<string, SessionEntry> _sessions = new();
     private readonly Dictionary<string, DateTimeOffset> _lastSeen = new();
@@ -99,21 +102,26 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     private bool _applying;
     private bool _joining;
     private int _materializePending;
+    private readonly object _syncOwner = new();
+    private volatile bool _disposed;
     private TaskCompletionSource? _caughtUp;
     private Dictionary<string, long>? _catchUpTo;
 
     public SyncService(IKeyValueStore store, CardLibrary cards, DictionaryLibrary dictionaries)
-        : this(store, cards, dictionaries, reconcileOnCurrentThread: false)
+        : this(store, cards, dictionaries, reconcileOnCurrentThread: false, skipReconcile: false)
     {
     }
 
     internal SyncService(IKeyValueStore store, CardLibrary cards, DictionaryLibrary dictionaries,
-        bool reconcileOnCurrentThread)
+        bool reconcileOnCurrentThread, bool skipReconcile = false)
     {
         _store = store;
+        _cards = cards;
+        _dictionaries = dictionaries;
         _storage = new SyncStorage(store);
         _sources = [new CardLibrarySync(cards), new DictionaryLibrarySync(dictionaries)];
         _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
+        cards.Store.ActiveSyncToken = _syncOwner;
         foreach (var source in _sources) source.Changed += OnLibraryChanged;
         LoadLastSeen();
         try
@@ -132,13 +140,24 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _doc = null;
         }
         Status = _device is null ? SyncStatus.Off : SyncStatus.Paused;
-        if (_doc is not null)
+        if (_doc is not null && !skipReconcile)
         {
-            // The app loads a private library before handing it to the UI. Finish the startup
-            // reconciliation there, before the library can be edited or sync starts connecting.
             if (reconcileOnCurrentThread) Capture(CaptureMode.Startup, materialize: true);
             else Ui(() => Capture(CaptureMode.Startup, materialize: true));
         }
+    }
+
+    internal static async Task<SyncService> CreateAndReconcileAsync(
+        IKeyValueStore store,
+        CardLibrary cards,
+        DictionaryLibrary dictionaries,
+        CancellationToken ct = default)
+    {
+        await cards.Store.WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var service = new SyncService(store, cards, dictionaries, reconcileOnCurrentThread: false, skipReconcile: true);
+        if (service._doc is not null)
+            await service.ReconcileStartupAsync(ct).ConfigureAwait(false);
+        return service;
     }
 
     /// <summary>Raised on the UI thread when the status, the devices or the connections change.</summary>
@@ -223,6 +242,16 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     /// <summary>Starts a group with this device and its library.</summary>
     public void CreateGroup(string name)
     {
+        if (OperatingSystem.IsBrowser())
+        {
+            _ = CreateGroupAsync(name);
+            return;
+        }
+        CreateGroupAsync(name).GetAwaiter().GetResult();
+    }
+
+    public async Task CreateGroupAsync(string name, CancellationToken ct = default)
+    {
         if (_device is not null) throw new InvalidOperationException(Strings.Sync_AlreadyInGroup);
         var device = new DeviceIdentity(SyncCrypto.B64(SyncCrypto.Random(16)), Clean(name), KeyPair.Generate());
         var doc = new SyncDocument(device.Id);
@@ -238,7 +267,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _knownRooms.Clear();
             _peerRooms.Clear();
         }
-        Capture(CaptureMode.Normal, materialize: false);
+        await CaptureAndPushAsync(CaptureMode.Normal, materialize: false, ct).ConfigureAwait(false);
         lock (_lock) _storage.SaveSnapshot(doc);
         Start();
     }
@@ -384,7 +413,13 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         await Task.CompletedTask;
     }
 
-    public async ValueTask DisposeAsync() => await StopAsync();
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        foreach (var source in _sources) source.Changed -= OnLibraryChanged;
+        await StopAsync();
+    }
 
     private string? RoomSecret()
     {
@@ -883,26 +918,104 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
 
     private void OnLibraryChanged()
     {
+        if (_disposed || !ReferenceEquals(_cards.Store.ActiveSyncToken, _syncOwner)) return;
         if (_applying || _joining || _doc is null) return;
-        Capture(CaptureMode.Normal, materialize: false);
+        if (OperatingSystem.IsBrowser())
+            _ = CaptureAndPushAsync(CaptureMode.Normal, materialize: false);
+        else
+            Capture(CaptureMode.Normal, materialize: false);
+    }
+
+    private async Task ReconcileStartupAsync(CancellationToken ct = default)
+    {
+        if (_doc is null) return;
+        var (libRev, confRev, matVec) = await _cards.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
+        string docVecJson;
+        lock (_lock) docVecJson = SyncDocument.VectorJson(_doc.Vector).ToJsonString();
+
+        if (libRev == confRev && string.Equals(matVec, docVecJson, StringComparison.Ordinal))
+        {
+            lock (_lock)
+            {
+                foreach (var lib in _libraries)
+                    lib.FastInitializeFromDocument(_doc, confRev);
+            }
+            return;
+        }
+        await CaptureAndPushAsync(CaptureMode.Startup, materialize: true, ct).ConfigureAwait(false);
     }
 
     /// <summary>Records local edits as operations, saves them, sends them; then optionally shows the merged state.</summary>
     private void Capture(CaptureMode mode, bool materialize)
     {
-        List<SyncOp> ops;
-        lock (_lock)
+        if (OperatingSystem.IsBrowser())
+        {
+            _ = CaptureAndPushAsync(mode, materialize);
+            return;
+        }
+        CaptureAndPushAsync(mode, materialize).GetAwaiter().GetResult();
+    }
+
+    private async Task CaptureAndPushAsync(CaptureMode mode, bool materialize, CancellationToken ct = default)
+    {
+        await _librarySyncGate.WaitAsync(ct).ConfigureAwait(false);
+        var ops = new List<SyncOp>();
+        long revAfterCapture = 0;
+        string? vecJson = null;
+        try
         {
             if (_doc is null) return;
-            ops = _libraries.SelectMany(l => l.Capture(_doc, mode)).ToList();
-            _storage.Append(ops);
-            Compact();
+            var (libRev, _, _) = await _cards.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
+            revAfterCapture = libRev;
+
+            foreach (var library in _libraries)
+            {
+                var libOps = await library.CaptureAsync(_doc, mode, action =>
+                {
+                    lock (_lock) return _doc is null ? new List<SyncOp>() : action(_doc);
+                }, ct).ConfigureAwait(false);
+                ops.AddRange(libOps);
+            }
+
+            lock (_lock)
+            {
+                if (_doc is null) return;
+                _storage.Append(ops);
+                Compact();
+                if (!materialize)
+                    vecJson = SyncDocument.VectorJson(_doc.Vector).ToJsonString();
+            }
+
             if (materialize)
             {
                 _applying = true;
-                try { foreach (var library in _libraries) library.Materialize(_doc); }
+                try
+                {
+                    foreach (var library in _libraries)
+                    {
+                        await library.MaterializeAsync(_doc, build =>
+                        {
+                            lock (_lock) return build(_doc!);
+                        }, ct).ConfigureAwait(false);
+                    }
+                }
                 finally { _applying = false; }
+
+                var (postRev, _, _) = await _cards.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
+                revAfterCapture = postRev;
+                lock (_lock)
+                {
+                    if (_doc is not null)
+                        vecJson = SyncDocument.VectorJson(_doc.Vector).ToJsonString();
+                }
             }
+
+            if (vecJson is not null)
+                await _cards.Store.ConfirmSyncRevisionAsync(revAfterCapture, vecJson, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _librarySyncGate.Release();
         }
         if (ops.Count > 0) PushAll();
         if (materialize) RaiseChanged();
@@ -914,7 +1027,10 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         Ui(() =>
         {
             Interlocked.Exchange(ref _materializePending, 0);
-            Capture(CaptureMode.Normal, materialize: true);
+            if (OperatingSystem.IsBrowser())
+                _ = CaptureAndPushAsync(CaptureMode.Normal, materialize: true);
+            else
+                Capture(CaptureMode.Normal, materialize: true);
         });
     }
 
@@ -1120,13 +1236,13 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             {
                 if (Interlocked.CompareExchange(ref finalization, 2, 0) == 0) done.TrySetCanceled(ct);
             });
-            Ui(() =>
+            Ui(async () =>
             {
                 if (Interlocked.CompareExchange(ref finalization, 1, 0) != 0) return;
                 try
                 {
                     lock (_lock) _joining = false;
-                    Capture(CaptureMode.Joining, materialize: true);
+                    await CaptureAndPushAsync(CaptureMode.Joining, materialize: true).ConfigureAwait(false);
                     lock (_lock) _storage.SaveSnapshot(_doc!);
                     done.TrySetResult();
                 }

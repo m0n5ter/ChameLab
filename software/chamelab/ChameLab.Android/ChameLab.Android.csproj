@@ -46,5 +46,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ChameLab\ChameLab.csproj" />
+    <ProjectReference Include="..\ChameLab.Sqlite\ChameLab.Sqlite.csproj" />
   </ItemGroup>
 </Project>

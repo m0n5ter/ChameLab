@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using ChameLab.Services;
+using ChameLab.Services.Sqlite;
 using ReactiveUI;
 using ChameLab.Localization;
 
@@ -56,7 +57,15 @@ public sealed class MainViewModel : ViewModelBase
                 (page, picking) => !(ReferenceEquals(page, Dictionaries) && picking)));
 
         // Page titles are read again by the rebuilt views; the header text is kept here.
-        LocalizationService.LanguageChanged += UpdateDeviceSummary;
+        LocalizationService.LanguageChanged += () =>
+        {
+            UpdateDeviceSummary();
+            RaiseLibraryStateChanged();
+        };
+
+        RetryLibraryCommand = ReactiveCommand.CreateFromTask(RetryLibraryAsync);
+        ExportLegacyBackupCommand = ReactiveCommand.CreateFromTask(ExportLegacyBackupAsync);
+        AppServices.LibraryStore.StateChanged += OnLibraryStateChanged;
 
         Slots.OpenCardRequested += card => _ = OpenCardAsync(card.Id);
         Tools.PropertyChanged += (_, e) =>
@@ -481,5 +490,58 @@ public sealed class MainViewModel : ViewModelBase
         DeviceSummary = !IsConnected ? Strings.Main_NotConnected
             : info is null ? Strings.Main_Connected
             : string.Format(Strings.Main_DeviceSummary, info.ModelName, info.FullFirmwareVersion);
+    }
+
+    public ICommand RetryLibraryCommand { get; }
+    public ICommand ExportLegacyBackupCommand { get; }
+
+    public LibraryStoreState LibraryState => AppServices.LibraryStore.State;
+    public bool IsLibraryBusy => LibraryState is LibraryStoreState.Opening or LibraryStoreState.Migrating;
+    public bool IsLibraryError => LibraryState == LibraryStoreState.Error;
+    public bool IsLibraryBannerVisible => IsLibraryBusy || IsLibraryError;
+    public bool CanExportLegacyBackup => IsLibraryError && AppServices.ExportLegacyBackup is not null && StorageService.CanSave;
+
+    public string LibraryStatusText => LibraryState switch
+    {
+        LibraryStoreState.Opening => Strings.Library_Opening,
+        LibraryStoreState.Migrating => Strings.Library_Migrating,
+        LibraryStoreState.Error => AppServices.LibraryStore.ErrorCode switch
+        {
+            LibraryDatabaseErrorCode.LockedByOtherTab => Strings.Library_LockedByOtherTab,
+            LibraryDatabaseErrorCode.StorageUnavailable => Strings.Library_StorageUnavailable,
+            LibraryDatabaseErrorCode.QuotaExceeded => Strings.Library_QuotaExceeded,
+            _ => AppServices.LibraryStore.ErrorMessage ?? Strings.Common_Error,
+        },
+        _ => string.Empty,
+    };
+
+    private void OnLibraryStateChanged() =>
+        Avalonia.Threading.Dispatcher.UIThread.Post(RaiseLibraryStateChanged);
+
+    private void RaiseLibraryStateChanged()
+    {
+        this.RaisePropertyChanged(nameof(LibraryState));
+        this.RaisePropertyChanged(nameof(IsLibraryBusy));
+        this.RaisePropertyChanged(nameof(IsLibraryError));
+        this.RaisePropertyChanged(nameof(IsLibraryBannerVisible));
+        this.RaisePropertyChanged(nameof(CanExportLegacyBackup));
+        this.RaisePropertyChanged(nameof(LibraryStatusText));
+    }
+
+    private static Task RetryLibraryAsync() => AppServices.RetryLibrariesAsync();
+
+    private async Task ExportLegacyBackupAsync()
+    {
+        if (AppServices.ExportLegacyBackup is not { } export) return;
+        try
+        {
+            var data = export();
+            var name = await StorageService.SaveAsync(Strings.Library_ExportRawData, "chamelab-legacy-backup.json", data, "json");
+            if (name is not null) DiagnosticLog.Record("Exported legacy raw browser backup");
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record($"Legacy raw export failed: {ex.Message}");
+        }
     }
 }

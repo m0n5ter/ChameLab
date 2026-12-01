@@ -642,7 +642,8 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
             if (unique.ContainsKey(identity)) continue;
 
             var keyBytes = Convert.FromHexString(normalized);
-            _dictionaries.KnownKeys.RememberPosition(card.Uid, sector, log.KeyType, keyBytes, card.Tag);
+            if (_dictionaries.IsReady)
+                await _dictionaries.KnownKeys.RememberPositionAsync(card.Uid, sector, log.KeyType, keyBytes, card.Tag);
             unique[identity] = new Mfkey32RecoveredKeyViewModel(sector, log.KeyType, keyBytes);
         }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -57,7 +58,8 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     public string CountLabel => $"{Cards.Count} / 8";
     public bool CanAdd => !HasCards || (_supportsCycle && Cards.Count < 8 && CanCycle(Cards[0].Card));
     public bool IsDirty => !Cards.Select(c => Key(c.Card)).SequenceEqual(_saved.Select(Key));
-    private static string Key(CardSave card) => $"{(int)ChameleonClient.SlotTypeFor(card.Tag)}:{Convert.ToHexString(card.Uid)}";
+    private static string Key(CardSave card) => Key(card.Tag, card.Uid);
+    private static string Key(TagSpecificType tag, byte[] uid) => $"{(int)ChameleonClient.SlotTypeFor(tag)}:{Convert.ToHexString(uid)}";
 
     public void Load(bool supportsCycle, LfCardCycle cycle)
     {
@@ -74,11 +76,16 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     public static string DefaultName(LfCycleCard card) => $"{card.Type.DisplayName()} {Convert.ToHexString(card.Id)}";
 
     // Cards of any emulated LF type can be mixed in one cycle.
-    private static bool CanCycle(CardSave card) => ToCycleCard(card).IsValid;
+    private static bool CanCycle(CardSave card) => CanCycle(card.Tag, card.Uid);
+    private static bool CanCycle(TagSpecificType tag, byte[] uid) => new LfCycleCard(ChameleonClient.SlotTypeFor(tag), uid.ToArray()).IsValid;
     private static LfCycleCard ToCycleCard(CardSave card) => new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray());
 
-    public bool CanChoose(CardSave card) => CanAdd && card.Sense == TagSenseType.Lf &&
-        (!HasCards || CanCycle(card)) && Cards.All(row => Key(row.Card) != Key(card));
+    public bool CanChoose(CardSave card) => CanChoose(card.Sense, card.Tag, card.Uid);
+
+    public bool CanChoose(CardSummary card) => CanChoose(card.Sense, card.Tag, card.Uid);
+
+    private bool CanChoose(TagSenseType sense, TagSpecificType tag, byte[] uid) => CanAdd && sense == TagSenseType.Lf &&
+        (!HasCards || CanCycle(tag, uid)) && Cards.All(row => Key(row.Card) != Key(tag, uid));
 
     public void Add(CardSave card)
     {
@@ -196,14 +203,15 @@ public sealed class LfSlotCardViewModel : ViewModelBase
         _item = new CardItemViewModel(card);
         OpenCommand = ReactiveCommand.Create(() => { if (_match is { } match) open(match); });
         RemoveCommand = ReactiveCommand.Create(() => remove(this));
-        SaveCommand = ReactiveCommand.Create(() =>
+        SaveCommand = AsyncCommand(async () =>
         {
+            if (!_library.IsReady) return;
             var copy = Card.Clone();
-            copy.Name = _library.FreeName(copy.Name);
+            copy.Name = await _library.FreeNameAsync(copy.Name);
             var folder = saveFolder?.Invoke();
-            copy.Folder = string.IsNullOrEmpty(folder) ? string.Empty : _library.FindFolder(folder) ?? string.Empty;
-            _library.Add(copy);
-            Refresh();
+            copy.Folder = string.IsNullOrEmpty(folder) ? string.Empty : await _library.FindFolderAsync(folder) ?? string.Empty;
+            await _library.AddAsync(copy);
+            await RefreshAsync();
         });
         Refresh();
     }
@@ -215,9 +223,13 @@ public sealed class LfSlotCardViewModel : ViewModelBase
     public ICommand RemoveCommand { get; }
     public ICommand SaveCommand { get; }
 
-    public void Refresh()
+    public void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
+
+    public async Task RefreshAsync()
     {
-        _match = _library.FindMatch(Card, preferredId: Card.Id, preferredName: Card.Name);
+        _match = _library.IsReady
+            ? await _library.FindMatchAsync(Card, preferredId: Card.Id, preferredName: Card.Name)
+            : null;
         _item = new CardItemViewModel(_match ?? Card);
         this.RaisePropertyChanged(nameof(Item));
         this.RaisePropertyChanged(nameof(HasMatch));

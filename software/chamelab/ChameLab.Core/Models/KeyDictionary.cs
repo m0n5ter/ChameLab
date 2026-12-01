@@ -29,6 +29,9 @@ public sealed class KeyDictionary
     public const int MaxKeyLength = 16;
     private int _keyLength = 6;
 
+    /// <summary>The length configured for this dictionary when it has no keys.</summary>
+    internal int EmptyKeyLength => _keyLength;
+
     // Retained for callers and older JSON; length is the source of truth.
     public KeyDictionaryType Type
     {

@@ -311,11 +311,25 @@
       </SplitView.Pane>
 
       <SplitView.Content>
-        <Grid RowDefinitions="*,Auto">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <!-- Non-blocking SQLite store error banner while the app shell remains usable. -->
+          <Border Grid.Row="0" Classes="banner error" Margin="16,10,16,0" Padding="12,8"
+                  IsVisible="{Binding IsLibraryError}">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+              <PathIcon Grid.Column="0" Classes="state" Width="18" Height="18" VerticalAlignment="Center"
+                        Data="{StaticResource Icon.error}" />
+              <TextBlock Grid.Column="1" Text="{Binding LibraryStatusText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="{x:Static loc:Strings.Library_ExportRawData}"
+                      IsVisible="{Binding CanExportLegacyBackup}" Command="{Binding ExportLegacyBackupCommand}" />
+              <Button Grid.Column="3" Classes="accent" Content="{x:Static loc:Strings.Main_Retry}"
+                      Command="{Binding RetryLibraryCommand}" />
+            </Grid>
+          </Border>
+
           <!-- The page's last failure: under the page, which ends above it, so it never covers controls
                and the top of the page stays put. It goes when dismissed, when the page starts another
                operation or when the page is left. -->
-          <Border Grid.Row="1" Classes="banner error" Margin="16,0,16,12"
+          <Border Grid.Row="2" Classes="banner error" Margin="16,0,16,12"
                   IsVisible="{Binding CurrentPage.Error, Converter={x:Static ObjectConverters.IsNotNull}}">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
               <PathIcon Grid.Column="0" Classes="state" Width="18" Height="18" Margin="0,0,10,0"
@@ -335,24 +349,43 @@
 
           <!-- Pages are built ahead and stay built: switching tabs only flips which one is visible.
                Gets the "short" class on short windows, so pages can tighten up. -->
-          <c:PageHost Grid.Row="0" Page="{Binding CurrentPage}" Preload="{Binding NavPages}" />
+          <c:PageHost Grid.Row="1" Page="{Binding CurrentPage}" Preload="{Binding NavPages}" />
 
           <!-- Thin activity bar while the current page talks to the device. -->
-          <ProgressBar Grid.Row="0" VerticalAlignment="Top" IsIndeterminate="True" Height="3" MinHeight="3"
+          <ProgressBar Grid.Row="1" VerticalAlignment="Top" IsIndeterminate="True" Height="3" MinHeight="3"
                        CornerRadius="0" Foreground="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" Background="Transparent"
                        IsVisible="{Binding CurrentPage.HasActivity}" />
 
-          <!-- A passing confirmation at the top of the page: clears itself, and clicks go through it. -->
-          <Border Grid.Row="0" Classes="notice" VerticalAlignment="Top" HorizontalAlignment="Center"
-                  Margin="16,10,16,0" MaxWidth="520" IsHitTestVisible="False"
-                  Classes.on="{Binding CurrentPage.Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-              <PathIcon Grid.Column="0" Classes="state" Width="16" Height="16" VerticalAlignment="Center" Data="{StaticResource Icon.success}" />
-              <c:Marquee Grid.Column="1" VerticalAlignment="Center" Speed="80" Pause="0:0:0.5">
-                <TextBlock Text="{Binding CurrentPage.Notice}" VerticalAlignment="Center" />
-              </c:Marquee>
-            </Grid>
-          </Border>
+          <!-- Floating status/confirmation pills at the top of the page; clicks go through them. -->
+          <StackPanel Grid.Row="1" VerticalAlignment="Top" HorizontalAlignment="Center"
+                      Margin="16,10,16,0" Spacing="6" IsHitTestVisible="False">
+            <Border Classes="notice info" HorizontalAlignment="Center" MaxWidth="520"
+                    Classes.on="{Binding IsLibraryBusy}">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Panel Grid.Column="0" Width="16" Height="16" VerticalAlignment="Center">
+                  <Ellipse Classes="spinner-track" StrokeThickness="2" />
+                  <Arc Classes="spinner" StartAngle="0" SweepAngle="110" StrokeThickness="2" StrokeLineCap="Round">
+                    <Arc.RenderTransform>
+                      <RotateTransform />
+                    </Arc.RenderTransform>
+                  </Arc>
+                </Panel>
+                <TextBlock Grid.Column="1" Text="{Binding LibraryStatusText}"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+              </Grid>
+            </Border>
+
+            <!-- A passing confirmation at the top of the page: clears itself, and clicks go through it. -->
+            <Border Classes="notice" HorizontalAlignment="Center" MaxWidth="520"
+                    Classes.on="{Binding CurrentPage.Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <PathIcon Grid.Column="0" Classes="state" Width="16" Height="16" VerticalAlignment="Center" Data="{StaticResource Icon.success}" />
+                <c:Marquee Grid.Column="1" VerticalAlignment="Center" Speed="80" Pause="0:0:0.5">
+                  <TextBlock Text="{Binding CurrentPage.Notice}" VerticalAlignment="Center" />
+                </c:Marquee>
+              </Grid>
+            </Border>
+          </StackPanel>
         </Grid>
       </SplitView.Content>
     </SplitView>

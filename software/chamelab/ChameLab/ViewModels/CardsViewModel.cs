@@ -8,7 +8,9 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Avalonia;
 using ChameLab.Behaviors;
+using ChameLab.Collections;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
@@ -77,6 +79,20 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private CardSort _sort = LoadSort();
     private bool _isConnected;
     private IReadOnlyList<SlotInfo> _slotInfos = Array.Empty<SlotInfo>();
+    private CardSave? _openedCard;
+    private string? _pendingOpenCardId;
+    private int _totalInScopeCount;
+    private int _totalLibraryCount;
+    private int _rebuildGeneration;
+    private CancellationTokenSource? _rebuildCts;
+    private CancellationTokenSource? _openSelectionCts;
+    private CancellationTokenSource? _scanMatchesCts;
+    private CancellationTokenSource? _keySourcesCts;
+    private CancellationTokenSource? _keyTargetsCts;
+    private bool _pendingRebuild;
+    private bool _pendingKeyRebuild;
+
+    internal Task PendingRefresh { get; private set; } = Task.CompletedTask;
 
     // Add-a-card state
     private MifareDump? _classicDump;
@@ -136,7 +152,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         _device = device;
         _library = library;
         _dictionaries = dictionaries;
-        ContinuousScan = new ContinuousScanViewModel(device, FindScanMatch, ReportError);
+        ContinuousScan = ContinuousScanViewModel.CreateAsync(device, FindScanMatchAsync, ReportError);
         FolderTree = new FolderBrowser(library, "cardFoldersExpanded", () => Strings.Nav_Cards,
             n => Loc.Plural(Strings.Plural_Cards, n),
             (n, name, to) => Loc.Plural(Strings.Plural_DeletedFolderCards, n, name, to),
@@ -177,7 +193,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         AddCommand = ReactiveCommand.Create(() => LeaveThen(BeginAdd),
             this.WhenAnyValue(x => x.IsPickingSource).Select(picking => !picking));
         CloseCommand = ReactiveCommand.Create(() => LeaveThen(ClosePane));
-        SaveAndLeaveCommand = ReactiveCommand.Create(() => ResolveLeave(run: Save()));
+        SaveAndLeaveCommand = AsyncCommand(async () => ResolveLeave(run: await SaveAsync()));
         DiscardAndLeaveCommand = ReactiveCommand.Create(() => ResolveLeave(run: true));
         StayCommand = ReactiveCommand.Create(() => ResolveLeave(run: false));
 
@@ -230,22 +246,22 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         InitQr();
         InitSync();
         ImportCommand = ReactiveCommand.CreateFromTask(ImportAsync);
-        ManualCommand = ReactiveCommand.Create(BeginManual);
+        ManualCommand = AsyncCommand(BeginManualAsync);
         CancelAddCommand = ReactiveCommand.Create(CancelAdd);
-        OpenScanMatchCommand = ReactiveCommand.Create<CardItemViewModel>(OpenScanMatch);
+        OpenScanMatchCommand = AsyncCommand<CardItemViewModel>(OpenScanMatchAsync);
 
-        SaveCommand = ReactiveCommand.Create(() => { Save(); }, hasForm);
+        SaveCommand = AsyncCommand(SaveAsync, hasForm);
         DiscardCommand = ReactiveCommand.Create(Discard);
         UpdateSlotsCommand = ReactiveCommand.Create(() => ResolveSlotUpdate(update: true), connected);
         SkipSlotUpdateCommand = ReactiveCommand.Create(() => ResolveSlotUpdate(update: false));
 
-        DuplicateCommand = ReactiveCommand.Create(Duplicate, cardOpen);
+        DuplicateCommand = AsyncCommand(DuplicateAsync, cardOpen);
         ExportCommand = ReactiveCommand.CreateFromTask(ExportAsync, actionable);
         ExportBinCommand = ReactiveCommand.CreateFromTask(() => ExportDumpAsync(bin: true), actionable);
         ExportEmlCommand = ReactiveCommand.CreateFromTask(() => ExportDumpAsync(bin: false), actionable);
-        SaveKeysToNewDictionaryCommand = ReactiveCommand.Create(SaveKeysToNewDictionary, actionable);
+        SaveKeysToNewDictionaryCommand = AsyncCommand(SaveKeysToNewDictionaryAsync, actionable);
         SaveKeysToFileCommand = ReactiveCommand.CreateFromTask(SaveKeysToFileAsync, actionable);
-        SaveWriteT55xxKeyToNewDictionaryCommand = ReactiveCommand.Create(SaveWriteT55xxKeyToNewDictionary);
+        SaveWriteT55xxKeyToNewDictionaryCommand = AsyncCommand(SaveWriteT55xxKeyToNewDictionaryAsync);
         SaveWriteT55xxKeyToFileCommand = ReactiveCommand.CreateFromTask(SaveWriteT55xxKeyToFileAsync);
         AssignCommand = ReactiveCommand.Create(() => Toggle(CardAction.Slots), actionableOnline);
         WriteCommand = ReactiveCommand.Create(() => Toggle(CardAction.Write),
@@ -257,7 +273,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (IsWriting) CancelWrite();
             else Action = CardAction.None;
         });
-        ConfirmDeleteCommand = ReactiveCommand.Create(ConfirmDelete);
+        ConfirmDeleteCommand = AsyncCommand(ConfirmDeleteAsync);
         LoadToSlotCommand = ReactiveCommand.CreateFromTask<SlotTargetViewModel>(LoadToSlotAsync, connected);
         RefreshSlotsCommand = ReactiveCommand.CreateFromTask(RefreshSlotsAsync, connected);
         UseDefaultWriteAccessConditionsCommand = ReactiveCommand.Create(() => WriteAccessConditions = "FF0780");
@@ -274,12 +290,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         DetectCommand = ReactiveCommand.CreateFromTask(DetectAsync, connected);
         ResetFiltersCommand = ReactiveCommand.Create(ResetFilters, this.WhenAnyValue(x => x.HasFilters));
 
-        // Library edits made on the UI thread rebuild synchronously so a new card can be selected right away.
-        _library.Changed += () =>
-        {
-            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) Rebuild();
-            else Avalonia.Threading.Dispatcher.UIThread.Post(Rebuild);
-        };
+        _library.Changed += () => DispatchOrRun(Rebuild);
+        _library.StateChanged += () => DispatchOrRun(() => PendingRefresh = OnLibraryStateChangedAsync());
         _device.StateChanged += s => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             IsConnected = s == ConnectionState.Connected;
@@ -295,11 +307,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             }
         });
 
-        _dictionaries.Changed += () =>
-        {
-            if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) { RebuildKeySources(); RebuildKeysTargets(); }
-            else Avalonia.Threading.Dispatcher.UIThread.Post(() => { RebuildKeySources(); RebuildKeysTargets(); });
-        };
+        _dictionaries.Changed += () => DispatchOrRun(() => { RebuildKeySources(); RebuildKeysTargets(); });
+        _dictionaries.StateChanged += () => DispatchOrRun(() => _ = OnDictionariesStateChangedAsync());
 
         Rebuild();
         RebuildKeySources();
@@ -309,26 +318,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     // ---- List ----------------------------------------------------------
 
-    public ObservableCollection<CardItemViewModel> Cards { get; } = new();
+    public BulkObservableCollection<CardItemViewModel> Cards { get; } = new();
 
     /// <summary>No cards and no folders: the list shows how to add a card instead.</summary>
-    public bool IsEmpty => _library.Cards.Count == 0 && !FolderTree.HasFolders;
+    public bool IsEmpty => _library.IsReady && _totalLibraryCount == 0 && !FolderTree.HasFolders;
     /// <summary>The search or filters hide every card of the folder (or of Cards) shown.</summary>
-    public bool NoMatches => HasFilters && Cards.Count == 0 && _library.Cards.Any(InView);
+    public bool NoMatches => _library.IsReady && HasFilters && Cards.Count == 0 && _totalInScopeCount > 0;
     /// <summary>The open folder has no cards and no folders.</summary>
-    public bool IsFolderEmpty => !IsEmpty && FolderTree.IsInFolder && !FolderTree.ShowsTiles && !_library.Cards.Any(InView);
+    public bool IsFolderEmpty => _library.IsReady && !IsEmpty && FolderTree.IsInFolder && !FolderTree.ShowsTiles && _totalInScopeCount == 0;
 
-    public string CountText
-    {
-        get
-        {
-            var count = _library.Cards.Count(InView);
-            return Loc.Plural(Strings.Plural_Cards, count);
-        }
-    }
+    public string CountText => Loc.Plural(Strings.Plural_Cards, _totalInScopeCount);
 
-    /// <summary>The card belongs where the list is: the folder shown, or no folder for Cards.</summary>
-    private bool InView(CardSave card) => card.Folder == FolderTree.Location;
     public bool CanUseFiles => StorageService.IsAvailable;
 
     public string? Filter
@@ -431,7 +431,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     }
 
     IList IReorderableList.ReorderItems => Cards;
-    string IReorderableList.ReorderKey(object item) => ((CardItemViewModel)item).Card.Id;
+    string IReorderableList.ReorderKey(object item) => ((CardItemViewModel)item).Id;
     void IReorderableList.OpenItem(object item) => Selected = (CardItemViewModel)item;
 
     /// <summary>Moves a card within the list while it is dragged; <see cref="CommitOrder"/> saves the result.</summary>
@@ -448,7 +448,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Saves the dragged order of the shown cards to the library.</summary>
     public void CommitOrder()
     {
-        if (CanReorder) _library.Reorder(Cards.Select(c => c.Card.Id).ToList());
+        if (CanReorder && _library.IsReady)
+            RunAsyncOrSyncInTests(() => _library.ReorderAsync(Cards.Select(c => c.Id).ToList()));
     }
 
     /// <summary>The saved card open in the editor; selecting one leaves “add a card”.</summary>
@@ -476,20 +477,39 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     }
 
     /// <summary>Opens a saved card in the editor (asked from another page), clearing filters that hide it.</summary>
-    public void OpenCard(string id) => LeaveThen(() =>
+    public void OpenCard(string id) => LeaveThen(() => RunAsyncOrSyncInTests(() => OpenCardAsync(id)));
+
+    public async Task OpenCardAsync(string id)
     {
-        if (_library.Cards.All(c => c.Id != id)) return;
-        if (Cards.All(c => c.Card.Id != id))
+        if (!_library.IsReady)
         {
-            FolderTree.Show(_library.Cards.First(c => c.Id == id).Folder);
-            ResetFilters();
+            _pendingOpenCardId = id;
+            return;
         }
-        SetSelected(Cards.FirstOrDefault(c => c.Card.Id == id));
-    });
+        _pendingOpenCardId = null;
+        if (await _library.GetSummaryAsync(id) is not { } summary) return;
+        if (Cards.All(c => c.Id != id))
+        {
+            await FolderTree.ShowAsync(summary.Folder);
+            ResetFilters();
+            await RebuildAsync(ensureIncludedId: id);
+        }
+        SetSelected(Cards.FirstOrDefault(c => c.Id == id) ?? new CardItemViewModel(summary));
+    }
+
+    private async Task SelectByIdAsync(string id)
+    {
+        await RebuildAsync();
+        SetSelected(Cards.FirstOrDefault(c => c.Id == id));
+    }
 
     private void SetSelected(CardItemViewModel? value)
     {
         if (ReferenceEquals(value, _selected)) return;
+        _openSelectionCts?.Cancel();
+        _openSelectionCts?.Dispose();
+        _openSelectionCts = null;
+
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
         Action = CardAction.None;
         // Moving to another card or closing the editor answers the slot question with “no”.
@@ -500,16 +520,51 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (_pane == CardsPane.Add) ResetAddState();
             // Once saved, a card entered by hand is read and recovered like any other.
             _isManual = false;
-            Form = new CardEditorViewModel(value.Card, restrictType: true);
-            Pane = CardsPane.Card;
+            if (value.LoadedCard is { } loaded)
+            {
+                _openedCard = loaded;
+                Form = new CardEditorViewModel(loaded, restrictType: true);
+                Pane = CardsPane.Card;
+                RaiseCardInfo();
+                RebuildTargets();
+                return;
+            }
+
+            var cts = _openSelectionCts = new CancellationTokenSource();
+            RunAsyncOrSyncInTests(() => OpenSelectedSummaryAsync(value, cts.Token));
+            return;
         }
-        else if (_pane == CardsPane.Card)
+
+        _openedCard = null;
+        if (_pane == CardsPane.Card)
         {
             Form = null;
             Pane = CardsPane.None;
         }
         RaiseCardInfo();
         RebuildTargets();
+    }
+
+    private async Task OpenSelectedSummaryAsync(CardItemViewModel row, CancellationToken ct)
+    {
+        try
+        {
+            var card = await _library.GetCardAsync(row.Id, ct);
+            if (ct.IsCancellationRequested || !ReferenceEquals(_selected, row)) return;
+            if (card is null)
+            {
+                SetSelected(null);
+                return;
+            }
+            _openedCard = card;
+            if (_pane == CardsPane.Add) ResetAddState();
+            _isManual = false;
+            Form = new CardEditorViewModel(card, restrictType: true);
+            Pane = CardsPane.Card;
+            RaiseCardInfo();
+            RebuildTargets();
+        }
+        catch (OperationCanceledException) { }
     }
 
     // ---- Leaving unsaved work -------------------------------------------
@@ -879,57 +934,154 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private bool _rebuilding;
 
-    private void Rebuild()
+    private async Task OnLibraryStateChangedAsync()
     {
-        var selectedId = _selected?.Card.Id;
-        FolderTree.Rebuild();
-        _rebuilding = true;
+        if (_library.IsReady)
+        {
+            if (_pendingRebuild || Cards.Count == 0)
+            {
+                _pendingRebuild = false;
+                await RebuildAsync();
+            }
+            if (_pendingOpenCardId is { } openId)
+            {
+                _pendingOpenCardId = null;
+                await OpenCardAsync(openId);
+            }
+        }
+        else if (_library.LoadError is { } err)
+        {
+            ReportError(err);
+        }
+    }
+
+    private async Task OnDictionariesStateChangedAsync()
+    {
+        if (_dictionaries.IsReady && (_pendingKeyRebuild || DumpKeySources.Count == 0))
+        {
+            _pendingKeyRebuild = false;
+            await RebuildKeySourcesAsync();
+            await RebuildKeysTargetsAsync();
+        }
+    }
+
+    private void Rebuild() =>
+        RunAsyncOrSyncInTests(() => PendingRefresh = RebuildAsync());
+
+    private static CardSortOrder ToSortOrder(CardSort sort) => sort switch
+    {
+        CardSort.Name => CardSortOrder.Name,
+        CardSort.NameDesc => CardSortOrder.NameDesc,
+        CardSort.Type => CardSortOrder.Type,
+        CardSort.TypeDesc => CardSortOrder.TypeDesc,
+        _ => CardSortOrder.Manual,
+    };
+
+    private CardQuery BuildQuery() => new(
+        Folder: FolderTree.Location,
+        Filter: _filter,
+        SenseFilter: _band switch { CardBand.Hf => TagSenseType.Hf, CardBand.Lf => TagSenseType.Lf, _ => null },
+        TagFilter: _typeFilter.Tag,
+        Sort: ToSortOrder(_sort),
+        UnnamedLabel: Strings.Common_NoName);
+
+    internal async Task RebuildAsync(string? ensureIncludedId = null)
+    {
+        if (!_library.IsReady)
+        {
+            _pendingRebuild = true;
+            _totalInScopeCount = 0;
+            _totalLibraryCount = 0;
+            RaiseListStateProperties();
+            return;
+        }
+
+        _pendingRebuild = false;
+        _rebuildCts?.Cancel();
+        _rebuildCts?.Dispose();
+        var cts = _rebuildCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        var generation = ++_rebuildGeneration;
+        var selectedId = _selected?.Id;
+
         try
         {
-            RebuildTypeOptions();
-            var items = _library.Cards
-                .Where(c => InView(c) && MatchesBand(c)
-                            && (_typeFilter.Tag is not { } tag || c.Tag == tag))
-                .Select(c => new CardItemViewModel(c))
-                .Where(c => c.Matches(_filter));
-            items = _sort switch
-            {
-                CardSort.Name => items.OrderBy(c => c.Name, NaturalStringComparer.Instance),
-                CardSort.NameDesc => items.OrderByDescending(c => c.Name, NaturalStringComparer.Instance),
-                // Types in their natural order (LF first, sizes ascending) or reversed; cards
-                // without one last either way, names A–Z within a type.
-                CardSort.Type => items
-                    .OrderBy(c => c.Card.Tag == TagSpecificType.Undefined)
-                    .ThenBy(c => c.Card.Tag)
-                    .ThenBy(c => c.Name, NaturalStringComparer.Instance),
-                CardSort.TypeDesc => items
-                    .OrderBy(c => c.Card.Tag == TagSpecificType.Undefined)
-                    .ThenByDescending(c => c.Card.Tag)
-                    .ThenBy(c => c.Name, NaturalStringComparer.Instance),
-                _ => items,
-            };
-            Cards.Clear();
-            foreach (var card in items)
-                Cards.Add(card);
-        }
-        finally { _rebuilding = false; }
-        this.RaisePropertyChanged(nameof(TypeFilter));
+            await FolderTree.RebuildAsync();
+            if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
 
-        // Browsing folders or filtering the list does not leave the open card.
-        // Clear the editor only if the card was actually removed from the library.
-        var reselect = selectedId is null ? null
-            : Cards.FirstOrDefault(c => c.Card.Id == selectedId)
-                ?? (_library.Cards.Any(c => c.Id == selectedId) ? _selected : null);
-        if (reselect is not null && _form is not null && _pane == CardsPane.Card
-            && _library.IsApplyingSync && !_form.IsDirty && !ReferenceEquals(reselect.Card, _selected?.Card))
-        {
-            // Another device changed the open card: show its new state (nothing was edited here).
-            _selected = null;
-            SetSelected(reselect);
+            var senseFilter = _band switch { CardBand.Hf => TagSenseType.Hf, CardBand.Lf => TagSenseType.Lf, _ => (TagSenseType?)null };
+            var tags = await _library.GetTagOptionsAsync(senseFilter, ct);
+            if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+
+            var tagFilterReset = ApplyTypeOptions(tags);
+            var query = BuildQuery();
+            var page = await _library.QueryPageAsync(query, 0, int.MaxValue, ct);
+            if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+
+            IReadOnlyList<CardSummary> items = page.Items;
+            if (ensureIncludedId is not null && items.All(c => c.Id != ensureIncludedId))
+            {
+                var target = await _library.GetSummaryAsync(ensureIncludedId, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+                if (target is not null)
+                    items = items.Append(target).ToArray();
+            }
+
+            _totalInScopeCount = page.TotalInScopeCount;
+            _totalLibraryCount = page.TotalLibraryCount;
+
+            _rebuilding = true;
+            try
+            {
+                Cards.ReplaceAll(items.Select(s => new CardItemViewModel(s)));
+            }
+            finally { _rebuilding = false; }
+
+            if (tagFilterReset) RaiseFilters();
+            this.RaisePropertyChanged(nameof(TypeFilter));
+
+            await RestoreSelectionAfterRebuildAsync(selectedId, ct);
+            if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+            RaiseListStateProperties();
         }
-        else if (reselect is not null && _form is not null && _pane == CardsPane.Card)
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RestoreSelectionAfterRebuildAsync(string? selectedId, CancellationToken ct)
+    {
+        if (selectedId is null)
         {
-            // Same card, new list item: keep the editor (and any unsaved edits) as they are.
+            if (_selected is not null) SetSelected(null);
+            return;
+        }
+
+        var inList = Cards.FirstOrDefault(c => c.Id == selectedId);
+        CardItemViewModel? reselect = inList;
+        if (reselect is null)
+        {
+            var stillExists = await _library.GetSummaryAsync(selectedId, ct);
+            if (ct.IsCancellationRequested) return;
+            reselect = stillExists is not null ? _selected : null;
+        }
+
+        if (reselect is not null && _form is not null && _pane == CardsPane.Card
+            && _library.IsApplyingSync && !_form.IsDirty)
+        {
+            var latest = await _library.GetCardAsync(selectedId, ct);
+            if (ct.IsCancellationRequested) return;
+            if (latest is not null && (_openedCard is null || latest.ToJson().ToJsonString() != _openedCard.ToJson().ToJsonString()))
+            {
+                _openedCard = latest;
+                _selected = reselect;
+                Form = new CardEditorViewModel(latest, restrictType: true);
+                this.RaisePropertyChanged(nameof(Selected));
+                RaiseCardInfo();
+                return;
+            }
+        }
+
+        if (reselect is not null && _form is not null && _pane == CardsPane.Card)
+        {
             _selected = reselect;
             this.RaisePropertyChanged(nameof(Selected));
             RaiseCardInfo();
@@ -938,7 +1090,10 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             SetSelected(reselect);
         }
+    }
 
+    private void RaiseListStateProperties()
+    {
         this.RaisePropertyChanged(nameof(IsEmpty));
         this.RaisePropertyChanged(nameof(NoMatches));
         this.RaisePropertyChanged(nameof(IsFolderEmpty));
@@ -961,14 +1116,19 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>The open card's folder; picking another moves the card, and the list follows it there.</summary>
     public FolderOption? SelectedCardFolder
     {
-        get => _selected is { } s ? new FolderOption(s.Card.Folder, string.Empty) : null;
+        get => _selected is { } s ? new FolderOption(s.Folder, string.Empty) : null;
         set
         {
-            if (_rebuilding || value is null || _selected is not { } s || s.Card.Folder == value.Path) return;
-            FolderTree.Show(value.Path);
-            _library.MoveToFolder(s.Card, value.Path);
-            Notify(MovedText(s.Name, value.Path));
+            if (_rebuilding || value is null || _selected is not { } s || s.Folder == value.Path || !_library.IsReady) return;
+            RunAsyncOrSyncInTests(() => MoveSelectedCardAsync(s, value.Path));
         }
+    }
+
+    private async Task MoveSelectedCardAsync(CardItemViewModel item, string folder)
+    {
+        await FolderTree.ShowAsync(folder);
+        await _library.MoveToFolderAsync(item.Id, folder);
+        Notify(MovedText(item.Name, folder));
     }
 
     private static string MovedText(string name, string folder) => folder.Length == 0
@@ -976,7 +1136,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         : string.Format(Strings.Cards_MovedToFolder, name, FolderPath.Name(folder));
 
     /// <summary>Label of the open card's folder button.</summary>
-    public string CardFolderLabel => _selected is { Card.Folder: { Length: > 0 } folder } ? FolderPath.Name(folder) : Strings.Cards_Folder;
+    public string CardFolderLabel => _selected is { Folder: { Length: > 0 } folder } ? FolderPath.Name(folder) : Strings.Cards_Folder;
 
     /// <summary>Shows the cards of a folder, or those in no folder for null.</summary>
     public void ShowFolder(FolderViewModel? folder) => FolderTree.Show(folder?.Path);
@@ -985,25 +1145,31 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// Moves a card to a folder (empty for none). Taking the open card out of the folder shown
     /// closes it, so unsaved edits are asked about first.
     /// </summary>
-    private void MoveCard(CardSave card, string folder)
+    private void MoveCard(CardItemViewModel card, string folder)
     {
-        var name = card.Name.Length == 0 ? Strings.Common_NoName : card.Name;
+        var name = card.RawName.Length == 0 ? Strings.Common_NoName : card.RawName;
         void Move()
         {
-            _library.MoveToFolder(card, folder);
-            Notify(MovedText(name, folder));
+            RunAsyncOrSyncInTests(() => MoveCardCoreAsync(card.Id, folder, name));
         }
-        if (folder != FolderTree.Location && _selected?.Card.Id == card.Id) LeaveThen(Move);
+        if (folder != FolderTree.Location && _selected?.Id == card.Id) LeaveThen(Move);
         else Move();
+    }
+
+    private async Task MoveCardCoreAsync(string id, string folder, string name)
+    {
+        if (!_library.IsReady) return;
+        await _library.MoveToFolderAsync(id, folder);
+        Notify(MovedText(name, folder));
     }
 
     // Cards are dropped onto a folder (its row in the navigation pane, its tile), or onto Cards to take them out of theirs.
     bool IDropOutList.CanDropOut(object item, object target) =>
-        item is CardItemViewModel card && TargetFolder(target) is { } folder && card.Card.Folder != folder;
+        item is CardItemViewModel card && TargetFolder(target) is { } folder && card.Folder != folder;
 
     void IDropOutList.DropOut(object item, object target)
     {
-        if (item is CardItemViewModel card && TargetFolder(target) is { } folder) MoveCard(card.Card, folder);
+        if (item is CardItemViewModel card && TargetFolder(target) is { } folder) MoveCard(card, folder);
     }
 
     private string? TargetFolder(object target) => target switch
@@ -1017,14 +1183,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// Offers the types of the saved cards on the chosen frequency. A chosen type no card
     /// has any more (or not on that frequency) falls back to all types.
     /// </summary>
-    private void RebuildTypeOptions()
+    private bool ApplyTypeOptions(IReadOnlyList<TagSpecificType> tags)
     {
-        var tags = _library.Cards.Where(MatchesBand).Select(c => c.Tag)
-            .Where(t => t != TagSpecificType.Undefined).Distinct().OrderBy(t => t).ToList();
+        var reset = false;
         if (_typeFilter.Tag is { } chosen && !tags.Contains(chosen))
         {
             _typeFilter = CardTypeOption.Any;
-            RaiseFilters();
+            reset = true;
         }
         // Updated in place: the combo would lose its selection if the chosen entry were replaced.
         var wanted = tags.Select(t => new CardTypeOption(t)).Prepend(CardTypeOption.Any).ToList();
@@ -1032,9 +1197,10 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (!wanted.Contains(TypeOptions[i])) TypeOptions.RemoveAt(i);
         for (var i = 0; i < wanted.Count; i++)
             if (i >= TypeOptions.Count || TypeOptions[i] != wanted[i]) TypeOptions.Insert(i, wanted[i]);
+        return reset;
     }
 
-    private void SelectById(string id) => SetSelected(Cards.FirstOrDefault(c => c.Card.Id == id));
+    private void SelectById(string id) => SetSelected(Cards.FirstOrDefault(c => c.Id == id));
 
     private void ClosePane()
     {
@@ -1419,39 +1585,63 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         ? Strings.Cards_DumpAlreadySaved
         : Strings.Cards_TagAlreadySaved;
 
-    private void SetScanMatches(CardSave? scanned)
+    private void SetScanMatches(CardSave? scanned) =>
+        RunAsyncOrSyncInTests(() => SetScanMatchesAsync(scanned));
+
+    private async Task<(CardSave? Match, bool ByDump)> ResolveScanMatchAsync(CardSave scanned, CancellationToken ct)
     {
+        if (!_library.IsReady) return (null, false);
+        var byDump = scanned.Data.Any(d => d.Length > 0);
+        var match = byDump
+            ? await _library.FindScanMatchByMemoryAsync(scanned, SameMemory, ct)
+            : await FindScanMatchAsync(scanned);
+        return (match, byDump);
+    }
+
+    private void ApplyScanMatch(CardSave? scanned, CardSave? match, bool byDump)
+    {
+        _scanMatchesCts?.Cancel();
+        _scanMatchesCts?.Dispose();
+        _scanMatchesCts = null;
+
+        ScanMatches.Clear();
+        _scanMatchesChecked = scanned is not null;
+        _scanMatchesByDump = byDump;
+        if (match is not null)
+            ScanMatches.Add(new CardItemViewModel(match));
+
+        this.RaisePropertyChanged(nameof(HasScanMatches));
+        this.RaisePropertyChanged(nameof(IsNewCardUnsaved));
+        this.RaisePropertyChanged(nameof(ScanMatchText));
+    }
+
+    private async Task SetScanMatchesAsync(CardSave? scanned)
+    {
+        _scanMatchesCts?.Cancel();
+        _scanMatchesCts?.Dispose();
+        _scanMatchesCts = null;
+
         ScanMatches.Clear();
         _scanMatchesChecked = scanned is not null;
         _scanMatchesByDump = scanned is not null && scanned.Data.Any(d => d.Length > 0);
-        if (scanned is not null)
+        if (scanned is not null && _library.IsReady)
         {
-            if (_scanMatchesByDump)
-                foreach (var card in _library.Cards.Where(c => c.Sense == scanned.Sense && SameMemory(c.Data, scanned.Data)).Take(1))
-                    ScanMatches.Add(new CardItemViewModel(card));
-            else if (FindScanMatch(scanned) is { } card) ScanMatches.Add(new CardItemViewModel(card));
+            var cts = _scanMatchesCts = new CancellationTokenSource();
+            var ct = cts.Token;
+            try
+            {
+                var (match, byDump) = await ResolveScanMatchAsync(scanned, ct);
+                if (!ct.IsCancellationRequested)
+                    ApplyScanMatch(scanned, match, byDump);
+                return;
+            }
+            catch (OperationCanceledException) { }
         }
         this.RaisePropertyChanged(nameof(HasScanMatches));
         this.RaisePropertyChanged(nameof(IsNewCardUnsaved));
         this.RaisePropertyChanged(nameof(ScanMatchText));
     }
 
-    private CardSave? FindScanMatch(CardSave scanned) => scanned.Uid.Length == 0 ? null
-        : _library.Cards.FirstOrDefault(c => c.Sense == scanned.Sense
-            && (c.Sense != TagSenseType.Lf || SameLfProtocol(c.Tag, scanned.Tag))
-            && c.Uid.AsSpan().SequenceEqual(scanned.Uid));
-
-    /// <summary>
-    /// A scan reports the EM410x bit rate (EM410X / 64…) while a card saved from a slot has the
-    /// plain EM410X type the slot emulates it with; both are the same tag.
-    /// </summary>
-    private static bool SameLfProtocol(TagSpecificType a, TagSpecificType b) =>
-        ChameleonClient.SlotTypeFor(a) == ChameleonClient.SlotTypeFor(b);
-
-    /// <summary>
-    /// Same size and the same content in every block / page read in both; blocks left unread
-    /// (empty) on either side are not compared, but at least one must be.
-    /// </summary>
     private static bool SameMemory(IReadOnlyList<byte[]> a, IReadOnlyList<byte[]> b)
     {
         if (a.Count != b.Count) return false;
@@ -1465,31 +1655,37 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         return compared;
     }
 
+    private async Task<CardSave?> FindScanMatchAsync(CardSave scanned) =>
+        scanned.Uid.Length == 0 || !_library.IsReady
+            ? null
+            : await _library.FindScanMatchAsync(scanned);
+
     /// <summary>
     /// Opens the saved copy of the scanned card. The scan is dropped, unless it is unsaved work
     /// (no longer matching after a dump): then the usual “save before leaving?” question comes first.
     /// </summary>
-    private void OpenScanMatch(CardItemViewModel match)
+    private async Task OpenScanMatchAsync(CardItemViewModel match)
     {
-        var inspection = Form is { } form && form.Draft().Uid.AsSpan().SequenceEqual(match.Card.Uid)
+        var inspection = Form is { } form && form.Draft().Uid.AsSpan().SequenceEqual(match.Uid)
             ? _cardInspection : null;
         if (!HasUnsavedWork)
         {
             ResetAddState();
             Form = null;
         }
-        OpenCard(match.Card.Id);
-        if (inspection is not null && Selected?.Card.Id == match.Card.Id)
+        await OpenCardAsync(match.Id);
+        if (inspection is not null && Selected?.Id == match.Id)
             ApplyCardInspection(inspection);
     }
 
-    private void BeginManual()
+    private async Task BeginManualAsync()
     {
         ResetAddState();
         _isManual = true;
         // Starts as a MIFARE Classic 1K with its usual SAK / ATQA; changing the type adapts them.
         // Its memory is that of a factory-blank card of the type, all of it known.
-        var card = new CardSave { Name = _library.FreeName(Strings.Cards_NewCard), Tag = TagSpecificType.Mifare1024 };
+        var name = _library.IsReady ? await _library.FreeNameAsync(Strings.Cards_NewCard) : Strings.Cards_NewCard;
+        var card = new CardSave { Name = name, Tag = TagSpecificType.Mifare1024 };
         if (card.Tag.DefaultSakAtqa(sevenByteUid: false) is { } id) { card.Sak = id.Sak; card.Atqa = id.Atqa; }
         Form = new CardEditorViewModel(card, blankMemory: true);
         FormSource = Strings.Cards_ManualEntry;
@@ -1520,17 +1716,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (Pane != CardsPane.Scan) return;
         if (row.IsSavedMatch)
         {
-            OpenCard(row.Card.Id);
+            await OpenCardAsync(row.Id);
             if (row.Inspection is { } savedInfo) ApplyCardInspection(savedInfo, live: true);
             return;
         }
         ResetAddState();
         Pane = CardsPane.Add;
-        card.Name = _library.FreeName(card.Name);
+        if (_library.IsReady) card.Name = await _library.FreeNameAsync(card.Name);
         _scannedAts = card.Ats;
         Form = new CardEditorViewModel(card, sameFrequency: true);
         if (row.Inspection is { } info) ApplyCardInspection(info, live: true);
-        SetScanMatches(card);
+        await SetScanMatchesAsync(card);
         FormSource = band == CardBand.Hf
             ? string.Format(Strings.Cards_SourceTypeUid, Form.Tag.DisplayName(), Convert.ToHexString(card.Uid))
             : string.Format(Strings.Cards_SourceTag, card.Tag.DisplayName());
@@ -1556,25 +1752,33 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             catch (ChameleonException) { /* keep the guess */ }
         }
 
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        CardSave? scannedCard = null;
+        CardSave? scanMatch = null;
+        var scanByDump = false;
+        if (tags.Count > 0)
+        {
+            var t = tags[0];
+            scannedCard = CardFormats.FromHf14a(t);
+            if (ultralight is { } exact) scannedCard.Tag = exact;
+            if (inspection?.Type is { } classicType) scannedCard.Tag = MifareClassic.ToSlotTagType(classicType);
+            if (_library.IsReady) scannedCard.Name = await _library.FreeNameAsync(scannedCard.Name);
+            (scanMatch, scanByDump) = await ResolveScanMatchAsync(scannedCard, CancellationToken.None);
+        }
+
+        await InvokeOnUiAsync(() =>
         {
             ResetAddState();
-            if (tags.Count == 0)
+            if (scannedCard is null)
             {
                 ScanMissText = Strings.Cards_NoHfTag;
                 Form = null;
                 return;
             }
-            var t = tags[0];
-            var card = CardFormats.FromHf14a(t);
-            if (ultralight is { } exact) card.Tag = exact;
-            if (inspection?.Type is { } classicType) card.Tag = MifareClassic.ToSlotTagType(classicType);
-            card.Name = _library.FreeName(card.Name);
-            _scannedAts = card.Ats;
-            Form = new CardEditorViewModel(card, sameFrequency: true);
+            _scannedAts = scannedCard.Ats;
+            Form = new CardEditorViewModel(scannedCard, sameFrequency: true);
             if (inspection is not null) ApplyCardInspection(inspection, live: true);
-            SetScanMatches(card);
-            FormSource = string.Format(Strings.Cards_SourceTypeUid, card.Tag.DisplayName(), t.UidHex);
+            ApplyScanMatch(scannedCard, scanMatch, scanByDump);
+            FormSource = string.Format(Strings.Cards_SourceTypeUid, scannedCard.Tag.DisplayName(), tags[0].UidHex);
         });
 
         Notify(Loc.Plural(Strings.Plural_FoundHfTags, tags.Count));
@@ -1588,18 +1792,21 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
         var result = await WithMissFeedback(client.LfAutoScanAsync());
         ScanFeedback.Found();
+        var baseName = $"{result.Type.DisplayName()} {result.IdHex}";
+        var freeName = _library.IsReady ? await _library.FreeNameAsync(baseName) : baseName;
+        var card = new CardSave
+        {
+            Name = freeName,
+            Tag = result.Type,
+            Uid = result.Id,
+        };
+        var (scanMatch, scanByDump) = await ResolveScanMatchAsync(card, CancellationToken.None);
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             ResetAddState();
             FormSource = string.Format(Strings.Cards_SourceTag, result.Type.DisplayName());
-            var card = new CardSave
-            {
-                Name = _library.FreeName($"{result.Type.DisplayName()} {result.IdHex}"),
-                Tag = result.Type,
-                Uid = result.Id,
-            };
             Form = new CardEditorViewModel(card, sameFrequency: true);
-            SetScanMatches(card);
+            ApplyScanMatch(card, scanMatch, scanByDump);
         });
         Notify(string.Format(Strings.Cards_LfTagRead, result.Type.DisplayName()));
     });
@@ -1620,7 +1827,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         using var cts = new CancellationTokenSource();
         _dumpCts = cts;
         BeginSectorControl();
-        var keys = BuildKeyDictionary();
+        var keys = await BuildKeyDictionaryAsync(cts.Token);
         try
         {
             // A saved full dump still needs its physical card's keys authenticated, and so do
@@ -1640,15 +1847,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
         finally
         {
-            if (_classicDump is { } dump) RememberCardKeys(dump);
+            if (_classicDump is { } dump) await RememberCardKeysAsync(dump);
             if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
             Avalonia.Threading.Dispatcher.UIThread.Post(IfKept(cts, FinishClassicOperation));
         }
     });
 
-    private Task RecoverKeysAsync(MifareRecoveryMethod? method) => RecoverKeysCoreAsync(
+    private async Task RecoverKeysAsync(MifareRecoveryMethod? method) => await RecoverKeysCoreAsync(
         method,
-        BuildKeyDictionary(),
+        await BuildKeyDictionaryAsync(),
         DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
 
     private Task RecoverKeysCoreAsync(
@@ -1687,7 +1894,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         finally
         {
-            RememberCardKeys(dump);
+            await RememberCardKeysAsync(dump);
             if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
             Avalonia.Threading.Dispatcher.UIThread.Post(IfKept(cts, FinishClassicOperation));
         }
@@ -1778,7 +1985,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             var stopped = cts.IsCancellationRequested;
             if (!stopped) ScanFeedback.Found();
             var stats = BuildDumpStats(dump, clock.Elapsed);
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            var card = CardFormats.FromMifareDump(dump);
+            card.Ats = _scannedAts;
+            var freeCardName = _library.IsReady ? await _library.FreeNameAsync(card.Name) : card.Name;
+            var (scanMatch, scanByDump) = await ResolveScanMatchAsync(card, cts.Token);
+            await InvokeOnUiAsync(() =>
             {
                 if (ReferenceEquals(_discardedDump, cts)) return;
                 _classicDump = dump;
@@ -1788,13 +1999,12 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 DumpStats.Clear();
                 foreach (var row in stats) DumpStats.Add(row);
                 HasDumpStats = true;
-                var card = CardFormats.FromMifareDump(dump);
-                card.Ats = _scannedAts;
+                if (Form is null) card.Name = freeCardName;
                 _applyingDump = true;
                 if (Form is { } form) form.ReplaceContent(card);
-                else { card.Name = _library.FreeName(card.Name); Form = new CardEditorViewModel(card, sameFrequency: true); }
+                else Form = new CardEditorViewModel(card, sameFrequency: true);
                 _applyingDump = false;
-                SetScanMatches(card);
+                ApplyScanMatch(card, scanMatch, scanByDump);
                 _hasDump = true;
                 RaiseSaveLabel();
             });
@@ -1804,7 +2014,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         finally
         {
-            if (learnedDump is not null) RememberCardKeys(learnedDump);
+            if (learnedDump is not null) await RememberCardKeysAsync(learnedDump);
             if (finish)
             {
                 if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
@@ -1845,8 +2055,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 }
             }
             var result = await WithMissFeedback(client.DumpUltralightAsync(key, progress, cts.Token, pageProgress,
-                _dictionaries.KnownKeys.PasswordForUid));
-            if (result.Pwd is { } accepted) RememberCardPassword(result.Card.Uid, accepted, result.Card.Tag);
+                knownPassword: null,
+                knownPasswordAsync: _dictionaries.IsReady ? uid => _dictionaries.KnownKeys.PasswordForUidAsync(uid, cts.Token) : null));
+            if (result.Pwd is { } accepted) await RememberCardPasswordAsync(result.Card.Uid, accepted, result.Card.Tag);
             // Pages an earlier read got stay read.
             var kept = new List<int>();
             if (previous is not null && previous.Tag == result.Card.Tag)
@@ -1862,7 +2073,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             clock.Stop();
             ScanFeedback.Found();
             var stats = BuildUltralightStats(result, clock.Elapsed);
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            var freeCardName = _library.IsReady ? await _library.FreeNameAsync(result.Card.Name) : result.Card.Name;
+            var (scanMatch, scanByDump) = await ResolveScanMatchAsync(result.Card, cts.Token);
+            await InvokeOnUiAsync(() =>
             {
                 if (ReferenceEquals(_discardedDump, cts)) return;
                 DumpStats.Clear();
@@ -1871,11 +2084,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 foreach (var page in kept) SetDumpBlocks(page, 1, MifareBlockState.Read);
                 _applyingDump = true;
                 if (Form is { } form) form.ReplaceContent(result.Card);
-                else { result.Card.Name = _library.FreeName(result.Card.Name); Form = new CardEditorViewModel(result.Card, sameFrequency: true); }
+                else
+                {
+                    result.Card.Name = freeCardName;
+                    Form = new CardEditorViewModel(result.Card, sameFrequency: true);
+                }
                 _applyingDump = false;
                 FormSource = string.Format(Strings.Cards_SourceTypeUid, result.Card.Tag.DisplayName(), Hex.Compact(result.Card.Uid));
                 IsDumpComplete = result.PagesRead == result.PageCount;
-                SetScanMatches(result.Card);
+                ApplyScanMatch(result.Card, scanMatch, scanByDump);
                 _hasDump = true;
                 RaiseSaveLabel();
             });
@@ -1962,26 +2179,29 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Built-in keys plus every saved dictionary, each with a check box for the next dump.</summary>
     public ObservableCollection<DumpKeySourceViewModel> DumpKeySources { get; } = new();
 
-    private void RememberCardKeys(MifareDump dump)
+    private async Task RememberCardKeysAsync(MifareDump dump)
     {
-        try { _dictionaries.KnownKeys.Remember(dump); }
+        if (!_dictionaries.IsReady) return;
+        try { await _dictionaries.KnownKeys.RememberAsync(dump); }
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message)); }
     }
 
-    private void RememberCardPassword(byte[] uid, byte[] pwd, TagSpecificType? tag = null)
+    private async Task RememberCardPasswordAsync(byte[] uid, byte[] pwd, TagSpecificType? tag = null)
     {
-        try { _dictionaries.KnownKeys.RememberPassword(uid, pwd, tag); }
+        if (!_dictionaries.IsReady) return;
+        try { await _dictionaries.KnownKeys.RememberPasswordAsync(uid, pwd, tag); }
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
     }
 
-    private void RememberT55xxPassword(T55xxPasswordResult result)
+    private async Task RememberT55xxPasswordAsync(T55xxPasswordResult result)
     {
+        if (!_dictionaries.IsReady) return;
         try
         {
             if (result.NewKey is not null)
-                _dictionaries.KnownKeys.RememberT55xxPassword(result.Card.Id, result.NewKey, result.Card.Type);
+                await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(result.Card.Id, result.NewKey, result.Card.Type);
             else
-                _dictionaries.KnownKeys.ForgetT55xxPassword(result.Card.Id);
+                await _dictionaries.KnownKeys.ForgetT55xxPasswordAsync(result.Card.Id);
         }
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
     }
@@ -2004,52 +2224,157 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     };
 
     /// <summary>Rebuilds the source list from the dictionary library, keeping earlier unchecks.</summary>
-    private void RebuildKeySources()
+    private void RebuildKeySources() => RunAsyncOrSyncInTests(RebuildKeySourcesAsync);
+
+    private async Task RebuildKeySourcesAsync()
     {
-        DumpKeySources.Clear();
-        DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name,
-            _classicDump is { } dump ? _dictionaries.KnownKeys.ForUid(dump.Uid) : Array.Empty<byte[]>()));
-        DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
-        // MIFARE Classic keys are 6 bytes: those of every dictionary that has some.
-        foreach (var d in _dictionaries.Dictionaries.Where(d => d.HasKeysOfLength(6)))
-            DumpKeySources.Add(NewKeySource(d.Id, string.IsNullOrWhiteSpace(d.Name) ? Strings.Common_Untitled : d.Name, d.KeysOfLength(6), d.Color,
-                folder: d.Folder));
-        WriteRecovery.SetKeySources(DumpKeySources);
-        UpdateDumpKeyCount();
+        if (!_dictionaries.IsReady)
+        {
+            _pendingKeyRebuild = true;
+            DumpKeySources.Clear();
+            DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, 0));
+            DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
+            WriteRecovery.SetKeySources(DumpKeySources);
+            await UpdateDumpKeyCountAsync();
+            return;
+        }
+
+        _pendingKeyRebuild = false;
+        _keySourcesCts?.Cancel();
+        _keySourcesCts?.Dispose();
+        var cts = _keySourcesCts = new CancellationTokenSource();
+        var ct = cts.Token;
+
+        try
+        {
+            var knownKeys = _classicDump is { } dump
+                ? await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct)
+                : Array.Empty<byte[]>();
+            var summaries = await _dictionaries.GetAllSummariesAsync(requiredKeyLength: 6, ct);
+            if (ct.IsCancellationRequested) return;
+
+            DumpKeySources.Clear();
+            DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, knownKeys));
+            DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
+            // MIFARE Classic keys are 6 bytes: summary metadata only, no dictionary_keys materialized.
+            foreach (var d in summaries)
+            {
+                DumpKeySources.Add(NewKeySource(
+                    d.Id,
+                    string.IsNullOrWhiteSpace(d.Name) ? Strings.Common_Untitled : d.Name,
+                    d.KeyCount,
+                    d.Color,
+                    folder: d.Folder));
+            }
+            WriteRecovery.SetKeySources(DumpKeySources);
+            await UpdateDumpKeyCountAsync();
+        }
+        catch (OperationCanceledException) { }
     }
 
     private DumpKeySourceViewModel NewKeySource(string id, string name, IReadOnlyList<byte[]> keys, string? color = null,
         bool separatorAfter = false, string folder = "")
     {
         var source = new DumpKeySourceViewModel(id, name, keys, KeySourceSelection.IsSelected(id), color, separatorAfter, folder);
+        SubscribeKeySource(source, id);
+        return source;
+    }
+
+    private DumpKeySourceViewModel NewKeySource(string id, string name, int keyCount, string? color = null,
+        bool separatorAfter = false, string folder = "")
+    {
+        var source = new DumpKeySourceViewModel(id, name, keyCount, KeySourceSelection.IsSelected(id), color, separatorAfter, folder);
+        SubscribeKeySource(source, id);
+        return source;
+    }
+
+    private void SubscribeKeySource(DumpKeySourceViewModel source, string id)
+    {
         source.WhenAnyValue(x => x.IsSelected).Skip(1).Subscribe(on =>
         {
             if (!DumpKeySources.Contains(source)) return;
             KeySourceSelection.SetSelected(id, on);
             UpdateDumpKeyCount();
         });
-        return source;
     }
 
-    private void UpdateDumpKeyCount()
-    {
-        DumpKeyCount = BuildKeyDictionary().Count;
-        WriteRecovery.Refresh();
-    }
+    private void UpdateDumpKeyCount() => RunAsyncOrSyncInTests(UpdateDumpKeyCountAsync);
 
-    /// <summary>Keys of the checked sources in list order (built-in first), de-duplicated.</summary>
-    private IReadOnlyList<byte[]> BuildKeyDictionary()
+    private async Task UpdateDumpKeyCountAsync()
     {
-        var seen = new HashSet<string>();
-        var keys = new List<byte[]>();
+        var extraKeys = new List<byte[]>();
+        var dictIds = new List<string>();
         foreach (var source in DumpKeySources)
         {
             if (!source.IsSelected) continue;
-            foreach (var k in source.IsKnownCardKeys
-                ? (_classicDump is { } dump ? _dictionaries.KnownKeys.ForUid(dump.Uid) : Array.Empty<byte[]>())
-                : source.Keys)
+            if (source.IsKnownCardKeys)
+            {
+                if (_classicDump is { } dump && _dictionaries.IsReady)
+                    extraKeys.AddRange(await _dictionaries.KnownKeys.ForUidAsync(dump.Uid));
+            }
+            else if (source.Keys.Count > 0)
+            {
+                extraKeys.AddRange(source.Keys);
+            }
+            else if (!string.IsNullOrEmpty(source.Id))
+            {
+                dictIds.Add(source.Id);
+            }
+        }
+        if (_classicDump is { } saved)
+            for (var sector = 0; sector < saved.SectorCount; sector++)
+                extraKeys.AddRange(saved.TrailerKeys(sector));
+
+        DumpKeyCount = _dictionaries.IsReady && dictIds.Count > 0
+            ? await _dictionaries.CountUniqueKeysAsync(dictIds, 6, extraKeys)
+            : extraKeys.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).Count();
+        WriteRecovery.Refresh();
+    }
+
+    /// <summary>Sync compatibility wrapper for unit tests inspecting BuildKeyDictionary via reflection.</summary>
+    private IReadOnlyList<byte[]> BuildKeyDictionary()
+    {
+        IReadOnlyList<byte[]> result = Array.Empty<byte[]>();
+        RunAsyncOrSyncInTests(async () => result = await BuildKeyDictionaryAsync());
+        return result;
+    }
+
+    /// <summary>Keys of the checked sources in list order (built-in first), de-duplicated.</summary>
+    private async Task<IReadOnlyList<byte[]>> BuildKeyDictionaryAsync(CancellationToken ct = default)
+    {
+        var seen = new HashSet<string>();
+        var keys = new List<byte[]>();
+        var dictIds = new List<string>();
+
+        foreach (var source in DumpKeySources)
+        {
+            if (!source.IsSelected) continue;
+            if (source.IsKnownCardKeys)
+            {
+                var known = _classicDump is { } dump && _dictionaries.IsReady
+                    ? await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct)
+                    : Array.Empty<byte[]>();
+                foreach (var k in known)
+                    if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
+            }
+            else if (source.Keys.Count > 0)
+            {
+                foreach (var k in source.Keys)
+                    if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
+            }
+            else if (!string.IsNullOrEmpty(source.Id))
+            {
+                dictIds.Add(source.Id);
+            }
+        }
+
+        if (dictIds.Count > 0 && _dictionaries.IsReady)
+        {
+            var dictKeys = await _dictionaries.GetKeysFromDictionariesAsync(dictIds, 6, ct);
+            foreach (var k in dictKeys)
                 if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
         }
+
         if (_classicDump is { } saved)
             for (var sector = 0; sector < saved.SectorCount; sector++)
                 foreach (var key in saved.TrailerKeys(sector))
@@ -2065,7 +2390,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         // A Chameleon Ultra GUI library (settings export, folder export or shared_preferences.json) keeps its folders under the open folder.
         if (ChameleonGuiImport.TryRead(file.Data) is { } gui)
         {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyImportedGuiLibrary(gui));
+            await ApplyImportedGuiLibraryAsync(gui);
             return;
         }
 
@@ -2074,17 +2399,23 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         catch (Exception ex) { throw new FormatException(string.Format(Strings.Cards_UnsupportedFile, file.Name, ex.Message)); }
         if (cards.Count == 0) throw new FormatException(string.Format(Strings.Cards_FileHasNoCards, file.Name));
 
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyImportedCards(file.Name, cards));
+        await ApplyImportedCardsAsync(file.Name, cards);
     });
 
-    internal void ApplyImportedGuiLibrary(ChameleonGuiLibrary gui)
+    internal void ApplyImportedGuiLibrary(ChameleonGuiLibrary gui) =>
+        RunAsyncOrSyncInTests(() => ApplyImportedGuiLibraryAsync(gui));
+
+    internal async Task ApplyImportedGuiLibraryAsync(ChameleonGuiLibrary gui)
     {
-        var (added, refiled) = _library.Merge(gui.Cards, gui.Folders, FolderTree.Location);
-        if (gui.Cards.Count > 0) SelectById(gui.Cards[^1].Id);
+        var (added, refiled) = await _library.MergeAsync(gui.Cards, gui.Folders, FolderTree.Location);
+        if (gui.Cards.Count > 0) await SelectByIdAsync(gui.Cards[^1].Id);
         Notify(Loc.Plural(Strings.Plural_ImportedCards, added + refiled));
     }
 
-    internal void ApplyImportedCards(string fileName, IReadOnlyList<CardSave> cards)
+    internal void ApplyImportedCards(string fileName, IReadOnlyList<CardSave> cards) =>
+        RunAsyncOrSyncInTests(() => ApplyImportedCardsAsync(fileName, cards));
+
+    internal async Task ApplyImportedCardsAsync(string fileName, IReadOnlyList<CardSave> cards)
     {
         var target = FolderTree.Location;
         if (cards.Count == 1)
@@ -2092,7 +2423,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             // A single card is reviewed (name, color, identity) before it is saved into the open folder.
             ResetAddState();
             cards[0].Folder = target;
-            cards[0].Name = _library.FreeName(cards[0].Name);
+            if (_library.IsReady) cards[0].Name = await _library.FreeNameAsync(cards[0].Name);
             Form = new CardEditorViewModel(cards[0]);
             FormSource = string.Format(Strings.Common_ImportedFrom, fileName);
             return;
@@ -2101,16 +2432,16 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (target.Length > 0)
             foreach (var card in cards)
                 card.Folder = FolderPath.Combine(target, FolderPath.Normalize(card.Folder));
-        _library.EnsureUniqueNames(cards);
-        _library.AddRange(cards);
-        SelectById(cards[^1].Id);
+        await _library.EnsureUniqueNamesAsync(cards);
+        await _library.AddRangeAsync(cards);
+        await SelectByIdAsync(cards[^1].Id);
         Notify(Loc.Plural(Strings.Plural_ImportedCards, cards.Count));
     }
 
     // ---- Save ----------------------------------------------------------
 
     /// <returns>False when the card could not be saved (it stays open).</returns>
-    private bool Save()
+    private async Task<bool> SaveAsync()
     {
         if (Form is not { } form) return false;
         ClearSaveError();
@@ -2120,11 +2451,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
         var isNew = _pane == CardsPane.Add;
         var inspection = _cardInspection;
-        var previous = isNew ? null : _selected?.Card;
+        var previous = isNew ? null : _openedCard;
         if (isNew) card.Folder = FolderTree.Location;
         try
         {
-            if (isNew) _library.Add(card); else _library.Update(card);
+            if (isNew) await _library.AddAsync(card); else await _library.UpdateAsync(card);
         }
         catch (Exception ex) { ReportSaveError(string.Format(Strings.Common_CouldNotSave, ex.Message)); return false; }
 
@@ -2132,12 +2463,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             Pane = CardsPane.None;
             Form = null;
-            SelectById(card.Id);
+            await SelectByIdAsync(card.Id);
             if (inspection is not null) ApplyCardInspection(inspection);
             return true;
         }
 
         // Fresh editor so the saved state becomes the new baseline.
+        _openedCard = card;
         Form = new CardEditorViewModel(card, restrictType: true);
         if (inspection is not null) ApplyCardInspection(inspection);
         RaiseCardInfo();
@@ -2262,7 +2594,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void Discard()
     {
-        if (_selected is { } s) Form = new CardEditorViewModel(s.Card, restrictType: true);
+        var card = _openedCard ?? _selected?.LoadedCard;
+        if (card is not null) Form = new CardEditorViewModel(card, restrictType: true);
     }
 
     // ---- Saved card actions ---------------------------------------------
@@ -2787,24 +3120,26 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         });
     });
 
-    private void Duplicate()
+    private async Task DuplicateAsync()
     {
+        if (!_library.IsReady) return;
         CardSave? card;
         try { card = ActionCard(); }
         catch (FormatException ex) { ReportError(ex.Message); return; }
         if (card is null) return;
         // The copy takes the unsaved edits; the original stays as last saved.
         var copy = card.Clone();
-        copy.Name = _library.FreeName(card.Name);
-        _library.Add(copy);
-        SelectById(copy.Id);
+        copy.Name = await _library.FreeNameAsync(card.Name);
+        await _library.AddAsync(copy);
+        await SelectByIdAsync(copy.Id);
     }
 
-    private void ConfirmDelete()
+    private async Task ConfirmDeleteAsync()
     {
-        if (Selected is not { } s) return;
+        if (!_library.IsReady || Selected is not { } s) return;
+        var id = s.Id;
         SetSelected(null);
-        _library.Remove(s.Card);
+        await _library.RemoveAsync(id);
     }
 
     private Task ExportAsync() => RunAsync(async () =>
@@ -2864,51 +3199,67 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Confirms that the view put <paramref name="count"/> keys on the clipboard.</summary>
     public void NotifyKeysCopied(int count) => Notify(string.Format(Strings.Cards_KeysCopied, Loc.Plural(Strings.Plural_Keys, count)));
 
-    private string DictionaryName(KeyDictionary dict) =>
+    private static string DictionaryName(DictionarySummary dict) =>
         string.IsNullOrWhiteSpace(dict.Name) ? Strings.Common_Untitled : dict.Name;
 
-    private void RebuildKeysTargets()
-    {
-        KeysTargets.Clear();
-        WriteT55xxKeysTargets.Clear();
-        foreach (var d in _dictionaries.Dictionaries)
-        {
-            var dict = d;
-            KeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(dict),
-                ReactiveCommand.Create(() => AddKeysTo(dict, ActionKeys()))));
-            WriteT55xxKeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(dict),
-                ReactiveCommand.Create(() => AddKeysTo(dict, WriteT55xxActionKeys()))));
-        }
-        this.RaisePropertyChanged(nameof(HasKeysTargets));
-        this.RaisePropertyChanged(nameof(HasWriteT55xxKeysTargets));
-    }
+    private void RebuildKeysTargets() => RunAsyncOrSyncInTests(RebuildKeysTargetsAsync);
 
-    private void AddKeysTo(KeyDictionary dict, IReadOnlyList<byte[]> keys)
+    private async Task RebuildKeysTargetsAsync()
     {
-        if (keys.Count == 0) return;
-        var have = dict.Keys.Select(Convert.ToHexString).ToHashSet();
-        var added = keys.Where(k => have.Add(Convert.ToHexString(k))).ToList();
-        if (added.Count == 0)
+        if (!_dictionaries.IsReady)
         {
-            Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, DictionaryName(dict)));
+            _pendingKeyRebuild = true;
+            KeysTargets.Clear();
+            WriteT55xxKeysTargets.Clear();
+            this.RaisePropertyChanged(nameof(HasKeysTargets));
+            this.RaisePropertyChanged(nameof(HasWriteT55xxKeysTargets));
             return;
         }
+
+        _keyTargetsCts?.Cancel();
+        _keyTargetsCts?.Dispose();
+        var cts = _keyTargetsCts = new CancellationTokenSource();
+        var ct = cts.Token;
         try
         {
-            dict.Keys.AddRange(added);
-            _dictionaries.Update(dict);
+            var summaries = await _dictionaries.GetAllSummariesAsync(ct: ct);
+            if (ct.IsCancellationRequested) return;
+
+            KeysTargets.Clear();
+            WriteT55xxKeysTargets.Clear();
+            foreach (var summary in summaries)
+            {
+                var target = summary;
+                KeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(target),
+                    AsyncCommand(() => AddKeysToAsync(target, ActionKeys()))));
+                WriteT55xxKeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(target),
+                    AsyncCommand(() => AddKeysToAsync(target, WriteT55xxActionKeys()))));
+            }
+            this.RaisePropertyChanged(nameof(HasKeysTargets));
+            this.RaisePropertyChanged(nameof(HasWriteT55xxKeysTargets));
         }
-        catch (Exception ex) { ReportError(ex.Message); return; }
-        Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added.Count), DictionaryName(dict)));
+        catch (OperationCanceledException) { }
     }
 
-    private void SaveKeysToNewDictionary()
+    private async Task AddKeysToAsync(DictionarySummary target, IReadOnlyList<byte[]> keys)
+    {
+        if (keys.Count == 0 || !_dictionaries.IsReady) return;
+        int added;
+        try { added = await _dictionaries.AppendKeysAsync(target.Id, keys); }
+        catch (Exception ex) { ReportError(ex.Message); return; }
+        if (added == 0)
+            Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, DictionaryName(target)));
+        else
+            Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added), DictionaryName(target)));
+    }
+
+    private async Task SaveKeysToNewDictionaryAsync()
     {
         var keys = ActionKeys();
-        if (keys.Count == 0 || _form is not { } form) return;
-        var name = _dictionaries.FreeName(form.Name);
+        if (keys.Count == 0 || _form is not { } form || !_dictionaries.IsReady) return;
+        var name = await _dictionaries.FreeNameAsync(form.Name);
         var dict = new KeyDictionary { Name = name, Color = form.Color, Keys = keys.Select(k => k.ToArray()).ToList() };
-        try { _dictionaries.Add(dict); }
+        try { await _dictionaries.AddAsync(dict); }
         catch (Exception ex) { ReportError(ex.Message); return; }
         Notify(string.Format(Strings.Cards_KeysSavedToNewDictionary, Loc.Plural(Strings.Plural_Keys, keys.Count), name));
     }
@@ -2941,13 +3292,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>The recovered password, as a hex line for the clipboard; null when there is none.</summary>
     public string? WriteT55xxFoundKeyText() => WriteT55xxActionKeys() is { Count: > 0 } keys ? KeysText(keys) : null;
 
-    private void SaveWriteT55xxKeyToNewDictionary()
+    private async Task SaveWriteT55xxKeyToNewDictionaryAsync()
     {
         var keys = WriteT55xxActionKeys();
-        if (keys.Count == 0) return;
-        var name = _dictionaries.FreeName(Strings.Tools_T55xxPassword);
+        if (keys.Count == 0 || !_dictionaries.IsReady) return;
+        var name = await _dictionaries.FreeNameAsync(Strings.Tools_T55xxPassword);
         var dict = new KeyDictionary { Name = name, Keys = keys.Select(k => k.ToArray()).ToList() };
-        try { _dictionaries.Add(dict); }
+        try { await _dictionaries.AddAsync(dict); }
         catch (Exception ex) { ReportError(ex.Message); return; }
         Notify(string.Format(Strings.Cards_KeysSavedToNewDictionary, Loc.Plural(Strings.Plural_Keys, keys.Count), name));
     }
@@ -3077,12 +3428,12 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                     Notify(string.Format(Strings.Cards_WroteEm4305, card.Name));
                     return;
                 }
-                var oldKeys = WriteT55xxSettings.BuildOldKeys();
+                var oldKeys = await WriteT55xxSettings.BuildOldKeysAsync();
                 var newKey = WriteT55xxSettings.BuildNewKey();
                 var keepPassword = WriteT55xxSettings.KeepKey;
                 var clearPassword = WriteT55xxSettings.ClearKey;
                 // The target tag's own learned password rides along only while the known keys are chosen.
-                var useKnownKeys = !WriteT55xxSettings.KnowKey && WriteT55xxSettings.Keys.IncludeKnownCardKeys;
+                var useKnownKeys = !WriteT55xxSettings.KnowKey && WriteT55xxSettings.Keys.IncludeKnownCardKeys && _dictionaries.IsReady;
                 var result = await T55xxPasswordRecovery.WriteAsync(client, card.Tag, card.Uid, oldKeys, newKey,
                     (done, total) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
@@ -3099,10 +3450,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                         _writeT55xxFoundKeyBytes = key;
                         WriteT55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
                         this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
-                    }), useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForId(original.Id) : null,
-                    cts.Token, keepPassword, clearPassword);
+                    }), knownPassword: null,
+                    cts.Token, keepPassword, clearPassword,
+                    knownPasswordAsync: useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForIdAsync(original.Id) : null);
                 if (result is null) throw new InvalidOperationException(Strings.Tools_T55xxNoMatch);
-                RememberT55xxPassword(result);
+                await RememberT55xxPasswordAsync(result);
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
                     if (version != _writeVersion) return;
@@ -3122,7 +3474,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 var pwd = Hex.TryParse(WritePassword, out var k) && k.Length > 0 ? k : null;
                 var protection = RewriteProtection ? WriteProtection?.Settings : null;
                 failed = await client.WriteUltralightUserPagesAsync(card, pwd, progress, cts.Token, blockProgress, protection,
-                    _dictionaries.KnownKeys.PasswordForUid, (uid, pwd) => RememberCardPassword(uid, pwd, card.Tag));
+                    knownPassword: null, (uid, pwd) => _ = RememberCardPasswordAsync(uid, pwd, card.Tag),
+                    knownPasswordAsync: _dictionaries.IsReady ? uid => _dictionaries.KnownKeys.PasswordForUidAsync(uid, cts.Token) : null);
             }
             else if (session is not null)
             {

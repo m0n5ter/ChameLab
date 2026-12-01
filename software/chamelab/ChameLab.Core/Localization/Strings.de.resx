@@ -4834,4 +4834,31 @@ B - importiert</value>
   <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
     <value>Diagnoseprotokoll exportieren</value>
   </data>
+  <data name="Dictionaries_NextPage" xml:space="preserve">
+    <value>Nächste Seite</value>
+  </data>
+  <data name="Dictionaries_PageOf" xml:space="preserve">
+    <value>Seite {0} von {1}</value>
+  </data>
+  <data name="Dictionaries_PrevPage" xml:space="preserve">
+    <value>Vorherige Seite</value>
+  </data>
+  <data name="Library_ExportRawData" xml:space="preserve">
+    <value>Rohdaten exportieren</value>
+  </data>
+  <data name="Library_LockedByOtherTab" xml:space="preserve">
+    <value>Die Bibliothek ist bereits in einem anderen Browser-Tab geöffnet. Schließen Sie ihn und versuchen Sie es erneut.</value>
+  </data>
+  <data name="Library_Migrating" xml:space="preserve">
+    <value>Bibliothek wird migriert…</value>
+  </data>
+  <data name="Library_Opening" xml:space="preserve">
+    <value>Bibliothek wird geöffnet…</value>
+  </data>
+  <data name="Library_QuotaExceeded" xml:space="preserve">
+    <value>Nicht genügend Speicherplatz zum Öffnen oder Migrieren der Bibliothek.</value>
+  </data>
+  <data name="Library_StorageUnavailable" xml:space="preserve">
+    <value>Der Browserspeicher ist in diesem Modus nicht verfügbar.</value>
+  </data>
 </root>

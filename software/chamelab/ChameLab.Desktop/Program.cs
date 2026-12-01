@@ -24,6 +24,7 @@ sealed class Program
         DesktopHost.ShowTrayBalloon = DesktopPlatform.ShowTrayBalloon;
 
         NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
+        ChameLab.Sqlite.NativeSqliteRegistration.Register();
 
         AppServices.Register(new ITransportScanner[] { new SerialScanner() }, dfu: new IDfuLocator[] { new SerialDfuLocator() },
             hardnested: new ManagedHardnestedEngine(), wakeLock: new WakeLockService(DesktopWakeLock.AcquireAsync));

@@ -27,7 +27,7 @@ public class EmulatorCaptureTests
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         var client = new ChameleonClient(connection);
-        var (page, editor) = CreatePollingPage(client, isMifare);
+        var (page, editor, dictionaries) = CreatePollingPageWithLibraries(client, isMifare);
         var capture = isMifare ? editor.MfcCapture : editor.UlCapture;
         capture.CollectionEnabled = true;
         await capture.RefreshAsync();
@@ -52,7 +52,9 @@ public class EmulatorCaptureTests
             Assert.True(capture.SaveToFileCommand.CanExecute(null));
             capture.SaveToNewDictionaryCommand.Execute(null);
             capture.RebuildKeysTargets();
-            var saved = Assert.Single(capture.KeysTargets).Item.Dictionary;
+            var targetId = Assert.Single(capture.KeysTargets).Item.Id;
+            var saved = await dictionaries.GetDictionaryAsync(targetId);
+            Assert.NotNull(saved);
             Assert.Equal(keys, string.Concat(saved.Keys.Select(k => Convert.ToHexString(k) + "\n")));
         }
         finally
@@ -179,6 +181,13 @@ public class EmulatorCaptureTests
 
     private static (SlotsViewModel Page, SlotEditorViewModel Editor) CreatePollingPage(ChameleonClient client, bool isMifare)
     {
+        var (page, editor, _) = CreatePollingPageWithLibraries(client, isMifare);
+        return (page, editor);
+    }
+
+    private static (SlotsViewModel Page, SlotEditorViewModel Editor, DictionaryLibrary Dictionaries) CreatePollingPageWithLibraries(
+        ChameleonClient client, bool isMifare)
+    {
         var device = new DeviceService([]);
         typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
         typeof(DeviceService).GetProperty(nameof(DeviceService.State))!.SetValue(device, ConnectionState.Connected);
@@ -190,7 +199,7 @@ public class EmulatorCaptureTests
             new SlotInfo { Index = 3, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
             () => { }, _ => { }, dictionaries);
         typeof(SlotsViewModel).GetProperty(nameof(SlotsViewModel.Editor))!.SetValue(page, editor);
-        return (page, editor);
+        return (page, editor, dictionaries);
     }
 
     [Theory]
@@ -343,7 +352,7 @@ public class EmulatorCaptureTests
         vm.RebuildKeysTargets();
         vm.KeysTargets.Single().SaveCommand.Execute(null);
         vm.KeysTargets.Single().SaveCommand.Execute(null);
-        Assert.Equal(2, existing.Keys.Count);
+        Assert.Equal(2, (await dictionaries.GetDictionaryAsync(existing.Id))!.Keys.Count);
         vm.SaveToNewDictionaryCommand.Execute(null);
         var saved = new DictionaryLibrary(store);
         Assert.Equal(2, saved.Dictionaries.Count);

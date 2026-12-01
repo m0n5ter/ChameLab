@@ -2,28 +2,19 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Services;
+using ChameLab.Services.Sqlite;
 
 namespace ChameLab.Sync;
 
 /// <summary>Which capture this is.</summary>
 public enum CaptureMode
 {
-    /// <summary>Everything edited since the last capture, deletions included.</summary>
     Normal,
-
-    /// <summary>
-    /// This device just joined a group: items the group already has keep the group's version,
-    /// folders the group has under the same path are the same folders, nothing is deleted.
-    /// </summary>
     Joining,
-
-    /// <summary>
-    /// The app started: the library is compared with the saved document, so edits that did not make
-    /// it into the document before the app closed are caught; nothing is deleted (what the document
-    /// has and the library lacks comes back with the next materialize).
-    /// </summary>
     Startup,
 }
 
@@ -32,94 +23,149 @@ public interface ISyncedLibrary
 {
     string ItemType { get; }
     string FolderType { get; }
-
-    /// <summary>False when the stored library could not be read: then it is neither synced nor overwritten.</summary>
     bool IsLoaded { get; }
-
     IReadOnlyList<string> Folders { get; }
-
-    /// <summary>Every item in library order: its id, its folder path and its JSON (id and folder included).</summary>
     IEnumerable<(string Id, string Folder, JsonObject Json)> Items();
-
-    /// <summary>Puts exactly these items (JSON with id and folder path) and folders in the library; false for an item it cannot read.</summary>
     void Replace(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable);
-
     event Action? Changed;
     event Action<string, string>? FolderRelocated;
 }
 
-public sealed class CardLibrarySync(CardLibrary library) : ISyncedLibrary
+internal interface ISqliteSyncedLibrary : ISyncedLibrary
+{
+    LibraryStore Store { get; }
+    int Section { get; }
+    int FolderSection { get; }
+    Task<IReadOnlyList<string>> GetFoldersAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<string>> GetOrderedIdsAsync(CancellationToken ct = default);
+    Task<(string Folder, JsonObject Json)?> GetItemAsync(string id, CancellationToken ct = default);
+    Task<IReadOnlyList<(string Id, string Folder, JsonObject Json)>> GetAllItemsAsync(CancellationToken ct = default);
+    Task ReplaceAsync(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable, CancellationToken ct = default);
+}
+
+public sealed class CardLibrarySync(CardLibrary library) : ISqliteSyncedLibrary
 {
     public string ItemType => EntityTypes.Card;
     public string FolderType => EntityTypes.CardFolder;
-    public bool IsLoaded => library.LoadError is null;
+    public bool IsLoaded => library.Store.IsReady && library.LoadError is null;
     public IReadOnlyList<string> Folders => library.Folders;
+
+    LibraryStore ISqliteSyncedLibrary.Store => library.Store;
+    int ISqliteSyncedLibrary.Section => 0;
+    int ISqliteSyncedLibrary.FolderSection => 2;
+
+    Task<IReadOnlyList<string>> ISqliteSyncedLibrary.GetFoldersAsync(CancellationToken ct) =>
+        library.GetFoldersAsync(ct);
+
+    Task<IReadOnlyList<string>> ISqliteSyncedLibrary.GetOrderedIdsAsync(CancellationToken ct) =>
+        library.Store.GetOrderedIdsAsync(0, ct);
+
+    async Task<(string Folder, JsonObject Json)?> ISqliteSyncedLibrary.GetItemAsync(string id, CancellationToken ct)
+    {
+        var card = await library.GetCardAsync(id, ct).ConfigureAwait(false);
+        return card is null ? null : (card.Folder, card.ToJson());
+    }
+
+    async Task<IReadOnlyList<(string Id, string Folder, JsonObject Json)>> ISqliteSyncedLibrary.GetAllItemsAsync(CancellationToken ct)
+    {
+        var all = await library.Store.GetAllCardsAsync(ct).ConfigureAwait(false);
+        return all.Select(c => (c.Id, c.Folder, c.ToJson())).ToArray();
+    }
 
     public IEnumerable<(string Id, string Folder, JsonObject Json)> Items() =>
         library.Cards.Select(c => (c.Id, c.Folder, c.ToJson()));
 
     public void Replace(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable)
     {
-        var cards = new List<CardSave>();
+        var cards = ParseCards(items, unreadable);
+        library.ReplaceFromSync(cards, folders);
+    }
+
+    Task ISqliteSyncedLibrary.ReplaceAsync(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable, CancellationToken ct)
+    {
+        var cards = ParseCards(items, unreadable);
+        return library.Store.ReplaceCardsFromSyncAsync(cards, folders, ct);
+    }
+
+    private static List<CardSave> ParseCards(IReadOnlyList<JsonObject> items, Action<string> unreadable)
+    {
+        var cards = new List<CardSave>(items.Count);
         foreach (var json in items)
         {
             try { cards.Add(CardSave.FromJson(json)); }
             catch (Exception) { unreadable((string?)json["id"] ?? ""); }
         }
-        library.ReplaceFromSync(cards, folders);
+        return cards;
     }
 
     public event Action? Changed { add => library.Changed += value; remove => library.Changed -= value; }
-
-    public event Action<string, string>? FolderRelocated
-    {
-        add => library.FolderRelocated += value;
-        remove => library.FolderRelocated -= value;
-    }
+    public event Action<string, string>? FolderRelocated { add => library.FolderRelocated += value; remove => library.FolderRelocated -= value; }
 }
 
-public sealed class DictionaryLibrarySync(DictionaryLibrary library) : ISyncedLibrary
+public sealed class DictionaryLibrarySync(DictionaryLibrary library) : ISqliteSyncedLibrary
 {
     public string ItemType => EntityTypes.Dictionary;
     public string FolderType => EntityTypes.DictionaryFolder;
-    public bool IsLoaded => library.LoadError is null;
+    public bool IsLoaded => library.Store.IsReady && library.LoadError is null;
     public IReadOnlyList<string> Folders => library.Folders;
+
+    LibraryStore ISqliteSyncedLibrary.Store => library.Store;
+    int ISqliteSyncedLibrary.Section => 1;
+    int ISqliteSyncedLibrary.FolderSection => 3;
+
+    Task<IReadOnlyList<string>> ISqliteSyncedLibrary.GetFoldersAsync(CancellationToken ct) =>
+        library.GetFoldersAsync(ct);
+
+    Task<IReadOnlyList<string>> ISqliteSyncedLibrary.GetOrderedIdsAsync(CancellationToken ct) =>
+        library.Store.GetOrderedIdsAsync(1, ct);
+
+    async Task<(string Folder, JsonObject Json)?> ISqliteSyncedLibrary.GetItemAsync(string id, CancellationToken ct)
+    {
+        var dict = await library.GetDictionaryAsync(id, ct).ConfigureAwait(false);
+        return dict is null ? null : (dict.Folder, dict.ToJson());
+    }
+
+    async Task<IReadOnlyList<(string Id, string Folder, JsonObject Json)>> ISqliteSyncedLibrary.GetAllItemsAsync(CancellationToken ct)
+    {
+        var all = await library.Store.GetAllDictionariesAsync(ct).ConfigureAwait(false);
+        return all.Select(d => (d.Id, d.Folder, d.ToJson())).ToArray();
+    }
 
     public IEnumerable<(string Id, string Folder, JsonObject Json)> Items() =>
         library.Dictionaries.Select(d => (d.Id, d.Folder, d.ToJson()));
 
     public void Replace(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable)
     {
-        var dicts = new List<KeyDictionary>();
+        var dicts = ParseDicts(items, unreadable);
+        library.ReplaceFromSync(dicts, folders);
+    }
+
+    Task ISqliteSyncedLibrary.ReplaceAsync(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable, CancellationToken ct)
+    {
+        var dicts = ParseDicts(items, unreadable);
+        return library.Store.ReplaceDictionariesFromSyncAsync(dicts, folders, ct);
+    }
+
+    private static List<KeyDictionary> ParseDicts(IReadOnlyList<JsonObject> items, Action<string> unreadable)
+    {
+        var dicts = new List<KeyDictionary>(items.Count);
         foreach (var json in items)
         {
             try { dicts.Add(KeyDictionary.FromJson(json)); }
             catch (Exception) { unreadable((string?)json["id"] ?? ""); }
         }
-        library.ReplaceFromSync(dicts, folders);
+        return dicts;
     }
 
     public event Action? Changed { add => library.Changed += value; remove => library.Changed -= value; }
-
-    public event Action<string, string>? FolderRelocated
-    {
-        add => library.FolderRelocated += value;
-        remove => library.FolderRelocated -= value;
-    }
+    public event Action<string, string>? FolderRelocated { add => library.FolderRelocated += value; remove => library.FolderRelocated -= value; }
 }
 
 /// <summary>
 /// Keeps one library and the <see cref="SyncDocument"/> in step: local edits become operations
-/// (<see cref="Capture"/>), merged state becomes the library (<see cref="Materialize"/>).
-/// <para>
-/// In the document a folder is an entity with an id, a name and a parent folder id, and an item
-/// names its folder by id, so renaming or moving a folder is one operation and cannot race with
-/// an item being filed in it elsewhere. The library keeps folder paths; this class maps between
-/// the two. Item order is a fractional <c>order</c> key, so a reorder changes only the moved items.
-/// </para>
-/// Changes are told apart against a baseline (the library as last captured or materialized), so
-/// only what was edited here becomes an operation. Both methods run on the thread that edits the
-/// library; the caller holds the document's lock.
+/// (<see cref="Capture"/> / <see cref="CaptureAsync"/>), merged state becomes the library (<see cref="Materialize"/>).
+/// Uses SQLite <c>library_changes</c> revision tracking to capture only modified entities on steady-state edits
+/// and avoid full deserialization on clean startups.
 /// </summary>
 public sealed class LibrarySync
 {
@@ -131,6 +177,9 @@ public sealed class LibrarySync
     private readonly Dictionary<string, JsonObject> _baseline = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonObject> _folderBaseline = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unreadable = new(StringComparer.Ordinal);
+    private List<string> _order = new();
+    private long _lastCapturedRev;
+    private bool _baselineReady;
 
     public LibrarySync(ISyncedLibrary library)
     {
@@ -143,7 +192,6 @@ public sealed class LibrarySync
     /// <summary>The suffix a conflict copy's name gets, in the user's language.</summary>
     public static Func<string> ConflictSuffix { get; set; } = () => " (conflict)";
 
-    /// <summary>Folder ids follow a renamed or moved folder (and the folders inside it).</summary>
     private void OnFolderRelocated(string from, string to)
     {
         foreach (var path in _folderIds.Keys.Where(p => FolderPath.IsWithin(p, from)).ToList())
@@ -155,10 +203,188 @@ public sealed class LibrarySync
     }
 
     /// <summary>
-    /// Turns what changed in the library since the last call into operations. See
-    /// <see cref="CaptureMode"/> for the first capture after joining a group or starting the app.
+    /// Fast startup initialization when SQLite revision and materialized vector match <paramref name="doc"/>:
+    /// seeds folder IDs, order, and revision without reading card payloads or dictionary keys.
     /// </summary>
+    internal void FastInitializeFromDocument(SyncDocument doc, long confirmedRev)
+    {
+        var paths = FolderPaths(doc);
+        _folderIds.Clear();
+        _folderBaseline.Clear();
+        AdoptFolders(paths);
+        var views = doc.View(_library.ItemType)
+            .OrderBy(v => (string?)v.Fields[OrderField] ?? "", StringComparer.Ordinal)
+            .ThenBy(v => v.Id, StringComparer.Ordinal)
+            .ToList();
+        _order = views.Select(v => v.Id).ToList();
+        _baseline.Clear();
+        _unreadable.Clear();
+        _lastCapturedRev = confirmedRev;
+        _baselineReady = true;
+    }
+
     public List<SyncOp> Capture(SyncDocument doc, CaptureMode mode = CaptureMode.Normal)
+    {
+        if (!_library.IsLoaded) return new List<SyncOp>();
+        var folders = _library.Folders.ToList();
+        var items = _library.Items().ToList();
+        var ops = CaptureFull(doc, mode, folders, items);
+        if (_library is ISqliteSyncedLibrary sql)
+        {
+            var (rev, _, _) = sql.Store.GetSyncStateAsync().GetAwaiter().GetResult();
+            _lastCapturedRev = rev;
+        }
+        _baselineReady = true;
+        return ops;
+    }
+
+    internal async Task<List<SyncOp>> CaptureAsync(
+        SyncDocument doc,
+        CaptureMode mode,
+        Func<Func<SyncDocument, List<SyncOp>>, List<SyncOp>> runLocked,
+        CancellationToken ct = default)
+    {
+        if (!_library.IsLoaded) return new List<SyncOp>();
+
+        if (_library is not ISqliteSyncedLibrary sql)
+            return runLocked(d => Capture(d, mode));
+
+        var (currentRev, _, _) = await sql.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
+        if (_baselineReady && mode == CaptureMode.Normal)
+        {
+            var changes = await sql.Store.GetLibraryChangesSinceAsync(_lastCapturedRev, ct).ConfigureAwait(false);
+            if (changes.Count == 0)
+            {
+                _lastCapturedRev = currentRev;
+                return new List<SyncOp>();
+            }
+
+            var relevant = changes.Where(c => c.Section == sql.Section || c.Section == sql.FolderSection).ToList();
+            if (relevant.Count == 0)
+            {
+                _lastCapturedRev = currentRev;
+                return new List<SyncOp>();
+            }
+
+            var needsFull = relevant.Any(c => c.ChangeKind == 3);
+            if (!needsFull)
+            {
+                var localRelevant = relevant.Where(c => c.Source == 0).ToList();
+                if (localRelevant.Count == 0)
+                {
+                    _lastCapturedRev = currentRev;
+                    return new List<SyncOp>();
+                }
+
+                var folders = await sql.GetFoldersAsync(ct).ConfigureAwait(false);
+                var upsertedIds = localRelevant
+                    .Where(c => c.Section == sql.Section && c.ChangeKind == 0)
+                    .Select(c => c.EntityId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                var deletedIds = localRelevant
+                    .Where(c => c.Section == sql.Section && c.ChangeKind == 1)
+                    .Select(c => c.EntityId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+                var hasReorder = localRelevant.Any(c => c.Section == sql.Section && c.ChangeKind == 2);
+
+                var loadedItems = new Dictionary<string, (string Folder, JsonObject Json)>(StringComparer.Ordinal);
+                foreach (var id in upsertedIds)
+                {
+                    if (await sql.GetItemAsync(id, ct).ConfigureAwait(false) is { } loaded)
+                        loadedItems[id] = loaded;
+                    else
+                        deletedIds.Add(id);
+                }
+
+                IReadOnlyList<string>? orderedIds = (hasReorder || upsertedIds.Count > 0 || deletedIds.Count > 0)
+                    ? await sql.GetOrderedIdsAsync(ct).ConfigureAwait(false)
+                    : null;
+
+                var deltaOps = runLocked(d => CaptureDelta(d, folders, loadedItems, deletedIds, orderedIds));
+                _lastCapturedRev = currentRev;
+                return deltaOps;
+            }
+        }
+
+        var allFolders = await sql.GetFoldersAsync(ct).ConfigureAwait(false);
+        var allItems = await sql.GetAllItemsAsync(ct).ConfigureAwait(false);
+        var fullOps = runLocked(d => CaptureFull(d, mode, allFolders, allItems));
+        _lastCapturedRev = currentRev;
+        _baselineReady = true;
+        return fullOps;
+    }
+
+    private List<SyncOp> CaptureDelta(
+        SyncDocument doc,
+        IReadOnlyList<string> folders,
+        Dictionary<string, (string Folder, JsonObject Json)> upserted,
+        List<string> deletedIds,
+        IReadOnlyList<string>? orderedIds)
+    {
+        var ops = new List<SyncOp>();
+        CaptureFolders(doc, folders, deletes: true, ops);
+
+        var itemsToUpdate = new List<(string Id, JsonObject Fields, Dictionary<string, JsonNode?> Change)>();
+        foreach (var (id, (folder, json)) in upserted)
+        {
+            var fields = Fields(json, folder);
+            var before = _baseline.GetValueOrDefault(id) ?? BaselineFromDoc(doc, id);
+            var change = Changed(before, fields);
+            itemsToUpdate.Add((id, fields, change));
+        }
+
+        if (orderedIds is not null)
+        {
+            var idList = orderedIds.ToList();
+            var orders = Orders(doc, idList);
+            var updateById = itemsToUpdate.ToDictionary(x => x.Id, StringComparer.Ordinal);
+            foreach (var (id, order) in orders)
+            {
+                if (updateById.TryGetValue(id, out var existing))
+                {
+                    existing.Change[OrderField] = order;
+                }
+                else
+                {
+                    var change = new Dictionary<string, JsonNode?> { [OrderField] = order };
+                    Add(ops, doc.Change(_library.ItemType, id, change));
+                }
+            }
+            _order = idList;
+        }
+
+        foreach (var (id, fields, change) in itemsToUpdate)
+        {
+            Add(ops, doc.Change(_library.ItemType, id, change));
+            _baseline[id] = fields;
+        }
+
+        foreach (var id in deletedIds)
+        {
+            _baseline.Remove(id);
+            Add(ops, doc.Delete(_library.ItemType, id));
+        }
+
+        return ops;
+    }
+
+    private JsonObject? BaselineFromDoc(SyncDocument doc, string id)
+    {
+        var entity = doc.Find(_library.ItemType, id);
+        if (entity is null || entity.IsDeleted || entity.Fields.Count == 0) return null;
+        var obj = entity.Values();
+        obj.Remove(OrderField);
+        if (!obj.ContainsKey(FolderField)) obj[FolderField] = "";
+        return obj;
+    }
+
+    private List<SyncOp> CaptureFull(
+        SyncDocument doc,
+        CaptureMode mode,
+        IReadOnlyList<string> folders,
+        IReadOnlyList<(string Id, string Folder, JsonObject Json)> allItems)
     {
         var ops = new List<SyncOp>();
         if (!_library.IsLoaded) return ops;
@@ -167,34 +393,14 @@ public sealed class LibrarySync
         if (mode != CaptureMode.Normal) MapFolders(doc);
         if (mode == CaptureMode.Startup) Build(doc);
 
-        // Folders, parents before the folders in them.
-        var folders = _library.Folders.ToList();
-        foreach (var path in folders)
-        {
-            if (!_folderIds.TryGetValue(path, out var id)) _folderIds[path] = id = Guid.NewGuid().ToString();
-            var parent = FolderPath.Parent(path);
-            var fields = new JsonObject
-            {
-                ["name"] = FolderPath.Name(path),
-                ["parent"] = parent.Length == 0 ? "" : _folderIds.GetValueOrDefault(parent, ""),
-            };
-            Add(ops, doc.Change(_library.FolderType, id, Changed(_folderBaseline.GetValueOrDefault(id), fields)));
-            _folderBaseline[id] = fields;
-        }
-        var live = folders.ToHashSet(StringComparer.CurrentCultureIgnoreCase);
-        foreach (var (path, id) in _folderIds.Where(p => !live.Contains(p.Key)).ToList())
-        {
-            _folderIds.Remove(path);
-            if (_folderBaseline.Remove(id) && deletes) Add(ops, doc.Delete(_library.FolderType, id));
-        }
+        CaptureFolders(doc, folders, deletes, ops);
 
-        // Items. One deleted elsewhere and not edited here waits for the next materialize to go.
         var known = joining
             ? doc.View(_library.ItemType).Select(v => v.Id).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var items = new List<(string Id, JsonObject Fields, Dictionary<string, JsonNode?> Change)>();
-        foreach (var (id, folder, json) in _library.Items())
+        foreach (var (id, folder, json) in allItems)
         {
             if (!seen.Add(id) || known.Contains(id)) continue;
             var fields = Fields(json, folder);
@@ -218,15 +424,33 @@ public sealed class LibrarySync
         return ops;
     }
 
-    /// <summary>The items in library order as of the last capture or materialize: tells a reorder made here.</summary>
-    private List<string> _order = new();
+    private void CaptureFolders(SyncDocument doc, IReadOnlyList<string> folders, bool deletes, List<SyncOp> ops)
+    {
+        foreach (var path in folders)
+        {
+            if (!_folderIds.TryGetValue(path, out var id)) _folderIds[path] = id = Guid.NewGuid().ToString();
+            var parent = FolderPath.Parent(path);
+            var fields = new JsonObject
+            {
+                ["name"] = FolderPath.Name(path),
+                ["parent"] = parent.Length == 0 ? "" : _folderIds.GetValueOrDefault(parent, ""),
+            };
+            Add(ops, doc.Change(_library.FolderType, id, Changed(_folderBaseline.GetValueOrDefault(id), fields)));
+            _folderBaseline[id] = fields;
+        }
+        var live = folders.ToHashSet(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var (path, id) in _folderIds.Where(p => !live.Contains(p.Key)).ToList())
+        {
+            _folderIds.Remove(path);
+            if (_folderBaseline.Remove(id) && deletes) Add(ops, doc.Delete(_library.FolderType, id));
+        }
+    }
 
     private static void Add(List<SyncOp> ops, SyncOp? op)
     {
         if (op is not null) ops.Add(op);
     }
 
-    /// <summary>The fields of <paramref name="now"/> that differ from <paramref name="before"/> (all of them without one).</summary>
     private static Dictionary<string, JsonNode?> Changed(JsonObject? before, JsonObject now)
     {
         var changed = new Dictionary<string, JsonNode?>();
@@ -236,7 +460,6 @@ public sealed class LibrarySync
         return changed;
     }
 
-    /// <summary>An item's synced fields: its JSON without the id, the folder as a folder id.</summary>
     private JsonObject Fields(JsonObject json, string folder)
     {
         var fields = new JsonObject();
@@ -246,17 +469,10 @@ public sealed class LibrarySync
         return fields;
     }
 
-    /// <summary>
-    /// New order keys for the items whose place changed: the longest run already in key order stays,
-    /// the rest get keys between their neighbours.
-    /// </summary>
     private Dictionary<string, JsonNode?> Orders(SyncDocument doc, List<string> ids)
     {
         var keys = ids.Select(id => doc.Find(_library.ItemType, id) is { IsDeleted: false } e
                                     && (string?)e.Value(OrderField) is { } k && FractionalIndex.IsValid(k) ? k : null).ToList();
-        // Not reordered here: only new items need keys, after every other (the library adds at the
-        // end). Comparing with the document's keys instead would undo a reorder made elsewhere that
-        // is not in the library yet.
         var before = _order.ToHashSet(StringComparer.Ordinal);
         var now = ids.Where(before.Contains).ToList();
         var still = now.ToHashSet(StringComparer.Ordinal);
@@ -293,7 +509,6 @@ public sealed class LibrarySync
         return result;
     }
 
-    /// <summary>Indexes of a longest strictly increasing run of (key, id) among the items that have a key.</summary>
     private static HashSet<int> LongestIncreasing(List<string> ids, List<string?> keys)
     {
         var tails = new List<int>();
@@ -320,20 +535,42 @@ public sealed class LibrarySync
         return keep;
     }
 
-    /// <summary>
-    /// Puts the document's state in the library. Folder names that would clash (two folders of the
-    /// same name in one place after a merge) get a number; a folder whose parent is gone, or that
-    /// ended up inside itself, goes to the top. Every device resolves these the same way.
-    /// </summary>
     public void Materialize(SyncDocument doc)
     {
         if (!_library.IsLoaded) return;
         var (items, folders) = Build(doc);
         _library.Replace(items, folders, id => _unreadable.Add(id));
         foreach (var id in _unreadable) _baseline.Remove(id);
+        if (_library is ISqliteSyncedLibrary sql)
+        {
+            var (rev, _, _) = sql.Store.GetSyncStateAsync().GetAwaiter().GetResult();
+            _lastCapturedRev = rev;
+        }
+        _baselineReady = true;
     }
 
-    /// <summary>The library the document describes (items, folder paths), and the baselines to match it.</summary>
+    internal async Task MaterializeAsync(
+        SyncDocument doc,
+        Func<Func<SyncDocument, (List<JsonObject> Items, List<string> Folders)>, (List<JsonObject> Items, List<string> Folders)> buildLocked,
+        CancellationToken ct = default)
+    {
+        if (!_library.IsLoaded) return;
+        var (items, folders) = buildLocked(Build);
+        if (_library is ISqliteSyncedLibrary sql)
+        {
+            await sql.ReplaceAsync(items, folders, id => _unreadable.Add(id), ct).ConfigureAwait(false);
+            foreach (var id in _unreadable) _baseline.Remove(id);
+            var (rev, _, _) = await sql.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
+            _lastCapturedRev = rev;
+        }
+        else
+        {
+            _library.Replace(items, folders, id => _unreadable.Add(id));
+            foreach (var id in _unreadable) _baseline.Remove(id);
+        }
+        _baselineReady = true;
+    }
+
     private (List<JsonObject> Items, List<string> Folders) Build(SyncDocument doc)
     {
         var paths = FolderPaths(doc);
@@ -351,7 +588,6 @@ public sealed class LibrarySync
         foreach (var view in views)
         {
             var fields = (JsonObject)view.Fields.DeepClone();
-            // A copy shows it is one until someone renames it.
             if (view.CopyOf is not null && doc.Find(_library.ItemType, view.Id)?.Fields.ContainsKey("name") != true)
                 fields["name"] = ((string?)fields["name"] ?? "") + ConflictSuffix();
             var json = (JsonObject)fields.DeepClone();
@@ -369,12 +605,10 @@ public sealed class LibrarySync
         return (items, paths.Values.OrderBy(p => p, FolderPath.TreeOrder).ToList());
     }
 
-    /// <summary>Folder id → path, from the folder entities.</summary>
     private Dictionary<string, string> FolderPaths(SyncDocument doc)
     {
         var folders = doc.View(_library.FolderType)
             .ToDictionary(v => v.Id, v => (Name: FolderPath.NormalizeName((string?)v.Fields["name"]), Parent: (string?)v.Fields["parent"] ?? ""));
-        // Parent of each folder, with dangling parents and cycles cut at the top.
         var parents = new Dictionary<string, string>();
         foreach (var (id, folder) in folders)
             parents[id] = folders.ContainsKey(folder.Parent) && folder.Parent != id ? folder.Parent : "";
@@ -386,7 +620,6 @@ public sealed class LibrarySync
                 if (!seen.Add(at)) { parents[id] = ""; break; }
             }
         }
-        // Names unique among siblings: the folder with the smallest id keeps the name.
         var names = new Dictionary<string, string>();
         foreach (var siblings in folders.Keys.GroupBy(id => parents[id]))
         {
@@ -407,10 +640,8 @@ public sealed class LibrarySync
         return paths;
     }
 
-    /// <summary>Joining: local folders whose path the group already has become the group's folders.</summary>
     private void MapFolders(SyncDocument doc) => AdoptFolders(FolderPaths(doc));
 
-    /// <summary>Takes the document's folders (id → path) as the known ones, as they are in the document.</summary>
     private void AdoptFolders(Dictionary<string, string> paths)
     {
         foreach (var (id, path) in paths) _folderIds[path] = id;

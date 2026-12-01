@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
+using ChameLab.Services.Sqlite;
 using ChameLab.ViewModels;
 using Xunit;
 
@@ -32,7 +36,7 @@ public class KnownCardKeysTests
         Assert.Empty(reloaded.KnownKeys.ForUid([4, 3, 2, 1]));
         Assert.Empty(reloaded.Dictionaries);
         Assert.Null(store.Read("dictionaries"));
-        Assert.NotNull(store.Read(KnownCardKeys.Id));
+        Assert.Null(store.Read(KnownCardKeys.Id));
     }
 
     [Fact]
@@ -77,7 +81,8 @@ public class KnownCardKeysTests
         Assert.All(known.Cards, c => Assert.Null(c.Tag));
 
         known.Remember(Uid, [Key], TagSpecificType.Mifare4096);
-        Assert.Contains("\"version\":2", store.Read(KnownCardKeys.Id));
+        // Legacy snapshot remains untouched on disk/store while SQLite stores the new type.
+        Assert.DoesNotContain("\"version\":2", store.Read(KnownCardKeys.Id));
         var reloaded = new KnownCardKeys(store);
         Assert.Equal(TagSpecificType.Mifare4096, reloaded.Cards.Single(c => c.Family == KnownCardFamily.MifareClassic).Tag);
         Assert.Equal(1, reloaded.PasswordCount);
@@ -146,11 +151,15 @@ public class KnownCardKeysTests
     [Fact]
     public void FailedWriteCanBeRetriedWithoutLosingKeys()
     {
-        var store = new FailingStore();
-        var known = new KnownCardKeys(store);
+        var store = new MemoryKeyValueStore();
+        var conn = new FailingSqliteConnection(store) { Fail = false };
+        var db = new LibraryStore(store, conn);
+        db.EnsureReadySync();
+        var known = new KnownCardKeys(db, ensureReadySync: true);
+        conn.Fail = true;
         Assert.Throws<IOException>(() => known.Remember(Uid, [Key]));
         Assert.Empty(known.ForUid(Uid));
-        store.Fail = false;
+        conn.Fail = false;
         known.Remember(Uid, [Key]);
         Assert.Equal(Key, Assert.Single(new KnownCardKeys(store).ForUid(Uid)));
     }
@@ -261,16 +270,20 @@ public class KnownCardKeysTests
     [Fact]
     public void EditorFailedSaveKeepsDraftAndStoredKeysForRetry()
     {
-        var store = new FailingStore { Fail = false };
-        var known = new KnownCardKeys(store);
+        var store = new MemoryKeyValueStore();
+        var conn = new FailingSqliteConnection(store) { Fail = false };
+        var db = new LibraryStore(store, conn);
+        db.EnsureReadySync();
+        var known = new KnownCardKeys(db, ensureReadySync: true);
+        var cards = new CardLibrary(db, ensureReadySync: true);
         known.Remember(Uid, [Key]);
-        var editor = new KnownKeysEditorViewModel(known, new CardLibrary(store));
+        var editor = new KnownKeysEditorViewModel(known, cards);
         editor.DeleteCardCommand.Execute(null);
-        store.Fail = true;
+        conn.Fail = true;
         Assert.Throws<IOException>(editor.Save);
         Assert.True(editor.IsDirty);
         Assert.Single(known.ForUid(Uid));
-        store.Fail = false;
+        conn.Fail = false;
         editor.Save();
         Assert.Empty(new KnownCardKeys(store).Cards);
     }
@@ -324,15 +337,23 @@ public class KnownCardKeysTests
         Assert.Equal(new byte[] { 1, 2, 3, 4 }, reloaded.PasswordForUid(ntag));
     }
 
-    private sealed class FailingStore : IKeyValueStore
+    private sealed class FailingSqliteConnection(IKeyValueStore innerStore) : ISqliteConnection
     {
-        private readonly MemoryKeyValueStore _inner = new();
-        public bool Fail = true;
-        public string? Read(string key) => _inner.Read(key);
-        public void Write(string key, string value)
-        {
-            if (Fail) throw new IOException("Disk full");
-            _inner.Write(key, value);
-        }
+        private readonly ISqliteConnection _inner = AppServices.SqliteFactory!.Create(innerStore);
+        public bool Fail { get; set; } = true;
+        public bool IsInMemory => _inner.IsInMemory;
+        public Task OpenAsync(string locale, CancellationToken ct = default) => _inner.OpenAsync(locale, ct);
+        public Task SetLocaleAsync(string locale, CancellationToken ct = default) => _inner.SetLocaleAsync(locale, ct);
+        public Task<IReadOnlyList<SqliteRow>> QueryAsync(string sql, IReadOnlyList<SqliteParam>? parameters = null, CancellationToken ct = default) =>
+            _inner.QueryAsync(sql, parameters, ct);
+        public Task<int> ExecuteAsync(string sql, IReadOnlyList<SqliteParam>? parameters = null, CancellationToken ct = default) =>
+            Fail ? throw new IOException("Disk full") : _inner.ExecuteAsync(sql, parameters, ct);
+        public Task ExecuteBatchAsync(IReadOnlyList<SqliteStatement> statements, bool transactional = true, CancellationToken ct = default) =>
+            Fail ? throw new IOException("Disk full") : _inner.ExecuteBatchAsync(statements, transactional, ct);
+        public Task BulkInsertCardsAsync(string cardsTable, string payloadsTable, IReadOnlyList<CardBulkInsertRow> rows, CancellationToken ct = default) =>
+            Fail ? throw new IOException("Disk full") : _inner.BulkInsertCardsAsync(cardsTable, payloadsTable, rows, ct);
+        public Task BulkInsertDictionaryKeysAsync(string keysTable, string dictionaryId, int startPosition, IReadOnlyList<byte[]> keys, CancellationToken ct = default) =>
+            Fail ? throw new IOException("Disk full") : _inner.BulkInsertDictionaryKeysAsync(keysTable, dictionaryId, startPosition, keys, ct);
+        public ValueTask DisposeAsync() => _inner.DisposeAsync();
     }
 }

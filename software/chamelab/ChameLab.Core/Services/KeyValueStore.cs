@@ -39,6 +39,8 @@ public sealed class FileKeyValueStore(string? root = null) : IAppendableStore
 
     private string PathFor(string key) => Path.Combine(_root, key + ".json");
 
+    public string RootDirectory => _root;
+
     public string? Read(string key)
     {
         var path = PathFor(key);
