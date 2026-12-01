@@ -122,7 +122,7 @@ public class TileGridTests
             Template = new FuncControlTemplate<ItemsControl>((ic, _) => new ItemsPresenter
             {
                 Name = "PART_ItemsPresenter",
-                [!ItemsPresenter.ItemsPanelProperty] = ic[!ItemsControl.ItemsPanelProperty],
+                ItemsPanel = ic.ItemsPanel,
             }),
         };
         owner.ApplyTemplate();
