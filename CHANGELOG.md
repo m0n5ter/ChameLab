@@ -8,8 +8,16 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
- - ChameLab: store saved cards, key dictionaries, folders, and known card keys in SQLite (`library.sqlite3` on Desktop/Android/iOS/CLI and OPFS in the browser) with automatic streaming migration from legacy JSON and paged on-demand loading for large libraries.
- - ChameLab: keep the caret at the end of the remaining byte when deleting across a byte separator in hex fields (`HexBox`).
+
+## [v1.11.68][2026-12-02] · firmware v2.4.33-cl
+### Summary
+ - ChameLab: **SQLite library storage & virtualized lists** — store cards, dictionaries, folders, and known keys in SQLite (`library.sqlite3` / browser OPFS) with automatic JSON migration and virtualized tile grids for large libraries
+ - ChameLab: **Hex editor & UI fixes** — keep the caret at the end of the remaining byte when deleting across separators in `HexBox`, and polish startup library status indicators
+
+### Details
+ - ChameLab: store saved cards, key dictionaries, folders, known card keys, and sync journal in SQLite (`library.sqlite3` on Desktop/Android/iOS/CLI and OPFS in the browser) with automatic streaming migration from legacy JSON and paged on-demand loading for large libraries.
+ - ChameLab: virtualize card and dictionary tile grids (`VirtualizingTileGrid` and `BulkObservableCollection`) for responsive scrolling on large libraries, load full folder summaries without pagination, fix nested `ScrollViewer` viewport sizing and T55xx key count refresh races, and polish the startup status toast with an informational pill and ring spinner.
+ - ChameLab: keep the caret at the end of the remaining byte when deleting across a byte separator in hex fields (`HexBox`), and make null-conditional bindings in `DictionariesView` explicit.
 
 ## [v1.10.67][2026-12-01] · firmware v2.4.33-cl
 ### Summary
