@@ -28,7 +28,7 @@ public partial class App : Application
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainViewModel? _desktopVm;
     private TrayIcon? _tray;
-    private readonly TaskCompletionSource<string?> _libraryReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _librariesAttempted;
     private SyncService? _sync;
     private bool _syncInForeground = true;
 
@@ -116,38 +116,52 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
         DiagnosticLog.Record("App initialization completed");
+        AppServices.LibraryStore.DiagnosticSink = msg => DiagnosticLog.Record(msg);
+        AppServices.SyncReady += sync => Dispatcher.UIThread.Post(() => AttachSync(sync));
+        LocalizationService.LanguageChanged += () =>
+            _ = AppServices.LibraryStore.SetLocaleAsync(System.Globalization.CultureInfo.CurrentUICulture.Name);
         Dispatcher.UIThread.Post(() => _ = LoadLibrariesAsync(), DispatcherPriority.Background);
     }
 
     private async Task LoadLibrariesAsync()
     {
-        SyncService? sync = null;
-        string? error = null;
         try
         {
             DiagnosticLog.Record("Library loading started");
-            sync = await AppServices.LoadLibrariesAsync();
-            DiagnosticLog.Record("Library loading completed");
+            var sync = await AppServices.LoadLibrariesAsync();
+            if (AppServices.LibraryStore.IsReady)
+                DiagnosticLog.Record("Library loading completed");
+            else if (AppServices.LibraryStore.ErrorMessage is { } msg)
+                DiagnosticLog.Record($"Library loading failed ({AppServices.LibraryStore.ErrorCode}): {msg}");
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                _librariesAttempted = true;
+                if (IsQuitting) return;
+                if (sync is not null) AttachSync(sync);
+                if (_desktop is { MainWindow: null } && !KeepsRunning) ShowWindow();
+                UpdateBackground();
+            });
         }
         catch (Exception ex)
         {
             DiagnosticLog.Record("Library loading failed", ex);
-            error = ex.Message;
-        }
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            _libraryReady.SetResult(error);
-            if (IsQuitting) return;
-            _sync = sync;
-            if (_sync is not null)
+            await Dispatcher.UIThread.InvokeAsync(() =>
             {
-                _sync.Changed += UpdateBackground;
-                if (_syncInForeground) _sync.Start();
-            }
-            if (_desktop is { MainWindow: null } && !KeepsRunning) ShowWindow();
-            UpdateBackground();
-        });
+                _librariesAttempted = true;
+                if (IsQuitting) return;
+                if (_desktop is { MainWindow: null } && !KeepsRunning) ShowWindow();
+                UpdateBackground();
+            });
+        }
+    }
+
+    private void AttachSync(SyncService sync)
+    {
+        if (IsQuitting || ReferenceEquals(_sync, sync)) return;
+        _sync = sync;
+        _sync.Changed += UpdateBackground;
+        if (_syncInForeground) _sync.Start();
+        UpdateBackground();
     }
 
     private MainWindow CreateMainWindow()
@@ -159,55 +173,28 @@ public partial class App : Application
 
     private Control CreateMainHost(MainWindow? window = null)
     {
-        var host = new ContentControl
+        MainViewModel CreateViewModel() =>
+            new(AppServices.Device, AppServices.Cards, AppServices.Dictionaries, AppServices.Firmware);
+
+        try
         {
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Stretch,
-            Content = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Spacing = 12,
-                Children =
-                {
-                    new TextBlock { Text = Strings.Library_Loading, TextAlignment = TextAlignment.Center },
-                    new ProgressBar { Width = 160, Height = 4, MinHeight = 4, IsIndeterminate = true },
-                },
-            },
-        };
-        _ = ShowMainViewWhenReadyAsync(host, window);
-        return host;
-    }
-
-    private async Task ShowMainViewWhenReadyAsync(ContentControl host, MainWindow? window)
-    {
-        var error = await _libraryReady.Task;
-        await Dispatcher.UIThread.InvokeAsync(() =>
+            var vm = window is null ? CreateViewModel() : _desktopVm ??= CreateViewModel();
+            var view = new MainView();
+            if (window is not null) window.DataContext = vm;
+            view.DataContext = vm;
+            return view;
+        }
+        catch (Exception ex)
         {
-            if (IsQuitting) return;
-            if (error is not null)
+            DiagnosticLog.Record("Main view initialization failed", ex);
+            var fallback = new ContentControl
             {
-                ShowStartupError(host, error);
-                return;
-            }
-
-            static MainViewModel CreateViewModel() =>
-                new(AppServices.Device, AppServices.Cards, AppServices.Dictionaries, AppServices.Firmware);
-
-            try
-            {
-                var vm = window is null ? CreateViewModel() : _desktopVm ??= CreateViewModel();
-                var view = new MainView();
-                host.Content = view;
-                if (window is not null) window.DataContext = vm;
-                view.DataContext = vm;
-            }
-            catch (Exception ex)
-            {
-                DiagnosticLog.Record("Main view initialization failed", ex);
-                ShowStartupError(host, ex.Message);
-            }
-        });
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                VerticalContentAlignment = VerticalAlignment.Stretch,
+            };
+            ShowStartupError(fallback, ex.Message);
+            return fallback;
+        }
     }
 
     private static void ShowStartupError(ContentControl host, string error)
@@ -251,7 +238,7 @@ public partial class App : Application
     /// <summary>Shows the tray icon and keeps the app alive with no window while syncing in the background.</summary>
     private void UpdateBackground()
     {
-        if (_desktop is null || !_libraryReady.Task.IsCompleted) return;
+        if (_desktop is null || !_librariesAttempted) return;
         var keep = KeepsRunning;
         _desktop.ShutdownMode = keep ? ShutdownMode.OnExplicitShutdown : ShutdownMode.OnMainWindowClose;
         if (keep && _tray is null)

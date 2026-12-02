@@ -1501,7 +1501,7 @@
       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
         <c:DialogHeader Title="{Binding ComparePickerTitle}" Icon="{StaticResource Icon.cards}" />
         <c:CardPicker Grid.Row="1" Name="ComparePicker" ItemsSource="{Binding ComparePickerCards}"
-                SelectedCard="{Binding ComparePickerSelected}" EmptyText="{Binding ComparePickerEmptyText}" />
+                SelectedItem="{Binding ComparePickerSelected}" EmptyText="{Binding ComparePickerEmptyText}" />
         <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
           <Button Command="{Binding CloseComparePickerCommand}" b:DialogKeys.IsCancel="True"
                   b:DialogKeys.IsDefault="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}"

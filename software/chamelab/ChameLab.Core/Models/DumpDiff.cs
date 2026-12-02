@@ -83,6 +83,8 @@ public sealed class DumpComparison
     private static string Show(byte[] bytes) => bytes.Length == 0 ? "-" : Hex.Spaced(bytes);
 
     /// <summary>The two kinds of memory a card can have are only compared with the same kind.</summary>
-    public static bool CanCompare(CardSave a, CardSave b) =>
-        (a.Tag.IsMifareClassic() && b.Tag.IsMifareClassic()) || (a.Tag.IsUltralight() && b.Tag.IsUltralight());
+    public static bool CanCompare(CardSave a, CardSave b) => CanCompare(a.Tag, b.Tag);
+
+    public static bool CanCompare(Protocol.TagSpecificType a, Protocol.TagSpecificType b) =>
+        (a.IsMifareClassic() && b.IsMifareClassic()) || (a.IsUltralight() && b.IsUltralight());
 }

@@ -38,13 +38,10 @@ public sealed partial class ToolsViewModel
                     (ready, error) => ready && error is null), (available, ready) => available && ready));
         CancelT55xxCommand = ReactiveCommand.Create(() => _t55xxCts?.Cancel(),
             this.WhenAnyValue(x => x.IsT55xxRunning));
-        SaveT55xxKeyToNewDictionaryCommand = ReactiveCommand.Create(SaveT55xxKeyToNewDictionary);
+        SaveT55xxKeyToNewDictionaryCommand = AsyncCommand(SaveT55xxKeyToNewDictionaryAsync);
         SaveT55xxKeyToFileCommand = ReactiveCommand.CreateFromTask(SaveT55xxKeyToFileAsync);
-        dictionaries.Changed += () =>
-        {
-            if (Dispatcher.UIThread.CheckAccess()) RebuildT55xxKeysTargets();
-            else Dispatcher.UIThread.Post(RebuildT55xxKeysTargets);
-        };
+        dictionaries.Changed += () => DispatchOrRun(RebuildT55xxKeysTargets);
+        dictionaries.StateChanged += () => { if (_dictionaries.IsReady) DispatchOrRun(RebuildT55xxKeysTargets); };
         RebuildT55xxKeysTargets();
     }
 
@@ -105,44 +102,47 @@ public sealed partial class ToolsViewModel
     public void NotifyKeysCopied(int count) =>
         Notify(string.Format(Strings.Cards_KeysCopied, Loc.Plural(Strings.Plural_Keys, count)));
 
-    private static string T55xxDictionaryName(KeyDictionary dict) =>
+    private static string T55xxDictionaryName(DictionarySummary dict) =>
         string.IsNullOrWhiteSpace(dict.Name) ? Strings.Common_Untitled : dict.Name;
 
-    private void RebuildT55xxKeysTargets()
+    private void RebuildT55xxKeysTargets() => RunAsyncOrSyncInTests(RebuildT55xxKeysTargetsAsync);
+
+    private async Task RebuildT55xxKeysTargetsAsync()
     {
         T55xxKeysTargets.Clear();
-        foreach (var d in _dictionaries.Dictionaries)
+        if (_dictionaries.IsReady)
         {
-            var dict = d;
-            T55xxKeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(dict),
-                ReactiveCommand.Create(() => AddT55xxKeyTo(dict))));
+            var summaries = await _dictionaries.GetAllSummariesAsync();
+            foreach (var d in summaries)
+            {
+                var summary = d;
+                T55xxKeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(summary),
+                    ReactiveCommand.CreateFromTask(() => AddT55xxKeyToAsync(summary))));
+            }
         }
         this.RaisePropertyChanged(nameof(HasT55xxKeysTargets));
     }
 
-    private void AddT55xxKeyTo(KeyDictionary dict)
+    private async Task AddT55xxKeyToAsync(DictionarySummary summary)
     {
         var keys = T55xxActionKeys();
-        if (keys.Count == 0) return;
-        var have = dict.Keys.Select(Convert.ToHexString).ToHashSet();
-        var added = keys.Where(k => have.Add(Convert.ToHexString(k))).ToList();
-        if (added.Count == 0)
-        {
-            Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, T55xxDictionaryName(dict)));
-            return;
-        }
-        try { dict.Keys.AddRange(added); _dictionaries.Update(dict); }
+        if (keys.Count == 0 || !_dictionaries.IsReady) return;
+        int added;
+        try { added = await _dictionaries.AppendKeysAsync(summary.Id, keys); }
         catch (Exception ex) { ReportError(ex.Message); return; }
-        Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added.Count), T55xxDictionaryName(dict)));
+        if (added == 0)
+            Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, T55xxDictionaryName(summary)));
+        else
+            Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added), T55xxDictionaryName(summary)));
     }
 
-    private void SaveT55xxKeyToNewDictionary()
+    private async Task SaveT55xxKeyToNewDictionaryAsync()
     {
         var keys = T55xxActionKeys();
-        if (keys.Count == 0) return;
-        var name = _dictionaries.FreeName(Strings.Tools_T55xxPassword);
+        if (keys.Count == 0 || !_dictionaries.IsReady) return;
+        var name = await _dictionaries.FreeNameAsync(Strings.Tools_T55xxPassword);
         var dict = new KeyDictionary { Name = name, Keys = keys.Select(k => k.ToArray()).ToList() };
-        try { _dictionaries.Add(dict); }
+        try { await _dictionaries.AddAsync(dict); }
         catch (Exception ex) { ReportError(ex.Message); return; }
         Notify(string.Format(Strings.Cards_KeysSavedToNewDictionary, Loc.Plural(Strings.Plural_Keys, keys.Count), name));
     }
@@ -166,9 +166,9 @@ public sealed partial class ToolsViewModel
             var client = _device.Client ?? throw new InvalidOperationException(Strings.Common_ConnectFirst);
             // Either the one password the user knows, or every key from the chosen dictionaries.
             if (T55xxSettings.KnowKey && !T55xxSettings.ReadyToStart) throw new FormatException(Strings.Common_Password4Bytes);
-            var keys = T55xxSettings.BuildOldKeys();
+            var keys = await T55xxSettings.BuildOldKeysAsync();
             // The scanned tag's own learned password rides along only while the known keys are chosen.
-            var useKnownKeys = !T55xxSettings.KnowKey && T55xxSettings.Keys.IncludeKnownCardKeys;
+            var useKnownKeys = !T55xxSettings.KnowKey && T55xxSettings.Keys.IncludeKnownCardKeys && _dictionaries.IsReady;
             // Keep preserves protection; Clear removes password protection; Set uses the entered key or the default.
             if (T55xxSettings.NewKeyError is not null) throw new FormatException(T55xxSettings.NewKeyError);
             var target = T55xxSettings.BuildNewKey();
@@ -200,16 +200,17 @@ public sealed partial class ToolsViewModel
                         _t55xxFoundKeyBytes = key;
                         T55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
                         this.RaisePropertyChanged(nameof(CanSaveT55xxKey));
-                    }), useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForId(original.Id) : null,
-                    cts.Token, keepPassword, clearPassword);
-                if (result is not null)
+                    }), knownPassword: null,
+                    cts.Token, keepPassword, clearPassword,
+                    knownPasswordAsync: useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForIdAsync(original.Id) : null);
+                if (result is not null && _dictionaries.IsReady)
                 {
                     try
                     {
                         if (result.NewKey is not null)
-                            _dictionaries.KnownKeys.RememberT55xxPassword(result.Card.Id, result.NewKey, result.Card.Type);
+                            await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(result.Card.Id, result.NewKey, result.Card.Type);
                         else
-                            _dictionaries.KnownKeys.ForgetT55xxPassword(result.Card.Id);
+                            await _dictionaries.KnownKeys.ForgetT55xxPasswordAsync(result.Card.Id);
                     }
                     catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
                 }

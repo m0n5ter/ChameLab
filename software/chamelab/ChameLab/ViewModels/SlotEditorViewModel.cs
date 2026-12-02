@@ -299,8 +299,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void OnLfChanged()
     {
+        if (Lf is null || LfCards is null) return;
         Hf.RaiseLed();
-        LfCards?.RefreshPrimary();
+        LfCards.RefreshPrimary();
         UpdateSlotEnabledForCardChange();
         OnLfListChanged();
     }
@@ -313,6 +314,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void OnHfChanged()
     {
+        if (Lf is null || LfCards is null) return;
         Lf.RaiseLed();
         UpdateSlotEnabledForCardChange();
         // Another kind of card starts from the firmware's defaults; the saved kind gets the slot's settings back.
@@ -632,7 +634,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     /// The saved cards the frequency can take (the picker searches them itself). A new list each time
     /// the picker opens, so its search starts over; a library change updates it in place.
     /// </summary>
-    public ObservableCollection<CardSave> PickerCards
+    public ObservableCollection<CardItemViewModel> PickerCards
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
@@ -641,18 +643,19 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public string PickerEmptyText => string.Format(Strings.Slots_NoSavedSide, _pickerSide?.Label);
 
     /// <summary>Picking a card in the dialog puts it into the frequency.</summary>
-    public CardSave? PickerSelected
+    public CardItemViewModel? PickerSelected
     {
         get => null;
         set
         {
             if (value is null || _pickerSide is not { } side) return;
             // The list is still committing the selection: emptying it now would break that.
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
             {
                 if (!ReferenceEquals(_pickerSide, side)) return;
                 ClosePicker();
-                PickSavedCard(side, value);
+                var card = value.LoadedCard ?? (_library.IsReady ? await _library.GetCardAsync(value.Id) : null);
+                if (card is not null) PickSavedCard(side, card);
             });
         }
     }
@@ -669,7 +672,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         if (side == Lf && SupportsMultiLf && !LfCards.CanAdd) return;
         _pickerSide = side;
-        PickerCards = new ObservableCollection<CardSave>();
+        PickerCards = new ObservableCollection<CardItemViewModel>();
         this.RaisePropertyChanged(nameof(PickerTitle));
         this.RaisePropertyChanged(nameof(PickerEmptyText));
         RebuildPicker();
@@ -683,11 +686,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         this.RaisePropertyChanged(nameof(IsPicking));
     }
 
-    private void RebuildPicker()
+    private void RebuildPicker() => RunAsyncOrSyncInTests(RebuildPickerAsync);
+
+    private async System.Threading.Tasks.Task RebuildPickerAsync()
     {
         PickerCards.Clear();
-        if (_pickerSide is not { } side) return;
-        foreach (var card in _library.Cards.Where(c => c.Sense == side.Sense))
-            if (side != Lf || !SupportsMultiLf || LfCards.CanChoose(card)) PickerCards.Add(card);
+        if (_pickerSide is not { } side || !_library.IsReady) return;
+        var summaries = await _library.GetSummariesBySenseAsync(side.Sense);
+        if (!ReferenceEquals(_pickerSide, side)) return;
+        foreach (var s in summaries)
+            if (side != Lf || !SupportsMultiLf || LfCards.CanChoose(s))
+                PickerCards.Add(new CardItemViewModel(s));
     }
 }

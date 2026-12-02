@@ -4834,4 +4834,31 @@ B - インポート</value>
   <data name="Settings_ExportDiagnosticLog" xml:space="preserve">
     <value>ログをエクスポート</value>
   </data>
+  <data name="Dictionaries_NextPage" xml:space="preserve">
+    <value>次のページ</value>
+  </data>
+  <data name="Dictionaries_PageOf" xml:space="preserve">
+    <value>{0} / {1} ページ</value>
+  </data>
+  <data name="Dictionaries_PrevPage" xml:space="preserve">
+    <value>前のページ</value>
+  </data>
+  <data name="Library_ExportRawData" xml:space="preserve">
+    <value>生データをエクスポート</value>
+  </data>
+  <data name="Library_LockedByOtherTab" xml:space="preserve">
+    <value>ライブラリは別のブラウザータブで既に開かれています。別のタブを閉じて再試行してください。</value>
+  </data>
+  <data name="Library_Migrating" xml:space="preserve">
+    <value>ライブラリを移行しています…</value>
+  </data>
+  <data name="Library_Opening" xml:space="preserve">
+    <value>ライブラリを開いています…</value>
+  </data>
+  <data name="Library_QuotaExceeded" xml:space="preserve">
+    <value>ライブラリを開くか移行するための空き容量が不足しています。</value>
+  </data>
+  <data name="Library_StorageUnavailable" xml:space="preserve">
+    <value>このモードではブラウザーストレージを利用できません。</value>
+  </data>
 </root>

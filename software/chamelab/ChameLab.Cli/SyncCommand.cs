@@ -62,7 +62,9 @@ internal static class SyncCommand
                     Console.WriteLine(sync.IsEnabled ? Describe(sync) : "Not in a sync group.");
                     foreach (var m in sync.Members)
                         Console.WriteLine($"  {m.Name}{(m.IsThis ? " (this node)" : "")}  {m.LastSeen?.ToLocalTime():g}");
-                    Console.WriteLine($"  {cards.Cards.Count} cards, {dictionaries.Dictionaries.Count} dictionaries");
+                    var cardSummaries = await cards.GetAllSummariesAsync(stop.Token);
+                    var dictSummaries = await dictionaries.GetAllSummariesAsync(ct: stop.Token);
+                    Console.WriteLine($"  {cardSummaries.Count} cards, {dictSummaries.Count} dictionaries");
                     return 0;
                 case "leave":
                     await sync.LeaveAsync();

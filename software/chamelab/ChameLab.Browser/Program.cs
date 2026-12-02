@@ -14,6 +14,8 @@ internal sealed partial class Program
     {
         var store = new LocalStorageStore();
         DiagnosticLog.Initialize(store);
+        BrowserSqliteRegistration.Register();
+        AppServices.ExportLegacyBackup = BrowserSqliteRegistration.ExportLegacyLocalStorageBackup;
         // Web Serial (navigator.serial) reaches USB-serial devices from the page, and Web
         // Bluetooth (navigator.bluetooth, where the browser has it) nearby ones over BLE;
         // TCP is added automatically for a USB-serial→TCP bridge.

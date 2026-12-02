@@ -645,6 +645,14 @@
                 <TextBlock Classes="access" Text="{x:Static loc:Strings.Dictionaries_Repeated}" />
                 <TextBlock Classes="changed" Text="{x:Static loc:Strings.Common_Modified}" />
               </WrapPanel>
+              <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"
+                          IsVisible="{Binding Form?.HasMultiplePages, TargetNullValue=False}">
+                <Button Classes="small" Content="{x:Static loc:Strings.Dictionaries_PrevPage}"
+                        Command="{Binding Form?.PrevPageCommand}" />
+                <TextBlock Classes="caption" VerticalAlignment="Center" Text="{Binding Form?.PageText}" />
+                <Button Classes="small" Content="{x:Static loc:Strings.Dictionaries_NextPage}"
+                        Command="{Binding Form?.NextPageCommand}" />
+              </StackPanel>
               <!-- Fixed-width position/value part, then the meaning (as under card memory). -->
               <TextBlock Grid.Row="2" Classes="caption" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                          ToolTip.Tip="{Binding #KeysEditor.StatusDetail}"

@@ -235,20 +235,14 @@ public sealed class ListReorder
 
     private object? ItemAt(Point point)
     {
-        if (Model is not { } model) return null;
-        for (var i = 0; i < model.ReorderItems.Count; i++)
-            if (ItemBounds(i) is { } bounds && bounds.Contains(point)) return model.ReorderItems[i];
+        foreach (var container in _list.GetRealizedContainers())
+        {
+            if (container.DataContext is { } item && SlotOf(container) is { } topLeft
+                && new Rect(topLeft, container.Bounds.Size).Contains(point))
+                return item;
+        }
         return null;
     }
-
-    /// <summary>
-    /// The place the list gives the item at <paramref name="index"/>, in list coordinates
-    /// (where it is going, not where a slide or the drag shows it right now).
-    /// </summary>
-    private Rect? ItemBounds(int index) =>
-        _list.ContainerFromIndex(index) is { } item && SlotOf(item) is { } topLeft
-            ? new Rect(topLeft, item.Bounds.Size)
-            : null;
 
     private Point? SlotOf(Control item) =>
         item.GetVisualParent() is { } panel ? panel.TranslatePoint(item.Bounds.Position, _list) : null;
@@ -372,8 +366,8 @@ public sealed class ListReorder
     {
         var shown = new Dictionary<string, Point>();
         if (Model is not { } model) return shown;
-        foreach (var entry in model.ReorderItems)
-            if (entry is not null && _list.ContainerFromItem(entry) is { } item && SlotOf(item) is { } slot)
+        foreach (var item in _list.GetRealizedContainers())
+            if (item.DataContext is { } entry && SlotOf(item) is { } slot)
                 shown[model.ReorderKey(entry)] = slot + ShiftOf(item);
         return shown;
     }
@@ -386,10 +380,11 @@ public sealed class ListReorder
     {
         if (Model is not { } model) return;
         _list.UpdateLayout();
-        foreach (var entry in model.ReorderItems)
+        foreach (var item in _list.GetRealizedContainers())
         {
+            var entry = item.DataContext;
             if (entry is null || _dragging && ReferenceEquals(entry, _dragItem)) continue;
-            if (_list.ContainerFromItem(entry) is not { } item || SlotOf(item) is not { } slot) continue;
+            if (SlotOf(item) is not { } slot) continue;
             if (!shown.TryGetValue(model.ReorderKey(entry), out var was)) continue;
             var from = was - slot;
             if (Math.Abs(from.X) < 0.5 && Math.Abs(from.Y) < 0.5) { item.RenderTransform = null; continue; }
@@ -431,9 +426,11 @@ public sealed class ListReorder
         if (!model.CanReorder) { FollowPointer(); return; }
         var from = model.ReorderItems.IndexOf(_dragItem);
         if (from < 0) { EndDrag(); return; }
-        for (var i = 0; i < model.ReorderItems.Count; i++)
+        foreach (var container in _list.GetRealizedContainers())
         {
-            if (i == from || ItemBounds(i) is not { } bounds || !bounds.Contains(_dragLast)) continue;
+            var i = _list.IndexFromContainer(container);
+            if (i < 0 || i == from || SlotOf(container) is not { } topLeft) continue;
+            if (!new Rect(topLeft, container.Bounds.Size).Contains(_dragLast)) continue;
             var shown = Snapshot();
             MarkDragged(false);
             model.MoveItem(from, i);

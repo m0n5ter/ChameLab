@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reactive.Linq;
+using System.Threading.Tasks;
 using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -123,6 +124,9 @@ public sealed class T55xxPasswordSettingsViewModel : ViewModelBase
         Loc.Plural(Strings.Plural_UniqueKeys, KeyCount);
 
     public IReadOnlyList<byte[]> BuildOldKeys() => KnowKey ? [Hex.Parse(KnownKey)] : Keys.BuildKeys();
+
+    public Task<IReadOnlyList<byte[]>> BuildOldKeysAsync() =>
+        KnowKey ? Task.FromResult<IReadOnlyList<byte[]>>([Hex.Parse(KnownKey)]) : Keys.BuildKeysAsync();
 
     public byte[]? BuildNewKey() => !SetNewKey ? null
         : string.IsNullOrWhiteSpace(NewKey) ? ChameleonClient.DefaultT55xxKey

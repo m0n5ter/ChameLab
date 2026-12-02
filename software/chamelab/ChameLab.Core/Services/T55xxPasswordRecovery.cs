@@ -28,23 +28,26 @@ public static class T55xxPasswordRecovery
     public static Task<T55xxPasswordResult?> RecoverAsync(ChameleonClient client, IEnumerable<byte[]> passwords,
         byte[]? newKey = null, Action<int, int>? progress = null, Action<LfScanResult>? originalRead = null,
         Action<byte[]?>? keyFound = null, Func<LfScanResult, byte[]?>? knownPassword = null,
-        CancellationToken ct = default, bool keepPassword = false, bool clearPassword = false) =>
-        RunAsync(client, null, passwords, newKey, progress, originalRead, keyFound, knownPassword, ct, keepPassword, clearPassword);
+        CancellationToken ct = default, bool keepPassword = false, bool clearPassword = false,
+        Func<LfScanResult, Task<byte[]?>>? knownPasswordAsync = null) =>
+        RunAsync(client, null, passwords, newKey, progress, originalRead, keyFound, knownPassword, ct, keepPassword, clearPassword, knownPasswordAsync);
 
     public static Task<T55xxPasswordResult?> WriteAsync(ChameleonClient client, TagSpecificType type, byte[] id,
         IEnumerable<byte[]> passwords, byte[]? newKey = null, Action<int, int>? progress = null,
         Action<LfScanResult>? originalRead = null, Action<byte[]?>? keyFound = null,
         Func<LfScanResult, byte[]?>? knownPassword = null, CancellationToken ct = default,
-        bool keepPassword = false, bool clearPassword = false) =>
+        bool keepPassword = false, bool clearPassword = false,
+        Func<LfScanResult, Task<byte[]?>>? knownPasswordAsync = null) =>
         RunAsync(client, new(type, (byte[])id.Clone()), passwords, newKey, progress, originalRead, keyFound,
-            knownPassword, ct, keepPassword, clearPassword);
+            knownPassword, ct, keepPassword, clearPassword, knownPasswordAsync);
 
     private static readonly byte[] ClearKey = new byte[4];
 
     private static async Task<T55xxPasswordResult?> RunAsync(ChameleonClient client, LfScanResult? requested,
         IEnumerable<byte[]> passwords, byte[]? newKey, Action<int, int>? progress,
         Action<LfScanResult>? originalRead, Action<byte[]?>? keyFound, Func<LfScanResult, byte[]?>? knownPassword,
-        CancellationToken ct, bool keepPassword, bool clearPassword)
+        CancellationToken ct, bool keepPassword, bool clearPassword,
+        Func<LfScanResult, Task<byte[]?>>? knownPasswordAsync = null)
     {
         if (keepPassword && clearPassword)
             throw new ArgumentException("keepPassword and clearPassword cannot both be true.");
@@ -78,7 +81,10 @@ public static class T55xxPasswordRecovery
                 ValidateCard(original);
                 originalRead?.Invoke(original);
                 // The password this tag was last given goes first, then the chosen keys.
-                if (knownPassword?.Invoke(original) is { Length: 4 } known)
+                var resolvedKnown = knownPasswordAsync is not null
+                    ? await knownPasswordAsync(original).ConfigureAwait(false)
+                    : knownPassword?.Invoke(original);
+                if (resolvedKnown is { Length: 4 } known)
                 {
                     keys = keys.Prepend((byte[])known.Clone()).DistinctBy(Convert.ToHexString).ToArray();
                     progress?.Invoke(0, keys.Length);

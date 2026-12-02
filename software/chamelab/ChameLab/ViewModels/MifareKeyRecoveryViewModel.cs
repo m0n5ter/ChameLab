@@ -43,8 +43,10 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     private bool _showWriteProgress;
     private bool _hasWriteSession;
     private int _writeSector = -1;
+    private int _dumpKeyCount;
     private DumpKeySourceViewModel? _knownKeySelection;
     private IDisposable? _knownKeySubscription;
+    private CancellationTokenSource? _countCts;
     public MifareDump? Target { get; private set; }
     public Task? RunningTask { get; private set; }
 
@@ -151,7 +153,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public int DumpKeyTotal => _total;
     public bool HasDumpKeyProgress => _total > 0;
     public string DumpKeyProgressTip => _writing ? string.Format(Strings.Recovery_BlocksWritten, _tried, _total) : string.Format(Strings.Common_KeysTriedOf, _tried, _total);
-    public string DumpKeyCountText => string.Format(Strings.Recovery_UniqueKeysWithSource, BuildKeyDictionary().Count);
+    public string DumpKeyCountText => string.Format(Strings.Recovery_UniqueKeysWithSource, _dumpKeyCount);
     public string DumpStopLabel => Strings.Common_Stop;
     public string DumpStopTip => _writing ? Strings.Recovery_StopWritingTip
         : Strings.Recovery_StopRecoveryTip;
@@ -190,27 +192,121 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         if (sharedKnown is not null) _knownKeySelection = sharedKnown;
         DumpKeySources.Clear();
         var known = new DumpKeySourceViewModel(KnownCardKeys.Id, KnownCardKeys.Name,
-            Target is { } d ? _dictionaries.KnownKeys.ForUid(d.Uid) : Array.Empty<byte[]>(),
-            _knownKeySelection?.IsSelected ?? KeySourceSelection.IsSelected(KnownCardKeys.Id));
+            0, _knownKeySelection?.IsSelected ?? KeySourceSelection.IsSelected(KnownCardKeys.Id));
         known.WhenAnyValue(x => x.IsSelected).Skip(1).Subscribe(selected =>
         {
             if (!DumpKeySources.Contains(known)) return;
             if (_knownKeySelection is { } shared) shared.IsSelected = selected;
             else KeySourceSelection.SetSelected(KnownCardKeys.Id, selected);
-            Refresh();
+            UpdateDumpKeyCount();
         });
         if (_knownKeySelection is { } selection)
             _knownKeySubscription = selection.WhenAnyValue(x => x.IsSelected).Skip(1)
                 .Subscribe(selected => known.IsSelected = selected);
         DumpKeySources.Add(known);
         foreach (var source in dictionaries.Where(s => !s.IsKnownCardKeys)) DumpKeySources.Add(source);
+        UpdateDumpKeyCount();
         Refresh();
     }
 
-    public IReadOnlyList<byte[]> BuildKeyDictionary() => DumpKeySources.Where(s => s.IsSelected)
-        .SelectMany(s => s.IsKnownCardKeys
-            ? Target is { } d ? _dictionaries.KnownKeys.ForUid(d.Uid) : Array.Empty<byte[]>() : s.Keys)
-        .DistinctBy(Convert.ToHexString).ToArray();
+    private void UpdateDumpKeyCount() => ViewModelBase.RunAsyncOrSyncInTests(UpdateDumpKeyCountAsync);
+
+    private async Task UpdateDumpKeyCountAsync()
+    {
+        _countCts?.Cancel();
+        _countCts?.Dispose();
+        var cts = _countCts = new CancellationTokenSource();
+        var ct = cts.Token;
+
+        try
+        {
+            var extraKeys = new List<byte[]>();
+            var dictIds = new List<string>();
+            foreach (var source in DumpKeySources)
+            {
+                if (!source.IsSelected) continue;
+                if (source.IsKnownCardKeys)
+                {
+                    if (Target is { } d && _dictionaries.IsReady)
+                        extraKeys.AddRange(await _dictionaries.KnownKeys.ForUidAsync(d.Uid, ct));
+                }
+                else if (source.Keys.Count > 0)
+                {
+                    extraKeys.AddRange(source.Keys);
+                }
+                else if (!string.IsNullOrEmpty(source.Id))
+                {
+                    dictIds.Add(source.Id);
+                }
+            }
+
+            var knownCount = Target is { } target && _dictionaries.IsReady
+                ? (await _dictionaries.KnownKeys.ForUidAsync(target.Uid, ct)).Count
+                : 0;
+            var total = _dictionaries.IsReady && dictIds.Count > 0
+                ? await _dictionaries.CountUniqueKeysAsync(dictIds, 6, extraKeys, ct)
+                : extraKeys.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).Count();
+            if (ct.IsCancellationRequested) return;
+
+            if (DumpKeySources.FirstOrDefault(s => s.IsKnownCardKeys) is { } knownRow && knownRow.KeyCount != knownCount)
+            {
+                var idx = DumpKeySources.IndexOf(knownRow);
+                var replacement = new DumpKeySourceViewModel(KnownCardKeys.Id, KnownCardKeys.Name,
+                    knownCount, knownRow.IsSelected);
+                replacement.WhenAnyValue(x => x.IsSelected).Skip(1).Subscribe(selected =>
+                {
+                    if (!DumpKeySources.Contains(replacement)) return;
+                    if (_knownKeySelection is { } shared) shared.IsSelected = selected;
+                    else KeySourceSelection.SetSelected(KnownCardKeys.Id, selected);
+                    UpdateDumpKeyCount();
+                });
+                DumpKeySources[idx] = replacement;
+            }
+
+            _dumpKeyCount = total;
+            this.RaisePropertyChanged(nameof(DumpKeyCountText));
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public IReadOnlyList<byte[]> BuildKeyDictionary()
+    {
+        IReadOnlyList<byte[]> result = Array.Empty<byte[]>();
+        ViewModelBase.RunAsyncOrSyncInTests(async () => result = await BuildKeyDictionaryAsync());
+        return result;
+    }
+
+    public async Task<IReadOnlyList<byte[]>> BuildKeyDictionaryAsync(CancellationToken ct = default)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var keys = new List<byte[]>();
+        var dictIds = new List<string>();
+        foreach (var source in DumpKeySources)
+        {
+            if (!source.IsSelected) continue;
+            if (source.IsKnownCardKeys)
+            {
+                if (Target is { } d && _dictionaries.IsReady)
+                    foreach (var k in await _dictionaries.KnownKeys.ForUidAsync(d.Uid, ct))
+                        if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
+            }
+            else if (source.Keys.Count > 0)
+            {
+                foreach (var k in source.Keys)
+                    if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
+            }
+            else if (!string.IsNullOrEmpty(source.Id))
+            {
+                dictIds.Add(source.Id);
+            }
+        }
+        if (dictIds.Count > 0 && _dictionaries.IsReady)
+        {
+            foreach (var k in await _dictionaries.GetKeysFromDictionariesAsync(dictIds, 6, ct))
+                if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
+        }
+        return keys;
+    }
 
     public void Cancel()
     {
@@ -350,8 +446,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
             {
                 try
                 {
-                    if (Target is { } target)
-                        _dictionaries.KnownKeys.Remember(target);
+                    if (Target is { } target && _dictionaries.IsReady)
+                        await _dictionaries.KnownKeys.RememberAsync(target);
                 }
                 finally
                 {
@@ -417,7 +513,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     private async Task SearchAsync(ChameleonClient client, CancellationToken ct)
     {
         var target = await EnsureTargetAsync(client, ct);
-        var keys = _sourceKeys().Concat(BuildKeyDictionary()).DistinctBy(Convert.ToHexString).ToArray();
+        var dict = await BuildKeyDictionaryAsync(ct);
+        var keys = _sourceKeys().Concat(dict).DistinctBy(Convert.ToHexString).ToArray();
         await client.FindMifareKeysAsync(target, keys, KeyProgress(), ct,
             KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _sectorControl });
         if (_prng is null && !ct.IsCancellationRequested) await ProbeCurrentAsync(client, ct, allowChange: false);
@@ -454,7 +551,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         if (method is { } selected) await recovery.RecoverAsync(target, selected, progress, ct, searchOptions);
         else
         {
-            var keys = _sourceKeys().Concat(BuildKeyDictionary()).DistinctBy(Convert.ToHexString).ToArray();
+            var dict = await BuildKeyDictionaryAsync(ct);
+            var keys = _sourceKeys().Concat(dict).DistinctBy(Convert.ToHexString).ToArray();
             var result = await recovery.RecoverAutomaticallyAsync(target, keys, progress, ct,
                 searchOptions,
                 useKnownUidKeys: DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));

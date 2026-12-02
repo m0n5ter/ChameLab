@@ -9,10 +9,38 @@ using ReactiveUI;
 
 namespace ChameLab.ViewModels;
 
-/// <summary>One saved card in the Cards list.</summary>
-public sealed class CardItemViewModel(CardSave card) : ViewModelBase
+/// <summary>One saved card in the Cards list (summary-backed for SQLite paging, or wrapping an in-memory <see cref="CardSave"/>).</summary>
+public sealed class CardItemViewModel : ViewModelBase
 {
-    public CardSave Card { get; } = card;
+    public CardItemViewModel(CardSave card)
+    {
+        LoadedCard = card;
+        CardSummary = new CardSummary(
+            card.Id,
+            card.Folder,
+            0,
+            card.Name,
+            card.Color,
+            card.Uid,
+            Hex.Compact(card.Uid),
+            card.Tag,
+            card.Tag,
+            card.Sense,
+            card.Data.Any(d => d.Length > 0),
+            card.ContentHash());
+    }
+
+    public CardItemViewModel(CardSummary summary)
+    {
+        CardSummary = summary;
+    }
+
+    public CardSummary CardSummary { get; }
+    public CardSave? LoadedCard { get; }
+
+    /// <summary>The full card payload when already loaded in memory; throws if summary-only.</summary>
+    public CardSave Card => LoadedCard ?? throw new InvalidOperationException("Card payload has not been loaded yet.");
+
     public bool IsSavedMatch { get; init; }
 
     public MifareCardInfo? Inspection
@@ -26,24 +54,32 @@ public sealed class CardItemViewModel(CardSave card) : ViewModelBase
         }
     }
 
-    public string Name => string.IsNullOrWhiteSpace(Card.Name) ? Strings.Common_NoName : Card.Name;
-    public string TypeLabel => Inspection?.Type is { } type ? MifareClassic.DisplayName(type) : Card.Tag.DisplayName();
-    public bool IsHf => Card.Sense == TagSenseType.Hf;
-    public bool IsLf => Card.Sense == TagSenseType.Lf;
-    public bool IsUnknownType => Card.Sense == TagSenseType.Undefined;
+    public string Id => CardSummary.Id;
+    public string Folder => CardSummary.Folder;
+    public TagSpecificType Tag => CardSummary.Tag;
+    public TagSenseType Sense => CardSummary.Sense;
+    public byte[] Uid => CardSummary.Uid;
+    public string Color => CardSummary.Color;
+    public string RawName => CardSummary.Name;
 
-    public string UidHex => Card.UidHex;
+    public string Name => string.IsNullOrWhiteSpace(CardSummary.Name) ? Strings.Common_NoName : CardSummary.Name;
+    public string TypeLabel => Inspection?.Type is { } type ? MifareClassic.DisplayName(type) : CardSummary.Tag.DisplayName();
+    public bool IsHf => CardSummary.Sense == TagSenseType.Hf;
+    public bool IsLf => CardSummary.Sense == TagSenseType.Lf;
+    public bool IsUnknownType => CardSummary.Sense == TagSenseType.Undefined;
+
+    public string UidHex => CardSummary.UidDisplay;
     public string UidLabel => IsLf ? "ID" : "UID";
-    public string SakHex => Card.Sak.ToString("X2");
-    public string AtqaHex => Card.Atqa.Length == 0 ? "-" : Hex.Spaced(CardTags.SwapAtqa(Card.Atqa));
-    public string AtsHex => Card.Ats.Length == 0 ? "-" : Hex.Spaced(Card.Ats);
+    public string SakHex => LoadedCard?.Sak.ToString("X2") ?? "00";
+    public string AtqaHex => LoadedCard is null || LoadedCard.Atqa.Length == 0 ? "-" : Hex.Spaced(CardTags.SwapAtqa(LoadedCard.Atqa));
+    public string AtsHex => LoadedCard is null || LoadedCard.Ats.Length == 0 ? "-" : Hex.Spaced(LoadedCard.Ats);
 
-    public IBrush ColorBrush => HexBrushConverter.Brush(Card.Color) ?? Brushes.OrangeRed;
+    public IBrush ColorBrush => HexBrushConverter.Brush(CardSummary.Color) ?? Brushes.OrangeRed;
 
-    public bool HasData => Card.Data.Any(d => d.Length > 0);
+    public bool HasData => CardSummary.HasData;
 
     /// <summary>A MIFARE Classic card with memory can also be exported as .bin / .eml.</summary>
-    public bool CanExportDump => Card.Tag.IsMifareClassic() && HasData;
+    public bool CanExportDump => CardSummary.Tag.IsMifareClassic() && HasData;
 
     public string Summary => $"{TypeLabel} · {UidLabel} {UidHex}";
 
@@ -51,7 +87,7 @@ public sealed class CardItemViewModel(CardSave card) : ViewModelBase
         string.IsNullOrWhiteSpace(filter)
         || Name.Contains(filter, StringComparison.OrdinalIgnoreCase)
         || TypeLabel.Contains(filter, StringComparison.OrdinalIgnoreCase)
-        || Hex.Compact(Card.Uid).Contains(filter.Replace(" ", string.Empty), StringComparison.OrdinalIgnoreCase);
+        || Hex.Compact(CardSummary.Uid).Contains(filter.Replace(" ", string.Empty), StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A slot as a target for "emulate this card", labelled for the card's frequency.</summary>

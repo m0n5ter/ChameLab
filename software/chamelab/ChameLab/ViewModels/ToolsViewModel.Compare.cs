@@ -52,7 +52,8 @@ public sealed partial class ToolsViewModel
             CompareB = null;
             _compareFiles.Clear();
         });
-        _cards.Changed += () => Dispatcher.UIThread.Post(OnCardsChanged);
+        _cards.Changed += () => DispatchOrRun(() => _ = OnCardsChangedAsync());
+        _cards.StateChanged += () => DispatchOrRun(() => _ = OnCardsStateChangedAsync());
     }
 
     public bool IsCompare => _tool == SniffTool.Compare;
@@ -188,7 +189,7 @@ public sealed partial class ToolsViewModel
     /// The saved cards with a dump the side can take (see <see cref="PickerKind"/>), but the other side's
     /// card. A new list each time the dialog opens, so its search starts over.
     /// </summary>
-    public ObservableCollection<CardSave> ComparePickerCards
+    public ObservableCollection<CardItemViewModel> ComparePickerCards
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
@@ -197,7 +198,7 @@ public sealed partial class ToolsViewModel
     public string ComparePickerEmptyText => PickerKind() is null ? Strings.Compare_NoDumps : Strings.Compare_NoCards;
 
     /// <summary>Picking a card in the dialog puts it on the side being chosen.</summary>
-    public CardSave? ComparePickerSelected
+    public CardItemViewModel? ComparePickerSelected
     {
         get => null;
         set
@@ -205,11 +206,12 @@ public sealed partial class ToolsViewModel
             var side = _pickingSide;
             if (value is null || side == CompareSide.None) return;
             // The list is still committing the selection: emptying it now would break that.
-            Dispatcher.UIThread.Post(() =>
+            Dispatcher.UIThread.Post(async () =>
             {
                 if (_pickingSide != side) return;
                 CloseComparePicker();
-                SetSide(side, value);
+                var card = value.LoadedCard ?? (_cards.IsReady ? await _cards.GetCardAsync(value.Id) : null);
+                if (card is not null) SetSide(side, card);
             });
         }
     }
@@ -232,14 +234,17 @@ public sealed partial class ToolsViewModel
     private CardSave? PickerKind() =>
         (_pickingSide == CompareSide.A ? CompareA : CompareB) is null ? OtherSide(_pickingSide) : null;
 
-    private bool Fits(CardSave card) =>
+    private static bool HasDump(CardSummary card) =>
+        (card.Tag.IsMifareClassic() || card.Tag.IsUltralight()) && card.HasData;
+
+    private bool Fits(CardSummary card) =>
         HasDump(card) && OtherSide(_pickingSide)?.Id != card.Id
-        && (PickerKind() is not { } kind || DumpComparison.CanCompare(card, kind));
+        && (PickerKind() is not { } kind || DumpComparison.CanCompare(card.Tag, kind.Tag));
 
     private void OpenComparePicker(CompareSide side)
     {
         _pickingSide = side;
-        ComparePickerCards = new ObservableCollection<CardSave>();
+        ComparePickerCards = new ObservableCollection<CardItemViewModel>();
         RebuildComparePicker();
         this.RaisePropertyChanged(nameof(ComparePickerTitle));
         this.RaisePropertyChanged(nameof(ComparePickerEmptyText));
@@ -253,11 +258,17 @@ public sealed partial class ToolsViewModel
         this.RaisePropertyChanged(nameof(IsComparePicking));
     }
 
-    private void RebuildComparePicker()
+    private void RebuildComparePicker() => RunAsyncOrSyncInTests(RebuildComparePickerAsync);
+
+    private async Task RebuildComparePickerAsync()
     {
         ComparePickerCards.Clear();
-        foreach (var card in _cards.Cards)
-            if (Fits(card)) ComparePickerCards.Add(card);
+        if (!_cards.IsReady || _pickingSide == CompareSide.None) return;
+        var side = _pickingSide;
+        var summaries = await _cards.GetSummariesWithDataAsync();
+        if (_pickingSide != side) return;
+        foreach (var summary in summaries)
+            if (Fits(summary)) ComparePickerCards.Add(new CardItemViewModel(summary));
     }
 
     /// <summary>Puts the card on the side; the other side goes if its kind of memory differs.</summary>
@@ -273,16 +284,23 @@ public sealed partial class ToolsViewModel
     }
 
     /// <summary>The saved cards changed: the sides follow their edits, the open dialog its list.</summary>
-    private void OnCardsChanged()
+    private async Task OnCardsChangedAsync()
     {
-        CompareA = Resaved(CompareA);
-        CompareB = Resaved(CompareB);
-        if (IsComparePicking) RebuildComparePicker();
+        CompareA = await ResavedAsync(CompareA);
+        CompareB = await ResavedAsync(CompareB);
+        if (IsComparePicking) await RebuildComparePickerAsync();
     }
 
+    private Task OnCardsStateChangedAsync() =>
+        _cards.IsReady && IsComparePicking ? RebuildComparePickerAsync() : Task.CompletedTask;
+
     /// <summary>The saved card as it is now; a deleted card or one from a file stays as it was.</summary>
-    private CardSave? Resaved(CardSave? card) =>
-        card is null || _compareFiles.Contains(card) ? card : _cards.Cards.FirstOrDefault(c => c.Id == card.Id && HasDump(c)) ?? card;
+    private async Task<CardSave?> ResavedAsync(CardSave? card)
+    {
+        if (card is null || _compareFiles.Contains(card) || !_cards.IsReady) return card;
+        var fresh = await _cards.GetCardAsync(card.Id);
+        return fresh is not null && HasDump(fresh) ? fresh : card;
+    }
 
     /// <summary>A dump file (any format the import reads) as the side being chosen.</summary>
     private Task CompareFileAsync() => RunAsync(async () =>

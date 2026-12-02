@@ -63,17 +63,23 @@ public class TileGrid : Panel
         set => SetValue(FitItemCountProperty, value);
     }
 
-    private int Columns(double width, int visibleCount)
+    internal static int ComputeColumns(double width, double minItemWidth, double columnSpacing, int maxColumns, int visibleCount, bool fitItemCount)
     {
         if (double.IsInfinity(width)) return 1;
-        var columns = Math.Max(1, (int)((width + ColumnSpacing) / (MinItemWidth + ColumnSpacing)));
-        if (MaxColumns > 0) columns = Math.Min(columns, MaxColumns);
-        if (FitItemCount && visibleCount > 0) columns = Math.Min(columns, visibleCount);
+        var columns = Math.Max(1, (int)((width + columnSpacing) / (minItemWidth + columnSpacing)));
+        if (maxColumns > 0) columns = Math.Min(columns, maxColumns);
+        if (fitItemCount && visibleCount > 0) columns = Math.Min(columns, visibleCount);
         return columns;
     }
 
+    internal static double ComputeItemWidth(double width, int columns, double columnSpacing) =>
+        Math.Max(0, (width - (columns - 1) * columnSpacing) / columns);
+
+    private int Columns(double width, int visibleCount) =>
+        ComputeColumns(width, MinItemWidth, ColumnSpacing, MaxColumns, visibleCount, FitItemCount);
+
     private double ItemWidth(double width, int columns) =>
-        Math.Max(0, (width - (columns - 1) * ColumnSpacing) / columns);
+        ComputeItemWidth(width, columns, ColumnSpacing);
 
     private int VisibleCount()
     {

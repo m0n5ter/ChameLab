@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using ChameLab.Models;
+using System.Threading;
+using System.Threading.Tasks;
 using ChameLab.Localization;
+using ChameLab.Models;
 
 namespace ChameLab.Services;
 
@@ -58,34 +61,117 @@ public sealed class BackupImportPlan
 }
 
 /// <summary>
-/// Exports and imports the app's saved cards and key dictionaries as a single
+/// Exports and imports the app's saved cards, key dictionaries, folders, and learned keys as a single
 /// JSON backup. Supports both ChameLab backups (<c>"format": "chamelab-backup"</c>)
-/// and ChameleonUltraGUI exports.
+/// and ChameleonUltraGUI exports, using streaming export and indexed import matching.
 /// </summary>
 public static class BackupService
 {
     public const string FormatTag = "chamelab-backup";
 
-    public static byte[] Export(CardLibrary cards, DictionaryLibrary dictionaries)
+    public static byte[] Export(CardLibrary cards, DictionaryLibrary dictionaries) =>
+        ExportAsync(cards, dictionaries).GetAwaiter().GetResult();
+
+    public static async Task<byte[]> ExportAsync(
+        CardLibrary cards,
+        DictionaryLibrary dictionaries,
+        CancellationToken ct = default)
     {
-        var o = new JsonObject
-        {
-            ["format"] = FormatTag,
-            ["version"] = 1,
-            ["cards"] = new JsonArray(cards.Cards.Select(c => (JsonNode)c.ToJson()).ToArray()),
-            ["dictionaries"] = new JsonArray(dictionaries.Dictionaries.Select(d => (JsonNode)d.ToJson()).ToArray()),
-            ["cardFolders"] = new JsonArray(cards.Folders.Select(f => (JsonNode)f).ToArray()),
-            ["dictionaryFolders"] = new JsonArray(dictionaries.Folders.Select(f => (JsonNode)f).ToArray()),
-            ["knownCardKeys"] = dictionaries.KnownKeys.ToJson(),
-        };
-        return Encoding.UTF8.GetBytes(o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        using var ms = new MemoryStream();
+        await ExportToStreamAsync(ms, cards, dictionaries, ct).ConfigureAwait(false);
+        return ms.ToArray();
     }
 
     /// <summary>
-    /// Parses a ChameLab or ChameleonUltraGUI backup and classifies every card and dictionary
-    /// as new (no match), exact match (skipped), or partial match (conflict requiring resolution).
+    /// Streams a large backup incrementally without building a full in-memory JSON DOM.
     /// </summary>
-    public static BackupImportPlan PlanImport(byte[] data, CardLibrary cards, DictionaryLibrary dictionaries)
+    public static async Task ExportToStreamAsync(
+        Stream destination,
+        CardLibrary cards,
+        DictionaryLibrary dictionaries,
+        CancellationToken ct = default)
+    {
+        await using var writer = new Utf8JsonWriter(destination, new JsonWriterOptions { Indented = true });
+        writer.WriteStartObject();
+        writer.WriteString("format", FormatTag);
+        writer.WriteNumber("version", 1);
+
+        writer.WritePropertyName("cards");
+        writer.WriteStartArray();
+        var cardSummaries = await cards.GetAllSummariesAsync(ct).ConfigureAwait(false);
+        foreach (var summary in cardSummaries)
+        {
+            var card = await cards.GetCardAsync(summary.Id, ct).ConfigureAwait(false);
+            if (card is null) continue;
+            card.ToJson().WriteTo(writer);
+            if (writer.BytesPending > 64 * 1024)
+                await writer.FlushAsync(ct).ConfigureAwait(false);
+        }
+        writer.WriteEndArray();
+
+        writer.WritePropertyName("dictionaries");
+        writer.WriteStartArray();
+        var dictSummaries = await dictionaries.GetAllSummariesAsync(null, ct).ConfigureAwait(false);
+        foreach (var ds in dictSummaries)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", ds.Id);
+            writer.WriteString("name", ds.Name);
+            writer.WriteString("color", ds.Color);
+            writer.WriteString("type", ds.Type.ToString());
+            writer.WriteNumber("keyLength", ds.KeyLength * 2);
+            if (ds.Folder.Length > 0)
+                writer.WriteString("folder", ds.Folder);
+
+            writer.WritePropertyName("keys");
+            writer.WriteStartArray();
+            const int keyPageSize = 2000;
+            for (var offset = 0; offset < ds.KeyCount; offset += keyPageSize)
+            {
+                var keysPage = await dictionaries.GetKeysPageAsync(ds.Id, offset, keyPageSize, ct).ConfigureAwait(false);
+                if (keysPage.Count == 0) break;
+                foreach (var k in keysPage)
+                {
+                    writer.WriteStartArray();
+                    foreach (var b in k) writer.WriteNumberValue(b);
+                    writer.WriteEndArray();
+                }
+                if (writer.BytesPending > 64 * 1024)
+                    await writer.FlushAsync(ct).ConfigureAwait(false);
+            }
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
+
+        writer.WritePropertyName("cardFolders");
+        writer.WriteStartArray();
+        foreach (var f in await cards.GetFoldersAsync(ct).ConfigureAwait(false))
+            writer.WriteStringValue(f);
+        writer.WriteEndArray();
+
+        writer.WritePropertyName("dictionaryFolders");
+        writer.WriteStartArray();
+        foreach (var f in await dictionaries.GetFoldersAsync(ct).ConfigureAwait(false))
+            writer.WriteStringValue(f);
+        writer.WriteEndArray();
+
+        writer.WritePropertyName("knownCardKeys");
+        var knownJson = await dictionaries.KnownKeys.ToJsonAsync(ct).ConfigureAwait(false);
+        knownJson.WriteTo(writer);
+
+        writer.WriteEndObject();
+        await writer.FlushAsync(ct).ConfigureAwait(false);
+    }
+
+    public static BackupImportPlan PlanImport(byte[] data, CardLibrary cards, DictionaryLibrary dictionaries) =>
+        PlanImportAsync(data, cards, dictionaries).GetAwaiter().GetResult();
+
+    public static async Task<BackupImportPlan> PlanImportAsync(
+        byte[] data,
+        CardLibrary cards,
+        DictionaryLibrary dictionaries,
+        CancellationToken ct = default)
     {
         var text = Encoding.UTF8.GetString(data).TrimStart('\uFEFF');
         if (JsonNode.Parse(text) is not JsonObject o)
@@ -120,7 +206,7 @@ public static class BackupService
 
         foreach (var card in importedCards)
         {
-            var match = FindCardMatch(card, cards.Cards);
+            var match = await cards.Store.FindBackupCardMatchAsync(card, CardsEqual, ct).ConfigureAwait(false);
             if (match is null)
                 plan.NewCards.Add(card);
             else if (CardsEqual(match, card))
@@ -131,7 +217,7 @@ public static class BackupService
 
         foreach (var dict in importedDicts)
         {
-            var match = FindDictionaryMatch(dict, dictionaries.Dictionaries);
+            var match = await dictionaries.Store.FindBackupDictionaryMatchAsync(dict, DictionariesEqual, ct).ConfigureAwait(false);
             if (match is null)
                 plan.NewDictionaries.Add(dict);
             else if (DictionariesEqual(match, dict))
@@ -143,21 +229,27 @@ public static class BackupService
         return plan;
     }
 
-    /// <summary>Applies a planned import using each conflict's chosen resolution.</summary>
     public static (int cards, int dictionaries) ApplyImport(
-        BackupImportPlan plan, CardLibrary cards, DictionaryLibrary dictionaries)
+        BackupImportPlan plan, CardLibrary cards, DictionaryLibrary dictionaries) =>
+        ApplyImportAsync(plan, cards, dictionaries).GetAwaiter().GetResult();
+
+    public static async Task<(int cards, int dictionaries)> ApplyImportAsync(
+        BackupImportPlan plan,
+        CardLibrary cards,
+        DictionaryLibrary dictionaries,
+        CancellationToken ct = default)
     {
         if (plan.KnownCardKeys is { } knownKeys)
-            dictionaries.KnownKeys.Merge(knownKeys);
+            await dictionaries.KnownKeys.MergeAsync(knownKeys, ct).ConfigureAwait(false);
         if (plan.CardFolders.Count > 0)
-            cards.AddFolders(plan.CardFolders);
+            await cards.AddFoldersAsync(plan.CardFolders, ct).ConfigureAwait(false);
         if (plan.DictionaryFolders.Count > 0)
-            dictionaries.AddFolders(plan.DictionaryFolders);
+            await dictionaries.AddFoldersAsync(plan.DictionaryFolders, ct).ConfigureAwait(false);
 
         var addedCards = 0;
         if (plan.NewCards.Count > 0)
         {
-            cards.AddRange(plan.NewCards);
+            await cards.AddRangeAsync(plan.NewCards, ct).ConfigureAwait(false);
             addedCards += plan.NewCards.Count;
         }
         foreach (var conflict in plan.CardConflicts)
@@ -166,13 +258,13 @@ public static class BackupService
             {
                 case BackupConflictResolution.Overwrite:
                     conflict.Imported.Id = conflict.Existing.Id;
-                    cards.Update(conflict.Imported);
+                    await cards.UpdateAsync(conflict.Imported, ct).ConfigureAwait(false);
                     addedCards++;
                     break;
                 case BackupConflictResolution.KeepBoth:
                     conflict.Imported.Id = Guid.NewGuid().ToString();
-                    conflict.Imported.Name = cards.FreeName(conflict.Imported.Name);
-                    cards.Add(conflict.Imported);
+                    conflict.Imported.Name = await cards.FreeNameAsync(conflict.Imported.Name, ct).ConfigureAwait(false);
+                    await cards.AddAsync(conflict.Imported, ct).ConfigureAwait(false);
                     addedCards++;
                     break;
             }
@@ -181,7 +273,7 @@ public static class BackupService
         var addedDicts = 0;
         if (plan.NewDictionaries.Count > 0)
         {
-            dictionaries.AddRange(plan.NewDictionaries);
+            await dictionaries.AddRangeAsync(plan.NewDictionaries, ct).ConfigureAwait(false);
             addedDicts += plan.NewDictionaries.Count;
         }
         foreach (var conflict in plan.DictionaryConflicts)
@@ -190,13 +282,13 @@ public static class BackupService
             {
                 case BackupConflictResolution.Overwrite:
                     conflict.Imported.Id = conflict.Existing.Id;
-                    dictionaries.Update(conflict.Imported);
+                    await dictionaries.UpdateAsync(conflict.Imported, ct).ConfigureAwait(false);
                     addedDicts++;
                     break;
                 case BackupConflictResolution.KeepBoth:
                     conflict.Imported.Id = Guid.NewGuid().ToString();
-                    conflict.Imported.Name = dictionaries.FreeName(conflict.Imported.Name);
-                    dictionaries.Add(conflict.Imported);
+                    conflict.Imported.Name = await dictionaries.FreeNameAsync(conflict.Imported.Name, ct).ConfigureAwait(false);
+                    await dictionaries.AddAsync(conflict.Imported, ct).ConfigureAwait(false);
                     addedDicts++;
                     break;
             }
@@ -205,61 +297,17 @@ public static class BackupService
         return (addedCards, addedDicts);
     }
 
-    /// <summary>Imports a backup non-interactively, skipping exact matches and unresolved conflicts.</summary>
-    public static (int cards, int dictionaries) Import(byte[] data, CardLibrary cards, DictionaryLibrary dictionaries)
+    public static (int cards, int dictionaries) Import(byte[] data, CardLibrary cards, DictionaryLibrary dictionaries) =>
+        ImportAsync(data, cards, dictionaries).GetAwaiter().GetResult();
+
+    public static async Task<(int cards, int dictionaries)> ImportAsync(
+        byte[] data,
+        CardLibrary cards,
+        DictionaryLibrary dictionaries,
+        CancellationToken ct = default)
     {
-        var plan = PlanImport(data, cards, dictionaries);
-        return ApplyImport(plan, cards, dictionaries);
-    }
-
-    private static CardSave? FindCardMatch(CardSave imported, IReadOnlyList<CardSave> existingCards)
-    {
-        foreach (var existing in existingCards)
-            if (existing.Id == imported.Id) return existing;
-
-        foreach (var existing in existingCards)
-            if (CardsEqual(existing, imported)) return existing;
-
-        if (imported.Uid.Length > 0)
-        {
-            CardSave? uidMatch = null;
-            foreach (var existing in existingCards)
-            {
-                if (existing.Tag != imported.Tag || !existing.Uid.AsSpan().SequenceEqual(imported.Uid))
-                    continue;
-                if (string.Equals(existing.Name, imported.Name, StringComparison.OrdinalIgnoreCase))
-                    return existing;
-                uidMatch ??= existing;
-            }
-            if (uidMatch is not null) return uidMatch;
-        }
-
-        if (!string.IsNullOrWhiteSpace(imported.Name))
-        {
-            foreach (var existing in existingCards)
-                if (existing.Tag == imported.Tag && string.Equals(existing.Name, imported.Name, StringComparison.OrdinalIgnoreCase))
-                    return existing;
-        }
-
-        return null;
-    }
-
-    private static KeyDictionary? FindDictionaryMatch(KeyDictionary imported, IReadOnlyList<KeyDictionary> existingDicts)
-    {
-        foreach (var existing in existingDicts)
-            if (existing.Id == imported.Id) return existing;
-
-        foreach (var existing in existingDicts)
-            if (DictionariesEqual(existing, imported)) return existing;
-
-        if (!string.IsNullOrWhiteSpace(imported.Name))
-        {
-            foreach (var existing in existingDicts)
-                if (string.Equals(existing.Name, imported.Name, StringComparison.OrdinalIgnoreCase))
-                    return existing;
-        }
-
-        return null;
+        var plan = await PlanImportAsync(data, cards, dictionaries, ct).ConfigureAwait(false);
+        return await ApplyImportAsync(plan, cards, dictionaries, ct).ConfigureAwait(false);
     }
 
     internal static bool CardsEqual(CardSave a, CardSave b) =>

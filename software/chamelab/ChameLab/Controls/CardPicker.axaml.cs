@@ -23,11 +23,26 @@ public sealed class CardPickerFolder(string path)
 }
 
 /// <summary>A card in the <see cref="CardPicker"/>, indented under its folder.</summary>
-public sealed class CardPickerCard(CardSave card)
+public sealed class CardPickerCard
 {
-    public CardItemViewModel Item { get; } = new(card);
-    public CardSave Card => Item.Card;
-    public Thickness Indent { get; } = new(card.Folder.Length == 0 ? 0 : 14 * (FolderPath.Depth(card.Folder) + 1), 0, 0, 0);
+    public CardPickerCard(CardSave card)
+    {
+        Item = new(card);
+        Indent = IndentFor(card.Folder);
+    }
+
+    public CardPickerCard(CardItemViewModel item)
+    {
+        Item = item;
+        Indent = IndentFor(item.Folder);
+    }
+
+    private static Thickness IndentFor(string folder) =>
+        new(folder.Length == 0 ? 0 : 14 * (FolderPath.Depth(folder) + 1), 0, 0, 0);
+
+    public CardItemViewModel Item { get; }
+    public CardSave? Card => Item.LoadedCard;
+    public Thickness Indent { get; }
 }
 
 /// <summary>
@@ -45,6 +60,9 @@ public partial class CardPicker : UserControl
 
     public static readonly StyledProperty<CardSave?> SelectedCardProperty =
         AvaloniaProperty.Register<CardPicker, CardSave?>(nameof(SelectedCard), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly StyledProperty<CardItemViewModel?> SelectedItemProperty =
+        AvaloniaProperty.Register<CardPicker, CardItemViewModel?>(nameof(SelectedItem), defaultBindingMode: BindingMode.TwoWay);
 
     /// <summary>Shown when there is no card to choose at all (a search that finds none says so itself).</summary>
     public static readonly StyledProperty<string?> EmptyTextProperty =
@@ -81,6 +99,12 @@ public partial class CardPicker : UserControl
     {
         get => GetValue(SelectedCardProperty);
         set => SetValue(SelectedCardProperty, value);
+    }
+
+    public CardItemViewModel? SelectedItem
+    {
+        get => GetValue(SelectedItemProperty);
+        set => SetValue(SelectedItemProperty, value);
     }
 
     public string? EmptyText
@@ -129,7 +153,7 @@ public partial class CardPicker : UserControl
             if (_watched is not null) _watched.CollectionChanged += OnSourceChanged;
             Restart();
         }
-        else if (change.Property == SelectedCardProperty) SyncSelection();
+        else if (change.Property == SelectedCardProperty || change.Property == SelectedItemProperty) SyncSelection();
         else if (change.Property == EmptyTextProperty) UpdateEmptyMessage();
     }
 
@@ -142,26 +166,38 @@ public partial class CardPicker : UserControl
         RebuildRows();
     }
 
-    private IReadOnlyList<CardSave> Cards => (ItemsSource?.OfType<CardSave>() ?? []).ToList();
+    private IReadOnlyList<CardItemViewModel> Cards => ItemsSource switch
+    {
+        IEnumerable<CardItemViewModel> items => items.ToList(),
+        IEnumerable<CardSave> saves => saves.Select(c => new CardItemViewModel(c)).ToList(),
+        IEnumerable raw => raw.OfType<object>().Select(x => x switch
+        {
+            CardItemViewModel vm => vm,
+            CardSave s => new CardItemViewModel(s),
+            _ => null,
+        }).OfType<CardItemViewModel>().ToList(),
+        _ => Array.Empty<CardItemViewModel>(),
+    };
 
     private void RebuildRows()
     {
         var cards = Cards;
         // A card no longer offered is no longer chosen; picking it again must count as a change.
-        if (SelectedCard is { } selected && !cards.Contains(selected)) SelectedCard = null;
+        if (SelectedCard is { } selected && !cards.Any(c => c.Id == selected.Id)) SelectedCard = null;
+        if (SelectedItem is { } selectedItem && !cards.Any(c => c.Id == selectedItem.Id)) SelectedItem = null;
 
         _syncing = true;
         Rows.Clear();
         // A folder whose name matches brings everything in it, its folders included.
         var matching = cards.Select(c => new CardPickerCard(c))
-            .Where(c => c.Item.Matches(_filter) || InMatchingFolder(c.Card.Folder, _filter)).ToList();
+            .Where(c => c.Item.Matches(_filter) || InMatchingFolder(c.Item.Folder, _filter)).ToList();
         // Those in no folder keep their order; folders follow in tree order.
-        var ordered = matching.OrderBy(c => c.Card.Folder.Length == 0 ? 0 : 1)
-            .ThenBy(c => c.Card.Folder, FolderPath.TreeOrder);
+        var ordered = matching.OrderBy(c => c.Item.Folder.Length == 0 ? 0 : 1)
+            .ThenBy(c => c.Item.Folder, FolderPath.TreeOrder);
         var shown = new HashSet<string>();
         foreach (var card in ordered)
         {
-            foreach (var folder in FolderPath.SelfAndAncestors(card.Card.Folder))
+            foreach (var folder in FolderPath.SelfAndAncestors(card.Item.Folder))
                 if (shown.Add(folder)) Rows.Add(new CardPickerFolder(folder));
             Rows.Add(card);
         }
@@ -180,9 +216,11 @@ public partial class CardPicker : UserControl
     private void SyncSelection()
     {
         _syncing = true;
-        List.SelectedItem = SelectedCard is { } card
-            ? Rows.OfType<CardPickerCard>().FirstOrDefault(r => ReferenceEquals(r.Card, card))
-            : null;
+        List.SelectedItem = SelectedItem is { } vm
+            ? Rows.OfType<CardPickerCard>().FirstOrDefault(r => ReferenceEquals(r.Item, vm) || r.Item.Id == vm.Id)
+            : SelectedCard is { } card
+                ? Rows.OfType<CardPickerCard>().FirstOrDefault(r => ReferenceEquals(r.Card, card))
+                : null;
         _syncing = false;
     }
 
@@ -192,6 +230,7 @@ public partial class CardPicker : UserControl
         switch (List.SelectedItem)
         {
             case CardPickerCard row:
+                SelectedItem = row.Item;
                 SelectedCard = row.Card;
                 break;
             case CardPickerFolder:

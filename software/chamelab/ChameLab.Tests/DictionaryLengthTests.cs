@@ -94,13 +94,13 @@ public class DictionaryLengthTests
             KeyDictionary.FromText("Long", "1122334455667788"),
         ]);
         var vm = new DictionariesViewModel(library);
-        var selected = vm.Dictionaries.Single(d => d.Dictionary.KeyLength == 6);
+        var selected = vm.Dictionaries.Single(d => d.DictionarySummary.KeyLength == 6);
         vm.Selected = selected;
         var form = vm.Form!;
         form.Name = "Unsaved";
 
         vm.KeyLengthFilter = vm.KeyLengthFilters.Single(f => f.Length == 8);
-        Assert.Equal(8, Assert.Single(vm.Dictionaries).Dictionary.KeyLength);
+        Assert.Equal(8, Assert.Single(vm.Dictionaries).DictionarySummary.KeyLength);
         Assert.Same(form, vm.Form);
         Assert.True(vm.IsDirty);
         vm.Filter = "Short";
@@ -115,7 +115,7 @@ public class DictionaryLengthTests
         Assert.Null(vm.Filter);
         Assert.Equal(0, vm.KeyLengthFilter.Length);
         Assert.Same(form, vm.Form);
-        Assert.Equal(selected.Dictionary.Id, vm.Selected!.Dictionary.Id);
+        Assert.Equal(selected.Id, vm.Selected!.Id);
         Assert.False(vm.ResetFiltersCommand.CanExecute(null));
     }
 
@@ -149,7 +149,7 @@ public class DictionaryLengthTests
         vm.Form.Keys.Write(0, new byte[16]);
         vm.SaveCommand.Execute(null);
         Assert.True(vm.IsOpen);
-        Assert.Equal(16, Assert.Single(vm.Dictionaries).Dictionary.KeyLength);
+        Assert.Equal(16, Assert.Single(vm.Dictionaries).DictionarySummary.KeyLength);
         Assert.Equal(vm.Dictionaries[0], vm.Selected);
         Assert.Null(vm.Filter);
         Assert.Equal(0, vm.KeyLengthFilter.Length);

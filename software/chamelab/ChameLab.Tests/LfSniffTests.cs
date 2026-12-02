@@ -299,7 +299,7 @@ public class LfSniffTests
     public void PskLabPreservesTheIdFromTheRecordedNearAntennaCapture()
     {
         var raw = System.IO.File.ReadAllBytes(System.IO.Path.Combine(AppContext.BaseDirectory, "Reference", "idteck-near-antenna-adc.bin"));
-        var options = new LfFilterOptions(SettleSamples: 1024);
+        var options = new LfFilterOptions(SettleSamples: 0);
         var result = LfSniffLab.Demodulate(LfSniffLab.ApplyFilters(raw, options), LfDemodulatorKind.Psk1, 32, options: options);
         var match = Assert.Single(result.Matches, m => m.Protocol == "IDTECK");
         Assert.Equal("4944544BBFBBFD07", match.Hex);

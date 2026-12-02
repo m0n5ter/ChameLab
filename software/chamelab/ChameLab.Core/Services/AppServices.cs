@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using ChameLab.Services.Sqlite;
 using ChameLab.Transport;
 
 namespace ChameLab.Services;
@@ -15,8 +16,10 @@ public static class AppServices
 {
     private static DeviceService? _device;
     private static IKeyValueStore? _store;
+    private static LibraryStore? _libraryStore;
     private static CardLibrary? _cards;
     private static DictionaryLibrary? _dictionaries;
+    private static Sync.SyncService? _sync;
     private static IReadOnlyList<IDfuLocator> _dfu = Array.Empty<IDfuLocator>();
     private static IFeedbackPlayer? _feedback;
     public static IHardnestedEngine Hardnested { get; private set; } = new UnavailableHardnestedEngine();
@@ -32,31 +35,58 @@ public static class AppServices
     /// <summary>Persistent app data; files under LocalApplicationData unless a head overrides it.</summary>
     public static IKeyValueStore Store => _store ??= new FileKeyValueStore();
 
-    public static CardLibrary Cards => _cards ??= new CardLibrary(Store);
+    /// <summary>Platform SQLite driver factory (Native Microsoft.Data.Sqlite or Browser OPFS worker).</summary>
+    public static ISqliteConnectionFactory? SqliteFactory { get; set; }
 
-    public static DictionaryLibrary Dictionaries => _dictionaries ??= new DictionaryLibrary(Store);
+    /// <summary>Optional streaming JSON source override (Browser localStorage chunked reader).</summary>
+    public static IStreamingJsonSource? StreamingJsonSource { get; set; }
+
+    /// <summary>Optional fallback exporter for legacy raw data when Browser storage cannot be opened.</summary>
+    public static Func<byte[]>? ExportLegacyBackup { get; set; }
+
+    /// <summary>Raised when <see cref="Sync"/> has finished opening/reconciling after library readiness.</summary>
+    public static event Action<Sync.SyncService>? SyncReady;
+
+    public static LibraryStore LibraryStore =>
+        _libraryStore ??= new LibraryStore(Store, jsonSource: StreamingJsonSource);
+
+    public static CardLibrary Cards =>
+        _cards ??= new CardLibrary(LibraryStore, ensureReadySync: false);
+
+    public static DictionaryLibrary Dictionaries =>
+        _dictionaries ??= new DictionaryLibrary(LibraryStore, ensureReadySync: false);
 
     /// <summary>Device sync of the libraries (set <see cref="Sync.SyncService.Ui"/> before the first use).</summary>
-    public static Sync.SyncService Sync => field ??= new Sync.SyncService(Store, Cards, Dictionaries, reconcileOnCurrentThread: true);
+    public static Sync.SyncService Sync =>
+        _sync ??= new Sync.SyncService(Store, Cards, Dictionaries, reconcileOnCurrentThread: true);
 
-    /// <summary>Loads the libraries and reconciles saved sync state before the GUI opens them.</summary>
-    public static async Task<Sync.SyncService> LoadLibrariesAsync()
+    /// <summary>
+    /// Opens and migrates the SQLite library store (if needed) and reconciles saved sync state
+    /// without blocking the UI thread.
+    /// </summary>
+    public static async Task<Sync.SyncService?> LoadLibrariesAsync()
     {
-        if (!OperatingSystem.IsBrowser())
-            return await Task.Run(() => Sync).ConfigureAwait(false);
+        await LibraryStore.OpenAndMigrateAsync().ConfigureAwait(false);
+        return await EnsureSyncReadyAsync().ConfigureAwait(false);
+    }
 
-        // Browser storage belongs to the page thread. Build the libraries in batches before
-        // publishing them, giving the dispatcher a turn even for a single large dictionary.
-        var pause = new LibraryLoadYield();
-        var store = Store;
-        await pause.NextTurnAsync();
-        var cards = _cards ?? await CardLibrary.LoadInBrowserAsync(store, pause);
-        await pause.NextTurnAsync();
-        var dictionaries = _dictionaries ?? await DictionaryLibrary.LoadInBrowserAsync(store, pause);
-        await pause.NextTurnAsync();
-        _cards = cards;
-        _dictionaries = dictionaries;
-        return Sync;
+    /// <summary>Retries opening or migrating the SQLite library store after an error.</summary>
+    public static async Task<Sync.SyncService?> RetryLibrariesAsync()
+    {
+        await LibraryStore.RetryAsync().ConfigureAwait(false);
+        return await EnsureSyncReadyAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<Sync.SyncService?> EnsureSyncReadyAsync()
+    {
+        if (!LibraryStore.IsReady) return null;
+        if (_sync is null)
+        {
+            _sync = await global::ChameLab.Sync.SyncService.CreateAndReconcileAsync(Store, Cards, Dictionaries)
+                .ConfigureAwait(false);
+            SyncReady?.Invoke(_sync);
+        }
+        return _sync;
     }
 
     /// <summary>Sharing a local device over the internet through the relay.</summary>
@@ -78,7 +108,14 @@ public static class AppServices
         WakeLockService? wakeLock = null, IQrCamera? qrCamera = null)
     {
         _device = Build(platformScanners);
-        if (store is not null) _store = store;
+        if (store is not null)
+        {
+            _store = store;
+            _libraryStore = null;
+            _cards = null;
+            _dictionaries = null;
+            _sync = null;
+        }
         _dfu = dfu?.ToList() ?? new List<IDfuLocator>();
         if (feedback is not null) _feedback = feedback;
         Hardnested = hardnested ?? new UnavailableHardnestedEngine();

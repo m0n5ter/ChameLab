@@ -9,6 +9,16 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.11.68][2026-12-02] · firmware v2.4.33-cl
+### Summary
+ - ChameLab: **SQLite library storage & virtualized lists** — store cards, dictionaries, folders, and known keys in SQLite (`library.sqlite3` / browser OPFS) with automatic JSON migration and virtualized tile grids for large libraries
+ - ChameLab: **Hex editor & UI fixes** — keep the caret at the end of the remaining byte when deleting across separators in `HexBox`, and polish startup library status indicators
+
+### Details
+ - ChameLab: store saved cards, key dictionaries, folders, known card keys, and sync journal in SQLite (`library.sqlite3` on Desktop/Android/iOS/CLI and OPFS in the browser) with automatic streaming migration from legacy JSON and paged on-demand loading for large libraries.
+ - ChameLab: virtualize card and dictionary tile grids (`VirtualizingTileGrid` and `BulkObservableCollection`) for responsive scrolling on large libraries, load full folder summaries without pagination, fix nested `ScrollViewer` viewport sizing and T55xx key count refresh races, and polish the startup status toast with an informational pill and ring spinner.
+ - ChameLab: keep the caret at the end of the remaining byte when deleting across a byte separator in hex fields (`HexBox`), and make null-conditional bindings in `DictionariesView` explicit.
+
 ## [v1.10.67][2026-12-01] · firmware v2.4.33-cl
 ### Summary
  - ChameLab: **Startup library loading & diagnostic log** — load cards and dictionaries in the background at startup before enabling search or sync, and export a local diagnostic log in Settings (with process exit reasons on Android 11+)

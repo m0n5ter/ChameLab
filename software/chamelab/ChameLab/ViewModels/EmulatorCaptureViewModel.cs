@@ -42,7 +42,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
         RefreshCommand = ReactiveCommand.CreateFromTask(() => RefreshAsync(),
             this.WhenAnyValue(x => x.IsBusy, x => x.IsRefreshing, x => x.CollectionEnabled,
                 (busy, refreshing, enabled) => !busy && !refreshing && enabled));
-        SaveToNewDictionaryCommand = ReactiveCommand.Create(SaveToNewDictionary);
+        SaveToNewDictionaryCommand = AsyncCommand(SaveToNewDictionaryAsync);
         SaveToFileCommand = ReactiveCommand.CreateFromTask(SaveToFileAsync, idle);
     }
 
@@ -130,10 +130,13 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
             ResultNote = keys.Length == 0 ? Strings.Tools_NoUniqueKey : null;
             try
             {
-                foreach (var item in found)
-                    _dictionaries.KnownKeys.RememberPosition(item.Log.Uid,
-                        MifareClassic.SectorOfBlock(item.Log.Block), item.Log.KeyType,
-                        Convert.FromHexString(item.Key.ToString("X12")));
+                if (_dictionaries.IsReady)
+                {
+                    foreach (var item in found)
+                        await _dictionaries.KnownKeys.RememberPositionAsync(item.Log.Uid,
+                            MifareClassic.SectorOfBlock(item.Log.Block), item.Log.KeyType,
+                            Convert.FromHexString(item.Key.ToString("X12")));
+                }
                 _lastNonces = fingerprint;
             }
             catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message)); }
@@ -176,39 +179,42 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     }
 
     // Rebuilt when the menu opens, so dictionary edits need no subscription tied to a closed slot editor.
-    public void RebuildKeysTargets()
+    public void RebuildKeysTargets() => RunAsyncOrSyncInTests(RebuildKeysTargetsAsync);
+
+    private async Task RebuildKeysTargetsAsync()
     {
         KeysTargets.Clear();
-        foreach (var dictionary in _dictionaries.Dictionaries)
-            KeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(dictionary),
-                ReactiveCommand.Create(() => AddKeysTo(dictionary))));
+        if (_dictionaries.IsReady)
+        {
+            var summaries = await _dictionaries.GetAllSummariesAsync();
+            foreach (var summary in summaries)
+                KeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(summary),
+                    AsyncCommand(() => AddKeysToAsync(summary))));
+        }
         this.RaisePropertyChanged(nameof(HasKeysTargets));
     }
 
-    private void AddKeysTo(KeyDictionary dictionary)
+    private async Task AddKeysToAsync(DictionarySummary dictionary)
     {
-        if (!HasKeys) return;
+        if (!HasKeys || !_dictionaries.IsReady) return;
         try
         {
-            var have = dictionary.Keys.Select(Convert.ToHexString).ToHashSet();
-            var added = _keys.Where(k => have.Add(Convert.ToHexString(k))).Select(k => k.ToArray()).ToArray();
+            var added = await _dictionaries.AppendKeysAsync(dictionary.Id, _keys);
             var name = string.IsNullOrWhiteSpace(dictionary.Name) ? Strings.Common_Untitled : dictionary.Name;
-            if (added.Length == 0) { Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, name)); return; }
-            dictionary.Keys.AddRange(added);
-            _dictionaries.Update(dictionary);
-            Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added.Length), name));
+            if (added == 0) { Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, name)); return; }
+            Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added), name));
         }
         catch (Exception ex) { ReportError(ex.Message); }
     }
 
-    private void SaveToNewDictionary()
+    private async Task SaveToNewDictionaryAsync()
     {
-        if (!HasKeys) return;
+        if (!HasKeys || !_dictionaries.IsReady) return;
         try
         {
             var basis = $"{string.Format(Strings.Slots_SlotN, _slot)} · {(IsMifare ? "mfkey32" : "NTAG")}";
-            var name = _dictionaries.FreeName(basis);
-            _dictionaries.Add(new KeyDictionary { Name = name, Keys = _keys.Select(k => k.ToArray()).ToList() });
+            var name = await _dictionaries.FreeNameAsync(basis);
+            await _dictionaries.AddAsync(new KeyDictionary { Name = name, Keys = _keys.Select(k => k.ToArray()).ToList() });
             Notify(string.Format(Strings.Cards_KeysSavedToNewDictionary, Loc.Plural(Strings.Plural_Keys, _keys.Count), name));
         }
         catch (Exception ex) { ReportError(ex.Message); }

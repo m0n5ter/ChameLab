@@ -194,30 +194,46 @@ public sealed class SlotSideViewModel : ViewModelBase
     }
 
     /// <summary>The library changed: the card may have been saved, renamed or deleted.</summary>
-    public void OnLibraryChanged()
+    public void OnLibraryChanged() => RunAsyncOrSyncInTests(OnLibraryChangedAsync);
+
+    private async Task OnLibraryChangedAsync()
     {
-        if (_pending is { } card && _library.Cards.FirstOrDefault(c => c.Id == card.Id) is { } fresh)
+        if (_pending is { } card && _library.IsReady && await _library.GetCardAsync(card.Id) is { } fresh)
             _pending = fresh;
-        FindMatch();
+        await FindMatchAsync();
         RaiseAll();
     }
 
-    private void FindMatch()
+    private void FindMatch() => RunAsyncOrSyncInTests(FindMatchAsync);
+
+    private async Task FindMatchAsync()
     {
-        var match = _pending is { } card
-            ? _library.Cards.FirstOrDefault(c => c.Id == card.Id) ?? card
-            : HasCard ? FindHeld() : null;
+        CardSave? match;
+        if (_pending is { } card)
+            match = (_library.IsReady ? await _library.GetCardAsync(card.Id) : null) ?? card;
+        else if (HasCard)
+            match = await FindHeldAsync();
+        else
+            match = null;
         _match = match is null ? null : new CardItemViewModel(match);
         if (match is not null) _cardColor = match.Color;
+        this.RaisePropertyChanged(nameof(Match));
+        this.RaisePropertyChanged(nameof(HasMatch));
+        this.RaisePropertyChanged(nameof(CanUseCardColor));
+        RaiseColor();
     }
 
     // Matched by full card content via the library's hash dictionary, with the slot nick picking
     // among identical copies. Until the slot is read, by type and name.
-    private CardSave? FindHeld() => _savedCard is { } card
-        ? _library.FindMatch(card, preferredNick: _savedNick)
-        : _library.Cards
-            .Where(c => c.Sense == Sense && ChameleonClient.SlotTypeFor(c.Tag) == _savedType)
-            .FirstOrDefault(c => ChameleonClient.SlotNickFor(c) == _savedNick);
+    private async Task<CardSave?> FindHeldAsync()
+    {
+        if (!_library.IsReady) return null;
+        if (_savedCard is { } card)
+            return await _library.FindMatchAsync(card, preferredNick: _savedNick);
+        if (_savedNick.Length == 0) return null;
+        var summary = await _library.FindSlotFallbackMatchAsync(Sense, _savedType, _savedNick);
+        return summary is null ? null : await _library.GetCardAsync(summary.Id);
+    }
 
     // ---- LED color ----------------------------------------------------
 

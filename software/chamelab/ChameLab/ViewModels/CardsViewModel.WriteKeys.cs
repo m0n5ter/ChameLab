@@ -116,10 +116,24 @@ public sealed partial class CardsViewModel
     }
 
     private CardSave ResolveRecoveryTargetCard(MifareDump target) =>
-        _library.Cards.FirstOrDefault(card => card.Tag == MifareClassic.ToSlotTagType(target.Type)
-            && card.Uid.AsSpan().SequenceEqual(target.Uid)
-            && Mfkey32Wizard.FindSlot(_slotInfos, card) is not null)
-        ?? CardFormats.FromMifareDump(target);
+        ResolveRecoveryTargetCardAsync(target).GetAwaiter().GetResult();
+
+    private async Task<CardSave> ResolveRecoveryTargetCardAsync(MifareDump target)
+    {
+        var expectedTag = MifareClassic.ToSlotTagType(target.Type);
+        if (_library.IsReady)
+        {
+            var summaries = await _library.GetAllSummariesAsync().ConfigureAwait(false);
+            foreach (var s in summaries)
+            {
+                if (s.Tag != expectedTag || !s.Uid.AsSpan().SequenceEqual(target.Uid)) continue;
+                var card = await _library.GetCardAsync(s.Id).ConfigureAwait(false);
+                if (card is not null && Mfkey32Wizard.FindSlot(_slotInfos, card) is not null)
+                    return card;
+            }
+        }
+        return CardFormats.FromMifareDump(target);
+    }
 
     private IReadOnlyList<byte[]> SourceWriteKeys()
     {

@@ -142,10 +142,10 @@ public sealed class SlotCardMatchingTests
         library.AddRange([first, second, other]);
 
         Assert.Equal(2, library.FindMatches(ClassicCard(fill: 0x10)).Count);
-        Assert.Same(first, library.FindMatch(ClassicCard(fill: 0x10)));
-        Assert.Same(second, library.FindMatch(ClassicCard(fill: 0x10), preferredNick: "Second"));
-        Assert.Same(second, library.FindMatch(ClassicCard(fill: 0x10), preferredName: "Second"));
-        Assert.Same(second, library.FindMatch(ClassicCard(fill: 0x10), preferredId: second.Id));
+        Assert.Equal(first.Id, library.FindMatch(ClassicCard(fill: 0x10))?.Id);
+        Assert.Equal(second.Id, library.FindMatch(ClassicCard(fill: 0x10), preferredNick: "Second")?.Id);
+        Assert.Equal(second.Id, library.FindMatch(ClassicCard(fill: 0x10), preferredName: "Second")?.Id);
+        Assert.Equal(second.Id, library.FindMatch(ClassicCard(fill: 0x10), preferredId: second.Id)?.Id);
 
         // Updating a card's content moves it to the new hash bucket.
         var updated = other.Clone();
@@ -153,11 +153,14 @@ public sealed class SlotCardMatchingTests
         updated.Data[0][1] ^= 0xFF;
         library.Update(updated);
         Assert.Null(library.FindMatch(ClassicCard(fill: 0x20)));
-        Assert.Same(updated, library.FindMatch(updated));
+        var foundUpdated = library.FindMatch(updated);
+        Assert.NotNull(foundUpdated);
+        Assert.Equal(updated.Id, foundUpdated.Id);
+        Assert.True(CardSave.ContentEquals(updated, foundUpdated));
 
         // Reordering updates bucket order so first match reflects new order.
         library.Reorder([second.Id, first.Id, updated.Id]);
-        Assert.Same(second, library.FindMatch(ClassicCard(fill: 0x10)));
+        Assert.Equal(second.Id, library.FindMatch(ClassicCard(fill: 0x10))?.Id);
 
         // Reloading from store rebuilds the index.
         var reloaded = new CardLibrary(store);

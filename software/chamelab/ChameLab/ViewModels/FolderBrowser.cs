@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Input;
+using Avalonia;
+using Avalonia.Threading;
 using ReactiveUI;
 using ChameLab.Localization;
 using ChameLab.Models;
@@ -47,13 +51,28 @@ public sealed class FolderBrowser : ViewModelBase
         _reportError = reportError;
         _expanded = LoadExpanded();
 
-        NewFolderCommand = ReactiveCommand.Create(() => { if (AddFolder(string.Empty) is { } f) BeginRename(f); });
-        OpenNewFolderCommand = ReactiveCommand.Create(OpenNewFolder);
-        ShowParentCommand = ReactiveCommand.Create(() => Show(_current is null ? null : FolderPath.Parent(_current)));
+        NewFolderCommand = AsyncCommand(async () =>
+        {
+            if (await AddFolderAsync(string.Empty) is { } f) BeginRename(f);
+        });
+        OpenNewFolderCommand = AsyncCommand(OpenNewFolderAsync);
+        ShowParentCommand = AsyncCommand(() => ShowAsync(_current is null ? null : FolderPath.Parent(_current)));
         RenameCurrentCommand = ReactiveCommand.Create(BeginRenameCurrent);
         DeleteCurrentCommand = ReactiveCommand.Create(() => { if (CurrentFolder is { } f) AskDelete(f); });
-        ConfirmDeleteCommand = ReactiveCommand.Create(ConfirmDelete);
+        ConfirmDeleteCommand = AsyncCommand(ConfirmDeleteAsync);
         CancelDeleteCommand = ReactiveCommand.Create(() => { FolderToDelete = null; });
+        _library.StateChanged += OnLibraryStateChanged;
+    }
+
+    private string? _pendingShowPath;
+    private CancellationTokenSource? _rebuildCts;
+
+    internal Task PendingRebuild { get; private set; } = Task.CompletedTask;
+
+    private void OnLibraryStateChanged()
+    {
+        if (!_library.IsReady) return;
+        DispatchOrRun(() => _ = RebuildAsync());
     }
 
     /// <summary>The folder shown changed; the page lists its items.</summary>
@@ -115,9 +134,23 @@ public sealed class FolderBrowser : ViewModelBase
     // ---- Showing a folder -------------------------------------------------
 
     /// <summary>Shows the items of a folder (null or empty for those in none), expanding the folders it is in.</summary>
-    public void Show(string? path)
+    public void Show(string? path) => RunAsyncOrSyncInTests(() => ShowAsync(path));
+
+    /// <summary>Asynchronously shows a folder, deferring until the SQLite store is ready.</summary>
+    public async Task ShowAsync(string? path)
     {
-        var found = string.IsNullOrEmpty(path) ? null : _library.FindFolder(path);
+        if (!_library.IsReady)
+        {
+            _pendingShowPath = path;
+            if (_current is not null)
+            {
+                SetCurrent(null);
+                CurrentChanged?.Invoke();
+            }
+            return;
+        }
+        _pendingShowPath = null;
+        var found = string.IsNullOrEmpty(path) ? null : await _library.FindFolderAsync(path);
         if (found is not null) ExpandAncestors(found);
         if (found == _current) return;
         SetCurrent(found);
@@ -135,7 +168,41 @@ public sealed class FolderBrowser : ViewModelBase
     /// <summary>Syncs the folders with the library, in place, so selection and an edit in progress survive.</summary>
     public void Rebuild()
     {
-        var paths = _library.Folders;
+        if (!_library.IsReady)
+        {
+            ApplyRebuild(Array.Empty<string>(), new Dictionary<string, int>(StringComparer.Ordinal));
+            return;
+        }
+        RunAsyncOrSyncInTests(() => PendingRebuild = RebuildAsync());
+    }
+
+    /// <summary>Asynchronously queries SQLite folder metadata and counts without reading payloads or keys.</summary>
+    public async Task RebuildAsync()
+    {
+        if (!_library.IsReady)
+        {
+            ApplyRebuild(Array.Empty<string>(), new Dictionary<string, int>(StringComparer.Ordinal));
+            return;
+        }
+
+        _rebuildCts?.Cancel();
+        _rebuildCts?.Dispose();
+        var cts = _rebuildCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        try
+        {
+            var paths = await _library.GetFoldersAsync(ct);
+            var directCounts = await _library.GetFolderCountsAsync(ct);
+            if (ct.IsCancellationRequested) return;
+            ApplyRebuild(paths, directCounts);
+            if (_pendingShowPath is { } pending)
+                await ShowAsync(pending);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private void ApplyRebuild(IReadOnlyList<string> paths, IReadOnlyDictionary<string, int> directCounts)
+    {
         // The folder shown is gone (deleted elsewhere): show the nearest folder that holds it.
         if (_current is not null && !paths.Contains(_current))
         {
@@ -144,10 +211,13 @@ public sealed class FolderBrowser : ViewModelBase
             SetCurrent(at.Length == 0 ? null : at);
         }
 
-        var counts = new Dictionary<string, int>();
-        foreach (var folder in _library.ItemFolders)
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (folder, directCount) in directCounts)
+        {
+            if (directCount <= 0) continue;
             foreach (var path in FolderPath.SelfAndAncestors(folder))
-                counts[path] = counts.GetValueOrDefault(path) + 1;
+                counts[path] = counts.GetValueOrDefault(path) + directCount;
+        }
         var parents = paths.Select(FolderPath.Parent).ToHashSet();
 
         Sync(Folders, paths.Select(p => Folders.FirstOrDefault(f => f.Path == p) ?? new FolderViewModel(this, p)).ToList());
@@ -251,28 +321,31 @@ public sealed class FolderBrowser : ViewModelBase
 
     // ---- New folders --------------------------------------------------------
 
-    private void OpenNewFolder()
+    private async Task OpenNewFolderAsync()
     {
-        if (AddFolder(Location) is not { } folder) return;
-        Show(folder.Path);
+        if (await AddFolderAsync(Location) is not { } folder) return;
+        await ShowAsync(folder.Path);
         BeginRenameCurrent();
     }
 
     /// <summary>A new folder in this one, named in its row.</summary>
-    public void NewSubfolder(FolderViewModel parent)
+    public void NewSubfolder(FolderViewModel parent) => RunAsyncOrSyncInTests(() => NewSubfolderAsync(parent));
+
+    public async Task NewSubfolderAsync(FolderViewModel parent)
     {
         SetExpanded(parent, true);
-        if (AddFolder(parent.Path) is { } folder) BeginRename(folder);
+        if (await AddFolderAsync(parent.Path) is { } folder) BeginRename(folder);
     }
 
-    private FolderViewModel? AddFolder(string parent)
+    private async Task<FolderViewModel?> AddFolderAsync(string parent)
     {
+        if (!_library.IsReady) return null;
         var name = Strings.Common_NewFolder;
-        for (var n = 2; _library.FindFolder(FolderPath.Combine(parent, name)) is not null; n++)
+        for (var n = 2; await _library.FindFolderAsync(FolderPath.Combine(parent, name)) is not null; n++)
             name = string.Format(Strings.Cards_NewFolderN, n);
-        if (_library.AddFolder(FolderPath.Combine(parent, name)) is not { } path) return null;
+        if (await _library.AddFolderAsync(FolderPath.Combine(parent, name)) is not { } path) return null;
         // The page rebuilds on the library's change; make sure, should it not have yet.
-        if (Folders.All(f => f.Path != path)) Rebuild();
+        if (Folders.All(f => f.Path != path)) await RebuildAsync();
         return Folders.FirstOrDefault(f => f.Path == path);
     }
 
@@ -287,29 +360,32 @@ public sealed class FolderBrowser : ViewModelBase
     }
 
     /// <summary>Ends an edit of a folder's name in its row; a name a folder beside it has is refused.</summary>
-    public void CommitRename(FolderViewModel folder)
+    public void CommitRename(FolderViewModel folder) => RunAsyncOrSyncInTests(() => CommitRenameAsync(folder));
+
+    public Task CommitRenameAsync(FolderViewModel folder)
     {
-        if (!folder.IsEditing) return;
+        if (!folder.IsEditing) return Task.CompletedTask;
         folder.IsEditing = false;
-        Rename(folder, folder.EditName);
+        return RenameAsync(folder, folder.EditName);
     }
 
     public static void CancelRename(FolderViewModel folder) => folder.IsEditing = false;
 
-    private void Rename(FolderViewModel folder, string? newName)
+    private async Task RenameAsync(FolderViewModel folder, string? newName)
     {
+        if (!_library.IsReady) return;
         var old = folder.Path;
         var name = FolderPath.NormalizeName(newName);
         if (name.Length == 0 || name == folder.Name) return;
         var to = FolderPath.Combine(FolderPath.Parent(old), name);
-        if (_library.FindFolder(to) is { } taken && !FolderPath.Same(taken, old))
+        if (await _library.FindFolderAsync(to) is { } taken && !FolderPath.Same(taken, old))
         {
             _reportError(string.Format(Strings.Cards_FolderExists, FolderPath.Name(taken)));
             return;
         }
         // Renamed in place first, so the rows (and the selection on them) are kept.
         Relocate(old, to);
-        if (_library.RenameFolder(old, name) is null) Relocate(to, old);
+        if (await _library.RenameFolderAsync(old, name) is null) Relocate(to, old);
     }
 
     /// <summary>The rows, the expanded folders and the folder shown follow a folder to its new path.</summary>
@@ -348,11 +424,13 @@ public sealed class FolderBrowser : ViewModelBase
         IsRenamingFolder = true;
     }
 
-    public void CommitFolderRename()
+    public void CommitFolderRename() => RunAsyncOrSyncInTests(CommitFolderRenameAsync);
+
+    public Task CommitFolderRenameAsync()
     {
-        if (!IsRenamingFolder) return;
+        if (!IsRenamingFolder) return Task.CompletedTask;
         IsRenamingFolder = false;
-        if (CurrentFolder is { } folder) Rename(folder, FolderRenameText);
+        return CurrentFolder is { } folder ? RenameAsync(folder, FolderRenameText) : Task.CompletedTask;
     }
 
     public void CancelFolderRename() => IsRenamingFolder = false;
@@ -363,26 +441,28 @@ public sealed class FolderBrowser : ViewModelBase
     public FolderOption? MoveTarget
     {
         get => _current is { } c ? new FolderOption(FolderPath.Parent(c), string.Empty) : null;
-        set
+        set => RunAsyncOrSyncInTests(() => MoveCurrentFolderAsync(value));
+    }
+
+    private async Task MoveCurrentFolderAsync(FolderOption? value)
+    {
+        if (!_library.IsReady || value is null || _current is not { } old || FolderPath.Parent(old) == value.Path) return;
+        var to = FolderPath.Combine(value.Path, FolderPath.Name(old));
+        if (await _library.FindFolderAsync(to) is { } taken)
         {
-            if (value is null || _current is not { } old || FolderPath.Parent(old) == value.Path) return;
-            var to = FolderPath.Combine(value.Path, FolderPath.Name(old));
-            if (_library.FindFolder(to) is { } taken)
-            {
-                _reportError(string.Format(Strings.Cards_FolderExists, FolderPath.Name(taken)));
-                this.RaisePropertyChanged();
-                return;
-            }
-            Relocate(old, to);
-            if (_library.MoveFolder(old, value.Path) is null)
-            {
-                Relocate(to, old);
-                return;
-            }
-            ExpandAncestors(to);
-            _notify(string.Format(Strings.Common_MovedFolder, FolderPath.Name(to), TitleOf(value.Path)));
-            CurrentChanged?.Invoke();
+            _reportError(string.Format(Strings.Cards_FolderExists, FolderPath.Name(taken)));
+            this.RaisePropertyChanged(nameof(MoveTarget));
+            return;
         }
+        Relocate(old, to);
+        if (await _library.MoveFolderAsync(old, value.Path) is null)
+        {
+            Relocate(to, old);
+            return;
+        }
+        ExpandAncestors(to);
+        _notify(string.Format(Strings.Common_MovedFolder, FolderPath.Name(to), TitleOf(value.Path)));
+        CurrentChanged?.Invoke();
     }
 
     // ---- Deleting -------------------------------------------------------------
@@ -416,23 +496,23 @@ public sealed class FolderBrowser : ViewModelBase
 
     public void AskDelete(FolderViewModel folder) => FolderToDelete = folder;
 
-    private void ConfirmDelete()
+    private async Task ConfirmDeleteAsync()
     {
-        if (FolderToDelete is not { } folder) return;
+        if (!_library.IsReady || FolderToDelete is not { } folder) return;
         FolderToDelete = null;
         // Gone already (removed meanwhile): nothing to delete.
-        if (Folders.Contains(folder)) Delete(folder);
+        if (Folders.Contains(folder)) await DeleteAsync(folder);
     }
 
     /// <summary>Deletes a folder and those in it; what is in them moves to the folder that held it.</summary>
-    private void Delete(FolderViewModel folder)
+    private async Task DeleteAsync(FolderViewModel folder)
     {
         var path = folder.Path;
         var parent = FolderPath.Parent(path);
         var count = folder.Count;
         var showsIt = _current is not null && FolderPath.IsWithin(_current, path);
         if (showsIt) SetCurrent(parent.Length == 0 ? null : parent);
-        _library.RemoveFolder(path);
+        await _library.RemoveFolderAsync(path);
         if (showsIt) CurrentChanged?.Invoke();
         _notify(count == 0
             ? string.Format(Strings.Cards_DeletedFolder, folder.Name)

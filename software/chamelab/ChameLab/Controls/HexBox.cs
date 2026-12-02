@@ -51,6 +51,7 @@ public class HexBox : TextBox
         TextInputOptions.SetUppercase(this, true);
         UpdateCounter();
         AddHandler(PastingFromClipboardEvent, OnPasting);
+        AddHandler(CuttingToClipboardEvent, OnCutting);
     }
 
     protected override Type StyleKeyOverride => typeof(TextBox);
@@ -93,7 +94,7 @@ public class HexBox : TextBox
         }
         else if (change.Property == TextProperty)
         {
-            if (!IsKeyboardFocusWithin) _undo.Clear();
+            if (!_normalizing && !IsKeyboardFocusWithin) _undo.Clear();
             Normalize();
         }
         else if (_caretHold is { } hold && !_normalizing &&
@@ -130,6 +131,25 @@ public class HexBox : TextBox
         Insert(trimmed);
     }
 
+    private async void OnCutting(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        var text = Text ?? string.Empty;
+        var (start, end) = SelectionRange(text);
+        if (IsReadOnly || start == end || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try { await clipboard.SetTextAsync(text[start..end]); }
+        catch { return; }
+        Delete(forward: false, wholeWord: false);
+    }
+
+    private (int Start, int End) SelectionRange(string text)
+    {
+        int start = Math.Min(SelectionStart, SelectionEnd), end = Math.Max(SelectionStart, SelectionEnd);
+        start = Math.Clamp(start, 0, text.Length);
+        end = Math.Clamp(end, start, text.Length);
+        return (start, end);
+    }
+
     /// <summary>Puts hex digits at the caret (replacing the selection); overwrites once the value is full.</summary>
     private void Insert(string input)
     {
@@ -137,9 +157,7 @@ public class HexBox : TextBox
         if (digits.Length == 0) return;
 
         var text = Text ?? string.Empty;
-        int start = Math.Min(SelectionStart, SelectionEnd), end = Math.Max(SelectionStart, SelectionEnd);
-        start = Math.Clamp(start, 0, text.Length);
-        end = Math.Clamp(end, start, text.Length);
+        var (start, end) = SelectionRange(text);
 
         if (MaxBytes > 0)
         {
@@ -156,6 +174,41 @@ public class HexBox : TextBox
         var posted = _caretHold is not null;
         _caretHold = CaretIndex;
         if (!posted) Dispatcher.UIThread.Post(() => _caretHold = null);
+    }
+
+    /// <summary>Removes the selection, or one digit (or byte when <paramref name="wholeWord"/>) next to the caret.</summary>
+    private void Delete(bool forward, bool wholeWord)
+    {
+        var text = Text ?? string.Empty;
+        var (start, end) = SelectionRange(text);
+        if (start == end)
+        {
+            if (forward)
+            {
+                if (end < text.Length && text[end] == ' ') end++;
+                if (wholeWord)
+                {
+                    while (end < text.Length && text[end] != ' ') end++;
+                }
+                else if (end < text.Length) end++;
+            }
+            else
+            {
+                if (start > 0 && text[start - 1] == ' ') start--;
+                if (wholeWord)
+                {
+                    while (start > 0 && text[start - 1] != ' ') start--;
+                }
+                else if (start > 0) start--;
+            }
+        }
+        if (start == end) return;
+
+        Remember();
+        // Do not hold the caret: Android IME's DeleteRegionCommand moves Selection to the deletion point right after Key.Delete.
+        _caretHold = null;
+        var before = text[..start];
+        Normalize(before + text[end..], DigitCount(before));
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -175,14 +228,18 @@ public class HexBox : TextBox
             }
             return;
         }
-        if (e.Key is Key.Back or Key.Delete || (cmd && e.Key == Key.X)) Remember();
-
-        // Step over the separator so Backspace / Delete remove a digit, not the space.
-        var text = Text ?? string.Empty;
-        if (SelectionStart == SelectionEnd)
+        if (e.Key is Key.Back or Key.Delete)
         {
-            if (e.Key == Key.Back && CaretIndex > 1 && text[CaretIndex - 1] == ' ') CaretIndex--;
-            else if (e.Key == Key.Delete && CaretIndex < text.Length - 1 && text[CaretIndex] == ' ') CaretIndex++;
+            // Delete ourselves: TextBox moves the caret (and presenter) to the pre-normalized index,
+            // which lands past the end once Normalize trims a trailing separator and pulls the caret into the last byte.
+            e.Handled = true;
+            if (!IsReadOnly)
+            {
+                var wholeWordMod = Application.Current?.PlatformSettings?.HotkeyConfiguration.WholeWordTextActionModifiers
+                    ?? KeyModifiers.Control;
+                Delete(e.Key == Key.Delete, e.KeyModifiers.HasFlag(wholeWordMod));
+            }
+            return;
         }
         base.OnKeyDown(e);
     }

@@ -2294,7 +2294,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         IProgress<MifareProgress>? progress = null,
         CancellationToken ct = default,
         IProgress<MifareBlockProgress>? pages = null,
-        Func<byte[], byte[]?>? knownPassword = null)
+        Func<byte[], byte[]?>? knownPassword = null,
+        Func<byte[], Task<byte[]?>>? knownPasswordAsync = null)
     {
         if (key is { Length: 0 }) key = null;
         if (key is { Length: not (4 or 16) })
@@ -2308,7 +2309,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         if (tag.Sak != 0x00)
             throw new ChameleonException(string.Format(Strings.Device_NotUltralight, tag.Sak), Status.HfTagNo);
         var knownKeyUsed = false;
-        if (key is null && knownPassword?.Invoke(tag.Uid) is { Length: 4 } known)
+        var resolvedKnown = knownPasswordAsync is not null
+            ? await knownPasswordAsync(tag.Uid).ConfigureAwait(false)
+            : knownPassword?.Invoke(tag.Uid);
+        if (key is null && resolvedKnown is { Length: 4 } known)
         {
             key = known;
             knownKeyUsed = true;
@@ -2539,7 +2543,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         CardSave card, byte[]? pwd = null,
         IProgress<MifareProgress>? progress = null, CancellationToken ct = default,
         IProgress<MifareBlockProgress>? pages = null, UltralightProtection? protection = null,
-        Func<byte[], byte[]?>? knownPassword = null, Action<byte[], byte[]>? passwordConfirmed = null)
+        Func<byte[], byte[]?>? knownPassword = null, Action<byte[], byte[]>? passwordConfirmed = null,
+        Func<byte[], Task<byte[]?>>? knownPasswordAsync = null)
     {
         if (pwd is { Length: 0 }) pwd = null;
         if (pwd is { Length: not 4 })
@@ -2580,7 +2585,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
             // The card's remembered password stands in for a refused one, or for none given.
             var uid = tags[0].Uid;
-            var remembered = knownPassword?.Invoke(uid) is { Length: 4 } known ? known : null;
+            var resolvedKnown = knownPasswordAsync is not null
+                ? await knownPasswordAsync(uid).ConfigureAwait(false)
+                : knownPassword?.Invoke(uid);
+            var remembered = resolvedKnown is { Length: 4 } known ? known : null;
             if (pwd is not null && !await UltralightPwdAuthAsync(pwd, ct))
             {
                 if (remembered is null || remembered.AsSpan().SequenceEqual(pwd) || !await UltralightPwdAuthAsync(remembered, ct))
