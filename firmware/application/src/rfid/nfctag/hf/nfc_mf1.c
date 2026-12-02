@@ -279,6 +279,7 @@ static uint8_t m_data_block_buffer[MEM_BYTES_PER_BLOCK];
  */
 static uint8_t m_rx_pre_consumed;
 static uint8_t m_rx_pre_cache[NFC_TAG_MF1_FRAME_SIZE];
+static uint8_t m_rx_pre_auth_ar[4];
 static uint16_t m_rx_pre_crc;
 static bool m_rx_pre_parity_ok = true;
 
@@ -331,6 +332,11 @@ static void nfc_tag_mf1_rx_stream_preprocess(const uint8_t *data, uint16_t ready
 
     for (uint8_t i = m_rx_pre_consumed; i < ready_decoded; i++) {
         uint8_t b = scratch[i];
+        // Preserve raw wire AR bytes (indices 4..7) before decrypting so detection logs
+        // record valid encrypted (nr, ar) even when the slot key does not match the reader.
+        if (authenticating && i < 8) {
+            m_rx_pre_auth_ar[i - 4] = b;
+        }
         Crypto1ByteArray(&b, 1);
         if ((oddparity8(b) ^ Crypto1FilterOutput()) != (par_scratch[i] & 1)) {
             m_rx_pre_parity_ok = false;
@@ -850,15 +856,14 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
         case MF1_STATE_AUTHENTICATING: {
             if (szDataBits == 64) {
                 //NR + AR responded to the card reader
+                bool parity_ok = true;
 #if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                bool parity_ok = m_rx_pre_parity_ok;
+                parity_ok = m_rx_pre_parity_ok;
+                uint8_t auth_ar_enc[4];
                 memcpy(p_data, m_rx_pre_cache, 8);
+                memcpy(auth_ar_enc, m_rx_pre_auth_ar, 4);
                 nfc_tag_mf1_rx_stream_reset();
-                append_mf1_auth_log_step2(p_data, &p_data[4]);
-                if (!parity_ok) {
-                    nfc_tag_mf1_reset_handler();
-                    break;
-                }
+                append_mf1_auth_log_step2(p_data, auth_ar_enc);
 #elif defined(NFC_MF1_FAST_SIM)
                 append_mf1_auth_log_step2(p_data, &p_data[4]);
                 // Reader delivers an encrypted nonce. We use it to setup the crypto1 LFSR in nonlinear feedback mode. Furthermore it delivers an encrypted answer. Decrypt and check it
@@ -876,7 +881,7 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
 #endif
                 // Was the random number returned by the card reader valid?
                 // Like MF3.2/Fudan, allow Key B authentication even when Key B is readable (e.g. FF 07 80 69).
-                if ((p_data[4] == ReaderResponse[0]) && (p_data[5] == ReaderResponse[1]) && (p_data[6] == ReaderResponse[2]) && (p_data[7] == ReaderResponse[3])) {
+                if (parity_ok && (p_data[4] == ReaderResponse[0]) && (p_data[5] == ReaderResponse[1]) && (p_data[6] == ReaderResponse[2]) && (p_data[7] == ReaderResponse[3])) {
                     // The reader has passed the authentication.The estimated calculation card response data and generating the puppet test position.
                     m_tag_tx_buffer.tx_raw_buffer[0] = CardResponse[0];
                     m_tag_tx_buffer.tx_raw_buffer[1] = CardResponse[1];
