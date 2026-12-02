@@ -40,6 +40,10 @@ public sealed class ConnectViewModel : PageViewModelBase
                 (s, sharing) => s is { Kind: not TransportKind.Remote } && !sharing));
         StopSharingCommand = ReactiveCommand.CreateFromTask(StopSharingAsync,
             this.WhenAnyValue(x => x.IsSharing));
+        this.WhenAnyValue(x => x.IsBusy)
+            .Where(busy => !busy)
+            .Skip(1)
+            .Subscribe(_ => TryAutoConnect());
     }
 
     public ObservableCollection<TransportCandidate> Candidates { get; } = new();
@@ -47,7 +51,32 @@ public sealed class ConnectViewModel : PageViewModelBase
     public TransportCandidate? Selected
     {
         get;
-        set => this.RaiseAndSetIfChanged(ref field, value);
+        set
+        {
+            if (Equals(field, value)) return;
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(AutoConnectSelected));
+            this.RaisePropertyChanged(nameof(CanAutoConnectSelected));
+        }
+    }
+
+    public bool CanAutoConnectSelected => !IsSharing && AutoConnectDevices.CanAutoConnect(Selected);
+
+    public bool AutoConnectSelected
+    {
+        get => Selected is { } s && AutoConnectDevices.Contains(s);
+        set
+        {
+            if (Selected is not { } selected || !CanAutoConnectSelected) return;
+            if (AutoConnectDevices.Contains(selected) == value) return;
+            AutoConnectDevices.Set(selected, value);
+            this.RaisePropertyChanged();
+            if (value)
+            {
+                _failedAutoConnect.Remove(AutoConnectDevices.KeyOf(selected));
+                TryAutoConnect();
+            }
+        }
     }
 
     public bool HasCandidates
@@ -133,6 +162,8 @@ public sealed class ConnectViewModel : PageViewModelBase
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(ShowJoinShared));
             this.RaisePropertyChanged(nameof(ShowShareTile));
+            this.RaisePropertyChanged(nameof(CanAutoConnectSelected));
+            this.RaisePropertyChanged(nameof(AutoConnectSelected));
         }
     }
 
@@ -191,6 +222,15 @@ public sealed class ConnectViewModel : PageViewModelBase
     private DispatcherTimer? _pollTimer;
     private DispatcherTimer? _trafficTimer;
     private bool _autoScanning;
+    private bool _autoConnectSuppressed;
+    private bool _connecting;
+    private readonly HashSet<string> _failedAutoConnect = new(StringComparer.Ordinal);
+    internal Task? ActiveAutoConnectTask { get; private set; }
+
+    /// <summary>
+    /// Disables automatic connection until the user manually connects to a device.
+    /// </summary>
+    public void SuppressAutoConnect() => _autoConnectSuppressed = true;
 
     /// <summary>
     /// Called while this page is shown and nothing is connected: scans right away, then keeps
@@ -240,20 +280,24 @@ public sealed class ConnectViewModel : PageViewModelBase
         try
         {
             var found = await Task.Run(() => _device.ScanAsync(trigger));
-            Apply(found, ScannedKinds(trigger));
+            if (_pollTimer is not null) Apply(found, ScannedKinds(trigger));
         }
         catch { /* next tick retries */ }
         finally { _autoScanning = false; }
     }
 
-    private Task ScanAsync() => RunAsync(async () =>
+    private Task ScanAsync()
     {
-        var found = await Task.Run(() => _device.ScanAsync());
-        Dispatcher.UIThread.Post(() => Apply(found, ScannedKinds(AutoScan.Never)));
-        Notify(found.Count == 0
-            ? Strings.Connect_NoneFound
-            : Loc.Plural(Strings.Plural_FoundDevices, found.Count));
-    });
+        _failedAutoConnect.Clear();
+        return RunAsync(async () =>
+        {
+            var found = await Task.Run(() => _device.ScanAsync());
+            Dispatcher.UIThread.Post(() => Apply(found, ScannedKinds(AutoScan.Never)));
+            Notify(found.Count == 0
+                ? Strings.Connect_NoneFound
+                : Loc.Plural(Strings.Plural_FoundDevices, found.Count));
+        });
+    }
 
     /// <summary>Opens the browser's Bluetooth chooser and selects the picked device, ready to connect.</summary>
     private Task PickAsync() => RunAsync(async () =>
@@ -278,48 +322,101 @@ public sealed class ConnectViewModel : PageViewModelBase
     /// Replaces the candidates of the transport kinds that were just scanned, keeping the others
     /// (a quick serial poll mustn't drop BLE devices found earlier) and the current selection.
     /// </summary>
-    private void Apply(IReadOnlyList<TransportCandidate> found, HashSet<TransportKind> scannedKinds)
+    internal void Apply(IReadOnlyList<TransportCandidate> found, HashSet<TransportKind> scannedKinds)
     {
         var next = Candidates.Where(c => !scannedKinds.Contains(c.Kind)).Concat(found).ToList();
-        if (next.SequenceEqual(Candidates)) return;
+        if (!next.SequenceEqual(Candidates))
+        {
+            // Match by id: a rescanned device comes back as a new record (e.g. with a fresh RSSI).
+            var keep = Selected;
+            Candidates.Clear();
+            foreach (var c in next) Candidates.Add(c);
+            Selected = Candidates.FirstOrDefault(c => keep is not null && c.Kind == keep.Kind && c.Id == keep.Id)
+                       ?? (Candidates.Count > 0 ? Candidates[0] : null);
+            HasCandidates = Candidates.Count > 0;
 
-        // Match by id: a rescanned device comes back as a new record (e.g. with a fresh RSSI).
-        var keep = Selected;
-        Candidates.Clear();
-        foreach (var c in next) Candidates.Add(c);
-        Selected = Candidates.FirstOrDefault(c => keep is not null && c.Kind == keep.Kind && c.Id == keep.Id)
-                   ?? (Candidates.Count > 0 ? Candidates[0] : null);
-        HasCandidates = Candidates.Count > 0;
+            var present = Candidates.Select(AutoConnectDevices.KeyOf).ToHashSet(StringComparer.Ordinal);
+            _failedAutoConnect.RemoveWhere(k => !present.Contains(k));
+        }
+
+        TryAutoConnect();
     }
 
-    private Task ConnectAsync() => RunAsync(async () =>
+    private void TryAutoConnect()
     {
-        if (Selected is not { } selected) { ReportError(Strings.Connect_SelectFirst); return; }
-        // A BLE connection attempt made while the adapter is scanning may stall or fail.
-        StopWatchers();
-        // Off the UI thread for serial/network transports (opening a serial port blocks,
-        // sometimes for seconds); keep BLE on the UI thread where Android's GATT stack expects it.
+        if (_pollTimer is null || _connecting || IsBusy || IsSharing || _autoConnectSuppressed
+            || _device.State != ConnectionState.Disconnected)
+            return;
+
+        if (AutoConnectDevices.FindSingleMatch(Candidates) is not { } match)
+            return;
+
+        if (_failedAutoConnect.Contains(AutoConnectDevices.KeyOf(match)))
+            return;
+
+        Selected = match;
+        ActiveAutoConnectTask = ConnectToCandidateAsync(match);
+    }
+
+    private Task ConnectAsync()
+    {
+        if (Selected is not { } selected)
+        {
+            ReportError(Strings.Connect_SelectFirst);
+            return Task.CompletedTask;
+        }
+        _autoConnectSuppressed = false;
+        _failedAutoConnect.Remove(AutoConnectDevices.KeyOf(selected));
+        return ConnectToCandidateAsync(selected);
+    }
+
+    private async Task ConnectToCandidateAsync(TransportCandidate candidate)
+    {
+        if (_connecting || IsBusy) return;
+        _connecting = true;
         try
         {
-            if (selected.Kind == TransportKind.Ble)
-                await _device.ConnectAsync(selected);
-            else
-                await Task.Run(() => _device.ConnectAsync(selected));
+            await RunAsync(async () =>
+            {
+                // A BLE connection attempt made while the adapter is scanning may stall or fail.
+                StopWatchers();
+                // Off the UI thread for serial/network transports (opening a serial port blocks,
+                // sometimes for seconds); keep BLE on the UI thread where Android's GATT stack expects it.
+                try
+                {
+                    if (candidate.Kind == TransportKind.Ble)
+                        await _device.ConnectAsync(candidate);
+                    else
+                        await Task.Run(() => _device.ConnectAsync(candidate));
+                    _failedAutoConnect.Clear();
+                }
+                catch
+                {
+                    _failedAutoConnect.Add(AutoConnectDevices.KeyOf(candidate));
+                    throw;
+                }
+                finally
+                {
+                    if (_pollTimer is not null && _device.State != ConnectionState.Connected) StartWatchers();
+                }
+            });
         }
         finally
         {
-            if (_pollTimer is not null && _device.State != ConnectionState.Connected) StartWatchers();
+            _connecting = false;
         }
-    });
+    }
 
     private Task ConnectManualAsync() => RunAsync(async () =>
     {
+        _autoConnectSuppressed = false;
         var candidate = TcpScanner.Candidate(ManualEndpoint);
         await Task.Run(() => _device.ConnectAsync(candidate));
     });
 
     private Task ConnectSharedAsync() => RunAsync(async () =>
     {
+        _autoConnectSuppressed = false;
         var candidate = RelayScanner.Candidate(SharedCode);
         await Task.Run(() => _device.ConnectAsync(candidate));
     });

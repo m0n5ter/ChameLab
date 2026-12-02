@@ -110,6 +110,20 @@
               </StackPanel>
             </Button>
 
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" HorizontalAlignment="Center"
+                  IsEnabled="{Binding CanAutoConnectSelected}">
+              <ToggleSwitch x:Name="AutoConnectSwitch" Grid.Column="0" VerticalAlignment="Center"
+                            MinWidth="0" OnContent="" OffContent=""
+                            AutomationProperties.Name="{x:Static loc:Strings.Connect_AutoConnectThisDevice}"
+                            IsChecked="{Binding AutoConnectSelected}" />
+              <Border Grid.Column="1" Background="Transparent" VerticalAlignment="Center"
+                      Tapped="OnAutoConnectLabelTapped">
+                <TextBlock VerticalAlignment="Center" TextWrapping="Wrap"
+                           Classes.dim="{Binding !CanAutoConnectSelected}"
+                           Text="{x:Static loc:Strings.Connect_AutoConnectThisDevice}" />
+              </Border>
+            </Grid>
+
             <Button Classes="accent" Height="56" HorizontalAlignment="Center" Padding="24,0"
                     Command="{Binding ConnectCommand}">
               <StackPanel Orientation="Horizontal" Spacing="10">
@@ -117,6 +131,7 @@
                 <TextBlock Text="{x:Static loc:Strings.Connect_Connect}" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+
           </StackPanel>
         </Grid>
       </Border>

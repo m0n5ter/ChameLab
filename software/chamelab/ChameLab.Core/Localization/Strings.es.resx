@@ -4861,4 +4861,7 @@ B - importado</value>
   <data name="Library_StorageUnavailable" xml:space="preserve">
     <value>El almacenamiento del navegador no está disponible en este modo.</value>
   </data>
+  <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
+    <value>Conectar este dispositivo automáticamente</value>
+  </data>
 </root>

@@ -420,7 +420,11 @@ public sealed class MainViewModel : ViewModelBase
         if (Dictionaries.AddCommand.CanExecute(null)) Dictionaries.AddCommand.Execute(null);
     }
 
-    private Task DisconnectAsync() => _device.DisconnectAsync();
+    private Task DisconnectAsync()
+    {
+        _connect.SuppressAutoConnect();
+        return _device.DisconnectAsync();
+    }
 
     /// <summary>Drops the device connection as the app closes; a failure only gets logged.</summary>
     public async Task ReleaseDeviceAsync()

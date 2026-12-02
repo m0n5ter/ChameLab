@@ -4861,4 +4861,7 @@ B - 가져온 항목</value>
   <data name="Library_StorageUnavailable" xml:space="preserve">
     <value>이 모드에서는 브라우저 저장소를 사용할 수 없습니다.</value>
   </data>
+  <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
+    <value>이 기기에 자동 연결</value>
+  </data>
 </root>

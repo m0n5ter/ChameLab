@@ -4875,4 +4875,7 @@ B - импортируемый объект</value>
   <data name="Library_StorageUnavailable" xml:space="preserve">
     <value>Хранилище браузера недоступно в этом режиме.</value>
   </data>
+  <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
+    <value>Подключать это устройство автоматически</value>
+  </data>
 </root>

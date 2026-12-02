@@ -31,6 +31,12 @@ public partial class ConnectView : UserControl
             vm.ConnectCommand.Execute(null);
     }
 
+    private void OnAutoConnectLabelTapped(object? sender, TappedEventArgs e)
+    {
+        if (AutoConnectSwitch.IsEffectivelyEnabled)
+            AutoConnectSwitch.IsChecked = !(AutoConnectSwitch.IsChecked ?? false);
+    }
+
     /// <summary>
     /// Gives the device list whatever height the window leaves; when even its minimum does not fit,
     /// moves the device picture beside the title, and only then lets the page scroll.

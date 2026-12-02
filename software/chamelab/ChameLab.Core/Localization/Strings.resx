@@ -4878,4 +4878,7 @@ B - imported</value>
   <data name="Library_StorageUnavailable" xml:space="preserve">
     <value>Browser storage is unavailable in this mode.</value>
   </data>
+  <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
+    <value>Connect this device automatically</value>
+  </data>
 </root>

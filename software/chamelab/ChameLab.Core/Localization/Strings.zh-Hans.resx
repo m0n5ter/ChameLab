@@ -4861,4 +4861,7 @@ B - 导入</value>
   <data name="Library_StorageUnavailable" xml:space="preserve">
     <value>此模式下浏览器存储不可用。</value>
   </data>
+  <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
+    <value>自动连接此设备</value>
+  </data>
 </root>
