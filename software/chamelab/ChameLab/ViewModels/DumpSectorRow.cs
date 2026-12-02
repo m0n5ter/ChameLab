@@ -9,8 +9,8 @@ using ChameLab.Localization;
 namespace ChameLab.ViewModels;
 
 /// <summary>
-/// One sector in the dump grid: the search state of its key A and key B, plus the
-/// recovered keys as text for the tooltip, and whether all its blocks have been read.
+/// One sector in the dump grid: the search state of its key A and key B, the
+/// recovered keys as text, and whether all its blocks have been read.
 /// </summary>
 public sealed class DumpSectorRow : ReactiveObject, ISectorKeys, ISectorWriteProgress
 {

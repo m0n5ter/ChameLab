@@ -7,14 +7,10 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Rendering.SceneGraph;
-using Avalonia.Threading;
 using ChameLab.Models;
-using ChameLab.Localization;
 
 namespace ChameLab.Controls;
 
@@ -92,10 +88,6 @@ public class SectorKeyGrid : Control
     private bool _frameQueued;
     private int _hover = -1;
     private FormattedText? _labelA, _labelB;
-    private SectorTip? _tip;
-    private readonly DispatcherTimer _touchTipTimer;
-    private TopLevel? _tipHost;
-    private Point? _touchTipOrigin;
 
     /// <summary>Per-square animation memory: the last state seen, when it settled, the drawn fill.</summary>
     private sealed class KeyAnim
@@ -156,7 +148,7 @@ public class SectorKeyGrid : Control
     {
         foreach (var t in _tracked) t.PropertyChanged -= OnItemChanged;
         _tracked.Clear();
-        DismissTip();
+        SetHover(-1);
         var sectors = Sectors;
         _anims = new KeyAnim[2 * (sectors?.Count ?? 0)];
         if (sectors is null) return;
@@ -178,7 +170,6 @@ public class SectorKeyGrid : Control
                 if (!ReferenceEquals(sectors[i], sender)) continue;
                 Track(_anims[2 * i], sectors[i].KeyAState);
                 Track(_anims[2 * i + 1], sectors[i].KeyBState);
-                if (i == _hover) UpdateTip();
                 break;
             }
         InvalidateVisual();
@@ -198,20 +189,12 @@ public class SectorKeyGrid : Control
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        _tipHost = TopLevel.GetTopLevel(this);
-        _tipHost?.AddHandler(PointerPressedEvent, OnHostPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        _tipHost?.AddHandler(PointerWheelChangedEvent, OnHostPointerWheelChanged, RoutingStrategies.Tunnel, handledEventsToo: true);
-        _tipHost?.AddHandler(PointerMovedEvent, OnHostPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         EnsureAnimating();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        DismissTip();
-        _tipHost?.RemoveHandler(PointerPressedEvent, OnHostPointerPressed);
-        _tipHost?.RemoveHandler(PointerWheelChangedEvent, OnHostPointerWheelChanged);
-        _tipHost?.RemoveHandler(PointerMovedEvent, OnHostPointerMoved);
-        _tipHost = null;
+        SetHover(-1);
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -304,7 +287,7 @@ public class SectorKeyGrid : Control
 
         var m = Layout(Bounds.Width);
         // Paint the whole area so the pointer stays on the grid over the gaps between squares
-        // (hit testing only sees what is drawn); otherwise the hover outline and tooltip flicker off.
+        // (hit testing only sees what is drawn); otherwise the hover state flickers off.
         ctx.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         var pulse = 0.5 - 0.5 * Math.Cos(now / PulseMs * 2 * Math.PI); // 0..1..0
 
@@ -441,8 +424,6 @@ public class SectorKeyGrid : Control
     public SectorKeyGrid()
     {
         Focusable = true;
-        _touchTipTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-        _touchTipTimer.Tick += (_, _) => DismissTip();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -464,10 +445,10 @@ public class SectorKeyGrid : Control
         e.Handled = true;
     }
 
-    // ---- hover / tooltip ----
+    // ---- hover / selection ----
 
     /// <summary>Sector under <paramref name="p"/>, counting the gap after each cell as part of it so
-    /// moving between squares doesn't flicker the outline; -1 outside the grid.</summary>
+    /// moving between squares doesn't flicker the highlight; -1 outside the grid.</summary>
     private int HitTest(Point p)
     {
         var count = Count;
@@ -489,39 +470,15 @@ public class SectorKeyGrid : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        // A tap on touch screens selects the sector and opens its tooltip (no hover there).
-        SetHover(HitTest(e.GetPosition(this)));
-        if (_hover >= 0 && (e.Pointer.Type != PointerType.Mouse || e.GetCurrentPoint(this).Properties.IsLeftButtonPressed))
+        var hit = HitTest(e.GetPosition(this));
+        if (e.Pointer.Type == PointerType.Mouse)
+            SetHover(hit);
+        if (hit >= 0 && (e.Pointer.Type != PointerType.Mouse || e.GetCurrentPoint(this).Properties.IsLeftButtonPressed))
         {
-            SetCurrentValue(SelectedSectorProperty, _hover);
+            SetCurrentValue(SelectedSectorProperty, hit);
             Focus();
             e.Handled = true;
         }
-        if (_hover >= 0 && e.Pointer.Type != PointerType.Mouse)
-        {
-            _touchTipOrigin = e.GetPosition(this);
-            ToolTip.SetIsOpen(this, true);
-            _touchTipTimer.Stop();
-            _touchTipTimer.Start();
-        }
-    }
-
-    private void OnHostPointerPressed(object? sender, PointerPressedEventArgs e) => DismissTip();
-    private void OnHostPointerWheelChanged(object? sender, PointerWheelEventArgs e) => DismissTip();
-    private void OnHostPointerMoved(object? sender, PointerEventArgs e)
-    {
-        // ScrollViewer may capture the touch and handle movement before it reaches this control.
-        if (e.Pointer.Type != PointerType.Mouse && _touchTipOrigin is { } origin &&
-            (Math.Abs(e.GetPosition(this).X - origin.X) > 10 || Math.Abs(e.GetPosition(this).Y - origin.Y) > 10))
-            DismissTip();
-    }
-
-    private void DismissTip()
-    {
-        _touchTipTimer.Stop();
-        _touchTipOrigin = null;
-        ToolTip.SetIsOpen(this, false);
-        SetHover(-1);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -534,91 +491,6 @@ public class SectorKeyGrid : Control
     {
         if (i == _hover) return;
         _hover = i;
-        UpdateTip();
         InvalidateVisual();
-    }
-
-    private void UpdateTip()
-    {
-        var sectors = Sectors;
-        if (sectors is null || _hover < 0 || _hover >= sectors.Count)
-        {
-            _touchTipTimer.Stop();
-            _touchTipOrigin = null;
-            ToolTip.SetIsOpen(this, false);
-            ToolTip.SetTip(this, null);
-            return;
-        }
-        _tip ??= new SectorTip();
-        _tip.Show(sectors[_hover], IsWrite);
-        ToolTip.SetTip(this, _tip.Root);
-    }
-
-    /// <summary>
-    /// The sector tooltip: a two-column table, captions dimmed on the left, values bold on the
-    /// right; recovered keys in a monospace font so their digits line up. Built once and refilled.
-    /// </summary>
-    private sealed class SectorTip
-    {
-        private readonly TextBlock _sector = Value(), _blocks = Value(), _keyA = Value(), _keyB = Value(), _write = Value();
-        private readonly TextBlock _writeLabel;
-
-        public Grid Root { get; } = new()
-        {
-            // Keep the popup stable while live search counts grow. The value column
-            // uses the available width and wraps instead of drawing past its edge.
-            Width = 280,
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            RowDefinitions = new RowDefinitions("Auto,Auto,Auto,Auto,Auto"),
-            ColumnSpacing = 14,
-            RowSpacing = 3,
-        };
-
-        public SectorTip()
-        {
-            Add(0, Strings.Grid_Sector, _sector);
-            Add(1, Strings.Grid_Blocks, _blocks);
-            Add(2, Strings.Common_KeyA, _keyA);
-            Add(3, Strings.Common_KeyB, _keyB);
-            _writeLabel = Add(4, Strings.Cards_Write, _write);
-        }
-
-        public void Show(ISectorKeys s, bool isWrite)
-        {
-            _sector.Text = s.Sector.ToString(CultureInfo.InvariantCulture);
-            _blocks.Text = $"{s.FirstBlock}–{s.LastBlock}" + (s.IsRead ? Strings.Grid_Read : string.Empty);
-            Key(_keyA, s.KeyAState, s.KeyAText);
-            Key(_keyB, s.KeyBState, s.KeyBText);
-            var write = s as ISectorWriteProgress;
-            _write.IsVisible = _writeLabel.IsVisible = isWrite && write is not null;
-            _write.Text = write?.WriteState == SectorWriteState.None ? Strings.Grid_NoBlocksSelected : write?.WriteText;
-        }
-
-        private static void Key(TextBlock t, KeyCellState state, string text)
-        {
-            var isKey = text.Length == 12 && ulong.TryParse(text, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _);
-            t.Text = isKey ? $"{text[..2]} {text[2..4]} {text[4..6]} {text[6..8]} {text[8..10]} {text[10..12]}" : text;
-            if (state == KeyCellState.Found || state == KeyCellState.Unknown && text.Length == 12) t.FontFamily = AppFonts.Mono;
-            else t.ClearValue(TextBlock.FontFamilyProperty);
-        }
-
-        private TextBlock Add(int row, string caption, TextBlock value)
-        {
-            var label = new TextBlock { Text = caption, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetRow(label, row);
-            Grid.SetRow(value, row);
-            Grid.SetColumn(value, 1);
-            Root.Children.Add(label);
-            Root.Children.Add(value);
-            return label;
-        }
-
-        private static TextBlock Value() =>
-            new()
-            {
-                FontWeight = FontWeight.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center,
-                TextWrapping = TextWrapping.Wrap,
-            };
     }
 }

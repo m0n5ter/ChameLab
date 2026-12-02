@@ -697,7 +697,7 @@
     <value>Récupérez les deux clés de chaque secteur de la carte Gen2 cible avant d'écrire.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>Sélectionnez un secteur pour modifier ses blocs ; survolez pour voir les clés</value>
+    <value>Sélectionnez un secteur pour modifier ses blocs</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>Recharger les emplacements</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>En attente du redémarrage de l'appareil…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>Blocs</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>Aucun bloc sélectionné</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (lu)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>Secteur</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>Ajouter une ligne en dessous</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>Le moteur hardnested n'est pas disponible dans cette version de ChameLab.</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>Clés de la carte cible · survolez un secteur pour les détails</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>Survolez un secteur pour voir les blocs écrits et les erreurs</value>
+    <value>Clés de la carte cible</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>Parité du nonce chiffré invalide.</value>

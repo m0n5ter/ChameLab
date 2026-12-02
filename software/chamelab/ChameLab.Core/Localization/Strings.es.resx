@@ -697,7 +697,7 @@
     <value>Recupera ambas claves de cada sector de la tarjeta Gen2 de destino antes de escribir.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>Selecciona un sector para editar sus bloques; pasa el cursor para ver las claves</value>
+    <value>Selecciona un sector para editar sus bloques</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>Recargar ranuras</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>Esperando a que el dispositivo se reinicie…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>Bloques</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>No hay bloques seleccionados</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (leído)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>Sector</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>Añadir fila debajo</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>El motor hardnested no está disponible en esta compilación de ChameLab.</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>Claves de la tarjeta de destino · pasa el cursor sobre un sector para ver detalles</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>Pasa el cursor sobre un sector para ver los bloques escritos y los errores</value>
+    <value>Claves de la tarjeta de destino</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>Paridad de nonce cifrado no válida.</value>

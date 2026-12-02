@@ -697,7 +697,7 @@
     <value>Recupera entrambe le chiavi di ogni settore della scheda Gen2 di destinazione prima di scrivere.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>Seleziona un settore per modificarne i blocchi; passa sopra per le chiavi</value>
+    <value>Seleziona un settore per modificarne i blocchi</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>Ricarica gli slot</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>In attesa del riavvio del dispositivo…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>Blocchi</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>Nessun blocco selezionato</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (letto)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>Settore</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>Aggiungi riga sotto</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>Il motore hardnested non è disponibile in questa build di ChameLab.</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>Chiavi della scheda di destinazione · passa sopra un settore per i dettagli delle chiavi</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>Passa sopra un settore per i blocchi scritti e gli errori</value>
+    <value>Chiavi della scheda di destinazione</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>Parità del nonce cifrato non valida.</value>

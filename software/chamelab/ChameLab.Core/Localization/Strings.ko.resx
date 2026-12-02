@@ -697,7 +697,7 @@
     <value>쓰기 전에 대상 Gen2 카드의 모든 섹터에 대해 두 키를 모두 복구하세요.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>섹터를 선택하여 블록을 편집하세요. 마우스를 올리면 키가 표시됩니다</value>
+    <value>섹터를 선택하여 블록을 편집하세요</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>슬롯 다시 불러오기</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>장치가 재시작되기를 기다리는 중…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>블록</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>선택한 블록 없음</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (읽음)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>섹터</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>아래에 행 추가</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>이 ChameLab 빌드에서는 hardnested 엔진을 사용할 수 없습니다.</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>대상 카드 키 · 섹터에 마우스를 올리면 키 세부 정보 표시</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>섹터에 마우스를 올리면 쓴 블록 수와 오류 표시</value>
+    <value>대상 카드 키</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>암호화된 nonce의 패리티가 유효하지 않습니다.</value>

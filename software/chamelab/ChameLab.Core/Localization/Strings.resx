@@ -1606,7 +1606,7 @@
     <value>Recover both keys for every sector of the target Gen2 card before writing.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>Select a sector to edit its blocks; hover for keys</value>
+    <value>Select a sector to edit its blocks</value>
   </data>
   <data name="Cards_RememberedAccepted" xml:space="preserve">
     <value>remembered {0} accepted</value>
@@ -2215,10 +2215,7 @@
     <value>{0}/{1} blocks written</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>Target card keys · hover a sector for key details</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>Hover a sector for written block counts and errors</value>
+    <value>Target card keys</value>
   </data>
   <data name="Recovery_LoadTargetIntoSlot" xml:space="preserve">
     <value>Load the target card into a slot before starting mfkey32.</value>
@@ -2498,18 +2495,6 @@
   </data>
   <data name="Firmware_TimeoutLastError" xml:space="preserve">
     <value>{0} (Last error: {1})</value>
-  </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>Blocks</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>No blocks selected</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (read)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>Sector</value>
   </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>Add row below</value>

@@ -1603,7 +1603,7 @@
     <value>Перед записью восстановите оба ключа для каждого сектора целевой карты Gen2.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>Выберите сектор, чтобы изменить его блоки; наведите курсор, чтобы увидеть ключи</value>
+    <value>Выберите сектор, чтобы изменить его блоки</value>
   </data>
   <data name="Cards_RememberedAccepted" xml:space="preserve">
     <value>принят сохранённый {0}</value>
@@ -2212,10 +2212,7 @@
     <value>Записано блоков: {0}/{1}</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>Ключи целевой карты · наведите на сектор, чтобы увидеть подробности</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>Наведите на сектор, чтобы увидеть число записанных блоков и ошибки</value>
+    <value>Ключи целевой карты</value>
   </data>
   <data name="Recovery_LoadTargetIntoSlot" xml:space="preserve">
     <value>Перед запуском mfkey32 загрузите целевую карту в слот.</value>
@@ -2495,18 +2492,6 @@
   </data>
   <data name="Firmware_TimeoutLastError" xml:space="preserve">
     <value>{0} (последняя ошибка: {1})</value>
-  </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>Блоки</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>Блоки не выбраны</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (прочитан)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>Сектор</value>
   </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>Добавить строку ниже</value>

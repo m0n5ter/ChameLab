@@ -697,7 +697,7 @@
     <value>書き込む前に、ターゲットの Gen2 カードの全セクターについて両方のキーを復元してください。</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>セクターを選択してブロックを編集。ポイントするとキーを表示</value>
+    <value>セクターを選択してブロックを編集</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>スロットを再読み込み</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>デバイスの再起動を待機中…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>ブロック</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>ブロックが選択されていません</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> （読み取り済み）</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>セクター</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>下に行を追加</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>この ChameLab のビルドでは hardnested エンジンを利用できません。</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>ターゲットカードのキー · セクターをポイントするとキーの詳細を表示</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>セクターをポイントすると書き込み済みブロック数とエラーを表示</value>
+    <value>ターゲットカードのキー</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>暗号化された nonce のパリティが無効です。</value>

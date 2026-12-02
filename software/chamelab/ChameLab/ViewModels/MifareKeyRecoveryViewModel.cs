@@ -138,8 +138,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public string TryKeysLabel => Strings.Common_TryKeys;
     public MifareKeySearchSettingsViewModel KeySearchSettings => MifareKeySearchSettingsViewModel.Shared;
     public string TryKeysTip => Strings.Recovery_TryKeysTip;
-    public string RecoverySectorHint => ShowWriteProgress
-        ? Strings.Recovery_HoverWritten : Strings.Recovery_HoverKeys;
+    public string? RecoverySectorHint => ShowWriteProgress ? null : Strings.Recovery_HoverKeys;
 
     public int RecoverySelectedSector
     {

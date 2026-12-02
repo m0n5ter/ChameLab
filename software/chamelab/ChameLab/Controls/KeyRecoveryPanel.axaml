@@ -238,7 +238,8 @@
           <Border Classes="blockcell blocklegend" Margin="0" />
           <TextBlock Text="{x:Static loc:Strings.Common_NotTried}" Classes="caption" />
         </StackPanel>
-        <TextBlock Text="{Binding RecoverySectorHint}" Classes="caption" />
+        <TextBlock Text="{Binding RecoverySectorHint}" Classes="caption"
+                   IsVisible="{Binding RecoverySectorHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </WrapPanel>
       <WrapPanel ItemSpacing="14" LineSpacing="4" Margin="16,0,0,0" IsVisible="{Binding ShowWriteProgress}">
         <StackPanel Orientation="Horizontal" Spacing="5">
@@ -257,7 +258,6 @@
           <Border Classes="blockcell blocklegend" Margin="0" />
           <TextBlock Text="{x:Static loc:Strings.Common_Pending}" Classes="caption" />
         </StackPanel>
-        <TextBlock Text="{Binding RecoverySectorHint}" Classes="caption" />
       </WrapPanel>
     </StackPanel>
 

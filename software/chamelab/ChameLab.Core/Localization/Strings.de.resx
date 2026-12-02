@@ -697,7 +697,7 @@
     <value>Stellen Sie vor dem Schreiben beide Schlüssel für jeden Sektor der Gen2-Zielkarte wieder her.</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>Sektor wählen, um seine Blöcke zu bearbeiten; Schlüssel per Hover anzeigen</value>
+    <value>Sektor wählen, um seine Blöcke zu bearbeiten</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>Slots neu laden</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>Warte auf den Neustart des Geräts…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>Blöcke</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>Keine Blöcke ausgewählt</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> (gelesen)</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>Sektor</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>Zeile darunter einfügen</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>Die Hardnested-Engine ist in diesem ChameLab-Build nicht verfügbar.</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>Schlüssel der Zielkarte · für Details mit der Maus auf einen Sektor zeigen</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>Mit der Maus auf einen Sektor zeigen für geschriebene Blöcke und Fehler</value>
+    <value>Schlüssel der Zielkarte</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>Ungültige Parität der verschlüsselten Nonce.</value>

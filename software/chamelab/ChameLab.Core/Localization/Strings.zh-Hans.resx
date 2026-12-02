@@ -697,7 +697,7 @@
     <value>写入前，请恢复目标 Gen2 卡每个扇区的两个密钥。</value>
   </data>
   <data name="Cards_RecoverySectorHint" xml:space="preserve">
-    <value>选择扇区以编辑其块；悬停可查看密钥</value>
+    <value>选择扇区以编辑其块</value>
   </data>
   <data name="Cards_ReloadSlots" xml:space="preserve">
     <value>重新加载卡槽</value>
@@ -1872,18 +1872,6 @@
   <data name="Firmware_WaitingRestart" xml:space="preserve">
     <value>正在等待设备重启…</value>
   </data>
-  <data name="Grid_Blocks" xml:space="preserve">
-    <value>块</value>
-  </data>
-  <data name="Grid_NoBlocksSelected" xml:space="preserve">
-    <value>未选择块</value>
-  </data>
-  <data name="Grid_Read" xml:space="preserve">
-    <value> （已读）</value>
-  </data>
-  <data name="Grid_Sector" xml:space="preserve">
-    <value>扇区</value>
-  </data>
   <data name="Hex_AddRowBelow" xml:space="preserve">
     <value>在下方添加行</value>
   </data>
@@ -2476,10 +2464,7 @@
     <value>此版本的 ChameLab 不提供 hardnested 引擎。</value>
   </data>
   <data name="Recovery_HoverKeys" xml:space="preserve">
-    <value>目标卡密钥 · 悬停在扇区上可查看密钥详情</value>
-  </data>
-  <data name="Recovery_HoverWritten" xml:space="preserve">
-    <value>悬停在扇区上可查看已写入块数和错误</value>
+    <value>目标卡密钥</value>
   </data>
   <data name="Recovery_InvalidNonceParity" xml:space="preserve">
     <value>加密 nonce 的奇偶校验无效。</value>
