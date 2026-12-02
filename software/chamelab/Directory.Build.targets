@@ -32,7 +32,8 @@
         {
             var src = file.ItemSpec;
             var name = Path.GetFileName(src);
-            var dst = Path.Combine(OutputDir, name + ".gz");
+            // Avoid dots before ".gz" so MSBuild AssignCulture doesn't treat ".so.gz" as Somali ("so") satellite resources.
+            var dst = Path.Combine(OutputDir, name.Replace('.', '_') + ".gz");
             var srcBytes = File.ReadAllBytes(src);
 
             sha.AppendData(Encoding.UTF8.GetBytes(name));
@@ -47,6 +48,7 @@
 
             var item = new TaskItem(dst);
             item.SetMetadata("LogicalName", "ChameLab.NativeLibs." + name + ".gz");
+            item.SetMetadata("WithCulture", "false");
             outputs.Add(item);
         }
 
