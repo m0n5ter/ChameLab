@@ -488,7 +488,7 @@
               </ComboBox>
             </Grid>
             <!-- NTAG / T55XX: one 4-byte password instead of a list of keys. -->
-            <StackPanel Spacing="4" IsVisible="{Binding KnownEditor.Selected?.HasPassword, FallbackValue=False}">
+            <StackPanel Spacing="4" IsVisible="{Binding KnownEditor.Selected?.HasPassword, TargetNullValue=False}">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                 <TextBlock Text="{x:Static loc:Strings.Dictionaries_KnownPassword}" VerticalAlignment="Center" />
                 <c:HexBox Grid.Column="1" Text="{Binding KnownEditor.Selected?.Password}" ByteLengths="4"
@@ -500,9 +500,9 @@
             </StackPanel>
           </StackPanel>
           <Border Name="KnownKeysBox" Classes="inset" Padding="8,6" MinHeight="80"
-                  IsVisible="{Binding KnownEditor.Selected?.IsClassic, FallbackValue=False}">
+                  IsVisible="{Binding KnownEditor.Selected?.IsClassic, TargetNullValue=False}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <c:HexEditor Name="KnownKeysEditor" Buffer="{Binding KnownEditor.Selected?.Form.Keys}" />
+              <c:HexEditor Name="KnownKeysEditor" Buffer="{Binding KnownEditor.Selected?.Form?.Keys}" />
             </ScrollViewer>
           </Border>
         </c:BalancedSplit>
