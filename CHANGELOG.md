@@ -8,20 +8,20 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
- - ChameLab: added a Google Play store link on the website home and download pages
 
-## [v1.11.68][2026-12-02] · firmware v2.4.34-cl
+## [v1.11.68][2026-12-03] · firmware v2.4.35-cl
 ### Summary
  - ChameLab: **SQLite library storage & virtualized lists** — store cards, dictionaries, folders, and known keys in SQLite (`library.sqlite3` / OPFS) with JSON migration and virtualized tile grids
  - ChameLab: **Auto-connect & UI fixes** — remember a USB/BLE device for single-device auto-connect, fix `HexBox` caret deletion across separators, and polish startup indicators
- - Firmware v2.4.34-cl: **MF3.2 emulation alignment** — align MIFARE Classic response delays, wire parity checks, and state/error handling with genuine MF3.2 tags
+ - Firmware v2.4.35-cl: **MF3.2 emulation alignment** — align MIFARE Classic response delays, wire parity checks, and state/error handling with genuine MF3.2 tags
 
 ### Details
  - ChameLab: store saved cards, key dictionaries, folders, known card keys, and sync journal in SQLite (`library.sqlite3` on Desktop/Android/iOS/CLI and OPFS in the browser) with automatic streaming migration from legacy JSON and paged on-demand loading for large libraries.
  - ChameLab: virtualize card and dictionary tile grids (`VirtualizingTileGrid` and `BulkObservableCollection`) for responsive scrolling on large libraries, load full folder summaries without pagination, fix nested `ScrollViewer` viewport sizing and T55xx key count refresh races, and polish the startup status toast with an informational pill and ring spinner.
  - ChameLab: added an option on the Connect page to remember a USB port or BLE device and connect to it automatically when it is the only saved device visible (staying paused after manual disconnect until the user connects again).
- - ChameLab: keep the caret at the end of the remaining byte when deleting across a byte separator in hex fields (`HexBox`), and make null-conditional bindings in `DictionariesView` explicit (`TargetNullValue=False`, null-conditional `Form?.Keys`).
- - Firmware v2.4.34-cl: aligned MIFARE Classic emulation with genuine MF3.2 timing and state-machine behavior (hardware-measured AUTH, value-op, WRITE, and TRANSFER response delays with extended `FRAMEDELAYMAX`, odd-parity verification on 14A and Crypto1-encrypted frames including reader nonces, overflow `RX_FRAMEEND` filtering, NACK `0x05`/`0x01` and value-buffer validation, and restored standard HALTED/RATS handling without Fudan probe states).
+ - ChameLab: keep the caret at the end of the remaining byte when deleting across a byte separator in hex fields (`HexBox`), make null-conditional bindings in `DictionariesView` explicit (`TargetNullValue=False`, null-conditional `Form?.Keys`), and remove the hover tooltip from `SectorKeyGrid`.
+ - ChameLab: added a Google Play store link on the website home and download pages.
+ - Firmware v2.4.35-cl: aligned MIFARE Classic emulation with genuine MF3.2 timing and state-machine behavior (hardware-measured AUTH, value-op, WRITE, and TRANSFER response delays with extended `FRAMEDELAYMAX`, odd-parity verification on 14A and Crypto1-encrypted frames including reader nonces without breaking detection nonce logging, overflow `RX_FRAMEEND` and standalone `RXERROR` resets, READY/ACTIVE/field-loss reset alignment, NACK `0x05`/`0x01` and value-buffer validation, and restored standard HALTED/RATS handling without Fudan probe states).
 
 ## [v1.10.67][2026-12-01] · firmware v2.4.33-cl
 ### Summary
