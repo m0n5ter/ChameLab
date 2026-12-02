@@ -820,6 +820,21 @@ void nrfx_nfct_irq_handler(void)
 
         NRFX_LOG_DEBUG("Rx fend");
     }
+    else if (NRFX_NFCT_EVT_ACTIVE(RXERROR))
+    {
+        uint32_t rx_status = nrf_nfct_rx_frame_status_get() & NRFX_NFCT_FRAME_STATUS_RX_ALL_MASK;
+        nrf_nfct_event_clear(NRF_NFCT_EVENT_RXERROR);
+        nrf_nfct_rx_frame_status_clear(NRFX_NFCT_FRAME_STATUS_RX_ALL_MASK);
+        NRFX_LOG_DEBUG("Standalone Rx error (0x%x)", (unsigned int) rx_status);
+        (void)rx_status;
+
+        nrfx_nfct_evt_t nfct_evt =
+        {
+            .evt_id = NRFX_NFCT_EVT_ERROR,
+            .params.error.reason = NRFX_NFCT_ERROR_NUM,
+        };
+        NRFX_NFCT_CB_HANDLE(m_nfct_cb.config.cb, nfct_evt);
+    }
 
     if (NRFX_NFCT_EVT_ACTIVE(SELECTED))
     {

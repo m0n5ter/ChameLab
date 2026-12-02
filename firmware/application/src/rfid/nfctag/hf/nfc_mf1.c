@@ -660,9 +660,8 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
             // Keep HALTED tags halted on REQA(7) or other short frames (only WUPA wakes via 14A).
         } else if (m_mf1_state == MF1_STATE_AUTHENTICATED && szDataBits == 7 &&
                    (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
-            // MF3.2 transitions to HALTED if REQA/WUPA arrives while authenticated.
+            // MF3.2 drops auth back to IDLE on REQA/WUPA (silent here, answers ATQA on the next REQA).
             nfc_tag_mf1_reset_handler();
-            nfc_tag_14a_set_state(NFC_TAG_STATE_14A_HALTED);
         } else {
             nfc_tag_mf1_reset_handler();                      // Reset the state machine
         }

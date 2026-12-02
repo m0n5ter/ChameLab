@@ -644,8 +644,9 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
         // The trigger conditions are: REQA response in non -Halt mode
         // Temporary through: Wupa response in non -choice state, no matter what state is in the state, you can use the Wupa instruction to wake up
         if ((szDataBits == 7) && ((isREQA && m_tag_state_14a != NFC_TAG_STATE_14A_HALTED) || isWUPA) && m_tag_state_14a != NFC_TAG_STATE_14A_PROPRIETARY) {
-            // Received 7-bit command (REQA or WUPA) while READY or ACTIVE — silently reset to IDLE.
-            if (m_tag_state_14a != NFC_TAG_STATE_14A_IDLE && m_tag_state_14a != NFC_TAG_STATE_14A_HALTED) {
+            // In READY state, repeated REQA/WUPA resets silently to IDLE (matches MF3.2).
+            // In unauthenticated ACTIVE state, reset internal state and respond with ATQA immediately.
+            if (m_tag_state_14a == NFC_TAG_STATE_14A_READY) {
                 nfc_tag_14a_clear_rx_stream_cb();
                 if (m_tag_handler.cb_reset != NULL) {
                     m_tag_handler.cb_reset();
@@ -679,8 +680,15 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
             if (m_tag_handler.cb_state != NULL) {
                 // If the 7bit processor is registered and successfully processed this command, the state machine update is completed
                 m_tag_handler.cb_state(p_data, szDataBits);
-                return;
             }
+            // Any unhandled short/glitch frame in READY resets to IDLE (matches MF3.2).
+            if (m_tag_state_14a == NFC_TAG_STATE_14A_READY) {
+                if (m_tag_handler.cb_reset != NULL) {
+                    m_tag_handler.cb_reset();
+                }
+                m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+            }
+            return;
         }
         return;
     }
@@ -711,15 +719,6 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
                     case NFC_TAG_14A_CMD_HALT:
                         if (p_data[1] == 0x00) {
                             m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
-                        }
-                        return;
-                    case NFC_TAG_14A_CMD_REQA:
-                    case NFC_TAG_14A_CMD_WUPA:
-                        // Reader is re-sending REQA/WUPA while in READY state
-                        // This can happen if reader retries or if frame was received incorrectly
-                        // Respond with ATQA again and stay in READY state
-                        if (auto_coll_res != NULL) {
-                            nfc_tag_14a_tx_bytes(auto_coll_res->atqa, 2, false);
                         }
                         return;
                     default: {
@@ -962,6 +961,9 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
 
             TAG_FIELD_LED_OFF()
             m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+            if (m_tag_handler.cb_reset != NULL) {
+                m_tag_handler.cb_reset();
+            }
 
             if (reset_if_field_lost || m_is_responded) {
                 // Reset NFCT if configured or if a started TX never completed (TX_FRAMEEND did not fire),
@@ -1011,7 +1013,14 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
                                        (NFCT_RXD_AMOUNT_RXDATABITS_Msk | NFCT_RXD_AMOUNT_RXDATABYTES_Msk));
             // Reject spurious/overflow RX_FRAMEEND lengths (e.g. 0x0FFF on nRF52840 NFCT) before touching
             // Crypto1 / RX stream state, otherwise they advance LFSR and poison subsequent frames.
+            // If an RX framing error/empty pulse lands in READY, drop back to IDLE like MF3.2.
             if (final_raw_bits == 0 || final_raw_bits > (MAX_NFC_RX_BUFFER_SIZE * 8u)) {
+                if (m_tag_state_14a == NFC_TAG_STATE_14A_READY && p_event->params.rx_frameend.rx_status != 0) {
+                    if (m_tag_handler.cb_reset != NULL) {
+                        m_tag_handler.cb_reset();
+                    }
+                    m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+                }
                 nfc_fdt_reset();
                 NRFX_NFCT_RX_BYTES
                 break;
@@ -1046,6 +1055,15 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
                     break;
                 }
                 case NRFX_NFCT_ERROR_NUM: {
+                    // Standalone NFCT RXERROR (framing/glitch without RXFRAMEEND): drop READY/active RX to IDLE.
+                    if (m_tag_state_14a == NFC_TAG_STATE_14A_READY) {
+                        if (m_tag_handler.cb_reset != NULL) {
+                            m_tag_handler.cb_reset();
+                        }
+                        m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+                    }
+                    nfc_fdt_reset();
+                    NRFX_NFCT_RX_BYTES
                     NRF_LOG_ERROR("NRFX_NFCT_ERROR_NUM");
                     break;
                 }
