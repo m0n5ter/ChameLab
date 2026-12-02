@@ -361,23 +361,46 @@ void Crypto1SetupNested(uint8_t Key[6], uint8_t Uid[4], uint8_t CardNonce[4], ui
 
 /* Crypto1Auth is similar to Crypto1Byte but */
 /* EncryptedReaderNonce is decrypted and fed back */
-void Crypto1Auth(uint8_t EncryptedReaderNonce[NONCE_SIZE]) {
+#define C1_CLK_AUTH_OUT(TGT, SRC, KS, OUT, XI)  do {                               \
+    (KS)  = (uint8_t)(((KS) >> 1) | ((OUT) << 7));                                  \
+    uint8_t _fb = Crypto1LFSRFeedback((TGT), (SRC)) ^ (OUT) ^ ((uint8_t)(XI) & 1u); \
+    (TGT) = Crypto1Shift24((TGT), _fb);                                             \
+    (OUT) = CRYPTO1_FILTER_OUTPUT_B0_24(BYTE0(TGT), BYTE1(TGT), BYTE2(TGT));        \
+} while (0)
+
+bool Crypto1AuthCheckParity(const uint8_t EncryptedReaderNonce[NONCE_SIZE],
+                            const uint8_t ParityBits[NONCE_SIZE]) {
     register uint32_t EvenWord = State.Even;
     register uint32_t OddWord  = State.Odd;
+    bool parity_ok = true;
+    uint8_t Out = CRYPTO1_FILTER_OUTPUT_B0_24(BYTE0(OddWord), BYTE1(OddWord), BYTE2(OddWord));
 
     for (uint8_t i = 0; i < NONCE_SIZE; i++) {
-        uint8_t In = EncryptedReaderNonce[i];
-        C1_CLK_AUTH(EvenWord, OddWord, In); In >>= 1;
-        C1_CLK_AUTH(OddWord, EvenWord, In); In >>= 1;
-        C1_CLK_AUTH(EvenWord, OddWord, In); In >>= 1;
-        C1_CLK_AUTH(OddWord, EvenWord, In); In >>= 1;
-        C1_CLK_AUTH(EvenWord, OddWord, In); In >>= 1;
-        C1_CLK_AUTH(OddWord, EvenWord, In); In >>= 1;
-        C1_CLK_AUTH(EvenWord, OddWord, In); In >>= 1;
-        C1_CLK_AUTH(OddWord, EvenWord, In);
+        uint8_t InOrig = EncryptedReaderNonce[i];
+        uint8_t In = InOrig;
+        uint8_t KeyStream = 0;
+        C1_CLK_AUTH_OUT(EvenWord, OddWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(OddWord, EvenWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(EvenWord, OddWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(OddWord, EvenWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(EvenWord, OddWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(OddWord, EvenWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(EvenWord, OddWord, KeyStream, Out, In); In >>= 1;
+        C1_CLK_AUTH_OUT(OddWord, EvenWord, KeyStream, Out, In);
+        if (ParityBits != NULL) {
+            uint8_t Plain = InOrig ^ KeyStream;
+            if ((ODD_PARITY(Plain) ^ Out) != (ParityBits[i] & 1)) {
+                parity_ok = false;
+            }
+        }
     }
     State.Even = EvenWord;
     State.Odd  = OddWord;
+    return parity_ok;
+}
+
+void Crypto1Auth(uint8_t EncryptedReaderNonce[NONCE_SIZE]) {
+    (void)Crypto1AuthCheckParity(EncryptedReaderNonce, NULL);
 }
 
 /* Crypto1Nibble generates keystream for a nibble (4 bit) */

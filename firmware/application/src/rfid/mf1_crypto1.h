@@ -18,6 +18,8 @@ void Crypto1SetupNested(uint8_t Key[6], uint8_t Uid[4], uint8_t CardNonce[4], ui
 
 /* Load the decrypted ReaderNonce into the Crypto1 state LFSR */
 void Crypto1Auth(uint8_t EncryptedReaderNonce[4]);
+/* Same as Crypto1Auth, also checking wire parity bits on the 4 reader nonce bytes */
+bool Crypto1AuthCheckParity(const uint8_t EncryptedReaderNonce[4], const uint8_t ParityBits[4]);
 
 /* Encrypt/Decrypt array */
 void Crypto1ByteArray(uint8_t *Buffer, uint8_t Count);

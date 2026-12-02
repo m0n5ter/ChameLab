@@ -2,6 +2,7 @@
 #include <nrfx_nfct.h>
 #include <nrf_gpio.h>
 #include <nrf_soc.h>
+#include <nrf_delay.h>
 #include <nrfx_timer.h>
 #include <nrfx_ppi.h>
 
@@ -13,6 +14,7 @@ NRF_LOG_MODULE_REGISTER();
 
 #include "hex_utils.h"
 #include "crc_utils.h"
+#include "parity.h"
 #include "nfc_mf1.h"
 #include "byte_mirror.h"
 
@@ -179,6 +181,10 @@ void nfc_tag_14a_clear_tx_sniff_cb(void) {
 
 // RX streaming decrypt callback
 static nfc_tag_14a_rx_stream_cb_t m_rx_stream_cb = NULL;
+// Disabled mid-frame TIMER1 polling: EasyDMA may not have committed partial bytes yet;
+// invoke m_rx_stream_cb only at RX_FRAMEEND when the DMA buffer is complete.
+#define NFC_14A_RX_STREAM_TIMER_ENABLE 0
+#if NFC_14A_RX_STREAM_TIMER_ENABLE
 /* TIMER1, PPI-armed off NFCT_EVENTS_RXFRAMESTART.
  * TIMER3 remains available to hardware-timed sniffing.
  * Stopped/reset in NRFX_NFCT_EVT_RX_FRAMEEND */
@@ -211,6 +217,9 @@ static void nfc_tag_14a_rx_stream_arm(void) {
         cfg.frequency = NRF_TIMER_FREQ_1MHz;
         cfg.mode = NRF_TIMER_MODE_TIMER;
         cfg.bit_width = NRF_TIMER_BIT_WIDTH_16;
+        // Match NFCT_IRQn priority so RX_FRAMEEND cannot preempt an active TIMER1
+        // streaming tick and race on m_rx_pre_* / Crypto1 state.
+        cfg.interrupt_priority = NRFX_NFCT_CONFIG_IRQ_PRIORITY;
         if (nrfx_timer_init(&m_rx_stream_timer, &cfg, nfc_tag_14a_rx_stream_timer_handler) == NRFX_SUCCESS) {
             nrfx_timer_extended_compare(&m_rx_stream_timer, NRF_TIMER_CC_CHANNEL0,
                                          nrfx_timer_us_to_ticks(&m_rx_stream_timer, NFC_RX_STREAM_TICK_US),
@@ -244,31 +253,42 @@ static void nfc_tag_14a_rx_stream_arm(void) {
     }
 }
 
+static void nfc_tag_14a_rx_stream_stop_timer(void) {
+    if (m_rx_stream_timer_initted) {
+        nrfx_timer_disable(&m_rx_stream_timer);
+        nrf_timer_event_clear(m_rx_stream_timer.p_reg, NRF_TIMER_EVENT_COMPARE0);
+        NVIC_ClearPendingIRQ(TIMER1_IRQn);
+    }
+    m_rx_stream_ticks = 0;
+}
+
 static void nfc_tag_14a_rx_stream_disarm(void) {
     if (m_rx_stream_ppi_initted) {
         nrfx_ppi_channel_disable(m_rx_stream_ppi_channel);
         nrfx_ppi_channel_disable(m_rx_stream_ppi_stop_channel);
     }
-    if (m_rx_stream_timer_initted) {
-        nrfx_timer_disable(&m_rx_stream_timer);
-        nrf_timer_event_clear(m_rx_stream_timer.p_reg, NRF_TIMER_EVENT_COMPARE0);
-    }
-    m_rx_stream_ticks = 0;
+    nfc_tag_14a_rx_stream_stop_timer();
 }
+#endif
 
 void nfc_tag_14a_set_rx_stream_cb(nfc_tag_14a_rx_stream_cb_t cb) {
     m_rx_stream_cb = cb;
+#if NFC_14A_RX_STREAM_TIMER_ENABLE
     if (cb != NULL) nfc_tag_14a_rx_stream_arm();
     else nfc_tag_14a_rx_stream_disarm();
+#endif
 }
 
 void nfc_tag_14a_clear_rx_stream_cb(void) {
     m_rx_stream_cb = NULL;
+#if NFC_14A_RX_STREAM_TIMER_ENABLE
     nfc_tag_14a_rx_stream_disarm();
+#endif
 }
 
 static void nfc_tag_14a_rx_stream_release(void) {
     nfc_tag_14a_clear_rx_stream_cb();
+#if NFC_14A_RX_STREAM_TIMER_ENABLE
     if (m_rx_stream_ppi_initted) {
         nrfx_ppi_channel_free(m_rx_stream_ppi_channel);
         nrfx_ppi_channel_free(m_rx_stream_ppi_stop_channel);
@@ -278,6 +298,7 @@ static void nfc_tag_14a_rx_stream_release(void) {
         nrfx_timer_uninit(&m_rx_stream_timer);
         m_rx_stream_timer_initted = false;
     }
+#endif
 }
 
 /* Passive sniff mode: suppress all tag TX responses so the CU does not
@@ -458,6 +479,16 @@ uint16_t nfc_tag_14a_unwrap_frame(const uint8_t *pbtFrame, const size_t szFrameB
  * @param[in]   appendCrc  Auto append crc
  * @param[in]   delayMode  Timeslot, delay mode.
  */
+static uint16_t m_tx_delay_us = 0;
+
+static inline void nfc_14a_apply_tx_delay(void) {
+    if (m_tx_delay_us > 0) {
+        nrf_nfct_frame_delay_max_set(NFC_14A_FDT_MAX_EXTENDED);
+        nrf_delay_us(m_tx_delay_us);
+        m_tx_delay_us = 0;
+    }
+}
+
 #define NFC_14A_TX_BYTE_CORE(data, bytes, appendCrc, delayMode)                                                  \
     do {                                                                                                         \
         m_is_responded = true;                                                                                   \
@@ -474,6 +505,7 @@ uint16_t nfc_tag_14a_unwrap_frame(const uint8_t *pbtFrame, const size_t szFrameB
         }                                                                                                        \
         NRF_NFCT->TXD.FRAMECONFIG = reg;                                                                         \
         NRF_NFCT->INTENSET = (NRF_NFCT_INT_TXFRAMESTART_MASK | NRF_NFCT_INT_TXFRAMEEND_MASK);                    \
+        nfc_14a_apply_tx_delay();                                                                                \
         NRF_NFCT->TASKS_STARTTX = 1;                                                                             \
     } while(0);                                                                                                  \
 
@@ -503,6 +535,7 @@ void nfc_tag_14a_tx_bytes(uint8_t *data, uint32_t bytes, bool appendCrc) {
         NRF_NFCT->INTENSET = (NRF_NFCT_INT_TXFRAMESTART_MASK | NRF_NFCT_INT_TXFRAMEEND_MASK);   \
         NRF_NFCT->FRAMEDELAYMODE = mode;                                                        \
         NRF_NFCT->TXD.FRAMECONFIG = NFCT_TXD_FRAMECONFIG_SOF_Msk;                               \
+        nfc_14a_apply_tx_delay();                                                               \
         NRF_NFCT->TASKS_STARTTX = 1;                                                            \
     } while(0);                                                                                 \
 
@@ -543,6 +576,10 @@ void nfc_tag_14a_set_frame_delay_max(uint32_t max_ticks) {
     nrf_nfct_frame_delay_max_set(max_ticks);
 }
 
+void nfc_tag_14a_set_tx_delay_us(uint16_t delay_us) {
+    m_tx_delay_us = delay_us;
+}
+
 /**
  * 14A monitoring the packaging function of data processing from PCD
  */
@@ -570,11 +607,32 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
         m_sniff_cb(p_data, szDataBits);
     }
     timed_sniff_frame(p_data, szDataBits, false);
-    // Manually draw frame, separate data and strange school inspection
+    // Unpack ISO14443-A byte frames and verify odd parity on unencrypted frames.
 #if !NFC_TAG_14A_RX_PARITY_AUTO_DEL_ENABLE
     if (szDataBits >= 9) {
-        //Since we do not need a strange school test for the time being, discard it directly when we take it out
-        szDataBits = nfc_tag_14a_unwrap_frame(p_data, szDataBits, p_data, NULL);
+        uint16_t rawBits = szDataBits;
+        if (m_rx_stream_cb != NULL) {
+            // m_rx_stream_cb already unwrapped, checked encrypted parity, and decrypted into m_rx_pre_cache.
+            szDataBits = (uint16_t)(rawBits - (rawBits / 9u));
+        } else {
+            bool is_proprietary = (m_tag_state_14a == NFC_TAG_STATE_14A_PROPRIETARY);
+            static uint8_t rx_par[MAX_NFC_RX_BUFFER_SIZE];
+            szDataBits = nfc_tag_14a_unwrap_frame(p_data, rawBits, p_data, is_proprietary ? NULL : rx_par);
+            if (!is_proprietary) {
+                uint16_t whole_bytes = rawBits / 9u;
+                for (uint16_t i = 0; i < whole_bytes; i++) {
+                    if (rx_par[i] != oddparity8(p_data[i])) {
+                        if (m_tag_state_14a == NFC_TAG_STATE_14A_READY || m_tag_state_14a == NFC_TAG_STATE_14A_ACTIVE) {
+                            if (m_tag_handler.cb_reset != NULL) {
+                                m_tag_handler.cb_reset();
+                            }
+                            m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+                        }
+                        return;
+                    }
+                }
+            }
+        }
     }
 #endif
 
@@ -586,9 +644,12 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
         // The trigger conditions are: REQA response in non -Halt mode
         // Temporary through: Wupa response in non -choice state, no matter what state is in the state, you can use the Wupa instruction to wake up
         if ((szDataBits == 7) && ((isREQA && m_tag_state_14a != NFC_TAG_STATE_14A_HALTED) || isWUPA) && m_tag_state_14a != NFC_TAG_STATE_14A_PROPRIETARY) {
-            // Received 7-bit command (REQA or WUPA) while the tag is active — reset state machine
+            // Received 7-bit command (REQA or WUPA) while READY or ACTIVE — silently reset to IDLE.
             if (m_tag_state_14a != NFC_TAG_STATE_14A_IDLE && m_tag_state_14a != NFC_TAG_STATE_14A_HALTED) {
                 nfc_tag_14a_clear_rx_stream_cb();
+                if (m_tag_handler.cb_reset != NULL) {
+                    m_tag_handler.cb_reset();
+                }
                 m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
                 return;
             }
@@ -718,17 +779,20 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
                 m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
                 return;
             }
-            // Incoming SELECT ALL for any cascade level
-            if (szDataBits == 16 && p_data[1] == 0x20) {
-                if (!m_sniff_passive) {
-                    nfc_tag_14a_tx_bytes(uid, 5, false);
+            // Incoming ANTICOLLISION for any cascade level (byte-aligned NVB 0x20..0x60)
+            if (p_data[1] >= 0x20 && p_data[1] <= 0x60 && (p_data[1] & 0x0F) == 0) {
+                uint8_t prefix_bytes = (p_data[1] >> 4) - 2u;
+                if (szDataBits == (uint16_t)(2u + prefix_bytes) * 8u &&
+                    memcmp(&p_data[2], uid, prefix_bytes) == 0) {
+                    if (!m_sniff_passive) {
+                        nfc_tag_14a_tx_bytes(&uid[prefix_bytes], 5u - prefix_bytes, false);
+                    }
+                    break;
                 }
-                // NRF_LOG_INFO("[MFEMUL_SELECT] SEL Reply.");
-                break;
             }
-            // Incoming SELECT CLx for any cascade level
+            // Incoming SELECT CLx for any cascade level (verify UID + BCC + CRC)
             if (szDataBits == 72 && p_data[1] == 0x70) {
-                if (memcmp(&p_data[2], uid, 4) == 0) {
+                if (memcmp(&p_data[2], uid, 5) == 0 && nfc_tag_14a_checks_crc(p_data, 9)) {
                     bool cl_finished = (*auto_coll_res->size == NFC_TAG_14A_UID_SINGLE_SIZE && level == NFC_TAG_14A_CASCADE_LEVEL_1) ||
                                        (*auto_coll_res->size == NFC_TAG_14A_UID_DOUBLE_SIZE && level == NFC_TAG_14A_CASCADE_LEVEL_2) ||
                                        (*auto_coll_res->size == NFC_TAG_14A_UID_TRIPLE_SIZE && level == NFC_TAG_14A_CASCADE_LEVEL_3);
@@ -746,7 +810,7 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
                         }
                     }
                 } else {
-                    // IDLE, not our UID
+                    // IDLE, not our UID/BCC or bad CRC
                     m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
                     // NRF_LOG_INFO("[MFEMUL_SELECT] m_tag_state_14a = MFEMUL_IDLE");
                 }
@@ -769,23 +833,20 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
                 }
                 // RATS instruction
                 if (p_data[0] == NFC_TAG_14A_CMD_RATS && nfc_tag_14a_checks_crc(p_data, 4)) {
-                    // Reset T=CL layer state for the new session
-                    if (m_tag_handler.cb_reset != NULL) {
-                        m_tag_handler.cb_reset();
-                    }
-                    // Make sure the sub -packaging opens the support of ATS
-                    if (auto_coll_res->ats->length > 0) {
+                    if (auto_coll_res != NULL && auto_coll_res->ats->length > 0) {
+                        // Reset T=CL layer state for the new session
+                        if (m_tag_handler.cb_reset != NULL) {
+                            m_tag_handler.cb_reset();
+                        }
                         // Take out FSD and return according to the maximum FSD
                         uint8_t fsd = ats_fsdi_table[p_data[1] >> 4 & 0x0F] - 2;
                         // If the FSD is larger than the set of ATS, then returns normal ATS data, otherwise the data of the FSD limited length will be returned
                         uint8_t len = fsd >= auto_coll_res->ats->length ? auto_coll_res->ats->length : fsd;
                         // Back to ATS data according to FSD, FSD is the largest frame size supported by PCD. After removing CRC, it is the actual data frame size support
                         nfc_tag_14a_tx_bytes(auto_coll_res->ats->data, len, true);
-                    } else {
-                        // A Classic tag without ATS stays silent on RATS.
+                        return;
                     }
-                    // After handling the explicitly sending RATS instructions outside the outside, wait directly for the next round of communication
-                    return;
+                    // No ATS configured (e.g. MIFARE Classic / MF3.2): let the tag handler respond.
                 }
             }
             // No processing is successful, it may be some other data. You need to re-post processing
@@ -847,8 +908,10 @@ static inline void nrf_nfct_reset(void) {
 static inline void nfc_fdt_reset(void) {
     // STOP TX
     *(volatile uint32_t *)0x40005010 = 0x01;
-    // Reset fdt max
-    nrf_nfct_frame_delay_max_set(0x00001000UL);
+    // Keep FRAMEDELAYMAX extended so subsequent commands with ms-scale ACK delays
+    // (e.g. CMD_TRANSFER after a silent value operand) do not trigger FRAMEDELAYTIMEOUT.
+    m_tx_delay_us = 0;
+    nrf_nfct_frame_delay_max_set(NFC_14A_FDT_MAX_EXTENDED);
 }
 
 extern bool g_usb_led_marquee_enable;
@@ -943,15 +1006,21 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             //   Otherwise, the nrfx_nfct_evt_tx_frameend conditions above will not be triggered, and nrfx_nfct_rx_bytes will not be called
             // All the next communication will have problems. How can I play if there is a problem? Play an egg.
             m_is_responded = false;
+            m_tx_delay_us = 0;
+            uint16_t final_raw_bits = (uint16_t)(NRF_NFCT->RXD.AMOUNT &
+                                       (NFCT_RXD_AMOUNT_RXDATABITS_Msk | NFCT_RXD_AMOUNT_RXDATABYTES_Msk));
+            // Reject spurious/overflow RX_FRAMEEND lengths (e.g. 0x0FFF on nRF52840 NFCT) before touching
+            // Crypto1 / RX stream state, otherwise they advance LFSR and poison subsequent frames.
+            if (final_raw_bits == 0 || final_raw_bits > (MAX_NFC_RX_BUFFER_SIZE * 8u)) {
+                nfc_fdt_reset();
+                NRFX_NFCT_RX_BYTES
+                break;
+            }
             // Stop the streaming TIMER and fire the final raw-bit callback
             if (m_rx_stream_cb != NULL) {
-                if (m_rx_stream_timer_initted) {
-                    nrfx_timer_disable(&m_rx_stream_timer);
-                    nrf_timer_event_clear(m_rx_stream_timer.p_reg, NRF_TIMER_EVENT_COMPARE0);
-                }
-                m_rx_stream_ticks = 0;
-                uint16_t final_raw_bits = (uint16_t)(NRF_NFCT->RXD.AMOUNT &
-                                           (NFCT_RXD_AMOUNT_RXDATABITS_Msk | NFCT_RXD_AMOUNT_RXDATABYTES_Msk));
+#if NFC_14A_RX_STREAM_TIMER_ENABLE
+                nfc_tag_14a_rx_stream_stop_timer();
+#endif
                 m_rx_stream_cb(m_nfc_rx_buffer, final_raw_bits, true);
             }
             // One more layer of pressure stack, but it seems to have little effect on performance

@@ -148,7 +148,11 @@ nfc_tag_14a_state_t nfc_tag_14a_get_state(void);
 void nfc_tag_14a_tx_bytes(uint8_t *data, uint32_t bytes, bool appendCrc);
 void nfc_tag_14a_tx_bits(uint8_t *data, uint32_t bits);
 void nfc_tag_14a_tx_nbit(uint8_t data, uint32_t bits);
+#define NFC_14A_FDT_DEFAULT_MAX  0x00001000UL
+#define NFC_14A_FDT_MAX_EXTENDED 65535UL
+
 void nfc_tag_14a_set_frame_delay_max(uint32_t max_ticks);
+void nfc_tag_14a_set_tx_delay_us(uint16_t delay_us);
 
 // Direct access to the peripheral tx buffer
 uint8_t *nfc_tag_14a_tx_buffer();
