@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: fix missing card and dictionary tiles in the web app caused by unused SQLite query parameters.
+
 ## [v1.11.68][2026-12-03] · firmware v2.4.35-cl
 ### Summary
  - ChameLab: **SQLite library storage & virtualized lists** — store cards, dictionaries, folders, and known keys in SQLite (`library.sqlite3` / OPFS) with JSON migration and virtualized tile grids

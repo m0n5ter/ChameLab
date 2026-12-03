@@ -206,6 +206,16 @@ function decodeParams(packed) {
     return bind;
 }
 
+function bindParameters(stmt, parameters) {
+    if (!parameters) return;
+    // Shared queries may pass parameters used only by a companion count/page query.
+    // Match Microsoft.Data.Sqlite by ignoring names absent from this statement.
+    for (const name of Object.keys(parameters)) {
+        const index = stmt.getParamIndex(name);
+        if (index) stmt.bind(index, parameters[name]);
+    }
+}
+
 function encodeRows(stmt) {
     const colCount = stmt.columnCount;
     const cells = [];
@@ -274,7 +284,7 @@ function handleQuery({ sql, packedParams }) {
     const bind = decodeParams(packedParams);
     const stmt = db.prepare(sql);
     try {
-        if (bind) stmt.bind(bind);
+        bindParameters(stmt, bind);
         return encodeRows(stmt);
     } finally {
         stmt.finalize();
@@ -285,7 +295,7 @@ function handleExecute({ sql, packedParams }) {
     const bind = decodeParams(packedParams);
     const stmt = db.prepare(sql);
     try {
-        if (bind) stmt.bind(bind);
+        bindParameters(stmt, bind);
         while (stmt.step()) {}
         return db.changes();
     } finally {
@@ -299,7 +309,7 @@ function handleExecuteBatch({ statements, packedParamsList, transactional }) {
             const stmt = db.prepare(statements[i]);
             try {
                 const bind = packedParamsList[i] ? decodeParams(packedParamsList[i]) : undefined;
-                if (bind) stmt.bind(bind);
+                bindParameters(stmt, bind);
                 while (stmt.step()) {}
             } finally {
                 stmt.finalize();
