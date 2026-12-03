@@ -12,6 +12,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: ship one universal Windows EXE that runs without installation or installs/updates ChameLab, plus macOS DMG/PKG and Linux RUN/DEB/RPM. The fixed-window Welcome → Installing → Ready wizard includes three gradient background lights that drift and smoothly change size, the animated logo, app/firmware versions, a brief project introduction, community links (including Google Play) and inline Boosty/Patreon links, follows installed language preferences or the system language, and shows Ready once per version in portable mode. Installed copies download verified updates and run the native installer automatically, preserving user data; Windows registers uninstall commands.
  - ChameLab: clone full Electra frames to EM4305, add dictionary password checks and keep/set/copy/clear controls in the LF writer and console; firmware v2.4.36-cl verifies LOGIN/write acknowledgements, supports factory Bi-phase tags and zero passwords, and preserves protection by default (issue #7).
  - ChameLab: fix missing card and dictionary tiles in the web app caused by unused SQLite query parameters.
+ - Firmware v2.4.36-cl: restore protected/Fudan 7-bit HALT (`50`) probe handling in MIFARE Classic emulation while preserving `HALTED` silence, so protected intercoms do not flag the emulator during polling and nonce collection.
 
 ## [v1.11.68][2026-12-03] · firmware v2.4.35-cl
 ### Summary

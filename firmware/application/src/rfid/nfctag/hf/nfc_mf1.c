@@ -658,6 +658,29 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
 #endif
         } else if (nfc_tag_14a_get_state() == NFC_TAG_STATE_14A_HALTED) {
             // Keep HALTED tags halted on REQA(7) or other short frames (only WUPA wakes via 14A).
+        } else if (szDataBits == 7 && p_data[0] == 0x50) {
+            // Protected/Fudan reader 7-bit HALT probe: enter proprietary HALT, reply ATQA once,
+            // then drop the following probe SELECT silently back to IDLE.
+            nfc_tag_mf1_reset_handler();
+            m_mf1_state = MF1_STATE_FUDAN_HALT;
+            nfc_tag_14a_set_state(NFC_TAG_STATE_14A_PROPRIETARY);
+        } else if (szDataBits == 7 && m_mf1_state == MF1_STATE_FUDAN_HALT &&
+                   (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
+            nfc_tag_14a_coll_res_reference_t *coll = get_mifare_coll_res();
+            memcpy(m_tag_tx_buffer.tx_raw_buffer, coll->atqa, 2);
+            nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, 2, false);
+            m_mf1_state = MF1_STATE_FUDAN_ACTIVE;
+        } else if (m_mf1_state == MF1_STATE_FUDAN_HALT) {
+            // Ignore short frames (e.g. 40(7)) while waiting for REQA/WUPA in FUDAN_HALT.
+        } else if (m_mf1_state == MF1_STATE_FUDAN_ACTIVE) {
+            // Reader skipped probe SELECT: reset cleanly and serve ATQA if REQA/WUPA arrived.
+            nfc_tag_mf1_reset_handler();
+            if (szDataBits == 7 && (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
+                nfc_tag_14a_coll_res_reference_t *coll = get_mifare_coll_res();
+                memcpy(m_tag_tx_buffer.tx_raw_buffer, coll->atqa, 2);
+                nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, 2, false);
+                nfc_tag_14a_set_state(NFC_TAG_STATE_14A_READY);
+            }
         } else if (m_mf1_state == MF1_STATE_AUTHENTICATED && szDataBits == 7 &&
                    (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
             // MF3.2 drops auth back to IDLE on REQA/WUPA (silent here, answers ATQA on the next REQA).
@@ -1352,6 +1375,14 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                 status = NAK_CRC_PARITY_ERROR_TBV;
             }
             mf1_response_4bit_auto_encrypt(status);
+            nfc_tag_mf1_reset_handler();
+            break;
+        }
+
+        case MF1_STATE_FUDAN_HALT:
+        case MF1_STATE_FUDAN_ACTIVE: {
+            // First byte frame after 50(7)+REQA (probe SELECT): stay silent and return to IDLE
+            // so the reader's next REQA + SELECT completes normally.
             nfc_tag_mf1_reset_handler();
             break;
         }
