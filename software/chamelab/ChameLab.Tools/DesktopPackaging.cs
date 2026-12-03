@@ -41,7 +41,7 @@ internal static partial class DesktopPackaging
                 Directory.CreateDirectory(packages);
                 await Mac(root, rid, version, match, payload, packages, stage);
                 var app = Path.Combine(stage, "root/ChameLab.app");
-                File.Delete(Path.Combine(app, "Contents/MacOS/.chamelab-installation"));
+                File.Delete(Path.Combine(app, "Contents/Resources/.chamelab-installation"));
                 var info = Path.Combine(app, "Contents/Info.plist");
                 File.WriteAllText(info, File.ReadAllText(info).Replace("<string>" + BundleId + "</string>", "<string>" + BundleId + ".setup</string>"));
                 await Program.Run("codesign", ["--force", "--sign", "-", "--timestamp=none", app]);
@@ -106,9 +106,10 @@ internal static partial class DesktopPackaging
         var contents = Path.Combine(app, "Contents");
         var binaries = Path.Combine(contents, "MacOS");
         CopyTree(source, binaries);
-        Write(Path.Combine(binaries, ".chamelab-installation"), "pkg\n" + version);
         var resources = Path.Combine(contents, "Resources");
         Directory.CreateDirectory(resources);
+        // Contents/MacOS is reserved for signed code; installation metadata is a resource.
+        Write(Path.Combine(resources, ".chamelab-installation"), "pkg\n" + version);
         File.Copy(Path.Combine(root, "LICENSE"), Path.Combine(resources, "LICENSE"));
         var iconset = Path.Combine(stage, "ChameLab.iconset");
         Directory.CreateDirectory(iconset);

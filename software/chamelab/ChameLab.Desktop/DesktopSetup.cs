@@ -60,7 +60,7 @@ internal static class DesktopSetup
     {
         get
         {
-            try { return File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, Marker)).FirstOrDefault()?.Trim(); }
+            try { return File.ReadAllLines(MarkerPath(AppContext.BaseDirectory)).FirstOrDefault()?.Trim(); }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
         }
@@ -136,12 +136,16 @@ internal static class DesktopSetup
         }
     }
 
+    private static string MarkerPath(string executableDirectory) => OperatingSystem.IsMacOS()
+        ? Path.GetFullPath(Path.Combine(executableDirectory, "..", "Resources", Marker))
+        : Path.Combine(executableDirectory, Marker);
+
     internal static bool ExistingInstallation => File.Exists(TargetExecutable)
-        && File.Exists(Path.Combine(Path.GetDirectoryName(TargetExecutable)!, Marker));
+        && File.Exists(MarkerPath(Path.GetDirectoryName(TargetExecutable)!));
 
     internal static string? InstalledVersion()
     {
-        try { return File.ReadAllLines(Path.Combine(Path.GetDirectoryName(TargetExecutable)!, Marker)).Skip(1).FirstOrDefault()?.Trim(); }
+        try { return File.ReadAllLines(MarkerPath(Path.GetDirectoryName(TargetExecutable)!)).Skip(1).FirstOrDefault()?.Trim(); }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }
     }
