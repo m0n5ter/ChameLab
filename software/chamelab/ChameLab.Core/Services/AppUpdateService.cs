@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -25,6 +26,7 @@ public enum UpdateChannel
 public sealed record AppRelease(Version Version, int DevBuild, string Tag, string Name, string Notes, string PageUrl)
 {
     public bool IsDevelopment => DevBuild > 0;
+    public IReadOnlyList<AppInstallerAsset> Installers { get; init; } = Array.Empty<AppInstallerAsset>();
 }
 
 /// <summary>
@@ -96,6 +98,11 @@ public static partial class AppUpdateService
     /// </summary>
     public static bool IsNewer(AppRelease release) => IsNewer(release.Version, release.DevBuild, CurrentVersion);
 
+    /// <summary>Compares installed/downloaded versions with the same ordering as update checks.</summary>
+    public static int? CompareVersions(string left, string right) =>
+        TryParse(left, out var a, out var aBuild) && TryParse(right, out var b, out var bBuild)
+            ? Compare(a, aBuild, b, bBuild) : null;
+
     internal static bool IsNewer(Version version, int devBuild, string current) =>
         TryParse(current, out var currentVersion, out var currentBuild)
         && Compare(version, devBuild, currentVersion, currentBuild) > 0;
@@ -116,7 +123,8 @@ public static partial class AppUpdateService
         return new AppRelease(
             version, build, shown, name,
             root.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "",
-            root.GetProperty("html_url").GetString() ?? $"https://github.com/{FirmwareUpdateService.Repository}/releases");
+            root.GetProperty("html_url").GetString() ?? $"https://github.com/{FirmwareUpdateService.Repository}/releases")
+        { Installers = AppInstallerDownload.ReadAssets(root) };
     }
 
     private static int Compare(Version a, int aBuild, Version b, int bBuild) =>

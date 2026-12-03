@@ -4870,4 +4870,76 @@ B - importé</value>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>Mot de passe EM4305</value>
   </data>
+  <data name="Setup_Title" xml:space="preserve">
+    <value>Bienvenue dans ChameLab</value>
+  </data>
+  <data name="Setup_Choose" xml:space="preserve">
+    <value>Lancez ChameLab ou installez-le pour faciliter les mises à jour et ajouter un raccourci au menu des applications.</value>
+  </data>
+  <data name="Setup_Run" xml:space="preserve">
+    <value>Lancer seulement</value>
+  </data>
+  <data name="Setup_Install" xml:space="preserve">
+    <value>Installer</value>
+  </data>
+  <data name="Setup_Update" xml:space="preserve">
+    <value>Mettre à jour</value>
+  </data>
+  <data name="Setup_UpdateInfo" xml:space="preserve">
+    <value>ChameLab va se fermer pour installer la mise à jour. Vos cartes, dictionnaires et paramètres seront conservés.</value>
+  </data>
+  <data name="Setup_Downloading" xml:space="preserve">
+    <value>Téléchargement du programme d’installation…</value>
+  </data>
+  <data name="Setup_Installing" xml:space="preserve">
+    <value>Installation de ChameLab…</value>
+  </data>
+  <data name="Setup_Waiting" xml:space="preserve">
+    <value>En attente de la fermeture de ChameLab…</value>
+  </data>
+  <data name="Setup_Complete" xml:space="preserve">
+    <value>ChameLab est prêt</value>
+  </data>
+  <data name="Setup_Thanks" xml:space="preserve">
+    <value>Merci d’utiliser ChameLab ! Suivez le projet et soutenez son développement.</value>
+  </data>
+  <data name="Setup_Open" xml:space="preserve">
+    <value>Ouvrir ChameLab</value>
+  </data>
+  <data name="Setup_InvalidPackage" xml:space="preserve">
+    <value>Le programme d’installation n’a pas pu être vérifié. Téléchargez-le à nouveau.</value>
+  </data>
+  <data name="Setup_NoPackage" xml:space="preserve">
+    <value>Aucun programme d’installation vérifié n’est disponible pour cette version et ce système.</value>
+  </data>
+  <data name="Setup_NoManager" xml:space="preserve">
+    <value>L’installation automatique nécessite pkexec et apt-get ou dnf.</value>
+  </data>
+  <data name="Setup_Failed" xml:space="preserve">
+    <value>Échec de l’installation : {0}</value>
+  </data>
+  <data name="Setup_Location" xml:space="preserve">
+    <value>Dossier d’installation : {0}</value>
+  </data>
+  <data name="Setup_Starting" xml:space="preserve">
+    <value>Démarrage du programme d’installation…</value>
+  </data>
+  <data name="Setup_StartFailed" xml:space="preserve">
+    <value>Impossible de démarrer le programme d’installation.</value>
+  </data>
+  <data name="Setup_RestartRequired" xml:space="preserve">
+    <value>Redémarrez l’ordinateur pour terminer la mise à jour de ChameLab.</value>
+  </data>
+  <data name="Setup_CloseApp" xml:space="preserve">
+    <value>Fermez ChameLab, y compris son icône dans la zone de notification, puis réessayez.</value>
+  </data>
+  <data name="Setup_Versions" xml:space="preserve">
+    <value>Application {0} · Firmware {1}</value>
+  </data>
+  <data name="Setup_Description" xml:space="preserve">
+    <value>Des outils open source pour ChameleonUltra et ChameleonLite : lecture, émulation et gestion de cartes RFID/NFC.</value>
+  </data>
+  <data name="Setup_Support" xml:space="preserve">
+    <value>Soutenez-nous sur {0} ou {1}</value>
+  </data>
 </root>

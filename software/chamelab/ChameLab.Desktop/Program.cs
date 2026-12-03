@@ -15,6 +15,24 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--verify-setup-packages", var directory]) { DesktopSetup.VerifyPackages(directory); return; }
+        if (args is ["--extract-setup-package", var output])
+        {
+            DesktopSetup.ExtractPackageAsync(output, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+            return;
+        }
+        DesktopSetup.CleanCache();
+        NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
+        if (DesktopSetup.Configure(args))
+        {
+            var setup = AppBuilder.Configure<SetupApplication>().UsePlatformDetect().WithInterFont();
+            if (OperatingSystem.IsMacOS() && NativeLibraryBundle.TryGetLibraryPath("libAvaloniaNative.dylib") is { } native)
+                setup = setup.With(new AvaloniaNativePlatformOptions { AvaloniaNativeLibraryPath = native });
+            setup.StartWithClassicDesktopLifetime(args);
+            return;
+        }
+        if (DesktopSetup.InstalledFormat is not null) DesktopInstallation.UpdateAsync = DesktopSetup.ShowUpdateAsync;
+        else if (DesktopSetup.HasPackages) DesktopInstallation.OpenSetup = DesktopSetup.OpenWizard;
         var background = Array.Exists(args, static arg => arg == Autostart.BackgroundArgument);
         using var singleInstance = SingleInstance.TryAcquire(activateExisting: !background);
         if (singleInstance is null) return;
@@ -23,7 +41,6 @@ sealed class Program
         DesktopHost.BringToFront = DesktopPlatform.BringToFront;
         DesktopHost.ShowTrayBalloon = DesktopPlatform.ShowTrayBalloon;
 
-        NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
         ChameLab.Sqlite.NativeSqliteRegistration.Register();
 
         AppServices.Register(new ITransportScanner[] { new SerialScanner() }, dfu: new IDfuLocator[] { new SerialDfuLocator() },

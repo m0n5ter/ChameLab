@@ -18,6 +18,49 @@ drawer on phones.
 
 Package versions are centralized in [`Directory.Packages.props`](Directory.Packages.props).
 
+## Desktop release packages
+
+`build_gui.yml` publishes the app, builds native backend packages using
+`ChameLab.Tools package-desktop RID VERSION PUBLISH_DIR OUTPUT_DIR`, then publishes
+again with `-p:DesktopSetupPackages=<absolute native package directory>`. These resources
+contain only the first publish, so there is no recursive embedding.
+`package-universal RID VERSION PUBLISH_DIR OUTPUT_DIR` creates the public Windows EXE,
+macOS DMG and Linux RUN. Windows has one download for portable use and installation.
+PKG/DEB/RPM remain available for direct package-manager installs and automatic updates.
+Release publication inserts the version into all public asset names.
+
+- Windows x64: Inno Setup 6.3+ (`ISCC_PATH` overrides the compiler path), per-user
+  installation in `%LOCALAPPDATA%\Programs\ChameLab`, stable AppId and uninstall entry.
+- macOS arm64/x64: `sips`, `iconutil`, `codesign`, `pkgbuild` and `productbuild` from
+  Xcode tools; a PKG installs an ad-hoc-signed app bundle to `/Applications/ChameLab.app`
+  and atomically replaces the previous bundle. The installer requires macOS 15 or newer.
+- Linux x64: `binutils`, `dpkg-deb` and `rpmbuild` (`rpm` package on Ubuntu); DEB/RPM
+  install to `/opt/chamelab` with a desktop entry, icon and udev rules. Versions use
+  `+dev.N` so a dev build sorts after its base release, matching the app's update checker.
+
+The common Avalonia wizard (`SetupApplication`, `SetupWindow`, `DesktopSetup`) keeps one
+fixed-size window for Welcome → Installing → Ready, reuses the clickable animated logo,
+and shows the app/firmware versions. It uses the installed copy's language, or the system
+language when there is no installation. Theme/accent preferences use system theme fallback.
+The portable Ready page is recorded separately for each app version. Packages write a per-install
+`.chamelab-installation` marker; portable mode has none. Installed copies download the
+exact platform/version asset from `version.json`, require its GitHub SHA-256 digest, and
+check its length/hash before execution. A helper acknowledges startup before the old
+app exits and waits for the old process before invoking the native package manager.
+A private copy of the running NativeAOT executable owns the entire wizard, including the
+download; the old app closes only after a verified package is ready. On Windows the new
+universal EXE exports its backend using `--extract-setup-package` without opening another
+window. Native package transactions are never killed midway.
+
+Stable and dev builds update the same installation. User data is preserved on uninstall.
+CI verifies embedded payload hashes, Windows install/reinstall/uninstall, Linux desktop
+integration and macOS bundle signatures. `--setup-preview` opens the wizard without
+installing anything; its Install/Just run buttons preview page transitions. The VS profiles
+also include `--setup-preview-installing` and `--setup-preview-complete` for individual
+pages. `--run-portable` starts the app directly. Windows installs register normal and silent
+uninstall commands under the current user's Installed apps entry. Signing with publisher
+certificates and Apple notarization are not configured.
+
 ## Architecture
 
 ```

@@ -41,11 +41,19 @@ public sealed class AppUpdateViewModel : ViewModelBase
     {
         CheckCommand = ReactiveCommand.CreateFromTask(() => CheckAsync(quiet: false));
         OpenDownloadCommand = ReactiveCommand.CreateFromTask(OpenDownloadAsync);
+        InstallCommand = ReactiveCommand.Create(() =>
+        {
+            try { DesktopInstallation.OpenSetup?.Invoke(); }
+            catch (Exception ex) { Message = string.Format(Strings.Setup_Failed, ex.Message); }
+        });
         _channel = Channels.First(c => c.Channel == AppUpdateService.Channel);
     }
 
     public ICommand CheckCommand { get; }
     public ICommand OpenDownloadCommand { get; }
+    public ICommand InstallCommand { get; }
+    public bool CanInstall => DesktopInstallation.OpenSetup is not null;
+    public string DownloadLabel => DesktopInstallation.IsInstalled ? Strings.Setup_Update : Strings.Settings_Download;
 
     public string CurrentVersion => AppUpdateService.CurrentVersion;
 
@@ -159,6 +167,12 @@ public sealed class AppUpdateViewModel : ViewModelBase
 
     private async Task OpenDownloadAsync()
     {
+        if (Latest is { } release && DesktopInstallation.UpdateAsync is { } update)
+        {
+            try { await update(release); }
+            catch (Exception ex) { Message = string.Format(Strings.Update_CheckFailed, ex.Message); }
+            return;
+        }
         var url = Latest?.IsDevelopment == true
             ? "https://m0n5ter.github.io/ChameLab/download/#dev"
             : "https://m0n5ter.github.io/ChameLab/download/#stable";

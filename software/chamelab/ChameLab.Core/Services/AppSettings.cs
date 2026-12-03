@@ -13,7 +13,14 @@ public static class AppSettings
 
     private static readonly object Sync = new();
 
-    private static JsonObject Settings => field ??= Load();
+    private static JsonObject? _settings;
+    private static JsonObject Settings => _settings ??= Load();
+
+    /// <summary>Refreshes preferences after another desktop process has finished saving them.</summary>
+    public static void Reload()
+    {
+        lock (Sync) _settings = null;
+    }
 
     /// <summary>A copy of the saved value, or null when none is saved.</summary>
     public static JsonNode? Get(string name)

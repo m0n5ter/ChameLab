@@ -99,4 +99,6 @@
   <StreamGeometry x:Key="Icon.deviceIos">M17,19H7V5H17M17,1H7C5.89,1 5,1.89 5,3V21A2,2 0 0,0 7,23H17A2,2 0 0,0 19,21V3C19,1.89 18.1,1 17,1Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.device">M4,6H22V4H4C2.89,4 2,4.89 2,6V17H0V20H14V17H4V6M23,11H17C16.45,11 16,11.45 16,12V21C16,21.55 16.45,22 17,22H23C23.55,22 24,21.55 24,21V12C24,11.45 23.55,11 23,11M22,20H18V13H22V20Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.theme">M12,18V6A6,6 0 0,1 12,18M20,15.31L23.31,12L20,8.69V4H15.31L12,0.69L8.69,4H4V8.69L0.69,12L4,15.31V20H8.69L12,23.31L15.31,20H20V15.31Z</StreamGeometry>
+  <!-- Google Play mark, matching the download page. -->
+  <StreamGeometry x:Key="Icon.googleplay">M2.6 2.5v19c0 .4.15.7.4.9l10.7-10.4L3 1.6c-.25.2-.4.5-.4.9zM3.6.9c.3-.3.7-.35 1.2-.07L17.1 8.5l-2.8 2.8zM3.6 23.1c.3.3.7.35 1.2.07L17.1 15.5l-2.8-2.8zM17.95 9.05L15 12l2.95 2.95 2.55-1.56a1.6 1.6 0 0 0 0-2.78z</StreamGeometry>
 </ResourceDictionary>

@@ -64,6 +64,39 @@ Web Bluetooth.
 
 Sources, architecture and build steps: [software/chamelab](software/chamelab).
 
+### Desktop installation and updates
+
+The [download page](https://m0n5ter.github.io/ChameLab/download/) offers one universal
+Windows EXE. Without an existing installation it offers **Just run** or **Install**;
+when an installed copy exists it updates that installation. The wizard uses your saved
+appearance, or the system theme on first use, and ends with links to the website,
+communities, Boosty and Patreon.
+
+The wizard keeps one window throughout installation, displays the app and bundled
+firmware versions, and includes the app's animated logo. After choosing **Just run**,
+the Ready page appears once per app version; later launches open the app directly until
+the version changes. Portable users can reopen the wizard with **Install** in Settings.
+An installed copy's chosen language is reused, otherwise the wizard
+follows the system language. Windows installations include an Installed apps uninstall entry.
+
+Installed copies download and verify the installer when **Update** is clicked, close
+ChameLab and install the update. Cards, dictionaries and settings stay in the existing
+user data directory, also when the app is uninstalled. Portable mode keeps the manual
+download flow and never changes the installation on its own.
+
+Windows installs for the current user without administrator rights and adds a Start
+menu shortcut. macOS installs `ChameLab.app` in `/Applications`. Linux adds an application
+menu entry and USB access rules; reconnect the device after installation. On Linux,
+install with `sudo apt install ./chamelab-<version>-linux-x64.deb` or
+`sudo dnf install ./chamelab-<version>-linux-x64.rpm` so dependencies are installed too.
+
+macOS downloads include a DMG with the same wizard and a PKG for direct installation;
+Linux has an executable `.run` with the wizard plus DEB/RPM packages. Allow execution
+of the Linux `.run` file before opening it (`chmod +x chamelab-*.run`). Updates and
+installation on macOS/Linux can ask for administrator authentication. Desktop packages
+currently have no publisher certificate or Apple notarization, so Windows and macOS
+may ask you to confirm opening a downloaded installer.
+
 ## The firmware
 
 The ChameLab firmware runs on both ChameleonUltra and ChameleonLite and moves together

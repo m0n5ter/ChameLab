@@ -7,12 +7,21 @@
     <EmbedNativeLibraries>true</EmbedNativeLibraries>
     <Product>ChameLab</Product>
     <AssemblyTitle>ChameLab</AssemblyTitle>
+    <ChameLabFirmwareVersion>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../../firmware/VERSION').Trim())</ChameLabFirmwareVersion>
   </PropertyGroup>
 
   <PropertyGroup>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\ChameLab\Assets\chameleon.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="ChameLabFirmwareVersion" Value="$(ChameLabFirmwareVersion)" />
+    <!-- Native packages contain the first publish; the universal executable is a second,
+         finite publish that can either run the app directly or install those packages. -->
+    <EmbeddedResource Include="$(DesktopSetupPackages)/*" LogicalName="ChameLab.Setup.%(Filename)%(Extension)"
+                      Condition="'$(DesktopSetupPackages)' != ''" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />

@@ -110,10 +110,19 @@
   // [pattern, icon, name, detail], in display order
   const x64 = ['js.sub.x64', '64-bit'];
   const kinds = [
-    [/^chamelab-.*win-x64\./, 'windows', 'Windows', x64],
-    [/^chamelab-.*osx-arm64\./, 'apple', 'macOS', 'Apple Silicon'],
-    [/^chamelab-.*osx-x64\./, 'apple', 'macOS', 'Intel'],
-    [/^chamelab-.*linux-x64\./, 'linux', 'Linux', x64],
+    [/^chamelab-.*win-x64\.exe$/, 'windows', 'Windows', ['js.sub.runOrInstall', 'Run or install']],
+    [/^chamelab-.*win-x64-setup\.exe$/, 'windows', 'Windows', ['js.sub.installer', 'Installer']],
+    [/^chamelab-.*win-x64\.zip$/, 'windows', 'Windows', ['js.sub.portable', 'Portable ZIP']],
+    [/^chamelab-.*osx-arm64\.dmg$/, 'apple', 'macOS · Apple Silicon', ['js.sub.runOrInstall', 'Run or install']],
+    [/^chamelab-.*osx-arm64\.pkg$/, 'apple', 'macOS · Apple Silicon', 'PKG'],
+    [/^chamelab-.*osx-arm64\.zip$/, 'apple', 'macOS · Apple Silicon', ['js.sub.portable', 'Portable ZIP']],
+    [/^chamelab-.*osx-x64\.dmg$/, 'apple', 'macOS · Intel', ['js.sub.runOrInstall', 'Run or install']],
+    [/^chamelab-.*osx-x64\.pkg$/, 'apple', 'macOS · Intel', 'PKG'],
+    [/^chamelab-.*osx-x64\.zip$/, 'apple', 'macOS · Intel', ['js.sub.portable', 'Portable ZIP']],
+    [/^chamelab-.*linux-x64\.run$/, 'linux', 'Linux', ['js.sub.runOrInstall', 'Run or install']],
+    [/^chamelab-.*linux-x64\.deb$/, 'linux', 'Linux · DEB', 'Debian / Ubuntu · x64'],
+    [/^chamelab-.*linux-x64\.rpm$/, 'linux', 'Linux · RPM', 'Fedora · x64'],
+    [/^chamelab-.*linux-x64\.zip$/, 'linux', 'Linux', ['js.sub.portable', 'Portable ZIP']],
     [/^chamelab-.*android-arm64\./, 'android', 'Android', x64],
     [/^chamelab-.*android-arm\./, 'android', 'Android', ['js.sub.32bit', '32-bit']],
     [/^chamelab-.*android\./, 'android', 'Android', 'APK'],

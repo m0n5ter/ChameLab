@@ -443,8 +443,10 @@
             <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding AppUpdate.Message}"
                        IsVisible="{Binding AppUpdate.Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <WrapPanel ItemSpacing="8" LineSpacing="8">
-              <Button Classes="accent" Content="{x:Static loc:Strings.Settings_Download}" Command="{Binding AppUpdate.OpenDownloadCommand}"
-                      IsVisible="{Binding AppUpdate.IsUpdateAvailable}" ToolTip.Tip="{x:Static loc:Strings.Settings_OpenTheReleasePage}" />
+              <Button Content="{x:Static loc:Strings.Setup_Install}" Command="{Binding AppUpdate.InstallCommand}"
+                      IsVisible="{Binding AppUpdate.CanInstall}" />
+              <Button Classes="accent" Content="{Binding AppUpdate.DownloadLabel}" Command="{Binding AppUpdate.OpenDownloadCommand}"
+                      IsVisible="{Binding AppUpdate.IsUpdateAvailable}" ToolTip.Tip="{Binding AppUpdate.DownloadLabel}" />
               <Button Command="{Binding AppUpdate.CheckCommand}"
                       ToolTip.Tip="{x:Static loc:Strings.Common_CheckGitHubForANewerRelease}">
                 <StackPanel Orientation="Horizontal" Spacing="6">

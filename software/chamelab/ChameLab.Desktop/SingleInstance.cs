@@ -17,6 +17,7 @@ namespace ChameLab.Desktop;
 internal sealed class SingleInstance : IDisposable
 {
     private const byte CommandActivate = 1;
+    private const byte CommandExitForUpdate = 2;
     private const byte AckOk = 1;
 
     private readonly object _gate = new();
@@ -199,6 +200,35 @@ internal sealed class SingleInstance : IDisposable
         }
     }
 
+    internal static async Task RequestExitAsync(CancellationToken ct)
+    {
+        using var client = new NamedPipeClientStream(".", PipeNameFor(DefaultLockDirectory), PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        try { await client.ConnectAsync(500, ct); }
+        catch (TimeoutException) { return; }
+        catch (IOException) { return; }
+        var pid = new byte[sizeof(int)];
+        using var handshake = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        handshake.CancelAfter(TimeSpan.FromSeconds(5));
+        await client.ReadExactlyAsync(pid, handshake.Token);
+        using var process = ProcessForUpdate(BinaryPrimitives.ReadInt32LittleEndian(pid));
+        await client.WriteAsync(new[] { CommandExitForUpdate }, handshake.Token);
+        await client.FlushAsync(handshake.Token);
+        if (process is null) return;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        try { await process.WaitForExitAsync(timeout.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        { throw new IOException(ChameLab.Localization.Strings.Setup_CloseApp); }
+    }
+
+    private static System.Diagnostics.Process? ProcessForUpdate(int pid)
+    {
+        if (pid == Environment.ProcessId) return null;
+        try { return System.Diagnostics.Process.GetProcessById(pid); }
+        catch (ArgumentException) { return null; }
+    }
+
     private async Task AcceptLoopAsync()
     {
         while (!_cts.IsCancellationRequested)
@@ -281,6 +311,10 @@ internal sealed class SingleInstance : IDisposable
                 if (handler is null) _pendingActivation = true;
             }
             if (handler is not null) await InvokeSafelyAsync(handler);
+        }
+        else if (command[0] == CommandExitForUpdate)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(App.QuitDesktopForUpdate);
         }
 
         try

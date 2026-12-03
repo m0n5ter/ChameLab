@@ -108,14 +108,22 @@ jobs:
           dotnet-version: '11.0.x'
       - name: Install NativeAOT prerequisites (Linux)
         if: matrix.rid == 'linux-x64'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev rpm desktop-file-utils
+      - name: Set up Inno Setup (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'C:/Program Files (x86)/Inno Setup 6/ISCC.exe')) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Publish
         run: >
           dotnet publish software/chamelab/ChameLab.Desktop/ChameLab.Desktop.csproj
           -c Release -r ${{ matrix.rid }}
           -p:Version=${{ needs.version.outputs.version }}
           -o publish
-      - name: Zip up GUI for release
+      - name: Prepare the app payload
         shell: bash
         # The assembly can't be called ChameLab (that's the shared library), so only the
         # executable is renamed
@@ -124,12 +132,74 @@ jobs:
             [[ -e $f ]] && mv "$f" "${f/ChameLab.Desktop/ChameLab}"
           done
           rm -rf publish/*.pdb publish/*.dbg publish/*.dSYM
-          dotnet run --project software/chamelab/ChameLab.Tools -c Release -- zip publish "chamelab-${{ matrix.rid }}.zip"
+      - name: Build desktop installers
+        run: >
+          dotnet run --project software/chamelab/ChameLab.Tools -c Release --
+          package-desktop ${{ matrix.rid }} ${{ needs.version.outputs.version }} publish native-installers
+      - name: Publish the universal app with its native installer embedded
+        run: >
+          dotnet publish software/chamelab/ChameLab.Desktop/ChameLab.Desktop.csproj
+          -c Release -r ${{ matrix.rid }}
+          -p:Version=${{ needs.version.outputs.version }}
+          "-p:DesktopSetupPackages=${{ github.workspace }}/native-installers"
+          -o setup-publish
+      - name: Verify embedded installer payloads
+        shell: bash
+        timeout-minutes: 2
+        run: |
+          ./setup-publish/ChameLab.Desktop --verify-setup-packages native-installers
+          mkdir -p "$RUNNER_TEMP/chamelab-setup-export"
+          ./setup-publish/ChameLab.Desktop --extract-setup-package "$RUNNER_TEMP/chamelab-setup-export"
+          case '${{ matrix.rid }}' in
+            win-x64) cmp native-installers/chamelab-win-x64-setup.exe "$RUNNER_TEMP/chamelab-setup-export/package.exe" ;;
+            linux-x64) cmp native-installers/chamelab-linux-x64.deb "$RUNNER_TEMP/chamelab-setup-export/package.deb" ;;
+            *) cmp 'native-installers/chamelab-${{ matrix.rid }}.pkg' "$RUNNER_TEMP/chamelab-setup-export/package.pkg" ;;
+          esac
+      - name: Package the universal app
+        shell: bash
+        run: |
+          rm -rf setup-publish/*.pdb setup-publish/*.dbg setup-publish/*.dSYM
+          dotnet run --project software/chamelab/ChameLab.Tools -c Release --no-build -- package-universal "${{ matrix.rid }}" "${{ needs.version.outputs.version }}" setup-publish installers
+          # Package-manager formats remain available for direct installs and automatic updates.
+          if [[ '${{ matrix.rid }}' != win-x64 ]]; then
+            cp native-installers/* installers/
+          fi
+      - name: Verify Windows install, reinstall and uninstall
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP 'ChameLab install check'
+          $setup = (Resolve-Path native-installers/chamelab-win-x64-setup.exe).Path
+          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$installDir`"")
+          1..2 | ForEach-Object {
+            $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru -WindowStyle Hidden
+            if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+            if ((Get-FileHash "$installDir/ChameLab.exe").Hash -ne (Get-FileHash publish/ChameLab.exe).Hash) {
+              throw 'Installed executable differs from the portable payload'
+            }
+            if ((Get-Content "$installDir/.chamelab-installation")[0].Trim() -ne 'windows') { throw 'Missing installation marker' }
+            $registration = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1'
+            if ($registration.DisplayName -ne 'ChameLab' -or !$registration.UninstallString -or !$registration.QuietUninstallString) {
+              throw 'Missing Windows uninstall registration'
+            }
+          }
+          $process = Start-Process -FilePath "$installDir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Uninstall exited with $($process.ExitCode)" }
+          if (Test-Path "$installDir/ChameLab.exe") { throw 'Uninstall left the executable behind' }
+      - name: Verify Linux desktop integration
+        if: matrix.rid == 'linux-x64'
+        run: |
+          dpkg-deb -x installers/chamelab-linux-x64.deb "$RUNNER_TEMP/chamelab-deb"
+          desktop-file-validate "$RUNNER_TEMP/chamelab-deb/usr/share/applications/io.github.m0n5ter.chamelab.desktop"
+          cmp publish/ChameLab "$RUNNER_TEMP/chamelab-deb/opt/chamelab/ChameLab"
+          test -x "$RUNNER_TEMP/chamelab-deb/opt/chamelab/ChameLab"
+          rpm -qpl installers/chamelab-linux-x64.rpm
       - name: Upload release artifacts
         uses: actions/upload-artifact@v7
         with:
           name: release-artifacts-gui-${{ matrix.rid }}
-          path: chamelab-${{ matrix.rid }}.zip
+          path: installers/*
+          if-no-files-found: error
 
   build_browser:
     name: Build GUI (browser)

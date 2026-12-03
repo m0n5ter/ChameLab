@@ -4870,4 +4870,76 @@ B - 导入</value>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>EM4305 密码</value>
   </data>
+  <data name="Setup_Title" xml:space="preserve">
+    <value>欢迎使用 ChameLab</value>
+  </data>
+  <data name="Setup_Choose" xml:space="preserve">
+    <value>直接运行 ChameLab，或安装以便更新并从应用菜单启动。</value>
+  </data>
+  <data name="Setup_Run" xml:space="preserve">
+    <value>直接运行</value>
+  </data>
+  <data name="Setup_Install" xml:space="preserve">
+    <value>安装</value>
+  </data>
+  <data name="Setup_Update" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="Setup_UpdateInfo" xml:space="preserve">
+    <value>ChameLab 将关闭以安装更新。卡片、字典和设置将会保留。</value>
+  </data>
+  <data name="Setup_Downloading" xml:space="preserve">
+    <value>正在下载安装程序…</value>
+  </data>
+  <data name="Setup_Installing" xml:space="preserve">
+    <value>正在安装 ChameLab…</value>
+  </data>
+  <data name="Setup_Waiting" xml:space="preserve">
+    <value>正在等待 ChameLab 关闭…</value>
+  </data>
+  <data name="Setup_Complete" xml:space="preserve">
+    <value>ChameLab 已准备就绪</value>
+  </data>
+  <data name="Setup_Thanks" xml:space="preserve">
+    <value>感谢使用 ChameLab！欢迎关注项目并支持开发。</value>
+  </data>
+  <data name="Setup_Open" xml:space="preserve">
+    <value>打开 ChameLab</value>
+  </data>
+  <data name="Setup_InvalidPackage" xml:space="preserve">
+    <value>无法验证安装程序。请重新下载。</value>
+  </data>
+  <data name="Setup_NoPackage" xml:space="preserve">
+    <value>此版本和系统没有可用的已验证安装程序。</value>
+  </data>
+  <data name="Setup_NoManager" xml:space="preserve">
+    <value>自动安装需要 pkexec 和 apt-get 或 dnf。</value>
+  </data>
+  <data name="Setup_Failed" xml:space="preserve">
+    <value>安装失败：{0}</value>
+  </data>
+  <data name="Setup_Location" xml:space="preserve">
+    <value>安装文件夹：{0}</value>
+  </data>
+  <data name="Setup_Starting" xml:space="preserve">
+    <value>正在启动安装程序…</value>
+  </data>
+  <data name="Setup_StartFailed" xml:space="preserve">
+    <value>无法启动安装程序。</value>
+  </data>
+  <data name="Setup_RestartRequired" xml:space="preserve">
+    <value>请重新启动计算机以完成 ChameLab 更新。</value>
+  </data>
+  <data name="Setup_CloseApp" xml:space="preserve">
+    <value>请关闭 ChameLab（包括托盘图标），然后重试。</value>
+  </data>
+  <data name="Setup_Versions" xml:space="preserve">
+    <value>应用 {0} · 固件 {1}</value>
+  </data>
+  <data name="Setup_Description" xml:space="preserve">
+    <value>适用于 ChameleonUltra 和 ChameleonLite 的开源工具集，可读取、模拟和管理 RFID/NFC 卡片。</value>
+  </data>
+  <data name="Setup_Support" xml:space="preserve">
+    <value>在 {0} 或 {1} 上支持我们</value>
+  </data>
 </root>

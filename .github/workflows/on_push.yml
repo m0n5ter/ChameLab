@@ -153,7 +153,10 @@ jobs:
           body: |
             ChameLab ${{ github.ref_name }} with firmware v${{ needs.firmware_pipeline.outputs.version }}
             - `ultra-dfu-app-<firmware>.zip` / `lite-dfu-app-<firmware>.zip`: firmware update (ChameLab installs it from the Dashboard)
-            - `chamelab-<version>-<os>.zip`: ChameLab for desktop
+            - `chamelab-<version>-win-x64.exe`: universal Windows app (run without installation, install, or update)
+            - `chamelab-<version>-osx-<arch>.dmg` / `chamelab-<version>-linux-x64.run`: universal desktop app with the installation wizard
+            - `chamelab-<version>-osx-<arch>.pkg`: macOS installer (Apple Silicon / Intel)
+            - `chamelab-<version>-linux-x64.deb` / `.rpm`: Linux packages
             - `chamelab-<version>-android-arm64.apk`: ChameLab for Android (most phones); `-android-arm.apk` for 32-bit Android
             - `chamelab-<version>-ios.ipa`: ChameLab for iPhone and iPad, unsigned: install it with AltStore, SideStore or Sideloadly and your Apple ID
             - `client-<version>-<os>.zip`: command line client

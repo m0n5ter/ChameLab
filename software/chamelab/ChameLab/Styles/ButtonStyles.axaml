@@ -1,0 +1,155 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui">
+  <Style Selector="Button, DropDownButton">
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <!-- The theme fills disabled buttons with its disabled brush, near black in the dark theme and
+       darker than the surrounding surface. Keep each button's own fill and border instead; the
+       disabled text color is enough to show the state. -->
+  <Style Selector=":is(Button):not(DropDownButton):disabled /template/ ContentPresenter">
+    <Setter Property="Background" Value="{Binding $parent[Button].Background}" />
+    <Setter Property="BorderBrush" Value="{Binding $parent[Button].BorderBrush}" />
+  </Style>
+  <!-- Drop-down buttons draw their fill on a root Border#border instead, with the content presenters
+       inside it: filling those would paint square corners over the rounded border, so the fix goes
+       on the Border. -->
+  <Style Selector="DropDownButton:disabled /template/ Border#border">
+    <Setter Property="Background" Value="{Binding $parent[DropDownButton].Background}" />
+    <Setter Property="BorderBrush" Value="{Binding $parent[DropDownButton].BorderBrush}" />
+  </Style>
+  <Style Selector="Button > StackPanel > PathIcon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+
+  <!-- Compact icon-only button. -->
+  <Style Selector="Button.brand">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="MinHeight" Value="36" />
+  </Style>
+  <Style Selector="Button.icon">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.icon > PathIcon">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+  </Style>
+  <Style Selector="Button.icon.small">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+  </Style>
+  <Style Selector="Button.icon.small > PathIcon">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+  </Style>
+
+  <!-- Primary / accent action; theme-outline keeps Actipro's outline accent look. -->
+  <Style Selector="Button.accent:not(.theme-outline):not(.theme-soft)">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidAccent}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="16,9" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.accent:pointerover:not(.theme-outline):not(.theme-soft) /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccentPointerOver}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidAccent}" />
+  </Style>
+  <Style Selector="Button.accent:pressed:not(.theme-outline):not(.theme-soft) /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccentPressed}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidAccent}" />
+  </Style>
+  <Style Selector="Button.accent:disabled:not(.theme-outline):not(.theme-soft) /template/ ContentPresenter">
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidAccent}" />
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+
+  <Style Selector="Button.success">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidSuccess}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.success:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidSuccessPointerOver}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidSuccess}" />
+  </Style>
+  <Style Selector="Button.success:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidSuccessPressed}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidSuccess}" />
+  </Style>
+
+  <!-- Quiet destructive action: red text, red fill on hover. -->
+  <Style Selector="Button.danger">
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}" />
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidDanger}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <!-- Brand-blue action (Write, Write another): blue text and outline, blue fill on hover. -->
+  <Style Selector="Button.brandblue:not(.accent)">
+    <Setter Property="Foreground" Value="{DynamicResource BrandBlueBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrandBlueBrush}" />
+  </Style>
+  <Style Selector="Button.brandblue:not(.accent):pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BrandBlueBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BrandBlueBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <!-- Soft (Share, Connect to a shared device, Stop sharing): a tinted fill with colored text,
+       deeper on hover. Declared after the solid .accent and quiet .danger above, so it wins. -->
+  <Style Selector="Button.soft.accent">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.soft.accent:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPointerOver}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
+  </Style>
+  <Style Selector="Button.soft.accent:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPressed}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
+  </Style>
+  <Style Selector="Button.soft.danger">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftDanger}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftDanger}" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Button.soft.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftDangerPointerOver}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftDanger}" />
+  </Style>
+  <Style Selector="Button.soft.danger:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftDangerPressed}" />
+    <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftDanger}" />
+  </Style>
+  <Style Selector="Button.soft:disabled /template/ ContentPresenter">
+    <Setter Property="Opacity" Value="0.5" />
+  </Style>
+
+  <Style Selector="Button.danger.solid">
+    <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidDanger}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+
+  <!-- Every text button the same height, with or without an icon or accent, so swapping one for another
+       (Dump / Stop dump) doesn't shift the layout. Declared after accent / danger so it wins. Tiles,
+       icon buttons and the other drawn-content buttons keep their own size; .mini is a small inline link. -->
+  <Style Selector="Button:not(.icon):not(.tile):not(.slot):not(.cardtile):not(.foldertile):not(.copycell):not(.colorpick):not(.ledpick):not(.slottarget):not(.mini), DropDownButton">
+    <!-- Comfortable to tap on a phone. -->
+    <Setter Property="Height" Value="40" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+</Styles>

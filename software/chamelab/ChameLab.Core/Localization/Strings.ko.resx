@@ -4870,4 +4870,76 @@ B - 가져온 항목</value>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>EM4305 비밀번호</value>
   </data>
+  <data name="Setup_Title" xml:space="preserve">
+    <value>ChameLab에 오신 것을 환영합니다</value>
+  </data>
+  <data name="Setup_Choose" xml:space="preserve">
+    <value>ChameLab을 바로 실행하거나 설치하여 편리하게 업데이트하고 앱 메뉴에서 실행할 수 있습니다.</value>
+  </data>
+  <data name="Setup_Run" xml:space="preserve">
+    <value>바로 실행</value>
+  </data>
+  <data name="Setup_Install" xml:space="preserve">
+    <value>설치</value>
+  </data>
+  <data name="Setup_Update" xml:space="preserve">
+    <value>업데이트</value>
+  </data>
+  <data name="Setup_UpdateInfo" xml:space="preserve">
+    <value>업데이트를 설치하기 위해 ChameLab이 종료됩니다. 카드, 사전, 설정은 유지됩니다.</value>
+  </data>
+  <data name="Setup_Downloading" xml:space="preserve">
+    <value>설치 프로그램 다운로드 중…</value>
+  </data>
+  <data name="Setup_Installing" xml:space="preserve">
+    <value>ChameLab 설치 중…</value>
+  </data>
+  <data name="Setup_Waiting" xml:space="preserve">
+    <value>ChameLab 종료 대기 중…</value>
+  </data>
+  <data name="Setup_Complete" xml:space="preserve">
+    <value>ChameLab이 준비되었습니다</value>
+  </data>
+  <data name="Setup_Thanks" xml:space="preserve">
+    <value>ChameLab을 이용해 주셔서 감사합니다! 프로젝트를 팔로우하고 개발을 후원해 주세요.</value>
+  </data>
+  <data name="Setup_Open" xml:space="preserve">
+    <value>ChameLab 열기</value>
+  </data>
+  <data name="Setup_InvalidPackage" xml:space="preserve">
+    <value>설치 프로그램을 확인할 수 없습니다. 다시 다운로드해 주세요.</value>
+  </data>
+  <data name="Setup_NoPackage" xml:space="preserve">
+    <value>이 버전과 시스템에 맞는 검증된 설치 프로그램이 없습니다.</value>
+  </data>
+  <data name="Setup_NoManager" xml:space="preserve">
+    <value>자동 설치에는 pkexec와 apt-get 또는 dnf가 필요합니다.</value>
+  </data>
+  <data name="Setup_Failed" xml:space="preserve">
+    <value>설치 실패: {0}</value>
+  </data>
+  <data name="Setup_Location" xml:space="preserve">
+    <value>설치 폴더: {0}</value>
+  </data>
+  <data name="Setup_Starting" xml:space="preserve">
+    <value>설치 프로그램 시작 중…</value>
+  </data>
+  <data name="Setup_StartFailed" xml:space="preserve">
+    <value>설치 프로그램을 시작할 수 없습니다.</value>
+  </data>
+  <data name="Setup_RestartRequired" xml:space="preserve">
+    <value>ChameLab 업데이트를 완료하려면 컴퓨터를 다시 시작해 주세요.</value>
+  </data>
+  <data name="Setup_CloseApp" xml:space="preserve">
+    <value>트레이 아이콘을 포함하여 ChameLab을 종료한 후 다시 시도해 주세요.</value>
+  </data>
+  <data name="Setup_Versions" xml:space="preserve">
+    <value>앱 {0} · 펌웨어 {1}</value>
+  </data>
+  <data name="Setup_Description" xml:space="preserve">
+    <value>ChameleonUltra 및 ChameleonLite를 위한 오픈 소스 도구 모음으로, RFID/NFC 카드를 읽고 에뮬레이션하고 관리할 수 있습니다.</value>
+  </data>
+  <data name="Setup_Support" xml:space="preserve">
+    <value>{0} 또는 {1}에서 후원해 주세요</value>
+  </data>
 </root>

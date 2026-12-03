@@ -299,6 +299,8 @@ public partial class App : Application
         return shown;
     }
 
+    public static void QuitDesktopForUpdate() => _desktopInstance?.Quit();
+
     private void Quit()
     {
         IsQuitting = true;

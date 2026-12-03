@@ -49,7 +49,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pick='{tag_name,name,body,html_url,assets:[.assets[]|{name,browser_download_url,size}]}'
+          pick='{tag_name,name,body,html_url,assets:[.assets[]|{name,browser_download_url,size,digest}]}'
           latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq "$pick" || echo null)
           dev_pick=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/dev" --jq "$pick" || echo null)
           jq -n --argjson latest "$latest" --argjson dev "$dev_pick" '{latest:$latest,dev:$dev}' > _site/version.json
