@@ -3400,7 +3400,7 @@
     <value>Chip</value>
   </data>
   <data name="Cards_WriteHintEm4305" xml:space="preserve">
-    <value>Coloque uma tag EM4205 / EM4305 no leitor. O ID EM410x é lido de volta após a gravação para confirmar.</value>
+    <value>Coloque uma etiqueta EM4205 / EM4305 no leitor. Após a gravação, o quadro completo EM410x ou Electra e as configurações de senha são verificados.</value>
   </data>
   <data name="Cards_WriteToEm4305" xml:space="preserve">
     <value>Gravar na tag EM4305</value>
@@ -3415,7 +3415,7 @@
     <value>Falha ao gravar na EM4305: {0}</value>
   </data>
   <data name="Device_Em4305NotVerified" xml:space="preserve">
-    <value>A tag foi gravada, mas o ID EM410x não pôde ser lido de volta. Verifique se é uma EM4205 / EM4305; se estiver protegida contra gravação, informe a senha e tente novamente.</value>
+    <value>Falha na verificação dos dados ou da senha EM4305. Verifique a etiqueta e sua senha atual.</value>
   </data>
   <data name="Status_LfLoginRequired" xml:space="preserve">
     <value>A tag LF exige senha</value>
@@ -4848,5 +4848,26 @@ B - importado</value>
   </data>
   <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
     <value>Conectar este dispositivo automaticamente</value>
+  </data>
+  <data name="Device_Em4305UpdateFirmware" xml:space="preserve">
+    <value>Atualize o firmware do Chameleon para gerenciar senhas EM4305 e gravar Electra.</value>
+  </data>
+  <data name="Device_Em4305IdLength" xml:space="preserve">
+    <value>EM4305 requer um ID EM410x de 5 bytes ou um ID Electra de 13 bytes.</value>
+  </data>
+  <data name="Device_Em4305CheckPasswords" xml:space="preserve">
+    <value>Não foi possível verificar a gravação. A senha pode ter mudado: verifique a senha anterior {0} e a solicitada {1}.</value>
+  </data>
+  <data name="Device_Em4305TagChanged" xml:space="preserve">
+    <value>A etiqueta EM4305 mudou durante a operação. Recoloque a etiqueta original no leitor e tente novamente.</value>
+  </data>
+  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
+    <value>A senha do cartão de origem é desconhecida. Digite-a ou recupere-a primeiro.</value>
+  </data>
+  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
+    <value>Copiar senha do cartão de origem</value>
+  </data>
+  <data name="Cards_Em4305Password" xml:space="preserve">
+    <value>Senha EM4305</value>
   </data>
 </root>

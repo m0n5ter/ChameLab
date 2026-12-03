@@ -2,7 +2,7 @@
  * EM4205 / EM4305 uplink: READ word and tag scan.
  *
  * The tag answers a READ with the preamble 00001010 and a 45-bit word in its
- * configured modulation. Manchester at RF/64 (EM410x clones) and RF/32 is
+ * configured modulation. Manchester and bi-phase at RF/64 and RF/32 are
  * decoded, with the same envelope polarity as the EM410x reader: the answer
  * comes from the same modulator as the tag's default read.
  */
@@ -18,6 +18,7 @@
 #include "lf_reader_data.h"
 
 #include "utils/manchester.h"
+#include "utils/diphase.h"
 
 #define NRF_LOG_MODULE_NAME lf_em4x05
 #include "nrf_log.h"
@@ -80,23 +81,36 @@ static bool em4x05_match(uint64_t window, uint32_t *word) {
 
 typedef struct {
     manchester modem;
+    diphase biphase;
+    bool use_biphase;
+    bool initial_boundary;
+    bool exhausted;
     uint64_t window;
     uint8_t count;
 } em4x05_rx_t;
 
-static bool em4x05_rx_feed(em4x05_rx_t *rx, uint8_t interval, uint32_t *word) {
+static bool em4x05_rx_feed(em4x05_rx_t *rx, uint8_t interval, uint32_t *word, bool ack) {
+    if (ack && rx->exhausted) return false;
     bool bits[2];
     int8_t len = 0;
-    manchester_feed(&rx->modem, interval, bits, &len);
+    if (rx->use_biphase) diphase_feed(&rx->biphase, interval, bits, &len);
+    else manchester_feed(&rx->modem, interval, bits, &len);
     if (len < 0) {
+        if (ack && rx->count > 0) rx->exhausted = true;
         manchester_reset(&rx->modem);
+        rx->biphase.boundary = rx->initial_boundary;
         rx->count = 0;
         return false;
     }
     for (int8_t i = 0; i < len; i++) {
         rx->window = (rx->window << 1) | (bits[i] ? 1 : 0);
         if (rx->count < EM4X05_ANSWER_BITS) rx->count++;
-        if (rx->count == EM4X05_ANSWER_BITS && em4x05_match(rx->window, word)) {
+        // ACK is only the initial preamble, never a sliding match in default-read data.
+        // Edge acquisition can lose one or two leading zeroes of 00001010.
+        if (ack) {
+            if (rx->count >= 6 && rx->count <= 8 && rx->window == EM4X05_PREAMBLE) return true;
+            if (rx->count >= 8) { rx->exhausted = true; return false; }
+        } else if (rx->count == EM4X05_ANSWER_BITS && em4x05_match(rx->window, word)) {
             return true;
         }
     }
@@ -115,7 +129,7 @@ static void em4x05_edge_cb(void) {
     cb_push_back(&g_cb, &val);
 }
 
-static bool em4x05_read_word_once(uint8_t addr, uint32_t *word, uint32_t timeout_ms) {
+static bool em4x05_exchange(uint8_t command, uint8_t addr, uint32_t data, uint32_t *word, uint32_t timeout_ms) {
     if (!cb_init(&g_cb, EM4X05_CB_SIZE, sizeof(uint16_t))) {
         return false;
     }
@@ -123,14 +137,21 @@ static bool em4x05_read_word_once(uint8_t addr, uint32_t *word, uint32_t timeout
     register_rio_callback(em4x05_edge_cb);
     lf_125khz_radio_gpiote_capture_enable();
 
-    em4x05_send_read(addr);
+    if (command == EM4X05_CMD_LOGIN) em4x05_send_login(data);
+    else if (command == EM4X05_CMD_WRITE) em4x05_send_write(addr, data);
+    else em4x05_send_read(addr);
 
     (void)lf_125khz_radio_edge_interval();
     m_em4x05_capturing = true;
 
-    em4x05_rx_t rx[2] = {
+    // Bi-phase can begin at a boundary or mid-bit depending on the initial envelope level.
+    em4x05_rx_t rx[6] = {
         {.modem = {.sync = true, .rp = period_rf64}},
         {.modem = {.sync = true, .rp = period_rf32}},
+        {.biphase = {.boundary = false, .rp = period_rf64}, .use_biphase = true},
+        {.biphase = {.boundary = false, .rp = period_rf32}, .use_biphase = true},
+        {.biphase = {.boundary = true, .rp = period_rf64}, .use_biphase = true, .initial_boundary = true},
+        {.biphase = {.boundary = true, .rp = period_rf32}, .use_biphase = true, .initial_boundary = true},
     };
     bool ok = false;
     autotimer *p_at = bsp_obtain_timer(0);
@@ -139,8 +160,8 @@ static bool em4x05_read_word_once(uint8_t addr, uint32_t *word, uint32_t timeout
         if (!cb_pop_front(&g_cb, &interval)) {
             continue;
         }
-        for (int i = 0; i < 2 && !ok; i++) {
-            ok = em4x05_rx_feed(&rx[i], interval > 0xff ? 0xff : (uint8_t)interval, word);
+        for (int i = 0; i < 6 && !ok; i++) {
+            ok = em4x05_rx_feed(&rx[i], interval > 0xff ? 0xff : (uint8_t)interval, word, command != EM4X05_CMD_READ);
         }
     }
     bsp_return_timer(p_at);
@@ -153,11 +174,19 @@ static bool em4x05_read_word_once(uint8_t addr, uint32_t *word, uint32_t timeout
 
 bool em4x05_read_word(uint8_t addr, uint32_t *word, uint32_t timeout_ms) {
     for (int i = 0; i < EM4X05_READ_ATTEMPTS; i++) {
-        if (em4x05_read_word_once(addr, word, timeout_ms)) {
+        if (em4x05_exchange(EM4X05_CMD_READ, addr, 0, word, timeout_ms)) {
             return true;
         }
     }
     return false;
+}
+
+bool em4x05_login(uint32_t password) {
+    return em4x05_exchange(EM4X05_CMD_LOGIN, 0, password, NULL, EM4X05_READ_TIMEOUT);
+}
+
+bool em4x05_write_checked(uint8_t addr, uint32_t word) {
+    return em4x05_exchange(EM4X05_CMD_WRITE, addr, word, NULL, EM4X05_READ_TIMEOUT);
 }
 
 bool em4x05_read(em4x05_data_t *out, uint32_t timeout_ms) {
@@ -168,8 +197,7 @@ bool em4x05_read(em4x05_data_t *out, uint32_t timeout_ms) {
     out->use_password = use_password;
 
     if (use_password) {
-        em4x05_send_login(password);
-        bsp_delay_ms(5);
+        if (!em4x05_login(password)) { out->login_required = true; return false; }
     }
     if (!em4x05_read_word(EM4X05_BLOCK_UID, &out->uid, timeout_ms)) {
         NRF_LOG_DEBUG("em4x05: UID read failed");

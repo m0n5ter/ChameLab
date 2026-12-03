@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: clone full Electra frames to EM4305, add dictionary password checks and keep/set/copy/clear controls in the LF writer and console; firmware v2.4.36-cl verifies LOGIN/write acknowledgements, supports factory Bi-phase tags and zero passwords, and preserves protection by default (issue #7).
  - ChameLab: fix missing card and dictionary tiles in the web app caused by unused SQLite query parameters.
 
 ## [v1.11.68][2026-12-03] · firmware v2.4.35-cl

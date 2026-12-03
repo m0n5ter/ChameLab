@@ -20,7 +20,6 @@
 #include "nrf_log_default_backends.h"
 NRF_LOG_MODULE_REGISTER();
 
-#define EM4X05_WRITE_ATTEMPTS  2
 #define EM4X05_VERIFY_MS       500
 
 static uint8_t append_data(uint8_t *bits, uint32_t data) {
@@ -136,49 +135,70 @@ static void power_up(void) {
     bsp_delay_ms(10);  // let the tag power up and start its default read
 }
 
-static void write_one(uint8_t addr, uint32_t word) {
-    em4x05_send_write(addr, word);
-    bsp_delay_ms(EM4X05_WRITE_WAIT_MS);
+uint8_t em4x05_write_word(uint8_t addr, uint32_t word, uint32_t password, bool use_password) {
+    if (addr >= EM4X05_BLOCK_COUNT) return STATUS_PAR_ERR;
+    power_up();
+    bool ok = !use_password || em4x05_login(password);
+    if (ok) ok = em4x05_write_checked(addr, word);
+    stop_lf_125khz_radio();
+    return ok ? STATUS_LF_TAG_OK : STATUS_CMD_ERR;
 }
 
-uint8_t em4x05_write_word(uint8_t addr, uint32_t word, uint32_t password, bool use_password) {
-    if (addr >= EM4X05_BLOCK_COUNT) {
-        return STATUS_PAR_ERR;
-    }
+uint8_t em4x05_clone(const uint8_t *uid, uint8_t length, uint32_t password, bool use_password,
+                     uint8_t mode, uint32_t new_password) {
+    if ((length != 5 && length != 13) || mode > 2 || (mode == 2 && !use_password)) return STATUS_PAR_ERR;
+    uint32_t blocks[5], config, original_config;
+    uint8_t id[13] = {0};
+    memcpy(id, uid, length);
+    uint8_t count = length == 13 ? em410x_electra_t55xx_writer(id, blocks) : em410x_t55xx_writer(id, blocks);
+    config = EM4X05_CFG_BITRATE(64) | EM4X05_CFG_MANCHESTER | EM4X05_CFG_LWR(4 + count - 1);
     power_up();
-    if (use_password) {
-        em4x05_send_login(password);
-        bsp_delay_ms(5);
+    uint8_t status = STATUS_CMD_ERR;
+    if (use_password && !em4x05_login(password)) goto done;
+    if (!em4x05_read_word(EM4X05_BLOCK_CONFIG, &original_config, 80)) goto done;
+    uint32_t protection = original_config & (EM4X05_CFG_READ_LOGIN | EM4X05_CFG_WRITE_LOGIN);
+    // Keep existing login protection while verifying the new public card data.
+    config |= protection;
+    for (uint8_t i = 1; i < count; i++) {
+        uint32_t word = reflect32(blocks[i]), readback;
+        if (!em4x05_write_checked(4 + i, word) ||
+            !em4x05_read_word(4 + i, &readback, 80) || readback != word) goto done;
     }
-    write_one(addr, word);
+    if (!em4x05_write_checked(EM4X05_BLOCK_CONFIG, config)) goto done;
     stop_lf_125khz_radio();
-    return STATUS_LF_TAG_OK;
+    bsp_delay_ms(20);
+    uint8_t read[2 + 13] = {0};
+    if (!em410x_read(read, EM4X05_VERIFY_MS) || memcmp(read + 2, uid, length) != 0 ||
+        (length == 13 && (((uint16_t)read[0] << 8) | read[1]) != TAG_TYPE_EM410X_ELECTRA)) goto done;
+    power_up();
+    if (use_password && !em4x05_login(password)) goto done;
+    if (mode == 2) {
+        // Word 2 always requires LOGIN, including on an otherwise unprotected tag.
+        if (!use_password || !em4x05_write_checked(EM4X05_BLOCK_PASSWD, new_password)) goto done;
+        stop_lf_125khz_radio();
+        bsp_delay_ms(20);
+        power_up();
+        if (!em4x05_login(new_password)) goto done;
+        password = new_password;
+        use_password = true;
+        config |= EM4X05_CFG_WRITE_LOGIN;
+    } else if (mode == 1) {
+        // Removing login protection leaves the stored password intact.
+        config &= ~(EM4X05_CFG_READ_LOGIN | EM4X05_CFG_WRITE_LOGIN);
+    }
+    if (!em4x05_write_checked(EM4X05_BLOCK_CONFIG, config)) goto done;
+    stop_lf_125khz_radio();
+    bsp_delay_ms(20);
+    power_up();
+    if (use_password && !em4x05_login(password)) goto done;
+    uint32_t final_config;
+    if (!em4x05_read_word(EM4X05_BLOCK_CONFIG, &final_config, 80) || final_config != config) goto done;
+    status = STATUS_LF_TAG_OK;
+done:
+    stop_lf_125khz_radio();
+    return status;
 }
 
 uint8_t write_em410x_to_em4x05(const uint8_t *uid, uint32_t password, bool use_password) {
-    uint32_t config, blk5, blk6;
-    em4x05_em410x_blocks(uid, &config, &blk5, &blk6);
-
-    for (uint8_t attempt = 0; attempt < EM4X05_WRITE_ATTEMPTS; attempt++) {
-        power_up();
-        if (use_password) {
-            em4x05_send_login(password);
-            bsp_delay_ms(5);
-        }
-        // Data first, configuration last: the tag keeps answering in its old
-        // modulation until the new configuration word is in place.
-        write_one(EM4X05_BLOCK_DATA, blk5);
-        write_one(EM4X05_BLOCK_DATA + 1, blk6);
-        write_one(EM4X05_BLOCK_CONFIG, config);
-        stop_lf_125khz_radio();
-        bsp_delay_ms(20);  // power cycle so the tag reloads its configuration
-
-        // Verify with the regular EM410x reader: that is what a door reader sees.
-        uint8_t read[2 + 13] = {0};
-        if (em410x_read(read, EM4X05_VERIFY_MS) && memcmp(read + 2, uid, 5) == 0) {
-            return STATUS_LF_TAG_OK;
-        }
-        NRF_LOG_INFO("em4x05: EM410x verify failed, attempt %d", attempt + 1);
-    }
-    return STATUS_CMD_ERR;
+    return em4x05_clone(uid, 5, password, use_password, 0, 0);
 }

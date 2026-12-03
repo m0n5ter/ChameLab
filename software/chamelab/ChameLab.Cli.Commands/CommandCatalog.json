@@ -4953,7 +4953,7 @@
   },
   {
     "name": "lf em 410x write",
-    "description": "Write EM410x ID to T55xx or EM4205/EM4305",
+    "description": "Write EM410x or Electra to T55xx or EM4205/EM4305",
     "options": [
       {
         "names": [
@@ -4996,6 +4996,48 @@
         "const": null,
         "choices": null,
         "help": "EM4305 login password (8 hex characters)"
+      },
+      {
+        "names": [
+          "--dict"
+        ],
+        "dest": "dict",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "EM4305 password dictionary file (one 8-digit hex password per line)"
+      },
+      {
+        "names": [
+          "--new-pwd"
+        ],
+        "dest": "new_pwd",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Set a new EM4305 password after writing (8 hex characters)"
+      },
+      {
+        "names": [
+          "--clear-pwd"
+        ],
+        "dest": "clear_pwd",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": true,
+        "choices": null,
+        "help": "Remove EM4305 password protection; keep the stored password"
       }
     ],
     "groups": [],
@@ -6005,9 +6047,48 @@
     "name": "lf pyramid write",
     "description": "Write a Farpointe/Pyramid frame to T55xx and verify by reading it back",
     "options": [
-      { "names": ["--raw"], "dest": "raw", "required": false, "action": "_StoreAction", "nargs": null, "type": "str", "default": null, "choices": null, "help": "Raw 128-bit frame (16 bytes hex)", "const": null },
-      { "names": ["--fc"], "dest": "fc", "required": false, "action": "_StoreAction", "nargs": null, "type": "int", "default": null, "choices": null, "help": "Facility code (26-bit format)", "const": null },
-      { "names": ["--cn"], "dest": "cn", "required": false, "action": "_StoreAction", "nargs": null, "type": "int", "default": null, "choices": null, "help": "Card number (26-bit format)", "const": null }
+      {
+        "names": [
+          "--raw"
+        ],
+        "dest": "raw",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Raw 128-bit frame (16 bytes hex)",
+        "const": null
+      },
+      {
+        "names": [
+          "--fc"
+        ],
+        "dest": "fc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Facility code (26-bit format)",
+        "const": null
+      },
+      {
+        "names": [
+          "--cn"
+        ],
+        "dest": "cn",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Card number (26-bit format)",
+        "const": null
+      }
     ],
     "groups": [],
     "reader": true,
@@ -6186,6 +6267,76 @@
         "choices": null,
         "help": "ioProx raw 8 bytes in hex, e.g. 007854E03A5D65AB",
         "const": null
+      },
+      {
+        "names": [
+          "--dict"
+        ],
+        "dest": "dict",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "EM4305 password dictionary file (one 8-digit hex password per line)"
+      },
+      {
+        "names": [
+          "--new-pwd"
+        ],
+        "dest": "new_pwd",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Set a new EM4305 password after writing (8 hex characters)"
+      },
+      {
+        "names": [
+          "--clear-pwd"
+        ],
+        "dest": "clear_pwd",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": true,
+        "choices": null,
+        "help": "Remove EM4305 password protection; keep the stored password"
+      },
+      {
+        "names": [
+          "--em4305"
+        ],
+        "dest": "em4305",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": true,
+        "choices": null,
+        "help": "Write EM410x or Electra to EM4305"
+      },
+      {
+        "names": [
+          "--pwd"
+        ],
+        "dest": "pwd",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Current EM4305 password (8 hex characters, including 00000000)"
       }
     ],
     "groups": [],
@@ -6674,7 +6825,7 @@
         "default": null,
         "const": null,
         "choices": null,
-        "help": "Block 0..15"
+        "help": "Writable block 2..13"
       },
       {
         "names": [
@@ -6704,6 +6855,106 @@
         "const": null,
         "choices": null,
         "help": "Word (8 hex characters)"
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf em 4x05 check",
+    "description": "Check an EM4305 password using LOGIN without writing",
+    "options": [
+      {
+        "names": [
+          "--pwd"
+        ],
+        "dest": "pwd",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Current EM4305 password (8 hex characters, including 00000000)"
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf em 4x05 recover",
+    "description": "Find an EM4305 password using a dictionary without writing",
+    "options": [
+      {
+        "names": [
+          "--dict"
+        ],
+        "dest": "dict",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Password dictionary file"
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf em 4x05 password",
+    "description": "Set an EM4305 password or remove protection without modifying card data",
+    "options": [
+      {
+        "names": [
+          "--pwd"
+        ],
+        "dest": "pwd",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Current EM4305 password (8 hex characters, including 00000000)"
+      },
+      {
+        "names": [
+          "--new-pwd"
+        ],
+        "dest": "new_pwd",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Set a new EM4305 password after writing (8 hex characters)"
+      },
+      {
+        "names": [
+          "--clear-pwd"
+        ],
+        "dest": "clear_pwd",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": true,
+        "choices": null,
+        "help": "Remove EM4305 password protection; keep the stored password"
       }
     ],
     "groups": [],

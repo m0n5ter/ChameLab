@@ -3400,7 +3400,7 @@
     <value>Chip</value>
   </data>
   <data name="Cards_WriteHintEm4305" xml:space="preserve">
-    <value>Legen Sie einen EM4205/EM4305-Tag auf das Lesegerät. Die EM410x-ID wird nach dem Schreiben zur Bestätigung zurückgelesen.</value>
+    <value>Legen Sie einen EM4205 / EM4305-Tag auf das Lesegerät. Nach dem Schreiben werden der vollständige EM410x- oder Electra-Rahmen und die Passworteinstellungen überprüft.</value>
   </data>
   <data name="Cards_WriteToEm4305" xml:space="preserve">
     <value>Auf EM4305-Tag schreiben</value>
@@ -3415,7 +3415,7 @@
     <value>Schreiben auf EM4305 fehlgeschlagen: {0}</value>
   </data>
   <data name="Device_Em4305NotVerified" xml:space="preserve">
-    <value>Der Tag wurde beschrieben, aber seine EM410x-ID ließ sich nicht zurücklesen. Prüfen Sie, ob es ein EM4205/EM4305 ist; ist er schreibgeschützt, geben Sie sein Passwort ein und versuchen Sie es erneut.</value>
+    <value>Die Überprüfung der EM4305-Daten oder des Passworts ist fehlgeschlagen. Prüfen Sie den Tag und sein aktuelles Passwort.</value>
   </data>
   <data name="Status_LfLoginRequired" xml:space="preserve">
     <value>LF-Tag verlangt ein Passwort</value>
@@ -4848,5 +4848,26 @@ B - importiert</value>
   </data>
   <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
     <value>Dieses Gerät automatisch verbinden</value>
+  </data>
+  <data name="Device_Em4305UpdateFirmware" xml:space="preserve">
+    <value>Aktualisieren Sie die Chameleon-Firmware für die EM4305-Passwortverwaltung und das Schreiben von Electra.</value>
+  </data>
+  <data name="Device_Em4305IdLength" xml:space="preserve">
+    <value>EM4305 benötigt eine EM410x-ID mit 5 Bytes oder eine Electra-ID mit 13 Bytes.</value>
+  </data>
+  <data name="Device_Em4305CheckPasswords" xml:space="preserve">
+    <value>Das Schreiben konnte nicht bestätigt werden. Das Passwort wurde möglicherweise geändert: Prüfen Sie das bisherige Passwort {0} und das gewünschte Passwort {1}.</value>
+  </data>
+  <data name="Device_Em4305TagChanged" xml:space="preserve">
+    <value>Der EM4305-Tag wurde während des Vorgangs ausgetauscht. Legen Sie den ursprünglichen Tag auf das Lesegerät und versuchen Sie es erneut.</value>
+  </data>
+  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
+    <value>Das Passwort der Quellkarte ist unbekannt. Geben Sie es zuerst ein oder ermitteln Sie es.</value>
+  </data>
+  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
+    <value>Passwort der Quellkarte kopieren</value>
+  </data>
+  <data name="Cards_Em4305Password" xml:space="preserve">
+    <value>EM4305-Passwort</value>
   </data>
 </root>

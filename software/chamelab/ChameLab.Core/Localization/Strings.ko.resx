@@ -3400,7 +3400,7 @@
     <value>칩</value>
   </data>
   <data name="Cards_WriteHintEm4305" xml:space="preserve">
-    <value>EM4205 / EM4305 태그를 리더기에 올려 두세요. 쓰기 후 EM410x ID를 다시 읽어 확인합니다.</value>
+    <value>EM4205 / EM4305 태그를 리더에 놓으세요. 쓰기 후 전체 EM410x 또는 Electra 프레임과 비밀번호 설정을 확인합니다.</value>
   </data>
   <data name="Cards_WriteToEm4305" xml:space="preserve">
     <value>EM4305 태그에 쓰기</value>
@@ -3415,7 +3415,7 @@
     <value>EM4305 쓰기 실패: {0}</value>
   </data>
   <data name="Device_Em4305NotVerified" xml:space="preserve">
-    <value>태그에 썼지만 EM410x ID를 다시 읽지 못했습니다. EM4205 / EM4305인지 확인하세요. 쓰기 보호된 태그라면 비밀번호를 입력하고 다시 시도하세요.</value>
+    <value>EM4305 데이터 또는 비밀번호 확인에 실패했습니다. 태그와 현재 비밀번호를 확인하세요.</value>
   </data>
   <data name="Status_LfLoginRequired" xml:space="preserve">
     <value>LF 태그에 비밀번호가 필요합니다</value>
@@ -4848,5 +4848,26 @@ B - 가져온 항목</value>
   </data>
   <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
     <value>이 기기에 자동 연결</value>
+  </data>
+  <data name="Device_Em4305UpdateFirmware" xml:space="preserve">
+    <value>EM4305 비밀번호 관리와 Electra 쓰기를 사용하려면 Chameleon 펌웨어를 업데이트하세요.</value>
+  </data>
+  <data name="Device_Em4305IdLength" xml:space="preserve">
+    <value>EM4305에는 5바이트 EM410x ID 또는 13바이트 Electra ID가 필요합니다.</value>
+  </data>
+  <data name="Device_Em4305CheckPasswords" xml:space="preserve">
+    <value>쓰기를 확인하지 못했습니다. 비밀번호가 변경되었을 수 있습니다. 이전 비밀번호 {0} 및 요청한 비밀번호 {1}을 확인하세요.</value>
+  </data>
+  <data name="Device_Em4305TagChanged" xml:space="preserve">
+    <value>작업 중 EM4305 태그가 바뀌었습니다. 원래 태그를 리더에 놓고 다시 시도하세요.</value>
+  </data>
+  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
+    <value>원본 카드 비밀번호를 알 수 없습니다. 먼저 입력하거나 복구하세요.</value>
+  </data>
+  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
+    <value>원본 카드 비밀번호 복사</value>
+  </data>
+  <data name="Cards_Em4305Password" xml:space="preserve">
+    <value>EM4305 비밀번호</value>
   </data>
 </root>

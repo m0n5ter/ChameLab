@@ -13,9 +13,12 @@ namespace ChameLab.ViewModels;
 /// <summary>Password choices shared by the T55xx tool and LF card writer.</summary>
 public sealed class T55xxPasswordSettingsViewModel : ViewModelBase
 {
-    public T55xxPasswordSettingsViewModel(DictionaryLibrary dictionaries)
+    private readonly byte[] _defaultKey;
+
+    public T55xxPasswordSettingsViewModel(DictionaryLibrary dictionaries, bool em4305 = false)
     {
-        Keys = new(dictionaries);
+        _defaultKey = em4305 ? new byte[4] : ChameleonClient.DefaultT55xxKey;
+        Keys = new(dictionaries, em4305);
         Keys.WhenAnyValue(x => x.Count).Subscribe(_ =>
         {
             this.RaisePropertyChanged(nameof(KeyCount));
@@ -112,7 +115,7 @@ public sealed class T55xxPasswordSettingsViewModel : ViewModelBase
     } = "";
 
     /// <summary>The default key used when Set is chosen with an empty input, as hex.</summary>
-    public string DefaultKeyText { get; } = Hex.Spaced(ChameleonClient.DefaultT55xxKey);
+    public string DefaultKeyText => Hex.Spaced(_defaultKey);
 
     // The key is only required, and only validated, when the user chose to set one.
     public string? NewKeyError => !SetNewKey || ValidKey(NewKey) ? null : Strings.Common_Password4Bytes;
@@ -129,6 +132,6 @@ public sealed class T55xxPasswordSettingsViewModel : ViewModelBase
         KnowKey ? Task.FromResult<IReadOnlyList<byte[]>>([Hex.Parse(KnownKey)]) : Keys.BuildKeysAsync();
 
     public byte[]? BuildNewKey() => !SetNewKey ? null
-        : string.IsNullOrWhiteSpace(NewKey) ? ChameleonClient.DefaultT55xxKey
+        : string.IsNullOrWhiteSpace(NewKey) ? (byte[])_defaultKey.Clone()
         : Hex.Parse(NewKey);
 }

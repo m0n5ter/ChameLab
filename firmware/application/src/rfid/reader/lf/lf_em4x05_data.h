@@ -95,8 +95,12 @@ void em4x05_send_write(uint8_t addr, uint32_t word);
 /* Words for blocks 4..6 that make the tag answer as the given EM410x ID. */
 void em4x05_em410x_blocks(const uint8_t *uid, uint32_t *config, uint32_t *blk5, uint32_t *blk6);
 
-/* Raw word write (field handling included). Unverified: read back to check. */
+/* Raw word write, checked against the tag's acknowledgement. */
 uint8_t em4x05_write_word(uint8_t addr, uint32_t word, uint32_t password, bool use_password);
+
+/* Extended clone: mode 0 keeps login protection, 1 clears it, 2 sets a new password. */
+uint8_t em4x05_clone(const uint8_t *uid, uint8_t length, uint32_t password, bool use_password,
+                     uint8_t mode, uint32_t new_password);
 
 /* Clone an EM410x ID onto an EM4205/EM4305 and verify it by reading it back. */
 uint8_t write_em410x_to_em4x05(const uint8_t *uid, uint32_t password, bool use_password);
@@ -107,6 +111,8 @@ uint8_t write_em410x_to_em4x05(const uint8_t *uid, uint32_t password, bool use_p
 
 /* Read one word. The field must already be on. */
 bool    em4x05_read_word(uint8_t addr, uint32_t *word, uint32_t timeout_ms);
+bool    em4x05_login(uint32_t password);
+bool    em4x05_write_checked(uint8_t addr, uint32_t word);
 bool    em4x05_read(em4x05_data_t *out, uint32_t timeout_ms);
 uint8_t scan_em4x05(em4x05_data_t *out);
 

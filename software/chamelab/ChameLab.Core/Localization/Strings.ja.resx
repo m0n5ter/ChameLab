@@ -3400,7 +3400,7 @@
     <value>チップ</value>
   </data>
   <data name="Cards_WriteHintEm4305" xml:space="preserve">
-    <value>EM4205 / EM4305 タグをリーダーに置いてください。書き込み後に EM410x ID を読み戻して確認します。</value>
+    <value>EM4205 / EM4305タグをリーダーに置いてください。書き込み後にEM410xまたはElectraの完全なフレームとパスワード設定を確認します。</value>
   </data>
   <data name="Cards_WriteToEm4305" xml:space="preserve">
     <value>EM4305 タグに書き込み</value>
@@ -3415,7 +3415,7 @@
     <value>EM4305 への書き込みに失敗しました: {0}</value>
   </data>
   <data name="Device_Em4305NotVerified" xml:space="preserve">
-    <value>タグに書き込みましたが、EM410x ID を読み戻せませんでした。EM4205 / EM4305 であることを確認してください。書き込み保護されている場合は、パスワードを入力して再試行してください。</value>
+    <value>EM4305のデータまたはパスワードの確認に失敗しました。タグと現在のパスワードを確認してください。</value>
   </data>
   <data name="Status_LfLoginRequired" xml:space="preserve">
     <value>LF タグにパスワードが必要です</value>
@@ -4848,5 +4848,26 @@ B - インポート</value>
   </data>
   <data name="Connect_AutoConnectThisDevice" xml:space="preserve">
     <value>このデバイスを自動接続する</value>
+  </data>
+  <data name="Device_Em4305UpdateFirmware" xml:space="preserve">
+    <value>EM4305のパスワード管理とElectraの書き込みには、Chameleonのファームウェアを更新してください。</value>
+  </data>
+  <data name="Device_Em4305IdLength" xml:space="preserve">
+    <value>EM4305には5バイトのEM410x IDまたは13バイトのElectra IDが必要です。</value>
+  </data>
+  <data name="Device_Em4305CheckPasswords" xml:space="preserve">
+    <value>書き込みを確認できませんでした。パスワードが変更された可能性があります。以前のパスワード {0} と指定したパスワード {1} を確認してください。</value>
+  </data>
+  <data name="Device_Em4305TagChanged" xml:space="preserve">
+    <value>操作中にEM4305タグが変更されました。元のタグをリーダーに置いて再試行してください。</value>
+  </data>
+  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
+    <value>コピー元カードのパスワードが不明です。先に入力または復元してください。</value>
+  </data>
+  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
+    <value>コピー元カードのパスワードをコピー</value>
+  </data>
+  <data name="Cards_Em4305Password" xml:space="preserve">
+    <value>EM4305パスワード</value>
   </data>
 </root>

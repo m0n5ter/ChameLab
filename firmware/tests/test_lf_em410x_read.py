@@ -63,48 +63,49 @@ void lf_125khz_radio_gpiote_disable(void);
         binary = temp / "test-em410x"
         includes = [temp, src / "bsp", src / "rfid", src / "rfid/nfctag",
                     src / "rfid/nfctag/lf", src / "rfid/nfctag/lf/utils", src / "rfid/reader/lf", src / "utils"]
-        sources = [firmware / "tests/test_lf_em410x_read.c", reader,
-                   src / "rfid/nfctag/lf/protocols/em410x.c", src / "rfid/nfctag/lf/utils/manchester.c",
-                   src / "rfid/parity.c"]
-        subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-                        "-O2", *[f"-I{p}" for p in includes], *map(str, sources), "-o", str(binary)], check=True)
-        subprocess.run([str(binary), *sys.argv[1:]], check=True)
-        if len(sys.argv) > 1:
-            return
-        writer = temp / "lf_t55xx_data.c"
-        writer.write_bytes((src / "rfid/reader/lf/lf_t55xx_data.c").read_bytes())
-        subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2",
-                        "-DPROJECT_CHAMELEON_ULTRA", *[f"-I{p}" for p in includes],
-                        str(firmware / "tests/test_lf_t55xx_write.c"), str(writer), "-o", str(binary)], check=True)
-        subprocess.run([str(binary)], check=True)
+        if "--em4x05-only" not in sys.argv:
+            sources = [firmware / "tests/test_lf_em410x_read.c", reader,
+                       src / "rfid/nfctag/lf/protocols/em410x.c", src / "rfid/nfctag/lf/utils/manchester.c",
+                       src / "rfid/parity.c"]
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+                            "-O2", *[f"-I{p}" for p in includes], *map(str, sources), "-o", str(binary)], check=True)
+            subprocess.run([str(binary), *sys.argv[1:]], check=True)
+            if len(sys.argv) > 1:
+                return
+            writer = temp / "lf_t55xx_data.c"
+            writer.write_bytes((src / "rfid/reader/lf/lf_t55xx_data.c").read_bytes())
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2",
+                            "-DPROJECT_CHAMELEON_ULTRA", *[f"-I{p}" for p in includes],
+                            str(firmware / "tests/test_lf_t55xx_write.c"), str(writer), "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True)
 
-        adc_readers = []
-        for name in ("lf_pyramid_data.c", "lf_hidprox_data.c", "lf_ioprox_data.c", "lf_reader_generic.c", "lf_idteck_data.c", "lf_pac_data.c"):
-            (temp / name).write_bytes((src / "rfid/reader/lf" / name).read_bytes())
-            adc_readers.append(str(temp / name))
-        subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-                        "-Wno-sign-compare", "-O2", *[f"-I{p}" for p in includes], "-I", str(src),
-                        str(firmware / "tests/test_lf_adc_read.c"), *adc_readers,
-                        *[str(src / "rfid/nfctag/lf/protocols" / name)
-                          for name in ("pyramid.c", "hidprox.c", "wiegand.c", "ioprox.c", "idteck.c", "pac.c")],
-                        str(src / "rfid/nfctag/lf/utils/fskdemod.c"), str(src / "rfid/parity.c"),
-                        str(src / "rfid/nfctag/lf/utils/psk1.c"),
-                        str(src / "rfid/hex_utils.c"), "-lm", "-o", str(binary)], check=True)
-        subprocess.run([str(binary), *[str(firmware / "tests/fixtures" / name) for name in (
-            "pac-ble-failed-a1-pcm16.bin", "pac-ble-failed-a2-pcm16.bin", "pac-ble-failed-b-pcm16.bin",
-            "pac-ble-failed-c-pcm16.bin", "pac-ble-failed-a3-pcm16.bin")]], check=True)
+            adc_readers = []
+            for name in ("lf_pyramid_data.c", "lf_hidprox_data.c", "lf_ioprox_data.c", "lf_reader_generic.c", "lf_idteck_data.c", "lf_pac_data.c"):
+                (temp / name).write_bytes((src / "rfid/reader/lf" / name).read_bytes())
+                adc_readers.append(str(temp / name))
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+                            "-Wno-sign-compare", "-O2", *[f"-I{p}" for p in includes], "-I", str(src),
+                            str(firmware / "tests/test_lf_adc_read.c"), *adc_readers,
+                            *[str(src / "rfid/nfctag/lf/protocols" / name)
+                              for name in ("pyramid.c", "hidprox.c", "wiegand.c", "ioprox.c", "idteck.c", "pac.c")],
+                            str(src / "rfid/nfctag/lf/utils/fskdemod.c"), str(src / "rfid/parity.c"),
+                            str(src / "rfid/nfctag/lf/utils/psk1.c"),
+                            str(src / "rfid/hex_utils.c"), "-lm", "-o", str(binary)], check=True)
+            subprocess.run([str(binary), *[str(firmware / "tests/fixtures" / name) for name in (
+                "pac-ble-failed-a1-pcm16.bin", "pac-ble-failed-a2-pcm16.bin", "pac-ble-failed-b-pcm16.bin",
+                "pac-ble-failed-c-pcm16.bin", "pac-ble-failed-a3-pcm16.bin")]], check=True)
 
-        subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
-                        *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_idteck_read.c"),
-                        str(src / "rfid/nfctag/lf/protocols/idteck.c"),
-                        str(src / "rfid/nfctag/lf/utils/psk1.c"), "-lm", "-o", str(binary)], check=True)
-        subprocess.run([str(binary), str(firmware / "tests/fixtures/idteck-near-antenna-adc.bin")], check=True)
-        subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
-                        *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_pac_read.c"),
-                        str(src / "rfid/nfctag/lf/protocols/pac.c"), "-lm", "-o", str(binary)], check=True)
-        subprocess.run([str(binary), *[str(firmware / "tests/fixtures" / name) for name in (
-            "pac-ble-ringing-adc.bin", "pac-ble-failed-a1-pcm16.bin", "pac-ble-failed-a2-pcm16.bin",
-            "pac-ble-failed-b-pcm16.bin")]], check=True)
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
+                            *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_idteck_read.c"),
+                            str(src / "rfid/nfctag/lf/protocols/idteck.c"),
+                            str(src / "rfid/nfctag/lf/utils/psk1.c"), "-lm", "-o", str(binary)], check=True)
+            subprocess.run([str(binary), str(firmware / "tests/fixtures/idteck-near-antenna-adc.bin")], check=True)
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
+                            *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_pac_read.c"),
+                            str(src / "rfid/nfctag/lf/protocols/pac.c"), "-lm", "-o", str(binary)], check=True)
+            subprocess.run([str(binary), *[str(firmware / "tests/fixtures" / name) for name in (
+                "pac-ble-ringing-adc.bin", "pac-ble-failed-a1-pcm16.bin", "pac-ble-failed-a2-pcm16.bin",
+                "pac-ble-failed-b-pcm16.bin")]], check=True)
         em4x05 = []
         for name in ("lf_em4x05_write.c", "lf_em4x05_data.c", "lf_em410x_data.c"):
             (temp / name).write_bytes((src / "rfid/reader/lf" / name).read_bytes())
@@ -113,8 +114,9 @@ void lf_125khz_radio_gpiote_disable(void);
                         *[f"-I{p}" for p in includes], "-I", str(src),
                         str(firmware / "tests/test_lf_em4x05_write.c"), *em4x05,
                         str(src / "rfid/nfctag/lf/protocols/em410x.c"), str(src / "rfid/nfctag/lf/utils/manchester.c"),
-                        str(src / "rfid/parity.c"), "-o", str(binary)], check=True)
+                        str(src / "rfid/parity.c"), str(src / "rfid/nfctag/lf/utils/diphase.c"), "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)
+        if "--em4x05-only" in sys.argv: return
         subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
                         *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_pyramid_read.c"),
                         str(src / "rfid/nfctag/lf/protocols/pyramid.c"), str(src / "rfid/nfctag/lf/utils/fskdemod.c"),

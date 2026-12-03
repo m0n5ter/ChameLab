@@ -306,7 +306,7 @@ public class KnownCardKeysTests
         editor.FamilyFilter = editor.FamilyOptions.Single(o => o.Family == KnownCardFamily.T55xx);
         var t55xx = Assert.Single(editor.Cards);
         Assert.Same(t55xx, editor.Selected);
-        Assert.Equal("T55XX · EM410X", t55xx.TypeText);
+        Assert.Equal("T55XX / EM4305 · EM410X", t55xx.TypeText);
         Assert.Equal("EM", t55xx.ShortTypeText);
         Assert.True(t55xx.HasPassword);
         Assert.Null(t55xx.Form);

@@ -12,6 +12,7 @@ using ChameLab.Services.Sqlite;
 namespace ChameLab.Services;
 
 /// <summary>The kind of secret a known card holds: MIFARE Classic sector keys, or one password.</summary>
+// T55xx is the persisted LF-password family, shared with EM4205/EM4305 by broadcast ID.
 public enum KnownCardFamily { MifareClassic, Ultralight, T55xx }
 
 /// <summary>
@@ -44,7 +45,7 @@ public static class KnownCardFamilies
     {
         KnownCardFamily.MifareClassic => "MIFARE Classic",
         KnownCardFamily.Ultralight => "NTAG / Ultralight",
-        _ => "T55XX",
+        _ => "T55XX / EM4305",
     };
 
     public static string ShortName(this KnownCardFamily family, TagSpecificType? tag) => tag switch
@@ -73,7 +74,7 @@ public static class KnownCardFamilies
         {
             KnownCardFamily.MifareClassic => "MFC",
             KnownCardFamily.Ultralight => "NTAG / UL",
-            _ => "T55XX",
+            _ => "T55XX / EM4305",
         },
     };
 

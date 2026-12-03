@@ -18,7 +18,7 @@ public class CommandTests
     {
         using var output = new StringWriter(); using var error = new StringWriter();
         await using var cli = new CliSession(output, error);
-        Assert.Equal(119, CommandCatalog.Commands.Count);
+        Assert.Equal(122, CommandCatalog.Commands.Count);
         Assert.Equal(CommandCatalog.Commands.Select(c => c.Name).Order(), cli.ImplementedCommands.Order());
         foreach (var command in CommandCatalog.Commands)
         {
@@ -257,14 +257,14 @@ public class CommandTests
     {
         await using var cli = new CliSession(TextWriter.Null, TextWriter.Null);
         var device = new ScriptedTransport(r => ScriptedTransport.Reply(r,
-            r.Command == Command.GetDeviceMode ? [1] : r.RawCommand == 3036 ? Convert.FromHexString("12345678") : [],
-            r.RawCommand is 3034 or 3035 or 3036 ? Status.LfTagOk : Status.Success));
+            r.Command == Command.GetDeviceMode ? [1] : r.RawCommand == 3030 ? [1] : r.RawCommand == 3036 ? Convert.FromHexString("12345678") : [],
+            r.RawCommand is 3030 or 3034 or 3035 or 3036 ? Status.LfTagOk : Status.Success));
         await cli.AttachAsync(device);
         Assert.Equal(0, await cli.ExecuteAsync("lf em 410x write --id 0102030405 --em4305 --pwd AABBCCDD"));
-        Assert.Equal(Convert.FromHexString("0102030405AABBCCDD"), Assert.Single(device.Requests, r => r.RawCommand == 3034).Data);
+        Assert.Equal(Convert.FromHexString("05010203040510AABBCCDD00000000"), Assert.Single(device.Requests, r => r.RawCommand == 3034).Data);
         Assert.Equal(0, await cli.ExecuteAsync("lf em 4x05 wrbl -b 5 -d 12345678 --pwd AABBCCDD"));
         Assert.Equal(Convert.FromHexString("0512345678AABBCCDD"), Assert.Single(device.Requests, r => r.RawCommand == 3035).Data);
-        Assert.Equal(Convert.FromHexString("05AABBCCDD"), Assert.Single(device.Requests, r => r.RawCommand == 3036).Data);
+        Assert.Equal(Convert.FromHexString("05AABBCCDD"), Assert.Single(device.Requests, r => r.RawCommand == 3036 && r.Data[0] == 5).Data);
         var count = device.Requests.Count;
         Assert.Equal(2, await cli.ExecuteAsync("lf em 4x05 wrbl -b 1 -d 12345678"));
         Assert.DoesNotContain(device.Requests.Skip(count), r => r.RawCommand == 3035);

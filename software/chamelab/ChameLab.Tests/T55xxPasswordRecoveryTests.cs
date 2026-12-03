@@ -583,7 +583,8 @@ public class T55xxPasswordRecoveryTests
         settings.SetNewKey = true;
         vm.WriteToEm4305 = true;
         Assert.True(vm.WriteNowCommand.CanExecute(null));
-        vm.WriteLfPassword = "bad";
+        vm.WriteEm4305Settings.KnowKey = true;
+        vm.WriteEm4305Settings.KnownKey = "bad";
         Assert.False(vm.WriteNowCommand.CanExecute(null));
         vm.WriteToT55xx = true;
         settings.KnownKey = "12345678";

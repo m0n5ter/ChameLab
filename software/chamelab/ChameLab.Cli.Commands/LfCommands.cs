@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using ChameLab.Models;
 using ChameLab.Protocol;
+using ChameLab.Services;
 
 namespace ChameLab.Cli;
 
@@ -40,10 +41,10 @@ public sealed partial class CliSession
             {
                 if (family.Type == TagSpecificType.Em410x && a.Flag("em4305"))
                 {
-                    await Client.WriteEm410xToEm4x05Async(a.Hex("id", 5), a.Has("pwd") ? a.Hex("pwd", 4) : null, ct);
-                    Print("EM410x ID written to EM4305 and verified."); return;
+                    await WriteEm4305Async(a, a.Hex("id"), ct);
+                    return;
                 }
-                if (a.Has("pwd")) throw new ArgumentException("--pwd requires --em4305.");
+                if (new[] { "pwd", "dict", "new_pwd", "clear_pwd" }.Any(a.Has)) throw new ArgumentException("Password options require --em4305.");
                 var electra = family.Type == TagSpecificType.Em410x && a.Hex("id").Length == 13;
                 var type = electra ? TagSpecificType.Em410xElectra : family.Type;
                 await WriteLf(type, electra ? 3006 : family.Write, await LfId(type, a, ct), ct);
@@ -71,7 +72,7 @@ public sealed partial class CliSession
         });
         Add("lf em 4x05 read", async (a, ct) =>
         {
-            var data = await Wire(3030, a.Has("pwd") ? a.Hex("pwd", 4) : U32(0), ct, 5000);
+            var data = await Wire(3030, a.Has("pwd") ? a.Hex("pwd", 4) : Array.Empty<byte>(), ct, 5000);
             if (data.Length != 14) throw new InvalidDataException("Invalid EM4305 scan response.");
             var config = BinaryPrimitives.ReadUInt32BigEndian(data);
             Print($"EM4205/EM4305 UID: {BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4)):X8} (block {data[13]}); config: {config:X8}");
@@ -82,11 +83,42 @@ public sealed partial class CliSession
         Add("lf em 4x05 rdbl", async (a, ct) => Print($"{await ReadEm4305Word(a, ct):X8}"));
         Add("lf em 4x05 wrbl", async (a, ct) =>
         {
-            var block = Range(a.Int("block"), 2, 15, "writable block"); var word = a.Hex("data", 4);
-            await Wire(3035, [B(block), .. word, .. (a.Has("pwd") ? a.Hex("pwd", 4) : Array.Empty<byte>())], ct);
-            if (block == 2) { Print("Password block written; it cannot be read back."); return; }
+            var block = Range(a.Int("block"), 2, 13, "writable block"); var word = a.Hex("data", 4);
+            var client = Client;
+            await client.RequireEm4x05ExtensionAsync(ct);
+            await client.WriteEm4x05WordAsync(B(block), BinaryPrimitives.ReadUInt32BigEndian(word), a.Has("pwd") ? a.Hex("pwd", 4) : null, ct);
+            if (block == 2)
+            {
+                if (!await client.CheckEm4x05PasswordAsync(word, ct)) throw new IOException("Password verification failed.");
+                Print("Password written and verified by LOGIN."); return;
+            }
             if (await ReadEm4305Word(a, ct) != BinaryPrimitives.ReadUInt32BigEndian(word)) throw new IOException("EM4305 read-back did not match.");
             Print("Word written and verified.");
+        });
+        Add("lf em 4x05 check", async (a, ct) =>
+        {
+            if (!await Client.CheckEm4x05PasswordAsync(a.Hex("pwd", 4), ct)) throw new IOException("Password not accepted.");
+            Print("Password verified by LOGIN.");
+        });
+        Add("lf em 4x05 recover", async (a, ct) =>
+        {
+            var client = Client;
+            await client.RequireEm4x05ExtensionAsync(ct);
+            var uid = await client.ReadEm4x05WordAsync(1, ct: ct);
+            foreach (var key in Em4305Keys(a))
+            {
+                if (await client.ReadEm4x05WordAsync(1, ct: ct) != uid) throw new IOException("Tag changed.");
+                if (!await client.CheckEm4x05PasswordAsync(key, ct)) continue;
+                Print($"Password: {Convert.ToHexString(key)}"); return;
+            }
+            throw new IOException("No matching password in dictionary.");
+        });
+        Add("lf em 4x05 password", async (a, ct) =>
+        {
+            if (a.Has("new_pwd") == a.Flag("clear_pwd")) throw new ArgumentException("Choose --new-pwd or --clear-pwd.");
+            var client = Client;
+            await client.SetEm4x05PasswordAsync(a.Hex("pwd", 4), a.Has("new_pwd") ? a.Hex("new_pwd", 4) : null, ct);
+            Print(a.Flag("clear_pwd") ? "Password protection removed; stored password unchanged." : "Password set and verified.");
         });
         Add("lf generic adcread", async (_, ct) => Print(await Wire(3009, null, ct)));
         Add("lf clone", async (a, ct) =>
@@ -96,6 +128,12 @@ public sealed partial class CliSession
             var f = LfFamilies.Single(x => x.Path == path);
             var electra = a.Text("type") == "electra";
             var type = electra ? TagSpecificType.Em410xElectra : f.Type;
+            if (a.Flag("em4305"))
+            {
+                if (type is not (TagSpecificType.Em410x or TagSpecificType.Em410xElectra)) throw new ArgumentException("EM4305 cloning supports EM410x and Electra.");
+                await WriteEm4305Async(a, await LfId(type, a, ct), ct); return;
+            }
+            if (new[] { "pwd", "dict", "new_pwd", "clear_pwd" }.Any(a.Has)) throw new ArgumentException("Password options require --em4305.");
             await WriteLf(type, electra ? 3006 : f.Write, await LfId(type, a, ct), ct);
         });
         Add("lf sniff", async (a, ct) =>
@@ -113,6 +151,27 @@ public sealed partial class CliSession
             Print(d.BitString); Print(d.Hex); Print($"Errors: {d.Errors}"); return Task.CompletedTask;
         });
         Add("data plot", PlotLfAsync);
+    }
+
+    private byte[][] Em4305Keys(CliArguments a)
+    {
+        if (a.Has("pwd") && a.Has("dict")) throw new ArgumentException("Choose --pwd or --dict.");
+        if (a.Has("pwd")) return [a.Hex("pwd", 4)];
+        return a.Has("dict") ? File.ReadLines(FilePath(a.Text("dict")))
+            .Select(line => line.Split('#')[0].Trim()).Where(line => line.Length != 0)
+            .Select(HexText).Where(key => key.Length == 4).DistinctBy(Convert.ToHexString).ToArray() : [];
+    }
+
+    private async Task WriteEm4305Async(CliArguments a, byte[] id, CancellationToken ct)
+    {
+        if (id.Length is not (5 or 13)) throw new ArgumentException("Use a 5-byte EM410x ID or a 13-byte Electra ID.");
+        if (a.Has("new_pwd") && a.Flag("clear_pwd")) throw new ArgumentException("Choose --new-pwd or --clear-pwd.");
+        var mode = a.Has("new_pwd") ? Em4x05PasswordMode.Set : a.Flag("clear_pwd") ? Em4x05PasswordMode.Clear : Em4x05PasswordMode.Keep;
+        var result = await Em4x05PasswordRecovery.WriteAsync(Client, id, Em4305Keys(a), mode,
+            a.Has("new_pwd") ? a.Hex("new_pwd", 4) : null, ct: ct);
+        Print($"{(id.Length == 13 ? "Electra" : "EM410x")} written to EM4305 and verified.");
+        if (result.Key is { } found) Print($"Matched password: {Convert.ToHexString(found)}");
+        Print(result.NewKey is { } final ? $"Password: {Convert.ToHexString(final)}" : "Password protection disabled.");
     }
 
     private byte[] Capture() => _lfCapture ?? throw new InvalidOperationException("No capture in buffer — run lf sniff first.");

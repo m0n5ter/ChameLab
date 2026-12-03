@@ -96,7 +96,7 @@ public sealed partial class LibraryStore
             {
                 var typeText = family switch
                 {
-                    KnownCardFamily.T55xx => effectiveTag is { } tt ? $"T55XX · {tt.DisplayName()}" : family.DisplayName(),
+                    KnownCardFamily.T55xx => effectiveTag is { } tt ? $"{family.DisplayName()} · {tt.DisplayName()}" : family.DisplayName(),
                     _ => effectiveTag?.DisplayName() ?? family.DisplayName(),
                 };
                 var shortType = family.ShortName(effectiveTag);

@@ -20,6 +20,7 @@
 static struct {
     uint32_t mem[16];
     bool logged_in;
+    bool inverted;
     bool corrupt;        // flip one data bit of every READ answer
     unsigned writes, logins, reads;
 } tag;
@@ -42,9 +43,17 @@ static void signal_from_bits(const uint8_t *bits, unsigned count, unsigned repea
     unsigned last_fall = 0;
     bool have_fall = false;
     int previous = -1;
+    int biphase_level = tag.inverted ? 1 : 0;
     for (unsigned half = 0; half < count * 2 * repeat; half++) {
         unsigned position = half % (count * 2);
-        int level = 1 ^ bits[position / 2] ^ (position & 1);
+        int level;
+        if (manchester_of(tag.mem[EM4X05_BLOCK_CONFIG])) {
+            level = 1 ^ bits[position / 2] ^ (position & 1);
+        } else {
+            // Bi-phase: transition at every boundary, mid-bit transition for zero.
+            if ((position & 1) == 0 || bits[position / 2] == 0) biphase_level ^= 1;
+            level = biphase_level;
+        }
         if (previous == 1 && level == 0) {
             unsigned now = half * clock / 2;
             if (have_fall) {
@@ -78,16 +87,22 @@ static unsigned word_bits(uint32_t word, uint8_t *bits) {
 
 static void answer_read(uint32_t word) {
     uint32_t cfg = tag.mem[EM4X05_BLOCK_CONFIG];
-    if (!manchester_of(cfg)) { interval_count = interval_index = 0; return; }  // undecodable for us
     // The tag is silent between the command and its answer.
-    uint8_t bits[8 + 45];
+    uint8_t bits[8 + 45 + 8] = {0};
     unsigned n = 0;
     const uint8_t preamble[8] = {0, 0, 0, 0, 1, 0, 1, 0};
     memcpy(bits + n, preamble, 8);
     n += 8;
     n += word_bits(word, bits + n);
     if (tag.corrupt) bits[8 + 3] ^= 1;
-    signal_from_bits(bits, n, 1, rf_of(cfg));
+    signal_from_bits(bits, n + 8, 1, rf_of(cfg));
+}
+
+static void answer_ack(bool ok) {
+    uint8_t bits[16] = {0, 0, 0, 0, 1, 0, 1, 0};
+    if (!ok) { memset(bits, 0, sizeof(bits)); bits[7] = 1; }
+    if (tag.corrupt) bits[4] ^= 1;
+    signal_from_bits(bits, 16, 1, rf_of(tag.mem[EM4X05_BLOCK_CONFIG]));
 }
 
 // Default read: blocks 5..LWR, each LSB first, repeated.
@@ -135,6 +150,7 @@ static void tag_receive(const uint8_t *bits, unsigned n) {
         assert(n == 6 + 45 && parse_word(bits, &pos, &word));
         tag.logins++;
         tag.logged_in = word == tag.mem[EM4X05_BLOCK_PASSWD];
+        answer_ack(tag.logged_in);
         return;
     }
     assert(cmd == EM4X05_CMD_READ || cmd == EM4X05_CMD_WRITE);
@@ -153,10 +169,11 @@ static void tag_receive(const uint8_t *bits, unsigned n) {
         return;
     }
     assert(n == 13 + 45 && parse_word(bits, &pos, &word));
-    if ((tag.mem[EM4X05_BLOCK_CONFIG] & EM4X05_CFG_WRITE_LOGIN) && !tag.logged_in) return;
-    if (addr == EM4X05_BLOCK_UID || addr == EM4X05_BLOCK_INFO) return;  // factory-locked
+    if ((((tag.mem[EM4X05_BLOCK_CONFIG] & EM4X05_CFG_WRITE_LOGIN) || addr == EM4X05_BLOCK_PASSWD) && !tag.logged_in) ||
+        addr == EM4X05_BLOCK_UID || addr == EM4X05_BLOCK_INFO) { answer_ack(false); return; }
     tag.mem[addr] = word;
     tag.writes++;
+    answer_ack(true);
 }
 
 /* ---------------------------------------------------------------- stubs */
@@ -257,7 +274,7 @@ static void expect_em410x_clone(const uint8_t *id) {
     uint32_t cfg, b5, b6;
     em4x05_em410x_blocks(id, &cfg, &b5, &b6);
     assert(cfg == 0x0001805F);  // same word Proxmark3 writes for EM410x on EM4305
-    assert(tag.mem[4] == cfg && tag.mem[5] == b5 && tag.mem[6] == b6);
+    assert((tag.mem[4] & ~(EM4X05_CFG_READ_LOGIN | EM4X05_CFG_WRITE_LOGIN)) == cfg && tag.mem[5] == b5 && tag.mem[6] == b6);
     // Default read output must be exactly the EM410x frame, header first.
     uint64_t raw = em410x_raw_data((uint8_t *)id), on_air = 0;
     for (unsigned b = 5; b <= 6; b++)
@@ -280,7 +297,7 @@ int main(void) {
     blank_tag(BLANK_CONFIG, 0);
     assert(write_em410x_to_em4x05(id, 0, false) == STATUS_LF_TAG_OK);
     expect_em410x_clone(id);
-    assert(tag.writes == 3 && tag.logins == 0);
+    assert(tag.writes == 4 && tag.logins == 0);
     uint8_t readback[15] = {0};
     field_on = false;
     assert(em410x_read(readback, 500) && memcmp(readback + 2, id, 5) == 0);
@@ -302,7 +319,7 @@ int main(void) {
 
     // 4. Raw word write.
     assert(em4x05_write_word(16, 0, 0, false) == STATUS_PAR_ERR);
-    assert(em4x05_write_word(7, 0xDEADBEEF, 0, false) == STATUS_LF_TAG_OK);
+    assert(em4x05_write_word(7, 0xDEADBEEF, 0xCAFEBABE, true) == STATUS_LF_TAG_OK);
     assert(tag.mem[7] == 0xDEADBEEF);
 
     // 5. Scan: UID + config at RF/64 and RF/32.
@@ -319,8 +336,9 @@ int main(void) {
     tag.corrupt = true;
     em4x05_data_t out = {0};
     assert(scan_em4x05(&out) == STATUS_LF_TAG_NO_FOUND);
-    blank_tag(BLANK_CONFIG, 0);  // bi-phase: no decodable answer
-    assert(scan_em4x05(&out) == STATUS_LF_TAG_NO_FOUND);
+    blank_tag(BLANK_CONFIG, 0);  // factory bi-phase is now decoded too
+    memset(&out, 0, sizeof(out));
+    assert(scan_em4x05(&out) == STATUS_LF_TAG_OK);
 
     // 7. Read protection: LOGIN with the right password unlocks the config word.
     blank_tag(0x0001805F | EM4X05_CFG_READ_LOGIN, 0x0BADF00D);
@@ -331,6 +349,54 @@ int main(void) {
     out.use_password = true;
     assert(scan_em4x05(&out) == STATUS_LF_TAG_OK && out.config == (0x0001805F | EM4X05_CFG_READ_LOGIN));
 
-    puts("PASS: EM4x05 framing, EM410x clone to EM4305 (blank, re-clone, write login), raw write, scan");
+    // Explicit command acknowledgements at both supported rates and encodings.
+    for (unsigned rf = 32; rf <= 64; rf += 32) {
+        for (unsigned encoder = 1; encoder <= 2; encoder++) {
+            for (unsigned inverted = 0; inverted <= (encoder == 2 ? 1u : 0u); inverted++) {
+                blank_tag(EM4X05_CFG_BITRATE(rf) | (encoder << 6) | EM4X05_CFG_LWR(6), 0x0BADF00D);
+                tag.inverted = inverted != 0;
+                start_lf_125khz_radio();
+                uint32_t config;
+                assert(em4x05_read_word(4, &config, 80) && config == tag.mem[4]);
+                assert(!em4x05_login(0));
+                assert(em4x05_login(0x0BADF00D));
+                stop_lf_125khz_radio();
+                assert(em4x05_write_word(7, 0xF00D1234, 0x0BADF00D, true) == STATUS_LF_TAG_OK);
+                tag.corrupt = true;
+                start_lf_125khz_radio();
+                assert(!em4x05_login(0x0BADF00D));
+                stop_lf_125khz_radio();
+            }
+        }
+    }
+
+    // 8. Zero is a real password, and unsuccessful LOGIN never writes EEPROM.
+    blank_tag(BLANK_CONFIG | EM4X05_CFG_WRITE_LOGIN, 0);
+    start_lf_125khz_radio();
+    assert(!em4x05_login(0x12345678));
+    assert(em4x05_login(0));
+    stop_lf_125khz_radio();
+    assert(tag.writes == 0);
+    assert(em4x05_clone(id, 5, 0, true, 0, 0) == STATUS_LF_TAG_OK);
+    assert(tag.mem[4] & EM4X05_CFG_WRITE_LOGIN);
+
+    // 9. Electra writes all four words and verifies the full extended on-air frame.
+    const uint8_t electra[13] = {0x12, 0x34, 0x56, 0x78, 0x9A, 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+    blank_tag(BLANK_CONFIG, 0);
+    assert(em4x05_clone(electra, 13, 0, true, 2, 0xCAFEBABE) == STATUS_LF_TAG_OK);
+    assert(EM4X05_CFG_GET_LWR(tag.mem[4]) == 8);
+    assert(tag.mem[2] == 0xCAFEBABE && (tag.mem[4] & EM4X05_CFG_WRITE_LOGIN));
+    memset(readback, 0, sizeof(readback));
+    assert(em410x_read(readback, 500) && readback[1] == TAG_TYPE_EM410X_ELECTRA);
+    assert(memcmp(readback + 2, electra, sizeof(electra)) == 0);
+    // Clearing protection does not overwrite the stored password with zero.
+    assert(em4x05_clone(electra, 13, 0xCAFEBABE, true, 1, 0) == STATUS_LF_TAG_OK);
+    assert(tag.mem[2] == 0xCAFEBABE && !(tag.mem[4] & EM4X05_CFG_WRITE_LOGIN));
+    assert(em4x05_clone(electra, 13, 0xCAFEBABE, true, 2, 0) == STATUS_LF_TAG_OK);
+    assert(tag.mem[2] == 0 && (tag.mem[4] & EM4X05_CFG_WRITE_LOGIN));
+    // A repeated ID cannot disguise an ignored write with the wrong password.
+    assert(em4x05_clone(electra, 13, 0x11111111, true, 0, 0) == STATUS_CMD_ERR);
+
+    puts("PASS: EM4x05 Manchester/Bi-phase ACKs, full Electra clone, zero/changed passwords, protection keep/clear, raw write, scan");
     return 0;
 }

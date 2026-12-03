@@ -20,10 +20,14 @@ public sealed class T55xxKeySelectionViewModel : ViewModelBase
     private readonly List<IDisposable> _subscriptions = [];
     private CancellationTokenSource? _refreshCts;
     private bool _pendingRefresh;
+    private readonly string _builtInId;
+    private readonly IReadOnlyList<byte[]> _builtInKeys;
 
-    public T55xxKeySelectionViewModel(DictionaryLibrary library)
+    public T55xxKeySelectionViewModel(DictionaryLibrary library, bool em4305 = false)
     {
         _library = library;
+        _builtInId = em4305 ? "em4305-built-in" : "t55xx-built-in";
+        _builtInKeys = em4305 ? [new byte[4], .. ChameleonClient.DefaultT55xxOldKeys] : ChameleonClient.DefaultT55xxOldKeys;
         library.Changed += () => DispatchOrRun(Refresh);
         library.StateChanged += () =>
         {
@@ -96,7 +100,7 @@ public sealed class T55xxKeySelectionViewModel : ViewModelBase
         {
             _pendingRefresh = true;
             Add(KnownCardKeys.Id, KnownCardKeys.Name, 0);
-            Add("t55xx-built-in", Strings.Common_BuiltInKeys, ChameleonClient.DefaultT55xxOldKeys, separatorAfter: true);
+            Add(_builtInId, Strings.Common_BuiltInKeys, _builtInKeys, separatorAfter: true);
             await UpdateCountAsync(ct);
             return;
         }
@@ -109,7 +113,7 @@ public sealed class T55xxKeySelectionViewModel : ViewModelBase
             if (ct.IsCancellationRequested) return;
 
             Add(KnownCardKeys.Id, KnownCardKeys.Name, counts.T55xxPasswordCount);
-            Add("t55xx-built-in", Strings.Common_BuiltInKeys, ChameleonClient.DefaultT55xxOldKeys, separatorAfter: true);
+            Add(_builtInId, Strings.Common_BuiltInKeys, _builtInKeys, separatorAfter: true);
             foreach (var dict in summaries)
                 Add(dict.Id, string.IsNullOrWhiteSpace(dict.Name) ? Strings.Common_Untitled : dict.Name,
                     dict.KeyCount, dict.Color, folder: dict.Folder);

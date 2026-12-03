@@ -2538,16 +2538,29 @@ static data_frame_tx_t *cmd_processor_mf0_get_emulator_config(uint16_t cmd, uint
  *       cmd code                               before process               cmd processor                                after process
  */
 #if defined(PROJECT_CHAMELEON_ULTRA)
-/* Optional trailing password: [pwd:4 big-endian]. Zero means "no LOGIN". */
+/* Optional trailing password: presence, including zero, means LOGIN. */
 static bool em4x05_take_password(const uint8_t *data, uint16_t length, uint16_t offset, uint32_t *pwd) {
     *pwd = 0;
     if (length >= offset + 4) {
         *pwd = bytes_to_num((uint8_t *)data + offset, 4);
     }
-    return *pwd != 0;
+    return length >= offset + 4;
 }
 
 static data_frame_tx_t *cmd_processor_em4x05_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    // Extension v1: [1] queries support; [1][pwd:4] checks LOGIN without writes.
+    // Distinct one-byte responses let clients reject older firmware before mutation.
+    if ((length == 1 || length == 5) && data[0] == 1) {
+        uint8_t result = 1;
+        if (length == 5) {
+            start_lf_125khz_radio();
+            bsp_delay_ms(10);
+            result = em4x05_login(bytes_to_num(data + 1, 4)) ? 1 : 0;
+            stop_lf_125khz_radio();
+        }
+        return data_frame_make(cmd, STATUS_LF_TAG_OK, 1, &result);
+    }
+    if (length != 0 && length != 4) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     em4x05_data_t tag = {0};
     tag.use_password = em4x05_take_password(data, length, 0, &tag.password);
     status = scan_em4x05(&tag);
@@ -2571,6 +2584,16 @@ static data_frame_tx_t *cmd_processor_em4x05_scan(uint16_t cmd, uint16_t status,
 
 /* Request: [id:5][pwd:4, optional]. Verified by reading the EM410x ID back. */
 static data_frame_tx_t *cmd_processor_em410x_write_to_em4x05(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    // Extended request: [id-length:1][id:5/13][flags:1][old-pwd:4][new-pwd:4].
+    // flags: bits 0..1 = keep/clear/set; bit 4 = old password present.
+    if ((length == 15 && data[0] == 5) || (length == 23 && data[0] == 13)) {
+        uint8_t n = data[0], flags = data[1 + n];
+        if ((flags & ~0x13) || (flags & 3) > 2 || ((flags & 3) == 2 && !(flags & 0x10)))
+            return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        status = em4x05_clone(data + 1, n, bytes_to_num(data + 2 + n, 4), (flags & 0x10) != 0,
+                              flags & 3, bytes_to_num(data + 6 + n, 4));
+        return data_frame_make(cmd, status, 0, NULL);
+    }
     if (length != 5 && length != 9) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
@@ -2601,8 +2624,10 @@ static data_frame_tx_t *cmd_processor_em4x05_read_word(uint16_t cmd, uint16_t st
     start_lf_125khz_radio();
     bsp_delay_ms(10);
     if (use_pwd) {
-        em4x05_send_login(pwd);
-        bsp_delay_ms(5);
+        if (!em4x05_login(pwd)) {
+            stop_lf_125khz_radio();
+            return data_frame_make(cmd, STATUS_LF_TAG_LOGIN_REQUIRED, 0, NULL);
+        }
     }
     uint32_t word = 0;
     bool ok = em4x05_read_word(data[0], &word, 80);

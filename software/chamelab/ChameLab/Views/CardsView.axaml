@@ -969,11 +969,11 @@
                   </Border>
                 </Grid>
 
-                <Panel IsVisible="{Binding IsT55xxWrite}" IsEnabled="{Binding !IsBusy}">
-                  <c:T55xxPasswordSettingsPanel DataContext="{Binding WriteT55xxSettings}" />
+                <Panel IsVisible="{Binding IsLfWrite}" IsEnabled="{Binding !IsBusy}">
+                  <c:T55xxPasswordSettingsPanel DataContext="{Binding WriteLfSettings}" />
                 </Panel>
                 <!-- T55xx result, as in Tools / T55xx: the UID, the matching key and the new key, as hex. -->
-                <StackPanel Spacing="6" IsVisible="{Binding IsT55xxWrite}">
+                <StackPanel Spacing="6" IsVisible="{Binding IsLfWrite}">
                   <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                         IsVisible="{Binding WriteT55xxUid, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <TextBlock Text="{x:Static loc:Strings.Tools_T55xxUid}" Classes="caption" VerticalAlignment="Center" />
@@ -994,17 +994,9 @@
                   </Grid>
                 </StackPanel>
 
-                <!-- EM4305 only needs the optional current password for LOGIN. -->
-                <StackPanel Spacing="4" IsVisible="{Binding IsEm4305Write}">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                    <TextBlock Text="{x:Static loc:Strings.Cards_CurrentPassword}" Classes="caption" VerticalAlignment="Center" />
-                    <c:HexBox Grid.Column="1" Text="{Binding WriteLfPassword}" ByteLengths="4"
-                              IsEnabled="{Binding !IsBusy}" PlaceholderText="{x:Static loc:Strings.Cards_Optional}"
-                              ToolTip.Tip="{Binding WriteLfPasswordTip}" />
-                  </Grid>
-                  <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding WriteLfPasswordError}"
-                             IsVisible="{Binding WriteLfPasswordError, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                </StackPanel>
+                <Button IsVisible="{Binding IsLfWrite}" IsEnabled="{Binding !IsBusy}"
+                        Command="{Binding CopyLfSourcePasswordCommand}"
+                        Content="{x:Static loc:Strings.Cards_CopyLfSourcePassword}" />
 
                 <Border Classes="inset">
                   <StackPanel Spacing="8">
@@ -1049,7 +1041,7 @@
                 </StackPanel>
 
                 <!-- A T55xx write takes the button row's place: the bar with the key count, Cancel on the right. -->
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" IsVisible="{Binding IsT55xxWriting}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" IsVisible="{Binding IsLfWriting}">
                   <StackPanel Spacing="4" VerticalAlignment="Center">
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding WriteT55xxProgress}" />
                     <TextBlock Text="{Binding WriteProgressText}" Classes="caption" TextWrapping="Wrap" />
@@ -1065,7 +1057,7 @@
                 </Grid>
                 <!-- The buttons are measured first with the whole width, so when it gets tight Save keys drops
                      its label first, then Write / Write another; the progress caption takes what is left. -->
-                <DockPanel IsVisible="{Binding !IsT55xxWriting}">
+                <DockPanel IsVisible="{Binding !IsLfWriting}">
                   <c:ActionRow DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="8,0,0,0">
                   <!-- A T55xx password recovered by the write can be saved, as in Tools / T55xx. -->
                   <DropDownButton IsVisible="{Binding CanSaveWriteT55xxKey}"

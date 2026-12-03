@@ -128,7 +128,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private bool _isUltralightDump;
     private string? _dumpPassword;
     private string? _writePassword;
-    private string? _writeLfPassword;
     private bool _hasDump;
     // The card being added is entered by hand: there is no physical card to read or recover keys from.
     private bool _isManual;
@@ -164,6 +163,10 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (e.PropertyName == nameof(FolderBrowser.IsInFolder)) this.RaisePropertyChanged(nameof(IsRootCurrent));
         };
         WriteT55xxSettings = new(dictionaries);
+        WriteEm4305Settings = new(dictionaries, em4305: true) { KeepKey = true };
+        WriteEm4305Settings.WhenAnyValue(x => x.ReadyToStart, x => x.NewKeyError)
+            .Subscribe(_ => this.RaisePropertyChanged(nameof(WriteLfSettingsReady)));
+        CopyLfSourcePasswordCommand = AsyncCommand(CopyLfSourcePasswordAsync);
         WriteT55xxSettings.WhenAnyValue(x => x.ReadyToStart, x => x.NewKeyError)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(WriteLfSettingsReady)));
         _isConnected = device.State == ConnectionState.Connected;
@@ -278,11 +281,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         RefreshSlotsCommand = ReactiveCommand.CreateFromTask(RefreshSlotsAsync, connected);
         UseDefaultWriteAccessConditionsCommand = ReactiveCommand.Create(() => WriteAccessConditions = "FF0780");
         WriteNowCommand = ReactiveCommand.CreateFromTask(WriteAsync,
-            this.WhenAnyValue(x => x.IsConnected, x => x.WritePasswordError, x => x.WriteLfPasswordError,
+            this.WhenAnyValue(x => x.IsConnected, x => x.WritePasswordError,
                 x => x.WriteAccessConditionsError, x => x.WriteLfSettingsReady, x => x.IsBusy,
                 x => x.HasRequiredWriteKeys, x => x.IsWriteSuccessful,
-                (online, ulError, lfError, accessError, lfReady, busy, keysReady, succeeded) =>
-                    online && !busy && !succeeded && keysReady && ulError is null && lfError is null
+                (online, ulError, accessError, lfReady, busy, keysReady, succeeded) =>
+                    online && !busy && !succeeded && keysReady && ulError is null
                     && accessError is null && lfReady));
         WriteAnotherCommand = ReactiveCommand.CreateFromTask(WriteAnotherAsync,
             this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy, x => x.IsWriteSuccessful,
@@ -2698,6 +2701,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (_action == CardAction.Write)
         {
             WriteT55xxKeys.Refresh();
+            WriteEm4305Settings.Keys.Refresh();
             ClearWriteT55xxResult();
             WriteBlockStates = Array.Empty<MifareBlockState>();
             ResetWriteRecovery();
@@ -2717,6 +2721,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             this.RaisePropertyChanged(nameof(IsWriting));
             this.RaisePropertyChanged(nameof(ListLocked));
             this.RaisePropertyChanged(nameof(IsT55xxWriting));
+            this.RaisePropertyChanged(nameof(IsLfWriting));
             this.RaisePropertyChanged(nameof(WriteKeyHint));
             this.RaisePropertyChanged(nameof(CancelWriteLabel));
             this.RaisePropertyChanged(nameof(CancelWriteTip));
@@ -2725,6 +2730,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     public bool IsWriting => _writeProgressText is not null;
     public bool IsT55xxWriting => IsT55xxWrite && IsWriting;
+    public bool IsLfWriting => IsLfWrite && IsWriting;
 
     public string CancelWriteLabel => IsWriting ? Strings.Common_Cancel : Strings.Common_Close;
 
@@ -2919,8 +2925,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private bool _writeToEm4305;
 
-    /// <summary>An EM410x ID at RF/64 can also be cloned onto an EM4205 / EM4305 instead of a T55xx.</summary>
-    public bool CanWriteEm4305 => IsLfWrite && ActionTag is TagSpecificType.Em410x or TagSpecificType.Em410x64;
+    /// <summary>An EM410x RF/64 or Electra ID can also be cloned onto an EM4205 / EM4305 instead of a T55xx.</summary>
+    public bool CanWriteEm4305 => IsLfWrite && ActionTag is TagSpecificType.Em410x or TagSpecificType.Em410x64 or TagSpecificType.Em410xElectra;
 
     /// <summary>The LF write targets an EM4205 / EM4305 tag (the alternative to <see cref="WriteToT55xx"/>).</summary>
     public bool WriteToEm4305
@@ -2928,7 +2934,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get => _writeToEm4305;
         set
         {
+            if (_writeToEm4305 == value) return;
             this.RaiseAndSetIfChanged(ref _writeToEm4305, value);
+            ClearWriteT55xxResult();
             RaiseLfChip();
         }
     }
@@ -2947,9 +2955,21 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public bool IsT55xxWrite => IsLfWrite && !IsEm4305Write;
 
     public T55xxPasswordSettingsViewModel WriteT55xxSettings { get; }
+    public T55xxPasswordSettingsViewModel WriteEm4305Settings { get; }
+    public T55xxPasswordSettingsViewModel WriteLfSettings => IsEm4305Write ? WriteEm4305Settings : WriteT55xxSettings;
+    public ICommand CopyLfSourcePasswordCommand { get; }
+
+    private async Task CopyLfSourcePasswordAsync()
+    {
+        if (ActionCard() is not { } card || !_dictionaries.IsReady) return;
+        var key = await _dictionaries.KnownKeys.T55xxPasswordForIdAsync(card.Uid);
+        if (key is null) { ReportError(Strings.Cards_LfSourcePasswordUnknown); return; }
+        WriteLfSettings.NewKey = Hex.Spaced(key);
+        WriteLfSettings.SetNewKey = true;
+    }
     public T55xxKeySelectionViewModel WriteT55xxKeys => WriteT55xxSettings.Keys;
-    public bool WriteLfSettingsReady => !IsT55xxWrite ||
-        WriteT55xxSettings.ReadyToStart && WriteT55xxSettings.NewKeyError is null;
+    public bool WriteLfSettingsReady => !IsLfWrite || WriteLfSettings.NewKeyError is null &&
+        (IsEm4305Write && !WriteLfSettings.KnowKey || WriteLfSettings.ReadyToStart);
     public double WriteT55xxProgress { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
 
     /// <summary>The target tag's UID before the write, as hex.</summary>
@@ -2975,41 +2995,19 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private Task _writeTask = Task.CompletedTask;
 
-    public string WriteLfPasswordTip => IsEm4305Write ? Strings.Cards_Em4305PasswordTip : Strings.Cards_Password4BytesOfAnAlready;
-
     private void RaiseLfChip()
     {
+        this.RaisePropertyChanged(nameof(WriteLfSettings));
+        this.RaisePropertyChanged(nameof(IsLfWriting));
         this.RaisePropertyChanged(nameof(WriteToT55xx));
         this.RaisePropertyChanged(nameof(CanWriteEm4305));
         this.RaisePropertyChanged(nameof(IsEm4305Write));
         this.RaisePropertyChanged(nameof(IsT55xxWrite));
         this.RaisePropertyChanged(nameof(IsT55xxWriting));
-        this.RaisePropertyChanged(nameof(WriteLfPasswordTip));
-        this.RaisePropertyChanged(nameof(WriteLfPasswordError));
         this.RaisePropertyChanged(nameof(WriteLfSettingsReady));
         this.RaisePropertyChanged(nameof(WriteKind));
         this.RaisePropertyChanged(nameof(WriteInstructions));
     }
-
-    /// <summary>
-    /// Optional 4-byte login password of a write-protected EM4305 tag.
-    /// </summary>
-    public string? WriteLfPassword
-    {
-        get => _writeLfPassword;
-        set
-        {
-            this.RaiseAndSetIfChanged(ref _writeLfPassword, value);
-            this.RaisePropertyChanged(nameof(WriteLfPasswordError));
-        }
-    }
-
-    /// <summary>Why <see cref="WriteLfPassword"/> can't be used; null when it is empty or valid.</summary>
-    public string? WriteLfPasswordError =>
-        !IsEm4305Write || string.IsNullOrWhiteSpace(_writeLfPassword) ? null
-        : !Hex.TryParse(_writeLfPassword, out var key) ? Strings.Common_NotHex
-        : key.Length == 4 ? null
-        : Strings.Common_Password4Bytes;
 
     /// <summary>Which magic generation the MIFARE write targets.</summary>
     public MagicGeneration SelectedGeneration
@@ -3091,7 +3089,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(WritePasswordError));
         this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
         this.RaisePropertyChanged(nameof(CanWriteProtection));
-        this.RaisePropertyChanged(nameof(WriteLfPasswordError));
         this.RaisePropertyChanged(nameof(WriteLfSettingsReady));
         this.RaisePropertyChanged(nameof(WriteKind));
         this.RaisePropertyChanged(nameof(WriteInstructions));
@@ -3296,7 +3293,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     {
         var keys = WriteT55xxActionKeys();
         if (keys.Count == 0 || !_dictionaries.IsReady) return;
-        var name = await _dictionaries.FreeNameAsync(Strings.Tools_T55xxPassword);
+        var name = await _dictionaries.FreeNameAsync(IsEm4305Write ? Strings.Cards_Em4305Password : Strings.Tools_T55xxPassword);
         var dict = new KeyDictionary { Name = name, Keys = keys.Select(k => k.ToArray()).ToList() };
         try { await _dictionaries.AddAsync(dict); }
         catch (Exception ex) { ReportError(ex.Message); return; }
@@ -3308,7 +3305,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var keys = WriteT55xxActionKeys();
         if (keys.Count == 0) return;
         var data = System.Text.Encoding.UTF8.GetBytes(KeysText(keys));
-        var name = await StorageService.SaveAsync(Strings.Cards_ExportKeysTitle, "t55xx-key.dic", data, "dic");
+        var name = await StorageService.SaveAsync(Strings.Cards_ExportKeysTitle, IsEm4305Write ? "em4305-key.dic" : "t55xx-key.dic", data, "dic");
         if (name is not null) Notify(string.Format(Strings.Common_SavedFile, name));
     });
 
@@ -3408,7 +3405,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (!resume) WriteBlockStates = Array.Empty<MifareBlockState>();
             if (session is not null)
                 WriteRecovery.PrepareWrite(card.Tag, session.Source, IncludeWriteBlock0, resume);
-            if (IsT55xxWrite)
+            if (IsLfWrite)
             {
                 ClearWriteT55xxResult();
                 WriteT55xxProgress = 0;
@@ -3420,10 +3417,40 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             if (card.Tag.SenseType() == TagSenseType.Lf)
             {
-                var hasCurrent = Hex.TryParse(WriteLfPassword, out var lfKey) && lfKey.Length == 4;
                 if (IsEm4305Write)
                 {
-                    await client.WriteEm410xToEm4x05Async(card.Uid, hasCurrent ? lfKey : null, cts.Token);
+                    var settings = WriteEm4305Settings;
+                    var emKeys = await settings.BuildOldKeysAsync();
+                    var mode = settings.SetNewKey ? Em4x05PasswordMode.Set :
+                        settings.ClearKey ? Em4x05PasswordMode.Clear : Em4x05PasswordMode.Keep;
+                    var emResult = await Em4x05PasswordRecovery.WriteAsync(client, card.Uid, emKeys, mode,
+                        settings.BuildNewKey(), (done, total) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (version != _writeVersion) return;
+                            WriteT55xxProgress = total == 0 ? 0 : 100.0 * done / total;
+                            WriteProgressText = string.Format(Strings.Tools_T55xxProgress, done, total);
+                        }), key => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (version != _writeVersion) return;
+                            _writeT55xxFoundKeyBytes = key;
+                            WriteT55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
+                            this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
+                        }), cts.Token);
+                    // LF known passwords are keyed by the broadcast ID for both writable chip families.
+                    // Clear removes protection but retains the stored secret, which is still needed to re-key.
+                    var storedKey = settings.SetNewKey ? emResult.NewKey : emResult.Key;
+                    if (storedKey is not null && _dictionaries.IsReady)
+                    {
+                        try { await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(card.Uid, storedKey, card.Tag); }
+                        catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
+                    }
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (version != _writeVersion) return;
+                        WriteT55xxUid = emResult.Uid.ToString("X8");
+                        WriteT55xxProgress = 100;
+                        WriteT55xxSetKey = emResult.NewKey is { } final ? Hex.Spaced(final) : Strings.Tools_T55xxUnprotected;
+                    });
                     succeeded = true;
                     Notify(string.Format(Strings.Cards_WroteEm4305, card.Name));
                     return;

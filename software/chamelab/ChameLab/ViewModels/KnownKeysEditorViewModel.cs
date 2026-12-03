@@ -118,7 +118,7 @@ public sealed class KnownCardViewModel : ViewModelBase
     public string TypeText => Family switch
     {
         // A T55XX broadcasts another card's format; show both.
-        KnownCardFamily.T55xx => SelectedTag.Tag is { } t ? $"T55XX · {t.DisplayName()}" : Family.DisplayName(),
+        KnownCardFamily.T55xx => SelectedTag.Tag is { } t ? $"{Family.DisplayName()} · {t.DisplayName()}" : Family.DisplayName(),
         _ => SelectedTag.Tag?.DisplayName() ?? Family.DisplayName(),
     };
 
