@@ -281,4 +281,149 @@ public class HfSniffTests
         Assert.Equal(0x1EA0, HfSniff.CrcA([0x00, 0x00]));
         Assert.Equal(WithCrc(0x50, 0x00)[2..], new byte[] { 0x57, 0xCD });
     }
+
+    private static byte[] CryptBytes(ref ChameLab.Crypto.Crypto1State state, ReadOnlySpan<byte> plain)
+    {
+        var cipher = new byte[plain.Length];
+        for (var i = 0; i < plain.Length; i++)
+            cipher[i] = (byte)(plain[i] ^ ChameLab.Crypto.Crypto1.Crypto1Byte(ref state));
+        return cipher;
+    }
+
+    private static byte CryptNibble(ref ChameLab.Crypto.Crypto1State state, byte nibble)
+    {
+        byte enc = 0;
+        for (var bit = 0; bit < 4; bit++)
+            enc |= (byte)(((ChameLab.Crypto.Crypto1.Crypto1Bit(ref state) ^ (nibble >> bit)) & 1) << bit);
+        return enc;
+    }
+
+    private static byte[] WordBe(uint value)
+    {
+        var b = new byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(b, value);
+        return b;
+    }
+
+    private static (byte[] NtWire, byte[] NrAr, byte[] At, ChameLab.Crypto.Crypto1State State) BuildAuth(
+        ulong key, uint uid, uint nt, uint nr, bool nested)
+    {
+        var state = new ChameLab.Crypto.Crypto1State(key);
+        var ntWire = nested
+            ? nt ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt)
+            : nt;
+        if (!nested)
+            ChameLab.Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt);
+        var nrEnc = nr ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state, nr);
+        var arEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 64) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
+        var atEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 96) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
+        return (WordBe(ntWire), [.. WordBe(nrEnc), .. WordBe(arEnc)], WordBe(atEnc), state);
+    }
+
+    [Fact]
+    public void AnnotatesAndDecryptsReadWriteValueAndHaltWithKnownKey()
+    {
+        var block5 = Convert.FromHexString("12222222222000000000000000000000");
+        var block6 = Convert.FromHexString("AABBCCDDEEFF00112233445566778899");
+        var (nt, nrAr, at, state) = BuildAuth(Key, Uid, 0x01200145, 0x11223344, nested: false);
+        var wireReadCmd = CryptBytes(ref state, WithCrc(0x30, 5));
+        var wireReadData = CryptBytes(ref state, WithCrc(block5));
+        var wireWriteCmd = CryptBytes(ref state, WithCrc(0xA0, 6));
+        var wireAck1 = CryptNibble(ref state, 0x0A);
+        var wireWriteData = CryptBytes(ref state, WithCrc(block6));
+        var wireAck2 = CryptNibble(ref state, 0x0A);
+        var wireIncCmd = CryptBytes(ref state, WithCrc(0xC1, 6));
+        var wireAck3 = CryptNibble(ref state, 0x0A);
+        var operand = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(operand, 42);
+        var wireOperand = CryptBytes(ref state, WithCrc(operand));
+        var wireAck4 = CryptNibble(ref state, 0x0A);
+        var wireTransfer = CryptBytes(ref state, WithCrc(0xB0, 6));
+        var wireAck5 = CryptNibble(ref state, 0x0A);
+        var wireHalt = CryptBytes(ref state, WithCrc(0x50, 0x00));
+
+        List<HfFrame> frames =
+        [
+            new(HfDirection.Reader, 7, [0x26]),
+            new(HfDirection.Card, 16, [0x04, 0x00]),
+            new(HfDirection.Reader, 72, WithCrc(0x93, 0x70, 0x12, 0x34, 0x56, 0x78, 0x08)),
+            new(HfDirection.Card, 24, WithCrc(0x08)),
+            new(HfDirection.Reader, 32, WithCrc(0x60, 4)),
+            new(HfDirection.Card, 32, nt),
+            new(HfDirection.Reader, 64, nrAr),
+            new(HfDirection.Card, 32, at),
+            new(HfDirection.Reader, 32, wireReadCmd),
+            new(HfDirection.Card, 144, wireReadData),
+            new(HfDirection.Reader, 32, wireWriteCmd),
+            new(HfDirection.Card, 4, [wireAck1]),
+            new(HfDirection.Reader, 144, wireWriteData),
+            new(HfDirection.Card, 4, [wireAck2]),
+            new(HfDirection.Reader, 32, wireIncCmd),
+            new(HfDirection.Card, 4, [wireAck3]),
+            new(HfDirection.Reader, 48, wireOperand),
+            new(HfDirection.Card, 4, [wireAck4]),
+            new(HfDirection.Reader, 32, wireTransfer),
+            new(HfDirection.Card, 4, [wireAck5]),
+            new(HfDirection.Reader, 32, wireHalt),
+        ];
+
+        var encrypted = HfSniff.Annotate(frames);
+        Assert.True(encrypted[8].IsEncrypted);
+        Assert.True(encrypted[9].IsEncrypted);
+        Assert.Equal("Encrypted command (or nested AUTH)", encrypted[8].Label);
+
+        var decrypted = HfSniff.Annotate(frames, [Key]);
+        Assert.All(decrypted, f => Assert.False(f.IsEncrypted));
+        Assert.Equal(wireReadData, decrypted[9].Frame.Data);
+        Assert.StartsWith("Reader answer: nr = 11223344", decrypted[6].Label);
+        Assert.StartsWith("Card answer: at =", decrypted[7].Label);
+        Assert.Equal("READ block 5", decrypted[8].Label);
+        Assert.Equal("Data (16 bytes): 12222222222000000000000000000000", decrypted[9].Label);
+        Assert.Equal("WRITE block 6", decrypted[10].Label);
+        Assert.Equal("ACK", decrypted[11].Label);
+        Assert.Equal("Write data (16 bytes): AABBCCDDEEFF00112233445566778899", decrypted[12].Label);
+        Assert.Equal("ACK", decrypted[13].Label);
+        Assert.Equal("INCREMENT block 6", decrypted[14].Label);
+        Assert.Equal("Value 42 (2A000000)", decrypted[16].Label);
+        Assert.Equal("TRANSFER block 6", decrypted[18].Label);
+        Assert.Equal("HALT", decrypted[20].Label);
+    }
+
+    [Fact]
+    public void DecryptsNestedAuthAcrossDifferentSectorKeys()
+    {
+        const ulong secondKey = 0xD3F7D3F7D3F7UL;
+        var sector14Block = Convert.FromHexString("00112233445566778899AABBCCDDEEFF");
+        var (nt1, nrAr1, at1, state1) = BuildAuth(Key, Uid, 0x01200145, 0x11223344, nested: false);
+        var nestedAuthCmd = CryptBytes(ref state1, WithCrc(0x61, 56));
+        var (nt2Enc, nrAr2, at2, state2) = BuildAuth(secondKey, Uid, 0x55667788, 0x99AABBCC, nested: true);
+        var readNestedCmd = CryptBytes(ref state2, WithCrc(0x30, 56));
+        var readNestedData = CryptBytes(ref state2, WithCrc(sector14Block));
+
+        List<HfFrame> frames =
+        [
+            new(HfDirection.Reader, 72, WithCrc(0x93, 0x70, 0x12, 0x34, 0x56, 0x78, 0x08)),
+            new(HfDirection.Reader, 32, WithCrc(0x60, 4)),
+            new(HfDirection.Card, 32, nt1),
+            new(HfDirection.Reader, 64, nrAr1),
+            new(HfDirection.Card, 32, at1),
+            new(HfDirection.Reader, 32, nestedAuthCmd),
+            new(HfDirection.Card, 32, nt2Enc),
+            new(HfDirection.Reader, 64, nrAr2),
+            new(HfDirection.Card, 32, at2),
+            new(HfDirection.Reader, 32, readNestedCmd),
+            new(HfDirection.Card, 144, readNestedData),
+        ];
+
+        var partial = HfSniff.Annotate(frames, [Key]);
+        Assert.Equal("AUTH key B, block 56 (sector 14)", partial[5].Label);
+        Assert.True(partial[6].IsEncrypted);
+        Assert.True(partial[9].IsEncrypted);
+
+        var full = HfSniff.Annotate(frames, [Key, secondKey]);
+        Assert.All(full, f => Assert.False(f.IsEncrypted));
+        Assert.Equal("Card nonce nt = 55667788", full[6].Label);
+        Assert.Equal("READ block 56", full[9].Label);
+        Assert.Equal("Data (16 bytes): 00112233445566778899AABBCCDDEEFF", full[10].Label);
+    }
 }

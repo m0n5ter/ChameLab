@@ -2,6 +2,7 @@ using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ChameLab.Crypto;
+using ChameLab.Crypto.Extensions;
 
 namespace ChameLab.Cli;
 
@@ -51,7 +52,21 @@ public sealed partial class CliSession
     private void PrintHf(byte[] buffer, bool includesParity = true, ulong? knownKey = null)
     {
         var frames = HfSniff.ParseChameleon(buffer, includesParity);
-        foreach (var f in HfSniff.Annotate(frames))
+        var recovered = new List<(HfAuthGroup Group, ulong Key, string Method)>();
+        var keys = new List<ulong>();
+        if (knownKey is { } explicitKey)
+            keys.Add(explicitKey);
+        else
+            foreach (var group in HfSniff.GroupAuths(HfSniff.AuthExchanges(frames)))
+                if (Mfkey32Recovery.Recover(group) is { } result)
+                {
+                    recovered.Add((group, result.Key, result.Method));
+                    keys.Add(result.Key);
+                }
+        foreach (var def in MifareClassic.DefaultKeys)
+            keys.Add(def.ToUInt64(0, 6));
+
+        foreach (var f in HfSniff.Annotate(frames, keys))
             Print($"{f.Index,4} {f.Frame.Direction,-6} " + (f.HasTiming ? f.TimingText + "  " : "") + $"{f.Frame.Hex,-40} {f.Label}");
         if (knownKey is { } key)
         {
@@ -72,8 +87,8 @@ public sealed partial class CliSession
             }
             return;
         }
-        foreach (var group in HfSniff.GroupAuths(HfSniff.AuthExchanges(frames)))
-            if (Mfkey32Recovery.Recover(group) is { } result) Print($"Block {group.Block}, key {group.KeyChar}: {result.Key:X12} ({result.Method})");
+        foreach (var r in recovered)
+            Print($"Block {r.Group.Block}, key {r.Group.KeyChar}: {r.Key:X12} ({r.Method})");
     }
 
     private Task<byte[]> RawHf(byte[] data, CancellationToken ct, bool select = true, bool keep = false, int timeout = 1000)

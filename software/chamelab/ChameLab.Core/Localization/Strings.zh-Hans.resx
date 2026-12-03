@@ -2841,6 +2841,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>卡片应答</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>卡片应答：at = {0}（读卡器的密钥已被接受）</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>卡片应答，已加密：at = {0}（读卡器的密钥已被接受）</value>
   </data>
@@ -2858,6 +2861,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>加密命令（或 nested AUTH）</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>读卡器应答：nr = {0}，ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>读卡器应答，已加密：nr = {0}，ar = {1}</value>
@@ -2919,8 +2925,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>未知命令（无有效 CRC）</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>值 {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>版本</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>写入数据（16 字节）：{0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>闪存读取失败</value>

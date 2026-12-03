@@ -2841,6 +2841,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>カードの応答</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>カードの応答: at = {0}（リーダーのキーが受け入れられました）</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>カードの応答（暗号化）: at = {0}（リーダーのキーが受け入れられました）</value>
   </data>
@@ -2858,6 +2861,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>暗号化されたコマンド（または nested AUTH）</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>リーダーの応答: nr = {0}、ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>リーダーの応答（暗号化）: nr = {0}、ar = {1}</value>
@@ -2919,8 +2925,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>不明なコマンド（有効な CRC なし）</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>値 {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>バージョン</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>書き込みデータ（16 バイト）: {0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>フラッシュの読み取りに失敗しました</value>

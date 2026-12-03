@@ -2841,6 +2841,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>Réponse de la carte</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>Réponse de la carte : at = {0} (la clé du lecteur a été acceptée)</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>Réponse de la carte, chiffrée : at = {0} (la clé du lecteur a été acceptée)</value>
   </data>
@@ -2858,6 +2861,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>Commande chiffrée (ou AUTH imbriquée)</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>Réponse du lecteur : nr = {0}, ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>Réponse du lecteur, chiffrée : nr = {0}, ar = {1}</value>
@@ -2919,8 +2925,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>Commande inconnue (pas de CRC valide)</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>Valeur {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>Version</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>Données d'écriture (16 octets) : {0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>Échec de lecture de la flash</value>

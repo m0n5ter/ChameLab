@@ -1,9 +1,12 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using ChameLab.Crypto.Extensions;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
@@ -14,18 +17,24 @@ namespace ChameLab.ViewModels;
 
 /// <summary>
 /// HF sniffing: while the Chameleon answers a reader as the card in its active slot (<c>HF14A_SNIFF</c>), records
-/// the reader's frames and its own answers, names them, sums up the card and session, and recovers MIFARE Classic
-/// keys from the authentications seen (mfkey32 from two, mfkey64 from one the card accepted). Captures save to and
-/// load from Proxmark3 <c>.trace</c> files.
+/// the reader's frames and its own answers, names them, sums up the card and session, recovers MIFARE Classic
+/// keys (mfkey32 from two, mfkey64 from one the card accepted), and decrypts frames whenever matching keys are
+/// known or recovered. Captures save to and load from Proxmark3 <c>.trace</c> files.
 /// </summary>
 public sealed partial class ToolsViewModel
 {
     private IReadOnlyList<HfFrame> _hfFrames = [];
     private HfSniffSummary? _hfSummary;
     private ObservableAsPropertyHelper<bool>? _hfCapturing;
+    private DictionaryLibrary? _hfDictionaries;
+    private CardLibrary? _hfCards;
+    private readonly List<ulong> _hfExtraKeys = [];
+    private CancellationTokenSource? _hfKeysCts;
 
-    private void InitHf(IObservable<bool> idle)
+    private void InitHf(IObservable<bool> idle, DictionaryLibrary dictionaries, CardLibrary cards)
     {
+        _hfDictionaries = dictionaries;
+        _hfCards = cards;
         var canCapture = this.WhenAnyValue(x => x.IsBusy, x => x.IsHfSupported,
             (busy, supported) => !busy && supported != false);
         var hasCapture = this.WhenAnyValue(x => x.IsBusy, x => x.HfHasCapture, (busy, has) => !busy && has);
@@ -72,22 +81,35 @@ public sealed partial class ToolsViewModel
         get => _hfFrames;
         set
         {
+            _hfKeysCts?.Cancel();
+            _hfKeysCts?.Dispose();
+            _hfKeysCts = null;
+            _hfExtraKeys.Clear();
+
             _hfFrames = value;
             _hfSummary = HfSniff.Summarize(value);
-            HfAnnotated = HfSniff.Annotate(value);
             HfAuthGroups.Clear();
-            foreach (var g in HfSniff.GroupAuths(HfSniff.AuthExchanges(value)))
-                HfAuthGroups.Add(new HfAuthGroupViewModel(g, UpdateHfKeyState));
+            var groups = HfSniff.GroupAuths(HfSniff.AuthExchanges(value));
+            foreach (var g in groups)
+                HfAuthGroups.Add(new HfAuthGroupViewModel(g, () => UpdateHfKeyState()));
+            HfAnnotated = HfSniff.Annotate(value, CollectHfKeys());
             this.RaisePropertyChanged(nameof(HfAnnotated));
             HfSelectedFrame = HfAnnotated.FirstOrDefault();
             this.RaisePropertyChanged(nameof(HfHasCapture));
             this.RaisePropertyChanged(nameof(HfHasAuths));
-            UpdateHfKeyState();
+            UpdateHfKeyState(reannotate: false);
             this.RaisePropertyChanged(nameof(HfCountsText));
             this.RaisePropertyChanged(nameof(HfCardText));
             this.RaisePropertyChanged(nameof(HfSessionText));
             this.RaisePropertyChanged(nameof(HfHasAids));
             this.RaisePropertyChanged(nameof(HfAidsText));
+
+            if (value.Count > 0)
+            {
+                var cts = new CancellationTokenSource();
+                _hfKeysCts = cts;
+                _ = RefreshHfKeysAsync(value, HfAuthGroups.ToArray(), cts.Token);
+            }
         }
     }
 
@@ -215,13 +237,116 @@ public sealed partial class ToolsViewModel
         ? string.Join('\n', HfAuthGroups.Where(g => g.Key is not null).Select(g => $"{g.Title}: {g.Key}"))
         : "";
 
-    private void UpdateHfKeyState()
+    private void UpdateHfKeyState(bool reannotate = true)
     {
+        if (reannotate && _hfFrames.Count > 0)
+            ReannotateHf();
         this.RaisePropertyChanged(nameof(HfHasRecoverable));
         this.RaisePropertyChanged(nameof(HfCanRecoverAll));
         this.RaisePropertyChanged(nameof(HfAllKeysRecovered));
         this.RaisePropertyChanged(nameof(HfKeyActionText));
         this.RaisePropertyChanged(nameof(HfAllKeysText));
+    }
+
+    private void ReannotateHf()
+    {
+        var selectedIndex = HfSelectedFrame?.Index;
+        HfAnnotated = HfSniff.Annotate(_hfFrames, CollectHfKeys());
+        this.RaisePropertyChanged(nameof(HfAnnotated));
+        HfSelectedFrame = selectedIndex is { } idx && idx >= 0 && idx < HfAnnotated.Count
+            ? HfAnnotated[idx]
+            : HfAnnotated.FirstOrDefault();
+    }
+
+    private List<ulong> CollectHfKeys()
+    {
+        var keys = new List<ulong>();
+        foreach (var group in HfAuthGroups)
+            if (group.RecoveredKeyValue is { } recovered) keys.Add(recovered);
+        keys.AddRange(_hfExtraKeys);
+        foreach (var def in MifareClassic.DefaultKeys)
+            keys.Add(def.ToUInt64(0, 6));
+        return keys;
+    }
+
+    private async Task RefreshHfKeysAsync(
+        IReadOnlyList<HfFrame> frames, HfAuthGroupViewModel[] groups, CancellationToken ct)
+    {
+        var recoveredPairs = new List<(HfAuthGroupViewModel Group, ulong Key, string Method)>();
+        var extraKeys = new List<ulong>();
+
+        try
+        {
+            await Task.Run(async () =>
+            {
+                // Auto-recover accepted authentications via mfkey64 (sub-millisecond) so payloads decrypt immediately.
+                foreach (var g in groups)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!g.HasAcceptedAuth || g.RecoveredKeyValue is not null) continue;
+                    if (Mfkey32Recovery.Recover(g.Group) is { } found)
+                        recoveredPairs.Add((g, found.Key, found.Method));
+                }
+
+                var uids = groups.Select(g => g.Group.Uid).Distinct().ToArray();
+                if (_hfDictionaries is { IsReady: true } dictionaries)
+                {
+                    var uidBytes = new byte[4];
+                    foreach (var uid in uids)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        BinaryPrimitives.WriteUInt32BigEndian(uidBytes, uid);
+                        foreach (var k in await dictionaries.KnownKeys.ForUidAsync(uidBytes, ct).ConfigureAwait(false))
+                            if (k.Length == 6) extraKeys.Add(k.ToUInt64(0, 6));
+                    }
+
+                    foreach (var k in await dictionaries.AllKeysAsync(KeyDictionaryType.MifareClassic, ct).ConfigureAwait(false))
+                        if (k.Length == 6) extraKeys.Add(k.ToUInt64(0, 6));
+                }
+
+                if (_hfCards is { LoadError: null } cards && uids.Length > 0)
+                {
+                    var uidSet = uids.ToHashSet();
+                    foreach (var summary in await cards.GetSummariesBySenseAsync(TagSenseType.Hf, ct).ConfigureAwait(false))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (summary.Tag is not (TagSpecificType.MifareMini or TagSpecificType.Mifare1024
+                            or TagSpecificType.Mifare2048 or TagSpecificType.Mifare4096))
+                            continue;
+                        if (summary.Uid.Length < 4) continue;
+                        var tailUid = BinaryPrimitives.ReadUInt32BigEndian(summary.Uid.AsSpan(summary.Uid.Length - 4));
+                        if (!uidSet.Contains(tailUid)) continue;
+                        var saved = await cards.GetCardAsync(summary.Id, ct).ConfigureAwait(false);
+                        if (saved is null) continue;
+                        var dump = saved.ToMifareDump();
+                        for (var s = 0; s < dump.SectorCount; s++)
+                        {
+                            if (dump.KeyA[s] is { Length: 6 } ka) extraKeys.Add(ka.ToUInt64(0, 6));
+                            if (dump.KeyB[s] is { Length: 6 } kb) extraKeys.Add(kb.ToUInt64(0, 6));
+                        }
+                    }
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch
+        {
+            // Keep basic default-key decryption when library storage is unavailable.
+        }
+
+        if (ct.IsCancellationRequested || (recoveredPairs.Count == 0 && extraKeys.Count == 0)) return;
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (ct.IsCancellationRequested || !ReferenceEquals(_hfFrames, frames)) return;
+            foreach (var (group, key, method) in recoveredPairs)
+                group.SetRecoveredKey(key, method, notify: false);
+            _hfExtraKeys.AddRange(extraKeys);
+            UpdateHfKeyState();
+        });
     }
 
     public bool HfIsRecoveringAll
@@ -323,12 +448,27 @@ public sealed class HfAuthGroupViewModel : ViewModelBase
         private set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
+    internal HfAuthGroup Group => _group;
+    internal bool HasAcceptedAuth => _group.Exchanges.Any(e => e.AtEnc is not null);
+    internal ulong? RecoveredKeyValue { get; private set; }
+
+    internal void SetRecoveredKey(ulong? key, string? method, bool notify = true)
+    {
+        RecoveredKeyValue = key;
+        Method = method;
+        _key = key is { } value ? string.Join(' ', value.ToString("X12").Chunk(2).Select(c => new string(c))) : null;
+        this.RaisePropertyChanged(nameof(Key));
+        if (key is not null) Result = null;
+        if (notify) _stateChanged();
+    }
+
+    private string? _key;
     public string? Key
     {
-        get;
+        get => _key;
         private set
         {
-            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaiseAndSetIfChanged(ref _key, value);
             _stateChanged();
         }
     }
@@ -351,13 +491,12 @@ public sealed class HfAuthGroupViewModel : ViewModelBase
         if (IsRecovering || !CanRecover) return;
         IsRecovering = true;
         Result = Strings.Tools_Recovering;
-        Key = null;
+        SetRecoveredKey(null, null);
         try
         {
             await using var wakeLock = await AppServices.WakeLock.AcquireAsync();
             var found = await Task.Run(() => Mfkey32Recovery.Recover(_group));
-            Key = found is { } f ? string.Join(' ', f.Key.ToString("X12").Chunk(2).Select(c => new string(c))) : null;
-            Method = found?.Method;
+            SetRecoveredKey(found?.Key, found?.Method);
             Result = found is null ? Strings.Tools_NoUniqueKey : null;
         }
         catch (Exception ex)

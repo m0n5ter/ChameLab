@@ -343,4 +343,61 @@ public class CommandTests
         Assert.DoesNotContain("SampleCount", output.ToString());
     }
 
+    [Fact]
+    public async Task HfSniffDecryptsPostAuthFramesAfterKeyRecovery()
+    {
+        const uint uid = 0x12345678;
+        const ulong key = 0xFFFFFFFFFFFFUL;
+        const uint nt = 0x01200145;
+        const uint nr = 0x11223344;
+        var trace = new List<byte>();
+        void Frame(bool card, byte[] data)
+        {
+            // Real hf 14a sniff frames carry 9 bits per byte (8 data + odd parity, LSB first).
+            var bits = new List<int>(data.Length * 9);
+            foreach (var b in data)
+            {
+                for (var bit = 0; bit < 8; bit++) bits.Add((b >> bit) & 1);
+                bits.Add(ChameLab.Crypto.Crypto1.OddParity8(b));
+            }
+            var packed = new byte[(bits.Count + 7) / 8];
+            for (var i = 0; i < bits.Count; i++) packed[i / 8] |= (byte)(bits[i] << (i % 8));
+            var header = new byte[2];
+            BinaryPrimitives.WriteUInt16BigEndian(header, (ushort)(bits.Count | (card ? 0x8000 : 0)));
+            trace.AddRange(header);
+            trace.AddRange(packed);
+        }
+        byte[] Crc(byte[] bytes) { var crc = HfSniff.CrcA(bytes); return [.. bytes, (byte)crc, (byte)(crc >> 8)]; }
+        byte[] Word(uint value) { var b = new byte[4]; BinaryPrimitives.WriteUInt32BigEndian(b, value); return b; }
+
+        var state = new ChameLab.Crypto.Crypto1State(key);
+        ChameLab.Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt);
+        var nrEnc = nr ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state, nr);
+        var arEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 64) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
+        var atEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 96) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
+        var readCmd = Crc([0x30, 1]);
+        for (var i = 0; i < readCmd.Length; i++) readCmd[i] ^= ChameLab.Crypto.Crypto1.Crypto1Byte(ref state);
+        var block1 = Convert.FromHexString("12222222222000000000000000000000");
+        var readResp = Crc(block1);
+        for (var i = 0; i < readResp.Length; i++) readResp[i] ^= ChameLab.Crypto.Crypto1.Crypto1Byte(ref state);
+
+        Frame(false, Crc([0x93, 0x70, 0x12, 0x34, 0x56, 0x78, 0x08]));
+        Frame(false, Crc([0x60, 0x01]));
+        Frame(true, Word(nt));
+        Frame(false, [.. Word(nrEnc), .. Word(arEnc)]);
+        Frame(true, Word(atEnc));
+        Frame(false, readCmd);
+        Frame(true, readResp);
+
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, TextWriter.Null);
+        await cli.AttachAsync(new ScriptedTransport(r => ScriptedTransport.Reply(r,
+            r.Command == Command.Hf14aSniff ? trace.ToArray() : [])));
+        Assert.Equal(0, await cli.ExecuteAsync("hf 14a sniff --timeout 1000"));
+        var text = output.ToString();
+        Assert.Contains("READ block 1", text);
+        Assert.Contains("12222222222000000000000000000000", text);
+        Assert.Contains("FFFFFFFFFFFF (mfkey64)", text);
+    }
+
 }

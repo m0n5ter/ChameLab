@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using ChameLab.Crypto;
 using ChameLab.Protocol;
 using ChameLab.Localization;
 
@@ -202,51 +203,120 @@ public static class HfSniff
 
     /// <summary>
     /// Names each frame, card answers by the command they answer. Once a MIFARE Classic authentication
-    /// completes, the rest of the session is encrypted and marked so, until the reader starts over with
-    /// REQA / WUPA or authenticates in the clear again.
+    private readonly record struct AuthMatch(uint NtPlain, uint NrPlain, uint ArPlain, uint? AtPlain, Crypto1State? PostAuthState);
+
+    /// <summary>
+    /// Names each frame, card answers by the command they answer. When <paramref name="keys"/> contains the
+    /// authenticating sector key(s), MIFARE Classic Crypto1 authentications and subsequent encrypted traffic
+    /// (including nested authentications) are decrypted in the returned labels while leaving <see cref="HfFrame.Data"/> intact.
     /// </summary>
-    public static List<HfAnnotatedFrame> Annotate(IReadOnlyList<HfFrame> frames)
+    public static List<HfAnnotatedFrame> Annotate(IReadOnlyList<HfFrame> frames) => Annotate(frames, null);
+
+    /// <inheritdoc cref="Annotate(IReadOnlyList{HfFrame})"/>
+    public static List<HfAnnotatedFrame> Annotate(IReadOnlyList<HfFrame> frames, IEnumerable<ulong>? keys)
     {
+        var candidateKeys = NormalizeKeys(keys);
         var result = new List<HfAnnotatedFrame>(frames.Count);
+        uint uid = 0;
         var encrypted = false;
         // 0: none, 1: AUTH sent (card nonce next), 2: card nonce sent (reader's nr || ar next), 3: card's at next.
         var auth = 0;
+        var authNested = false;
+        AuthMatch? authMatch = null;
+        Crypto1State? cipher = null;
+        // 0: none, 1: 16-byte WRITE payload (+CRC) next, 2: 4-byte value operand (+CRC) next.
+        var followUp = 0;
         HfFrame? command = null;
         for (var i = 0; i < frames.Count; i++)
         {
             var f = frames[i];
             var d = f.Data;
+            if (!encrypted && TryGetUidSelect(f, out var selectedUid))
+                uid = selectedUid;
+
             string label;
             var isEncrypted = false;
             if (auth == 1 && !f.IsReader && d.Length == 4)
             {
-                label = string.Format(Strings.Sniff_CardNonce, f.Hex);
+                authMatch = candidateKeys.Length > 0 ? TryMatchNextAuth(frames, i, uid, authNested, candidateKeys) : null;
+                isEncrypted = authNested && authMatch is null;
+                label = authNested && authMatch is { } match
+                    ? string.Format(Strings.Sniff_CardNonce, $"{match.NtPlain:X8}")
+                    : string.Format(Strings.Sniff_CardNonce, f.Hex);
                 auth = 2;
             }
             else if (auth == 2 && f.IsReader && d.Length == 8)
             {
-                label = string.Format(Strings.Sniff_ReaderAnswerEnc, Convert.ToHexString(d, 0, 4), Convert.ToHexString(d, 4, 4));
+                label = authMatch is { } match
+                    ? string.Format(Strings.Sniff_ReaderAnswerDec, $"{match.NrPlain:X8}", $"{match.ArPlain:X8}")
+                    : string.Format(Strings.Sniff_ReaderAnswerEnc, Convert.ToHexString(d, 0, 4), Convert.ToHexString(d, 4, 4));
                 auth = 3;
                 encrypted = true;
+                cipher = null;
+                followUp = 0;
             }
             else if (auth == 3 && !f.IsReader && d.Length == 4)
             {
-                label = string.Format(Strings.Sniff_CardAnswerEnc, f.Hex);
+                if (authMatch is { AtPlain: { } at, PostAuthState: { } nextCipher })
+                {
+                    label = string.Format(Strings.Sniff_CardAnswerDec, $"{at:X8}");
+                    cipher = nextCipher;
+                }
+                else
+                {
+                    label = string.Format(Strings.Sniff_CardAnswerEnc, f.Hex);
+                    cipher = null;
+                }
                 auth = 0;
+                authMatch = null;
+                authNested = false;
             }
             else
             {
                 auth = 0;
-                if (f.IsShort || IsAuth(f)) encrypted = false;
-                if (encrypted)
+                authMatch = null;
+                authNested = false;
+                if (f.IsReader && f.IsShort)
                 {
-                    isEncrypted = true;
-                    label = f.IsReader && d.Length == 4 ? Strings.Sniff_EncryptedCommand : Strings.Sniff_Encrypted;
+                    encrypted = false;
+                    cipher = null;
+                    followUp = 0;
+                    label = ReaderLabel(f);
+                }
+                else if (encrypted && cipher is { } active && TryDecryptFrame(ref active, f, ref followUp, out var decryptedLabel, out var startedNestedAuth, out var halted))
+                {
+                    cipher = halted ? null : active;
+                    if (halted) encrypted = false;
+                    if (startedNestedAuth)
+                    {
+                        auth = 1;
+                        authNested = true;
+                    }
+                    label = decryptedLabel;
                 }
                 else
                 {
-                    label = f.IsReader ? ReaderLabel(f) : CardLabel(f, command);
-                    if (IsAuth(f)) auth = 1;
+                    cipher = null;
+                    followUp = 0;
+                    if (IsAuth(f) || (encrypted && f.IsReader && IsSelect(f) && f.CrcOk == true))
+                    {
+                        encrypted = false;
+                        if (TryGetUidSelect(f, out var resetUid)) uid = resetUid;
+                    }
+                    if (encrypted)
+                    {
+                        isEncrypted = true;
+                        label = f.IsReader && d.Length == 4 ? Strings.Sniff_EncryptedCommand : Strings.Sniff_Encrypted;
+                    }
+                    else
+                    {
+                        label = f.IsReader ? ReaderLabel(f) : CardLabel(f, command);
+                        if (IsAuth(f))
+                        {
+                            auth = 1;
+                            authNested = false;
+                        }
+                    }
                 }
             }
             if (f.IsReader) command = f;
@@ -256,6 +326,151 @@ public static class HfSniff
             result.Add(new HfAnnotatedFrame(i, f, label, isEncrypted) { Gap = gap });
         }
         return result;
+    }
+
+    private static ulong[] NormalizeKeys(IEnumerable<ulong>? keys)
+    {
+        if (keys is null) return [];
+        var unique = new List<ulong>();
+        var seen = new HashSet<ulong>();
+        foreach (var raw in keys)
+        {
+            var masked = raw & 0xFFFF_FFFF_FFFF;
+            if (seen.Add(masked)) unique.Add(masked);
+        }
+        return [.. unique];
+    }
+
+    private static AuthMatch? TryMatchNextAuth(
+        IReadOnlyList<HfFrame> frames, int ntIndex, uint uid, bool nested, ReadOnlySpan<ulong> keys)
+    {
+        if (ntIndex + 1 >= frames.Count || frames[ntIndex + 1] is not { IsReader: true, Data.Length: 8 } nrAr)
+            return null;
+        var ntWire = BinaryPrimitives.ReadUInt32BigEndian(frames[ntIndex].Data);
+        var nrEnc = BinaryPrimitives.ReadUInt32BigEndian(nrAr.Data);
+        var arEnc = BinaryPrimitives.ReadUInt32BigEndian(nrAr.Data.AsSpan(4));
+        uint? atEnc = ntIndex + 2 < frames.Count && frames[ntIndex + 2] is { IsReader: false, Data.Length: 4 } a
+            ? BinaryPrimitives.ReadUInt32BigEndian(a.Data) : null;
+
+        AuthMatch? partial = null;
+        foreach (var key in keys)
+        {
+            var state = new Crypto1State(key);
+            var ntPlain = nested ? ntWire ^ state.Crypto1Word(uid ^ ntWire, isEncrypted: true) : ntWire;
+            if (!nested) state.Crypto1Word(uid ^ ntWire);
+            var nrPlain = nrEnc ^ state.Crypto1Word(nrEnc, isEncrypted: true);
+            var arPlain = arEnc ^ state.Crypto1Word();
+            if (arPlain != Crypto1.PrngSuccessor(ntPlain, 64)) continue;
+            if (atEnc is { } encAt)
+            {
+                var atPlain = encAt ^ state.Crypto1Word();
+                if (atPlain == Crypto1.PrngSuccessor(ntPlain, 96))
+                    return new AuthMatch(ntPlain, nrPlain, arPlain, atPlain, state);
+                if (!nested) partial ??= new AuthMatch(ntPlain, nrPlain, arPlain, null, null);
+                continue;
+            }
+            if (!nested) return new AuthMatch(ntPlain, nrPlain, arPlain, null, null);
+        }
+        return partial;
+    }
+
+    private static bool TryDecryptFrame(
+        ref Crypto1State state, HfFrame f, ref int followUp, out string label, out bool startedNestedAuth, out bool halted)
+    {
+        startedNestedAuth = false;
+        halted = false;
+        label = "";
+        var d = f.Data;
+        if (!f.IsReader && f.Bits == 4 && d.Length >= 1)
+        {
+            byte nib = 0;
+            for (var bit = 0; bit < 4; bit++)
+                nib |= (byte)(((state.Crypto1Bit() ^ (d[0] >> bit)) & 1) << bit);
+            if (nib != 0x0A) followUp = 0;
+            label = nib == 0x0A ? "ACK" : $"NAK {nib:X1}";
+            return true;
+        }
+        if (d.Length == 0 || f.IsShort) return false;
+
+        Span<byte> plain = d.Length <= 64 ? stackalloc byte[d.Length] : new byte[d.Length];
+        for (var i = 0; i < d.Length; i++)
+            plain[i] = (byte)(d[i] ^ state.Crypto1Byte());
+
+        if (!HasValidCrcA(plain)) return false;
+
+        if (!f.IsReader && d.Length == 18)
+        {
+            label = $"{Strings.Sniff_Data16}: {Convert.ToHexString(plain[..16])}";
+            return true;
+        }
+        if (f.IsReader && followUp == 1 && d.Length == 18)
+        {
+            followUp = 0;
+            label = string.Format(Strings.Sniff_WriteData16, Convert.ToHexString(plain[..16]));
+            return true;
+        }
+        if (f.IsReader && followUp == 2 && d.Length == 6)
+        {
+            followUp = 0;
+            var amount = BinaryPrimitives.ReadInt32LittleEndian(plain);
+            label = string.Format(Strings.Sniff_ValueOperand, amount, Convert.ToHexString(plain[..4]));
+            return true;
+        }
+        if (f.IsReader && d.Length == 4)
+        {
+            followUp = 0;
+            switch (plain[0])
+            {
+                case 0x30:
+                    label = $"READ block {plain[1]}";
+                    return true;
+                case 0xA0:
+                    followUp = 1;
+                    label = $"WRITE block {plain[1]}";
+                    return true;
+                case 0xC0:
+                    followUp = 2;
+                    label = $"DECREMENT block {plain[1]}";
+                    return true;
+                case 0xC1:
+                    followUp = 2;
+                    label = $"INCREMENT block {plain[1]}";
+                    return true;
+                case 0xC2:
+                    followUp = 2;
+                    label = $"RESTORE block {plain[1]}";
+                    return true;
+                case 0xB0:
+                    label = $"TRANSFER block {plain[1]}";
+                    return true;
+                case 0x60 or 0x61:
+                    startedNestedAuth = true;
+                    label = $"AUTH key {(plain[0] == 0x60 ? 'A' : 'B')}, block {plain[1]} (sector {MifareClassic.SectorOfBlock(plain[1])})";
+                    return true;
+                case 0x50 when plain[1] == 0x00:
+                    halted = true;
+                    label = "HALT";
+                    return true;
+                default:
+                    label = $"{Strings.Sniff_Command} {plain[0]:X2} {plain[1]:X2}";
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasValidCrcA(ReadOnlySpan<byte> frame) =>
+        frame.Length >= 3 && CrcA(frame[..^2]) == (ushort)(frame[^2] | (frame[^1] << 8));
+
+    private static bool TryGetUidSelect(HfFrame f, out uint uid)
+    {
+        if (f is { IsReader: true, Data: [0x93 or 0x95 or 0x97, 0x70, var u0, var u1, var u2, var u3, ..] } && u0 != 0x88)
+        {
+            uid = (uint)(u0 << 24 | u1 << 16 | u2 << 8 | u3);
+            return true;
+        }
+        uid = 0;
+        return false;
     }
 
     private static bool IsAuth(HfFrame f) =>
@@ -495,8 +710,8 @@ public static class HfSniff
         for (var i = 0; i < frames.Count; i++)
         {
             var f = frames[i];
-            if (f is { IsReader: true, Data: [0x93 or 0x95 or 0x97, 0x70, var u0, var u1, var u2, var u3, ..] } && u0 != 0x88)
-                uid = (uint)(u0 << 24 | u1 << 16 | u2 << 8 | u3);
+            if (TryGetUidSelect(f, out var selectedUid))
+                uid = selectedUid;
             if (!IsAuth(f) || i + 2 >= frames.Count) continue;
             if (frames[i + 1] is not { IsReader: false, Data.Length: 4 } nt
                 || frames[i + 2] is not { IsReader: true, Data.Length: 8 } nrAr) continue;

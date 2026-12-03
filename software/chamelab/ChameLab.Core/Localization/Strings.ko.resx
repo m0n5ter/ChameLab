@@ -2841,6 +2841,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>카드 응답</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>카드 응답: at = {0}(리더기의 키가 수락됨)</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>카드 응답, 암호화됨: at = {0}(리더기의 키가 수락됨)</value>
   </data>
@@ -2858,6 +2861,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>암호화된 명령(또는 nested AUTH)</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>리더기 응답: nr = {0}, ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>리더기 응답, 암호화됨: nr = {0}, ar = {1}</value>
@@ -2919,8 +2925,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>알 수 없는 명령(유효한 CRC 없음)</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>값 {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>버전</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>쓰기 데이터(16바이트): {0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>플래시 읽기 실패</value>

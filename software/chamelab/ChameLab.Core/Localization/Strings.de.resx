@@ -2841,6 +2841,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>Kartenantwort</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>Kartenantwort: at = {0} (der Schlüssel des Lesegeräts wurde akzeptiert)</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>Kartenantwort, verschlüsselt: at = {0} (der Schlüssel des Lesegeräts wurde akzeptiert)</value>
   </data>
@@ -2858,6 +2861,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>Verschlüsselter Befehl (oder verschachteltes AUTH)</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>Antwort des Lesegeräts: nr = {0}, ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>Antwort des Lesegeräts, verschlüsselt: nr = {0}, ar = {1}</value>
@@ -2919,8 +2925,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>Unbekannter Befehl (kein gültiger CRC)</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>Wert {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>Version</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>Schreibdaten (16 Bytes): {0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>Flash-Lesen fehlgeschlagen</value>

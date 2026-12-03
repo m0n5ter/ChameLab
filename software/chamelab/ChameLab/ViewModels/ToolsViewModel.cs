@@ -40,7 +40,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         LoadCommand = ReactiveCommand.CreateFromTask(LoadAsync, idle);
         SaveCommand = ReactiveCommand.CreateFromTask(SaveAsync, hasCapture);
         InitLfLab(cards ?? AppServices.Cards);
-        InitHf(idle);
+        InitHf(idle, dictionaries ?? AppServices.Dictionaries, cards ?? AppServices.Cards);
         InitT55xx(dictionaries ?? AppServices.Dictionaries, idle);
         InitGen4(idle);
         InitConsole();

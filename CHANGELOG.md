@@ -14,6 +14,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: clone full Electra frames to EM4305, add dictionary password checks and keep/set/copy/clear controls in the LF writer and console; firmware v2.4.36-cl verifies LOGIN/write acknowledgements, supports factory Bi-phase tags and zero passwords, and preserves protection by default (issue #7).
  - ChameLab: fix missing card and dictionary tiles in the web app caused by unused SQLite query parameters.
  - Firmware v2.4.36-cl: restore protected/Fudan 7-bit HALT (`50`) probe handling in MIFARE Classic emulation while preserving `HALTED` silence, so protected intercoms do not flag the emulator during polling and nonce collection.
+ - ChameLab: decrypt Crypto1 MIFARE Classic commands, nested authentications, 4-bit ACK/NAK replies, and block/value payloads in HF sniffing (GUI and CLI `hf 14a sniff` / `info` / `auth-trace`) using recovered mfkey64/mfkey32 keys, known UID/card keys, dictionaries, and default keys while keeping raw trace bytes intact.
 
 ## [v1.11.68][2026-12-03] · firmware v2.4.35-cl
 ### Summary

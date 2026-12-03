@@ -3132,6 +3132,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>Ответ карты</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>Ответ карты: at = {0} (ключ считывателя принят)</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>Ответ карты, зашифрован: at = {0} (ключ считывателя принят)</value>
   </data>
@@ -3149,6 +3152,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>Зашифрованная команда (или вложенный AUTH)</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>Ответ считывателя: nr = {0}, ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>Ответ считывателя, зашифрован: nr = {0}, ar = {1}</value>
@@ -3210,8 +3216,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>Неизвестная команда (нет верного CRC)</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>Значение {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>Версия</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>Данные для записи (16 байт): {0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>Ошибка чтения флеш-памяти</value>

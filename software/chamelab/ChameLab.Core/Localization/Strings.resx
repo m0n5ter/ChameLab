@@ -3135,6 +3135,9 @@
   <data name="Sniff_CardAnswer" xml:space="preserve">
     <value>Card answer</value>
   </data>
+  <data name="Sniff_CardAnswerDec" xml:space="preserve">
+    <value>Card answer: at = {0} (the reader's key was accepted)</value>
+  </data>
   <data name="Sniff_CardAnswerEnc" xml:space="preserve">
     <value>Card answer, encrypted: at = {0} (the reader's key was accepted)</value>
   </data>
@@ -3152,6 +3155,9 @@
   </data>
   <data name="Sniff_EncryptedCommand" xml:space="preserve">
     <value>Encrypted command (or nested AUTH)</value>
+  </data>
+  <data name="Sniff_ReaderAnswerDec" xml:space="preserve">
+    <value>Reader answer: nr = {0}, ar = {1}</value>
   </data>
   <data name="Sniff_ReaderAnswerEnc" xml:space="preserve">
     <value>Reader answer, encrypted: nr = {0}, ar = {1}</value>
@@ -3213,8 +3219,14 @@
   <data name="Sniff_UnknownCommand" xml:space="preserve">
     <value>Unknown command (no valid CRC)</value>
   </data>
+  <data name="Sniff_ValueOperand" xml:space="preserve">
+    <value>Value {0} ({1})</value>
+  </data>
   <data name="Sniff_Version" xml:space="preserve">
     <value>Version</value>
+  </data>
+  <data name="Sniff_WriteData16" xml:space="preserve">
+    <value>Write data (16 bytes): {0}</value>
   </data>
   <data name="Status_FlashRead" xml:space="preserve">
     <value>Flash read failed</value>
