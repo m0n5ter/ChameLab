@@ -791,7 +791,6 @@ static void btn_fn_copy_lf(uint8_t slot, tag_specific_type_t type) {
     uint8_t id_buffer[16] = {0x00};
     uint8_t status = STATUS_LF_TAG_NO_FOUND;
     uint8_t *data = NULL;
-    tag_emulation_sense_end();
     switch (type) {
         case TAG_TYPE_HID_PROX:
             status = scan_hidprox(id_buffer, 0);
@@ -860,7 +859,6 @@ static void btn_fn_copy_lf(uint8_t slot, tag_specific_type_t type) {
         NRF_LOG_INFO("No lf tag found");
         offline_status_error();
     }
-    tag_emulation_sense_run();
 }
 
 static void btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
@@ -956,6 +954,8 @@ static void btn_fn_copy_ic_uid(void) {
         NRF_LOG_INFO("Start reader mode to offline copy.")
     }
 
+    // Keep emulation stopped while the reader owns PWM0. tag_mode_enter()
+    // releases the reader before restarting sensing after both copies finish.
     btn_fn_copy_lf(slot_now, tag_types.tag_lf);
     btn_fn_copy_hf(slot_now, tag_types.tag_hf);
 

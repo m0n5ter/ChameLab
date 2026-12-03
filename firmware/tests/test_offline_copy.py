@@ -1,0 +1,42 @@
+"""Check offline copying's radio ownership using the production button handlers.
+
+Usage: python3 firmware/tests/test_offline_copy.py [--check-regression] (requires gcc).
+"""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from test_mifare_recovery import function
+
+
+def main():
+    firmware = Path(__file__).resolve().parents[1]
+    src = firmware / "application/src"
+    source = (src / "app_main.c").read_text(encoding="utf-8")
+    handlers = "\n\n".join(function(source, signature) for signature in [
+        "static void btn_fn_copy_lf(", "static void btn_fn_copy_ic_uid("])
+    with tempfile.TemporaryDirectory(prefix="chamelab-offline-copy-") as directory:
+        temp = Path(directory)
+        generated = temp / "offline_copy_under_test.c"
+        generated.write_text(handlers, encoding="utf-8")
+        binary = temp / "test-offline-copy"
+        build = ["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2",
+                 f"-I{temp}", f"-I{src}", f"-I{src / 'rfid/nfctag'}",
+                 str(firmware / "tests/test_offline_copy.c"), "-o", str(binary)]
+        subprocess.run(build, check=True)
+        subprocess.run([str(binary)], check=True)
+        if "--check-regression" in sys.argv:
+            # Reintroduce the old unconditional restart while PWM0 belongs to the reader.
+            broken = handlers.replace(
+                "\n}\n\nstatic void btn_fn_copy_ic_uid(",
+                "\n    tag_emulation_sense_run();\n}\n\nstatic void btn_fn_copy_ic_uid(")
+            assert broken != handlers
+            generated.write_text(broken, encoding="utf-8")
+            subprocess.run(build, check=True)
+            failed = subprocess.run([str(binary)], capture_output=True)
+            assert failed.returncode != 0 and b"tag_emulation_sense_run" in failed.stderr, failed.stderr
+            print("Regression control: restarting emulation before reader shutdown fails.")
+
+
+if __name__ == "__main__":
+    main()
