@@ -158,10 +158,13 @@ internal static class DesktopUninstall
         using var process = Process.Start(info);
     }
 
-    private static bool IsHelperDirectory(string directory) =>
-        InstalledApplication.SamePath(Path.GetDirectoryName(directory)!, Path.GetTempPath())
-        && Path.GetFileName(directory).StartsWith(HelperPrefix, StringComparison.Ordinal)
-        && Guid.TryParseExact(Path.GetFileName(directory)[HelperPrefix.Length..], "N", out _);
+    private static bool IsHelperDirectory(string directory)
+    {
+        var resolved = InstalledApplication.NormalizePath(directory);
+        return InstalledApplication.SamePath(Path.GetDirectoryName(resolved)!, Path.GetTempPath())
+            && Path.GetFileName(resolved).StartsWith(HelperPrefix, StringComparison.Ordinal)
+            && Guid.TryParseExact(Path.GetFileName(resolved)[HelperPrefix.Length..], "N", out _);
+    }
 
     private static ProcessStartInfo Info(string executable, string[] args)
     {

@@ -23,8 +23,25 @@ internal sealed record InstalledApplication(string Executable, string Format, st
 
     internal static void Refresh() { _loaded = false; _cached = null; }
 
-    internal static bool SamePath(string left, string right) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)).Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+    internal static bool SamePath(string left, string right) => NormalizePath(left).Equals(NormalizePath(right),
         OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    internal static string NormalizePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (OperatingSystem.IsWindows()) return Path.TrimEndingDirectorySeparator(full);
+        // macOS exposes /tmp and /var through /private. Native process paths can use the
+        // resolved spelling while the parent passed the symlink spelling to the helper.
+        var root = Path.GetPathRoot(full)!;
+        var resolved = root;
+        foreach (var part in full[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            resolved = Path.Combine(resolved, part);
+            FileSystemInfo info = Directory.Exists(resolved) ? new DirectoryInfo(resolved) : new FileInfo(resolved);
+            if (info.Exists && info.ResolveLinkTarget(returnFinalTarget: true) is { } target) resolved = target.FullName;
+        }
+        return Path.TrimEndingDirectorySeparator(resolved);
+    }
 
     private static InstalledApplication? Read()
     {

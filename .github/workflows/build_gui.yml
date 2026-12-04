@@ -245,7 +245,8 @@ jobs:
         run: |
           sudo installer -pkg 'native-installers/chamelab-${{ matrix.rid }}.pkg' -target /
           test -x /Applications/ChameLab.app/Contents/MacOS/ChameLab
-          sudo /Applications/ChameLab.app/Contents/MacOS/ChameLab --uninstall --silent --remove-data
+          # /tmp is an alias of /private/tmp on macOS; exercise helper path normalization.
+          sudo env TMPDIR=/tmp/ /Applications/ChameLab.app/Contents/MacOS/ChameLab --uninstall --silent --remove-data
           for attempt in {1..120}; do
             [[ ! -e /Applications/ChameLab.app ]] && break
             sleep 0.5
