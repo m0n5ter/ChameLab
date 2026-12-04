@@ -9,14 +9,21 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: always create the Windows desktop shortcut during installation and remove it during uninstall.
- - ChameLab: consolidate setup state in installation.json, add a custom uninstall wizard that asks whether to remove personal data, and identify m0n5ter as the developer in desktop package and file metadata.
- - Firmware v2.4.37-cl: fix a reset on long button A presses (offline card copying) caused by restarting LF emulation while the reader still owns PWM0; restore emulation only after both scans and reader shutdown.
+## [v1.12.69][2026-12-04] · firmware v2.4.37-cl
+### Summary
+ - ChameLab: **Desktop installers and auto-updates** — one Windows EXE to run or install, themed setup, custom uninstall and desktop shortcuts
+ - ChameLab: **RFID tools** — full Electra cloning to EM4305, password controls and Crypto1 decryption in HF sniffing
+ - Firmware v2.4.37-cl: **Copying and reader fixes** — fix offline-copy resets and restore protected/Fudan reader compatibility
+
+### Details
  - ChameLab: ship one universal Windows EXE that runs without installation or installs/updates ChameLab, plus macOS DMG/PKG and Linux RUN/DEB/RPM. The fixed-window Welcome → Installing → Ready wizard includes three gradient background lights that drift and smoothly change size, the animated logo, app/firmware versions, a brief project introduction, community links (including Google Play) and inline Boosty/Patreon links, follows installed language preferences or the system language, and shows Ready once per version in portable mode. Installed copies download verified updates and run the native installer automatically, preserving user data; Windows registers uninstall commands.
+ - ChameLab: consolidate setup state in installation.json, add a custom uninstall wizard that asks whether to remove personal data, and identify m0n5ter as the developer in desktop package and file metadata.
+ - ChameLab: always create the Windows desktop shortcut during installation and remove it during uninstall.
  - ChameLab: clone full Electra frames to EM4305, add dictionary password checks and keep/set/copy/clear controls in the LF writer and console; firmware v2.4.36-cl verifies LOGIN/write acknowledgements, supports factory Bi-phase tags and zero passwords, and preserves protection by default (issue #7).
+ - ChameLab: decrypt Crypto1 MIFARE Classic commands, nested authentications, 4-bit ACK/NAK replies, and block/value payloads in HF sniffing (GUI and CLI `hf 14a sniff` / `info` / `auth-trace`) using recovered mfkey64/mfkey32 keys, known UID/card keys, dictionaries, and default keys while keeping raw trace bytes intact.
  - ChameLab: fix missing card and dictionary tiles in the web app caused by unused SQLite query parameters.
  - Firmware v2.4.36-cl: restore protected/Fudan 7-bit HALT (`50`) probe handling in MIFARE Classic emulation while preserving `HALTED` silence, so protected intercoms do not flag the emulator during polling and nonce collection.
- - ChameLab: decrypt Crypto1 MIFARE Classic commands, nested authentications, 4-bit ACK/NAK replies, and block/value payloads in HF sniffing (GUI and CLI `hf 14a sniff` / `info` / `auth-trace`) using recovered mfkey64/mfkey32 keys, known UID/card keys, dictionaries, and default keys while keeping raw trace bytes intact.
+ - Firmware v2.4.37-cl: fix a reset on long button A presses (offline card copying) caused by restarting LF emulation while the reader still owns PWM0; restore emulation only after both scans and reader shutdown.
 
 ## [v1.11.68][2026-12-03] · firmware v2.4.35-cl
 ### Summary
