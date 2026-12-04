@@ -18,14 +18,12 @@ namespace ChameLab.Desktop;
 internal sealed record SetupRequest(bool Apply = false, bool Complete = false, bool Preview = false,
     string? Package = null, string? Hash = null, int ParentId = 0, long ParentStarted = 0,
     string? Target = null, string? Ready = null, string? Version = null,
-    AppInstallerAsset? Download = null, bool InstallingPreview = false, bool Portable = false);
+    AppInstallerAsset? Download = null, bool InstallingPreview = false, bool Portable = false, bool Uninstall = false);
 
 internal static class DesktopSetup
 {
-    internal const string Marker = ".chamelab-installation";
     private const string ResourcesPrefix = "ChameLab.Setup.";
-    private const string AcceptedKey = "portableLaunchAccepted";
-    private const string PortableReadyKey = "portable-ready-version";
+    internal static InstallationStateStore State { get; } = new(AppServices.Store);
     private static bool _updating;
     private static bool _inheritInstalledLanguage;
     internal static SetupRequest Request { get; private set; } = new();
@@ -34,7 +32,7 @@ internal static class DesktopSetup
         ?.InformationalVersion?.Split('+')[0] ?? AppUpdateService.CurrentVersion;
     internal static string FirmwareVersion => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(a => a.Key == "ChameLabFirmwareVersion")?.Value ?? "—";
-    internal static bool PortableReadySeen => AppServices.Store.Read(PortableReadyKey) == ApplicationVersion;
+    internal static bool PortableReadySeen => State.Read().PortableReadyVersion == ApplicationVersion;
 
     internal static void InitializeLanguage()
     {
@@ -56,18 +54,18 @@ internal static class DesktopSetup
         }
     }
 
-    internal static string? InstalledFormat
-    {
-        get
-        {
-            try { return File.ReadAllLines(MarkerPath(AppContext.BaseDirectory)).FirstOrDefault()?.Trim(); }
-            catch (IOException) { return null; }
-            catch (UnauthorizedAccessException) { return null; }
-        }
-    }
+    internal static string? InstalledFormat => InstalledApplication.Find() is { } installed
+        && InstalledApplication.SamePath(installed.Executable, Environment.ProcessPath!) ? installed.Format : null;
 
     internal static bool Configure(string[] args)
     {
+        if (args is ["--chamelab-uninstall", var uninstallPlan])
+        {
+            DesktopUninstall.Initialize(uninstallPlan);
+            Request = new(Uninstall: true, Version: InstalledApplication.Find()?.Version);
+            return true;
+        }
+        if (args.Contains("--setup-preview-uninstall")) { Request = new(Preview: true, Uninstall: true); return true; }
         if (args is ["--chamelab-update-plan", var plan])
         {
             using var document = JsonDocument.Parse(File.ReadAllText(plan));
@@ -95,10 +93,12 @@ internal static class DesktopSetup
         if (args.Contains("--setup-preview-installing")) { Request = new(Preview: true, InstallingPreview: true); return true; }
         if (args.Contains("--setup-preview")) { Request = new(Preview: true); return true; }
         if (args.Contains("--setup")) return true;
+        State.EnsureCreated();
         if (args.Contains("--run-portable") || args.Contains(Autostart.BackgroundArgument)) return false;
+        var state = State.Read();
         if (HasPackages)
         {
-            if (!ExistingInstallation && AppSettings.Get(AcceptedKey)?.ToString() == "true")
+            if (!ExistingInstallation && state.PortableLaunchAccepted)
             {
                 if (PortableReadySeen) return false;
                 Request = new(Complete: true, Portable: true);
@@ -108,14 +108,15 @@ internal static class DesktopSetup
         if (InstalledFormat is not null)
         {
             // Native package-manager installations show the same completion page on first launch.
-            if (AppServices.Store.Read("setup-completed-version") != AppUpdateService.CurrentVersion)
+            RememberInstallation();
+            if (state.InstalledReadyVersion != ApplicationVersion)
             { Request = new(Complete: true); return true; }
             return false;
         }
 #if DEBUG
         return false;
 #else
-        return AppUpdateService.IsSupported && AppSettings.Get(AcceptedKey)?.ToString() != "true";
+        return AppUpdateService.IsSupported && !state.PortableLaunchAccepted;
 #endif
     }
 
@@ -124,34 +125,21 @@ internal static class DesktopSetup
         get
         {
             if (Request.Target is { } target) return target;
-            if (InstalledFormat is not null) return Environment.ProcessPath!;
+            if (InstalledApplication.Find() is { } installed) return installed.Executable;
             if (OperatingSystem.IsWindows())
             {
-                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1");
-                var directory = key?.GetValue("InstallLocation") as string;
-                return Path.Combine(directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ChameLab"), "ChameLab.exe");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ChameLab", "ChameLab.exe");
             }
             return OperatingSystem.IsMacOS() ? "/Applications/ChameLab.app/Contents/MacOS/ChameLab" : "/opt/chamelab/ChameLab";
         }
     }
 
-    private static string MarkerPath(string executableDirectory) => OperatingSystem.IsMacOS()
-        ? Path.GetFullPath(Path.Combine(executableDirectory, "..", "Resources", Marker))
-        : Path.Combine(executableDirectory, Marker);
+    internal static bool ExistingInstallation => InstalledApplication.Find() is not null;
 
-    internal static bool ExistingInstallation => File.Exists(TargetExecutable)
-        && File.Exists(MarkerPath(Path.GetDirectoryName(TargetExecutable)!));
-
-    internal static string? InstalledVersion()
-    {
-        try { return File.ReadAllLines(MarkerPath(Path.GetDirectoryName(TargetExecutable)!)).Skip(1).FirstOrDefault()?.Trim(); }
-        catch (IOException) { return null; }
-        catch (UnauthorizedAccessException) { return null; }
-    }
+    internal static string? InstalledVersion() => InstalledApplication.Find()?.Version;
 
     internal static string NativeExtension => OperatingSystem.IsWindows() ? ".exe" : OperatingSystem.IsMacOS() ? ".pkg"
-        : InstalledFormat == "rpm" || InstalledFormat is null && !File.Exists("/usr/bin/apt-get") ? ".rpm" : ".deb";
+        : InstalledApplication.Find()?.Format == "rpm" || InstalledApplication.Find() is null && !File.Exists("/usr/bin/apt-get") ? ".rpm" : ".deb";
 
     internal static string Rid => OperatingSystem.IsWindows() ? "win-x64" : OperatingSystem.IsMacOS()
         ? RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "osx-arm64" : "osx-x64" : "linux-x64";
@@ -316,6 +304,7 @@ internal static class DesktopSetup
         var detail = await error;
         if (process.ExitCode == 3010) throw new IOException(Strings.Setup_RestartRequired);
         if (process.ExitCode != 0) throw new IOException(string.IsNullOrWhiteSpace(detail) ? $"{process.ExitCode}" : detail.Trim());
+        InstalledApplication.Refresh();
         if (!File.Exists(TargetExecutable)) throw new IOException(Strings.Setup_StartFailed);
     }
 
@@ -324,25 +313,35 @@ internal static class DesktopSetup
         if (Request.Preview) return;
         SaveInitialTheme();
         if (!_inheritInstalledLanguage) AppSettings.Set("language", "");
-        AppServices.Store.Write("setup-completed-version", Request.Version ?? AppUpdateService.CurrentVersion);
+        RememberInstallation();
+        State.Update(state => state with { InstalledReadyVersion = Request.Version ?? ApplicationVersion });
     }
     internal static void RememberPortableReady()
     {
         if (Request.Preview) return;
         SaveInitialTheme();
-        AppSettings.Set(AcceptedKey, true);
-        AppServices.Store.Write(PortableReadyKey, ApplicationVersion);
+        State.Update(state => state with { PortableLaunchAccepted = true, PortableReadyVersion = ApplicationVersion });
     }
     internal static void RunPortable()
     {
         SaveInitialTheme();
-        AppSettings.Set(AcceptedKey, true);
+        State.Update(state => state with { PortableLaunchAccepted = true });
         Start(Environment.ProcessPath!, ["--run-portable"]);
     }
     internal static void OpenInstalled() => Start(TargetExecutable, ["--run-portable"]);
     internal static void OpenWizard()
     {
         using var process = Start(Environment.ProcessPath!, ["--setup"]);
+    }
+    private static void RememberInstallation()
+    {
+        if (InstalledApplication.Find() is not { } installed) return;
+        var state = State.Read();
+        if (state.InstalledExecutable == installed.Executable && state.InstalledVersion == installed.Version && state.PackageFormat == installed.Format) return;
+        State.Update(value => value with
+        {
+            InstalledExecutable = installed.Executable, InstalledVersion = installed.Version, PackageFormat = installed.Format,
+        });
     }
     private static void SaveInitialTheme()
     {

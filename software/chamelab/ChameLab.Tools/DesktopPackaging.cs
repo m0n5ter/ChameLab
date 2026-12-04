@@ -41,7 +41,6 @@ internal static partial class DesktopPackaging
                 Directory.CreateDirectory(packages);
                 await Mac(root, rid, version, match, payload, packages, stage);
                 var app = Path.Combine(stage, "root/ChameLab.app");
-                File.Delete(Path.Combine(app, "Contents/Resources/.chamelab-installation"));
                 var info = Path.Combine(app, "Contents/Info.plist");
                 File.WriteAllText(info, File.ReadAllText(info).Replace("<string>" + BundleId + "</string>", "<string>" + BundleId + ".setup</string>"));
                 await Program.Run("codesign", ["--force", "--sign", "-", "--timestamp=none", app]);
@@ -84,8 +83,6 @@ internal static partial class DesktopPackaging
 
     private static async Task Windows(string root, string version, string numeric, string source, string output, string stage)
     {
-        var marker = Path.Combine(stage, "installed");
-        Write(marker, "windows\n" + version);
         var compiler = Environment.GetEnvironmentVariable("ISCC_PATH");
         if (string.IsNullOrEmpty(compiler))
         {
@@ -95,7 +92,6 @@ internal static partial class DesktopPackaging
         Console.WriteLine(await Program.Run(compiler,
             ["/Qp", "/DAppVersion=" + version, "/DNumericVersion=" + numeric,
              "/DRepoRoot=" + root, "/DPublishDir=" + source, "/DOutputDir=" + output,
-             "/DInstallMarker=" + marker,
              Path.Combine(root, "software/chamelab/ChameLab.Desktop/Packaging/windows.iss")]));
     }
 
@@ -108,8 +104,6 @@ internal static partial class DesktopPackaging
         CopyTree(source, binaries);
         var resources = Path.Combine(contents, "Resources");
         Directory.CreateDirectory(resources);
-        // Contents/MacOS is reserved for signed code; installation metadata is a resource.
-        Write(Path.Combine(resources, ".chamelab-installation"), "pkg\n" + version);
         File.Copy(Path.Combine(root, "LICENSE"), Path.Combine(resources, "LICENSE"));
         var iconset = Path.Combine(stage, "ChameLab.iconset");
         Directory.CreateDirectory(iconset);
@@ -138,6 +132,7 @@ internal static partial class DesktopPackaging
               <key>ChameLabVersion</key><string>{{version}}</string>
               <key>LSMinimumSystemVersion</key><string>15.0</string>
               <key>NSHighResolutionCapable</key><true/>
+              <key>NSHumanReadableCopyright</key><string>Copyright © m0n5ter</string>
             </dict></plist>
             """);
         await Program.Run("chmod", ["755", Path.Combine(binaries, "ChameLab")]);
@@ -192,7 +187,6 @@ internal static partial class DesktopPackaging
         var payload = Path.Combine(stage, "root");
         var binaries = Path.Combine(payload, "opt/chamelab");
         CopyTree(source, binaries);
-        Write(Path.Combine(binaries, ".chamelab-installation"), "deb\n" + version);
         await Program.Run("chmod", ["755", Path.Combine(binaries, "ChameLab")]);
         Write(Path.Combine(payload, "usr/share/applications/io.github.m0n5ter.chamelab.desktop"), """
             [Desktop Entry]
@@ -205,6 +199,11 @@ internal static partial class DesktopPackaging
             Terminal=false
             Categories=Utility;Electronics;
             StartupWMClass=ChameLab
+            Actions=Uninstall;
+
+            [Desktop Action Uninstall]
+            Name=Uninstall ChameLab
+            Exec=/opt/chamelab/ChameLab --uninstall
             """);
         Copy(root, "website/chamelab-mark.svg", payload, "usr/share/icons/hicolor/scalable/apps/io.github.m0n5ter.chamelab.svg");
         Copy(root, "LICENSE", payload, "usr/share/doc/chamelab/copyright");
@@ -235,7 +234,7 @@ internal static partial class DesktopPackaging
             Section: utils
             Priority: optional
             Architecture: amd64
-            Maintainer: ChameLab <chamelab@users.noreply.github.com>
+            Maintainer: m0n5ter <chamelab@users.noreply.github.com>
             Homepage: https://m0n5ter.github.io/ChameLab/
             Depends: libc6 (>= {{glibc}}), libgcc-s1, libstdc++6, zlib1g, libssl3t64 | libssl3, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libfontconfig1, libx11-6, libice6, libsm6, libxcb1, libxext6, libxrender1, libxrandr2, libxi6, libxcursor1, libglib2.0-0t64 | libglib2.0-0, libudev1, pkexec
             Description: ChameleonUltra and ChameleonLite RFID/NFC tools
@@ -250,7 +249,6 @@ internal static partial class DesktopPackaging
         await Program.Run("dpkg-deb", ["--build", "--root-owner-group", deb, debFile]);
         Console.WriteLine(await Program.Run("dpkg-deb", ["--info", debFile]));
         var rpm = Path.Combine(stage, "rpm");
-        Write(Path.Combine(binaries, ".chamelab-installation"), "rpm\n" + version);
         foreach (var directory in new[] { "BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS" })
             Directory.CreateDirectory(Path.Combine(rpm, directory));
         var spec = Path.Combine(rpm, "SPECS/chamelab.spec");
@@ -264,6 +262,8 @@ internal static partial class DesktopPackaging
             Release: 1
             Summary: ChameleonUltra and ChameleonLite RFID/NFC tools
             License: GPL-3.0-or-later
+            Vendor: m0n5ter
+            Packager: m0n5ter
             URL: https://m0n5ter.github.io/ChameLab/
             BuildArch: x86_64
             AutoProv: no

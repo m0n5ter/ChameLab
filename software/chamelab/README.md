@@ -42,8 +42,10 @@ The common Avalonia wizard (`SetupApplication`, `SetupWindow`, `DesktopSetup`) k
 fixed-size window for Welcome → Installing → Ready, reuses the clickable animated logo,
 and shows the app/firmware versions. It uses the installed copy's language, or the system
 language when there is no installation. Theme/accent preferences use system theme fallback.
-The portable Ready page is recorded separately for each app version. Packages write a per-install
-`.chamelab-installation` marker; portable mode has none. Installed copies download the
+The portable Ready page is recorded separately for each app version. All persistent setup
+flags are in the user data directory’s `installation.json`, with automatic migration of older
+flags. Installation detection uses Windows registration, the macOS bundle, or the Linux package
+database; no per-install marker is needed. Installed copies download the
 exact platform/version asset from `version.json`, require its GitHub SHA-256 digest, and
 check its length/hash before execution. A helper acknowledges startup before the old
 app exits and waits for the old process before invoking the native package manager.
@@ -52,11 +54,16 @@ download; the old app closes only after a verified package is ready. On Windows 
 universal EXE exports its backend using `--extract-setup-package` without opening another
 window. Native package transactions are never killed midway.
 
-Stable and dev builds update the same installation. User data is preserved on uninstall.
+Stable and dev builds update the same installation. The custom uninstall wizard uses the same
+theme, language and animated background. It asks whether to keep personal data (the default)
+or delete cards, dictionaries, settings and sync data. App files, shortcuts, autostart entries,
+registration and caches are removed in both cases. `--uninstall --silent` keeps personal data;
+adding `--remove-data` explicitly opts into deleting it. A private temporary helper lets the
+uninstaller delete the executable and native cache without leaving loaded-file locks.
 CI verifies embedded payload hashes, Windows install/reinstall/uninstall, Linux desktop
-integration and macOS bundle signatures. `--setup-preview` opens the wizard without
+integration, macOS bundle signatures, custom uninstall and developer metadata (`m0n5ter`). `--setup-preview` opens the wizard without
 installing anything; its Install/Just run buttons preview page transitions. The VS profiles
-also include `--setup-preview-installing` and `--setup-preview-complete` for individual
+also include `--setup-preview-installing`, `--setup-preview-complete` and `--setup-preview-uninstall` for individual
 pages. `--run-portable` starts the app directly. Windows installs register normal and silent
 uninstall commands under the current user's Installed apps entry. Signing with publisher
 certificates and Apple notarization are not configured.

@@ -4954,4 +4954,40 @@ B - インポート</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>{0}または{1}でご支援ください</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>アンインストール</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>ChameLabのアンインストール</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>このコンピューターからChameLabを削除します。個人データを保持するかどうかを選択してください。</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>保存済みのカード、辞書、設定、同期データも削除する</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>これらのデータは完全に削除されます。</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>ChameLabをアンインストール中…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>ChameLabを削除しました</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>保存済みのカード、辞書、設定は保持されました。</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>アプリとChameLabのすべてのユーザーデータを削除しました。</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>アンインストールに失敗しました: {0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>このコンピューターにChameLabはインストールされていません。</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>再試行</value>
+  </data>
 </root>

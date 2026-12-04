@@ -168,24 +168,69 @@ jobs:
         if: matrix.rid == 'win-x64'
         shell: pwsh
         run: |
-          $installDir = Join-Path $env:RUNNER_TEMP 'ChameLab install check'
+          $installDir = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'ChameLab install check/ChameLab'))
+          $dataDir = Join-Path $env:LOCALAPPDATA 'ChameLab'
+          $installedExe = Join-Path $installDir 'ChameLab.exe'
+          $registryKey = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1'
+          $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'ChameLab'
+          $desktopShortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'ChameLab.lnk'
           $setup = (Resolve-Path native-installers/chamelab-win-x64-setup.exe).Path
-          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$installDir`"")
+          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon', "/DIR=`"$installDir`"")
+          foreach ($file in @('publish/ChameLab.exe', 'setup-publish/ChameLab.Desktop.exe', $setup)) {
+            if ([Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $file).Path).CompanyName.Trim() -ne 'm0n5ter') {
+              throw "Incorrect developer in file properties: $file"
+            }
+          }
           1..2 | ForEach-Object {
             $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru -WindowStyle Hidden
             if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
             if ((Get-FileHash "$installDir/ChameLab.exe").Hash -ne (Get-FileHash publish/ChameLab.exe).Hash) {
               throw 'Installed executable differs from the portable payload'
             }
-            if ((Get-Content "$installDir/.chamelab-installation")[0].Trim() -ne 'windows') { throw 'Missing installation marker' }
-            $registration = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1'
-            if ($registration.DisplayName -ne 'ChameLab' -or !$registration.UninstallString -or !$registration.QuietUninstallString) {
+            if (Test-Path "$installDir/.chamelab-installation") { throw 'Legacy installation marker was not removed' }
+            $registration = Get-ItemProperty $registryKey
+            if ($registration.DisplayName -ne 'ChameLab' -or $registration.Publisher -ne 'm0n5ter' -or
+                $registration.UninstallString -notlike '*--uninstall' -or $registration.QuietUninstallString -notlike '*--uninstall --silent' -or
+                !(Test-Path $registration.ChameLabNativeUninstaller)) {
               throw 'Missing Windows uninstall registration'
             }
           }
-          $process = Start-Process -FilePath "$installDir/unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode -ne 0) { throw "Uninstall exited with $($process.ExitCode)" }
-          if (Test-Path "$installDir/ChameLab.exe") { throw 'Uninstall left the executable behind' }
+          foreach ($deleteUserData in @($false, $true)) {
+            if ($deleteUserData) {
+              $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru -WindowStyle Hidden
+              if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+            }
+            New-Item -ItemType Directory -Force -Path "$dataDir/native", "$dataDir/installer-cache" | Out-Null
+            Set-Content -LiteralPath "$dataDir/personal-data.fixture" -Value 'keep unless explicitly selected'
+            Set-Content -LiteralPath "$dataDir/native/cache.fixture" -Value 'cache'
+            Set-Content -LiteralPath "$installDir/leftover.fixture" -Value 'generated app file'
+            New-Item -Path 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -Force | Out-Null
+            Set-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -Name ChameLab -Value "`"$installedExe`" --background"
+            $uninstallArgs = @('--uninstall', '--silent')
+            if ($deleteUserData) { $uninstallArgs += '--remove-data' }
+            $process = Start-Process -FilePath "$installDir/ChameLab.exe" -ArgumentList $uninstallArgs -Wait -PassThru -WindowStyle Hidden
+            if ($process.ExitCode -ne 0) { throw "Uninstall launcher exited with $($process.ExitCode)" }
+            $deadline = [DateTime]::UtcNow.AddSeconds(90)
+            do {
+              $dataComplete = if ($deleteUserData) { !(Test-Path $dataDir) } else { Test-Path "$dataDir/installation.json" }
+              $complete = !(Test-Path $installDir) -and !(Test-Path $registryKey) -and $dataComplete
+              if (!$complete) { Start-Sleep -Milliseconds 250 }
+            } while (!$complete -and [DateTime]::UtcNow -lt $deadline)
+            if (!$complete) { throw 'Custom uninstall did not finish cleaning the app and registration' }
+            if ((Test-Path $startMenu) -or (Test-Path $desktopShortcut) -or (Test-Path "$dataDir/native") -or (Test-Path "$dataDir/installer-cache")) {
+              throw 'Uninstall left shortcuts or caches behind'
+            }
+            if ((Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -ErrorAction SilentlyContinue).ChameLab) {
+              throw 'Uninstall left autostart registration behind'
+            }
+            if (!$deleteUserData -and !(Test-Path "$dataDir/personal-data.fixture")) { throw 'Uninstall deleted data without consent' }
+            $deadline = [DateTime]::UtcNow.AddSeconds(30)
+            do {
+              $helpers = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Directory -Filter 'ChameLab-uninstall-*')
+              if ($helpers.Count) { Start-Sleep -Milliseconds 250 }
+            } while ($helpers.Count -and [DateTime]::UtcNow -lt $deadline)
+            if ($helpers.Count) { throw 'Uninstaller left its temporary helper behind' }
+          }
       - name: Verify Linux desktop integration
         if: matrix.rid == 'linux-x64'
         run: |
@@ -194,6 +239,37 @@ jobs:
           cmp publish/ChameLab "$RUNNER_TEMP/chamelab-deb/opt/chamelab/ChameLab"
           test -x "$RUNNER_TEMP/chamelab-deb/opt/chamelab/ChameLab"
           rpm -qpl installers/chamelab-linux-x64.rpm
+      - name: Verify macOS install and custom uninstall
+        if: startsWith(matrix.rid, 'osx-')
+        shell: bash
+        run: |
+          sudo installer -pkg 'native-installers/chamelab-${{ matrix.rid }}.pkg' -target /
+          test -x /Applications/ChameLab.app/Contents/MacOS/ChameLab
+          sudo /Applications/ChameLab.app/Contents/MacOS/ChameLab --uninstall --silent --remove-data
+          for attempt in {1..120}; do
+            [[ ! -e /Applications/ChameLab.app ]] && break
+            sleep 0.5
+          done
+          test ! -e /Applications/ChameLab.app
+          if pkgutil --pkg-info io.github.m0n5ter.chamelab; then
+            echo 'Package receipt survived uninstall' >&2
+            exit 1
+          fi
+      - name: Verify Linux install and custom uninstall
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          sudo apt-get install --yes ./installers/chamelab-linux-x64.deb
+          sudo env XDG_DATA_HOME="$RUNNER_TEMP/chamelab-removal-data" XDG_CACHE_HOME="$RUNNER_TEMP/chamelab-removal-cache" \
+            /opt/chamelab/ChameLab --uninstall --silent --remove-data
+          for attempt in {1..120}; do
+            [[ ! -e /opt/chamelab ]] && break
+            sleep 0.5
+          done
+          test ! -e /opt/chamelab
+          test ! -e /usr/share/applications/io.github.m0n5ter.chamelab.desktop
+          test ! -e /usr/lib/udev/rules.d/70-chamelab.rules
+          test ! -e "$RUNNER_TEMP/chamelab-removal-data/ChameLab"
       - name: Upload release artifacts
         uses: actions/upload-artifact@v7
         with:

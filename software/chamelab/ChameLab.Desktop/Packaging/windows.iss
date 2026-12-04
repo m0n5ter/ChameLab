@@ -4,7 +4,9 @@ AppId={{5BF0772A-C8A2-4B65-ABE8-D796F173585B}
 AppName=ChameLab
 AppVersion={#AppVersion}
 VersionInfoVersion={#NumericVersion}
-AppPublisher=ChameLab
+AppPublisher=m0n5ter
+VersionInfoCompany=m0n5ter
+VersionInfoCopyright=Copyright © m0n5ter
 AppPublisherURL=https://m0n5ter.github.io/ChameLab/
 DefaultDirName={localappdata}\Programs\ChameLab
 DefaultGroupName=ChameLab
@@ -40,11 +42,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#InstallMarker}"; DestDir: "{app}"; DestName: ".chamelab-installation"; Flags: ignoreversion
+
+[InstallDelete]
+Type: files; Name: "{app}\.chamelab-installation"
 
 [Icons]
 Name: "{group}\ChameLab"; Filename: "{app}\ChameLab.exe"
-Name: "{group}\{cm:UninstallProgram,ChameLab}"; Filename: "{uninstallexe}"
+Name: "{group}\{cm:UninstallProgram,ChameLab}"; Filename: "{app}\ChameLab.exe"; Parameters: "--uninstall"
 Name: "{autodesktop}\ChameLab"; Filename: "{app}\ChameLab.exe"; Tasks: desktopicon
 
 [Run]
@@ -52,6 +56,32 @@ Filename: "{app}\ChameLab.exe"; Description: "{cm:LaunchProgram,ChameLab}"; Flag
 
 ; Remove only our autostart value, and only when it points to this installation.
 [Code]
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Key: String;
+begin
+  if CurStep = ssPostInstall then begin
+    Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1';
+    RegWriteStringValue(HKCU, Key, 'ChameLabNativeUninstaller', ExpandConstant('{uninstallexe}'));
+    RegWriteStringValue(HKCU, Key, 'UninstallString', '"' + ExpandConstant('{app}\ChameLab.exe') + '" --uninstall');
+    RegWriteStringValue(HKCU, Key, 'QuietUninstallString', '"' + ExpandConstant('{app}\ChameLab.exe') + '" --uninstall --silent');
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+var
+  Parameters: String;
+  ResultCode: Integer;
+begin
+  Result := True;
+  if ExpandConstant('{param:CHAMELAB_NATIVE|0}') = '1' then Exit;
+  if not FileExists(ExpandConstant('{app}\ChameLab.exe')) then Exit;
+  Parameters := '--uninstall';
+  if UninstallSilent then Parameters := Parameters + ' --silent';
+  Exec(ExpandConstant('{app}\ChameLab.exe'), Parameters, '', SW_HIDE, ewNoWait, ResultCode);
+  Result := False;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Command: String;

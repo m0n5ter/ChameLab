@@ -4954,4 +4954,40 @@ B - 导入</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>在 {0} 或 {1} 上支持我们</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>卸载</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>卸载 ChameLab</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>从此计算机移除 ChameLab。请选择是否保留个人数据。</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>同时删除保存的卡片、字典、设置和同步数据</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>这些数据将被永久删除。</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>正在卸载 ChameLab…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>ChameLab 已移除</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>已保留您保存的卡片、字典和设置。</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>已移除应用及所有 ChameLab 用户数据。</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>卸载失败：{0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>此计算机尚未安装 ChameLab。</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>重试</value>
+  </data>
 </root>

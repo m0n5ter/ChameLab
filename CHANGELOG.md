@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: consolidate setup state in installation.json, add a custom uninstall wizard that asks whether to remove personal data, and identify m0n5ter as the developer in desktop package and file metadata.
  - Firmware v2.4.37-cl: fix a reset on long button A presses (offline card copying) caused by restarting LF emulation while the reader still owns PWM0; restore emulation only after both scans and reader shutdown.
  - ChameLab: ship one universal Windows EXE that runs without installation or installs/updates ChameLab, plus macOS DMG/PKG and Linux RUN/DEB/RPM. The fixed-window Welcome → Installing → Ready wizard includes three gradient background lights that drift and smoothly change size, the animated logo, app/firmware versions, a brief project introduction, community links (including Google Play) and inline Boosty/Patreon links, follows installed language preferences or the system language, and shows Ready once per version in portable mode. Installed copies download verified updates and run the native installer automatically, preserving user data; Windows registers uninstall commands.
  - ChameLab: clone full Electra frames to EM4305, add dictionary password checks and keep/set/copy/clear controls in the LF writer and console; firmware v2.4.36-cl verifies LOGIN/write acknowledgements, supports factory Bi-phase tags and zero passwords, and preserves protection by default (issue #7).

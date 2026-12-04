@@ -4971,4 +4971,40 @@ B - imported</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>Support us on {0} or {1}</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>Uninstall</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>Uninstall ChameLab</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>Remove ChameLab from this computer. Choose whether to keep your personal data.</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>Also delete saved cards, dictionaries, settings and sync data</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>These data will be permanently deleted.</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>Uninstalling ChameLab…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>ChameLab has been removed</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>Your saved cards, dictionaries and settings were kept.</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>The application and all ChameLab user data were removed.</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>Uninstall failed: {0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>ChameLab is not installed on this computer.</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>Try again</value>
+  </data>
 </root>

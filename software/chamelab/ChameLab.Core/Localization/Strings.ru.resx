@@ -4968,4 +4968,40 @@ B - импортируемый объект</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>Поддержите нас на {0} или {1}</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>Удаление ChameLab</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>Удаление ChameLab с этого компьютера. Выберите, сохранять ли личные данные.</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>Также удалить сохранённые карты, словари, настройки и данные синхронизации</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>Эти данные будут удалены безвозвратно.</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>Удаление ChameLab…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>ChameLab удалён</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>Ваши сохранённые карты, словари и настройки сохранены.</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>Приложение и все пользовательские данные ChameLab удалены.</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>Не удалось удалить приложение: {0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>ChameLab не установлен на этом компьютере.</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>Повторить</value>
+  </data>
 </root>

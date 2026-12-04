@@ -77,11 +77,14 @@ firmware versions, and includes the app's animated logo. After choosing **Just r
 the Ready page appears once per app version; later launches open the app directly until
 the version changes. Portable users can reopen the wizard with **Install** in Settings.
 An installed copy's chosen language is reused, otherwise the wizard
-follows the system language. Windows installations include an Installed apps uninstall entry.
+follows the system language. Persistent setup flags are consolidated in `installation.json`
+in the user data directory. Windows installations list `m0n5ter` as the publisher.
 
 Installed copies download and verify the installer when **Update** is clicked, close
 ChameLab and install the update. Cards, dictionaries and settings stay in the existing
-user data directory, also when the app is uninstalled. Portable mode keeps the manual
+user data directory. The custom uninstaller asks whether to keep personal data or also
+delete cards, dictionaries, settings and sync data. It is available from Settings and
+Windows Installed apps; Linux also has an Uninstall desktop action. Portable mode keeps the manual
 download flow and never changes the installation on its own.
 
 Windows installs for the current user without administrator rights and adds a Start

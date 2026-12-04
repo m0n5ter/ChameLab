@@ -445,6 +445,8 @@
             <WrapPanel ItemSpacing="8" LineSpacing="8">
               <Button Content="{x:Static loc:Strings.Setup_Install}" Command="{Binding AppUpdate.InstallCommand}"
                       IsVisible="{Binding AppUpdate.CanInstall}" />
+              <Button Classes="danger" Content="{x:Static loc:Strings.Setup_Uninstall}" Command="{Binding AppUpdate.UninstallCommand}"
+                      IsVisible="{Binding AppUpdate.CanUninstall}" />
               <Button Classes="accent" Content="{Binding AppUpdate.DownloadLabel}" Command="{Binding AppUpdate.OpenDownloadCommand}"
                       IsVisible="{Binding AppUpdate.IsUpdateAvailable}" ToolTip.Tip="{Binding AppUpdate.DownloadLabel}" />
               <Button Command="{Binding AppUpdate.CheckCommand}"

@@ -1,5 +1,7 @@
 using ChameLab.Transport.Serial;
 using System;
+using System.Linq;
+using System.Threading;
 using Avalonia;
 using ReactiveUI.Avalonia;
 using ChameLab.Services;
@@ -21,17 +23,36 @@ sealed class Program
             DesktopSetup.ExtractPackageAsync(output, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
             return;
         }
+        if (args.Contains("--uninstall"))
+        {
+            try { DesktopUninstall.Start(args); }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode = 1; }
+            return;
+        }
         DesktopSetup.CleanCache();
-        NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
-        if (DesktopSetup.Configure(args))
+        var showSetup = DesktopSetup.Configure(args);
+        if (DesktopUninstall.Silent)
+        {
+            try { DesktopUninstall.ExecuteAsync(DesktopUninstall.RemoveData, CancellationToken.None).GetAwaiter().GetResult(); }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode = 1; }
+            finally { DesktopUninstall.CleanHelper(); }
+            return;
+        }
+        NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly, DesktopUninstall.NativeCacheDirectory);
+        if (showSetup)
         {
             var setup = AppBuilder.Configure<SetupApplication>().UsePlatformDetect().WithInterFont();
             if (OperatingSystem.IsMacOS() && NativeLibraryBundle.TryGetLibraryPath("libAvaloniaNative.dylib") is { } native)
                 setup = setup.With(new AvaloniaNativePlatformOptions { AvaloniaNativeLibraryPath = native });
-            setup.StartWithClassicDesktopLifetime(args);
+            try { setup.StartWithClassicDesktopLifetime(args); }
+            finally { DesktopUninstall.CleanHelper(); }
             return;
         }
-        if (DesktopSetup.InstalledFormat is not null) DesktopInstallation.UpdateAsync = DesktopSetup.ShowUpdateAsync;
+        if (DesktopSetup.InstalledFormat is not null)
+        {
+            DesktopInstallation.UpdateAsync = DesktopSetup.ShowUpdateAsync;
+            DesktopInstallation.Uninstall = DesktopUninstall.Open;
+        }
         else if (DesktopSetup.HasPackages) DesktopInstallation.OpenSetup = DesktopSetup.OpenWizard;
         var background = Array.Exists(args, static arg => arg == Autostart.BackgroundArgument);
         using var singleInstance = SingleInstance.TryAcquire(activateExisting: !background);

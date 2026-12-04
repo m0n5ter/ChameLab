@@ -28,7 +28,7 @@ public static class NativeLibraryBundle
     /// registered for resolution. Returns the cache directory, or <see langword="null"/> when the
     /// build did not embed native libraries.
     /// </summary>
-    public static string? EnsureExtracted(Assembly assembly)
+    public static string? EnsureExtracted(Assembly assembly, string? cacheDirectory = null)
     {
         lock (Gate)
         {
@@ -54,7 +54,7 @@ public static class NativeLibraryBundle
             }
             if (entries.Count == 0) return null;
 
-            var dir = ExtractWithFallback(assembly, hash, entries);
+            var dir = ExtractWithFallback(assembly, hash, entries, cacheDirectory);
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (_, fileName) in entries)
             {
@@ -96,9 +96,9 @@ public static class NativeLibraryBundle
         }
     }
 
-    private static string ExtractWithFallback(Assembly assembly, string hash, List<(string ResourceName, string FileName)> entries)
+    private static string ExtractWithFallback(Assembly assembly, string hash, List<(string ResourceName, string FileName)> entries, string? cacheDirectory)
     {
-        var primary = Path.Combine(CacheRoot(), hash);
+        var primary = Path.Combine(cacheDirectory ?? CacheRoot(), hash);
         try
         {
             ExtractTo(assembly, primary, entries);
@@ -106,6 +106,7 @@ public static class NativeLibraryBundle
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            if (cacheDirectory is not null) throw;
             var fallback = Path.Combine(Path.GetTempPath(), "ChameLab", "native", hash);
             ExtractTo(assembly, fallback, entries);
             return fallback;
@@ -165,6 +166,9 @@ public static class NativeLibraryBundle
         if (string.IsNullOrWhiteSpace(baseDir)) baseDir = Path.GetTempPath();
         return Path.Combine(baseDir, "ChameLab", "native");
     }
+
+    /// <summary>The application's per-user native cache, removed by the desktop uninstaller.</summary>
+    public static string UserCacheDirectory => CacheRoot();
 
     private static void OnAssemblyLoad(object? sender, AssemblyLoadEventArgs args)
     {

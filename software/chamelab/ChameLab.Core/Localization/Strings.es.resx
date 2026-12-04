@@ -4954,4 +4954,40 @@ B - importado</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>Apóyanos en {0} o {1}</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>Desinstalar</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>Desinstalar ChameLab</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>Elimina ChameLab de este equipo. Elige si quieres conservar tus datos personales.</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>Eliminar también las tarjetas, diccionarios, ajustes y datos de sincronización guardados</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>Estos datos se eliminarán de forma permanente.</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>Desinstalando ChameLab…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>ChameLab se ha eliminado</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>Se han conservado tus tarjetas, diccionarios y ajustes guardados.</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>Se han eliminado la aplicación y todos los datos de usuario de ChameLab.</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>Error al desinstalar: {0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>ChameLab no está instalado en este equipo.</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>Reintentar</value>
+  </data>
 </root>

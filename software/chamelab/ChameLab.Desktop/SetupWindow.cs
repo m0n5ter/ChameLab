@@ -72,7 +72,8 @@ internal sealed class SetupWindow : Window
             try
             {
                 if (DesktopSetup.Request.Ready is { } ready) File.WriteAllText(ready + ".started", "started");
-                if (DesktopSetup.Request.Complete) ShowReady(portable: DesktopSetup.Request.Portable);
+                if (DesktopSetup.Request.Uninstall) ShowUninstall();
+                else if (DesktopSetup.Request.Complete) ShowReady(portable: DesktopSetup.Request.Portable);
                 else if (DesktopSetup.Request.InstallingPreview) ShowInstalling(canCancel: false);
                 else if (DesktopSetup.Request.Apply) await ExecuteAsync();
                 else if (DesktopSetup.HasPackages && DesktopSetup.ExistingInstallation && !DesktopSetup.Request.Preview)
@@ -85,6 +86,60 @@ internal sealed class SetupWindow : Window
             }
             catch (Exception ex) { ShowError(ex); }
         };
+    }
+
+    private void ShowUninstall()
+    {
+        _heading.Text = Strings.Setup_UninstallTitle;
+        _message.Text = Strings.Setup_UninstallChoose;
+        _page.Children.Clear();
+        _page.Children.Add(_message);
+        var removeData = new CheckBox
+        {
+            Content = new TextBlock { Text = Strings.Setup_RemoveData, TextWrapping = TextWrapping.Wrap, MaxWidth = 430 },
+            IsChecked = DesktopUninstall.RemoveData, HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        var warning = new TextBlock
+        {
+            Text = Strings.Setup_RemoveDataWarning, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center,
+            FontSize = 13, IsVisible = removeData.IsChecked == true,
+        };
+        removeData.IsCheckedChanged += (_, _) => warning.IsVisible = removeData.IsChecked == true;
+        _page.Children.Add(removeData);
+        _page.Children.Add(warning);
+        _footer.Children.Clear();
+        AddAction(Strings.Setup_Uninstall, "delete", () => ExecuteUninstallAsync(removeData.IsChecked == true), primary: true);
+        AddAction(Strings.Common_Cancel, "close", () => { Close(); return Task.CompletedTask; });
+    }
+
+    private async Task ExecuteUninstallAsync(bool removeData)
+    {
+        if (_busy) return;
+        _busy = true;
+        _installing = true;
+        _heading.Text = Strings.Setup_Uninstalling;
+        _message.Text = Strings.Setup_Waiting;
+        _progress.IsIndeterminate = true;
+        _page.Children.Clear();
+        _page.Children.Add(_progress);
+        _page.Children.Add(_message);
+        _footer.Children.Clear();
+        try
+        {
+            if (DesktopSetup.Request.Preview) await Task.Delay(1400, _cancel.Token);
+            else await DesktopUninstall.ExecuteAsync(removeData, _cancel.Token);
+            _heading.Text = Strings.Setup_Uninstalled;
+            _message.Text = removeData ? Strings.Setup_DataRemoved : Strings.Setup_DataKept;
+            _page.Children.Clear();
+            _page.Children.Add(_message);
+            AddAction(Strings.Common_Close, "close", () => { Close(); return Task.CompletedTask; });
+        }
+        catch (Exception ex)
+        {
+            ShowError(ex);
+            AddAction(Strings.Setup_Retry, "delete", () => ExecuteUninstallAsync(removeData));
+        }
+        finally { _installing = false; _busy = false; }
     }
 
     private void ShowWelcome()
@@ -247,7 +302,7 @@ internal sealed class SetupWindow : Window
 
     private void ShowError(Exception error)
     {
-        _message.Text = string.Format(Strings.Setup_Failed, error.Message);
+        _message.Text = string.Format(DesktopSetup.Request.Uninstall ? Strings.Setup_UninstallFailed : Strings.Setup_Failed, error.Message);
         _page.Children.Clear();
         _page.Children.Add(_message);
         _footer.Children.Clear();

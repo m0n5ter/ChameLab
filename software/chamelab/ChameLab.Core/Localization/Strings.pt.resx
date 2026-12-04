@@ -4954,4 +4954,40 @@ B - importado</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>Apoie-nos no {0} ou no {1}</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>Desinstalar</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>Desinstalar ChameLab</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>Remova o ChameLab deste computador. Escolha se deseja manter seus dados pessoais.</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>Excluir também cartões, dicionários, configurações e dados de sincronização salvos</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>Esses dados serão excluídos permanentemente.</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>Desinstalando ChameLab…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>O ChameLab foi removido</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>Seus cartões, dicionários e configurações salvos foram mantidos.</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>O aplicativo e todos os dados de usuário do ChameLab foram removidos.</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>Falha na desinstalação: {0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>O ChameLab não está instalado neste computador.</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>Tentar novamente</value>
+  </data>
 </root>

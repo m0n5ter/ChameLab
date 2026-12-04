@@ -46,12 +46,19 @@ public sealed class AppUpdateViewModel : ViewModelBase
             try { DesktopInstallation.OpenSetup?.Invoke(); }
             catch (Exception ex) { Message = string.Format(Strings.Setup_Failed, ex.Message); }
         });
+        UninstallCommand = ReactiveCommand.Create(() =>
+        {
+            try { DesktopInstallation.Uninstall?.Invoke(); }
+            catch (Exception ex) { Message = string.Format(Strings.Setup_UninstallFailed, ex.Message); }
+        });
         _channel = Channels.First(c => c.Channel == AppUpdateService.Channel);
     }
 
     public ICommand CheckCommand { get; }
     public ICommand OpenDownloadCommand { get; }
     public ICommand InstallCommand { get; }
+    public ICommand UninstallCommand { get; }
+    public bool CanUninstall => DesktopInstallation.Uninstall is not null;
     public bool CanInstall => DesktopInstallation.OpenSetup is not null;
     public string DownloadLabel => DesktopInstallation.IsInstalled ? Strings.Setup_Update : Strings.Settings_Download;
 

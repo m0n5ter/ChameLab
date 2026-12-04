@@ -4954,4 +4954,40 @@ B - 가져온 항목</value>
   <data name="Setup_Support" xml:space="preserve">
     <value>{0} 또는 {1}에서 후원해 주세요</value>
   </data>
+  <data name="Setup_Uninstall" xml:space="preserve">
+    <value>제거</value>
+  </data>
+  <data name="Setup_UninstallTitle" xml:space="preserve">
+    <value>ChameLab 제거</value>
+  </data>
+  <data name="Setup_UninstallChoose" xml:space="preserve">
+    <value>이 컴퓨터에서 ChameLab을 제거합니다. 개인 데이터를 유지할지 선택하세요.</value>
+  </data>
+  <data name="Setup_RemoveData" xml:space="preserve">
+    <value>저장된 카드, 사전, 설정 및 동기화 데이터도 삭제</value>
+  </data>
+  <data name="Setup_RemoveDataWarning" xml:space="preserve">
+    <value>이 데이터는 영구적으로 삭제됩니다.</value>
+  </data>
+  <data name="Setup_Uninstalling" xml:space="preserve">
+    <value>ChameLab 제거 중…</value>
+  </data>
+  <data name="Setup_Uninstalled" xml:space="preserve">
+    <value>ChameLab이 제거되었습니다</value>
+  </data>
+  <data name="Setup_DataKept" xml:space="preserve">
+    <value>저장된 카드, 사전 및 설정은 유지되었습니다.</value>
+  </data>
+  <data name="Setup_DataRemoved" xml:space="preserve">
+    <value>앱과 모든 ChameLab 사용자 데이터가 제거되었습니다.</value>
+  </data>
+  <data name="Setup_UninstallFailed" xml:space="preserve">
+    <value>제거 실패: {0}</value>
+  </data>
+  <data name="Setup_NotInstalled" xml:space="preserve">
+    <value>이 컴퓨터에 ChameLab이 설치되어 있지 않습니다.</value>
+  </data>
+  <data name="Setup_Retry" xml:space="preserve">
+    <value>다시 시도</value>
+  </data>
 </root>
