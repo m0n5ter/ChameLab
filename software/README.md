@@ -1,6 +1,6 @@
 # Chameleon Ultra CLI
 
-Requires the .NET 10 SDK for development. Published CLI packages include the runtime.
+Requires the .NET 11 SDK for development. Published CLI packages include the runtime.
 
 ```text
 dotnet run --project software/chamelab/ChameLab.Cli -c Release
