@@ -37,9 +37,6 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 Name: "portuguese"; MessagesFile: "compiler:Languages\Portuguese.isl"
 
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -49,7 +46,7 @@ Type: files; Name: "{app}\.chamelab-installation"
 [Icons]
 Name: "{group}\ChameLab"; Filename: "{app}\ChameLab.exe"
 Name: "{group}\{cm:UninstallProgram,ChameLab}"; Filename: "{app}\ChameLab.exe"; Parameters: "--uninstall"
-Name: "{autodesktop}\ChameLab"; Filename: "{app}\ChameLab.exe"; Tasks: desktopicon
+Name: "{autodesktop}\ChameLab"; Filename: "{app}\ChameLab.exe"
 
 [Run]
 Filename: "{app}\ChameLab.exe"; Description: "{cm:LaunchProgram,ChameLab}"; Flags: nowait postinstall skipifsilent

@@ -88,7 +88,7 @@ Windows Installed apps; Linux also has an Uninstall desktop action. Portable mod
 download flow and never changes the installation on its own.
 
 Windows installs for the current user without administrator rights and adds a Start
-menu shortcut. macOS installs `ChameLab.app` in `/Applications`. Linux adds an application
+menu shortcut and a desktop shortcut; uninstall removes both. macOS installs `ChameLab.app` in `/Applications`. Linux adds an application
 menu entry and USB access rules; reconnect the device after installation. On Linux,
 install with `sudo apt install ./chamelab-<version>-linux-x64.deb` or
 `sudo dnf install ./chamelab-<version>-linux-x64.rpm` so dependencies are installed too.

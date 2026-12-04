@@ -175,7 +175,7 @@ jobs:
           $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'ChameLab'
           $desktopShortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'ChameLab.lnk'
           $setup = (Resolve-Path native-installers/chamelab-win-x64-setup.exe).Path
-          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=desktopicon', "/DIR=`"$installDir`"")
+          $setupArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$installDir`"")
           foreach ($file in @('publish/ChameLab.exe', 'setup-publish/ChameLab.Desktop.exe', $setup)) {
             if ([Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $file).Path).CompanyName.Trim() -ne 'm0n5ter') {
               throw "Incorrect developer in file properties: $file"
@@ -188,6 +188,7 @@ jobs:
               throw 'Installed executable differs from the portable payload'
             }
             if (Test-Path "$installDir/.chamelab-installation") { throw 'Legacy installation marker was not removed' }
+            if (!(Test-Path $desktopShortcut)) { throw 'Installation did not create the desktop shortcut by default' }
             $registration = Get-ItemProperty $registryKey
             if ($registration.DisplayName -ne 'ChameLab' -or $registration.Publisher -ne 'm0n5ter' -or
                 $registration.UninstallString -notlike '*--uninstall' -or $registration.QuietUninstallString -notlike '*--uninstall --silent' -or

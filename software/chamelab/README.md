@@ -30,7 +30,7 @@ PKG/DEB/RPM remain available for direct package-manager installs and automatic u
 Release publication inserts the version into all public asset names.
 
 - Windows x64: Inno Setup 6.3+ (`ISCC_PATH` overrides the compiler path), per-user
-  installation in `%LOCALAPPDATA%\Programs\ChameLab`, stable AppId and uninstall entry.
+  installation in `%LOCALAPPDATA%\Programs\ChameLab`, mandatory desktop shortcut, stable AppId and uninstall entry.
 - macOS arm64/x64: `sips`, `iconutil`, `codesign`, `pkgbuild` and `productbuild` from
   Xcode tools; a PKG installs an ad-hoc-signed app bundle to `/Applications/ChameLab.app`
   and atomically replaces the previous bundle. The installer requires macOS 15 or newer.
