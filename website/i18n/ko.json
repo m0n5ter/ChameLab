@@ -189,7 +189,7 @@
  "guide.slots.10.alt": "슬롯 1~3이 사용 중이고 슬롯 1이 MIFARE Classic 에뮬레이터 옵션과 함께 편집기에 열린 에뮬레이션 슬롯 페이지",
  "guide.slots.11": "슬롯 3개 사용 중. 슬롯 1이 MIFARE Classic 에뮬레이터 옵션과 함께 열려 있습니다.",
  "guide.slots.12": "활성 슬롯은 Chameleon 페이지나 장치의 버튼으로 바꿉니다. 기본 설정에서 A 버튼은 다음 슬롯, B 버튼은 이전 슬롯으로 이동합니다.",
- "guide.multi-lf.1": "06 / CHAMELAB에서만",
+ "guide.multi-lf.1": "06 / ChameLab에서만",
  "guide.multi-lf.2": "멀티 카드 LF",
  "guide.multi-lf.3": "하나의 LF 슬롯에 에뮬레이트할 수 있는 모든 유형의 LF 카드를 최대 8장까지 자유롭게 섞어 넣을 수 있습니다: EM410x, Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK, Pyramid. 리더기의 필드가 나타날 때마다 슬롯은 목록의 다음 카드를 보냅니다. 맞는 카드로 문이 열릴 때까지 계속 대세요.",
  "guide.multi-lf.4": "슬롯을 선택하고 LF 아래의 <b>저장된 카드 선택</b>으로 첫 번째 카드를 추가하세요.",

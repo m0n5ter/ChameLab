@@ -46,6 +46,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
         PrevSlotCommand = ReactiveCommand.CreateFromTask(() => ChangeSlotAsync(-1));
         NextSlotCommand = ReactiveCommand.CreateFromTask(() => ChangeSlotAsync(+1));
         SelectSlotCommand = ReactiveCommand.CreateFromTask<SlotItemViewModel>(s => ActivateSlotAsync(s.Index));
+        EditSlotCommand = ReactiveCommand.CreateFromTask<SlotItemViewModel>(s =>
+            EditSlotRequested?.Invoke(s.Index) ?? Task.CompletedTask);
+        ScanHfCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Hf, false));
+        ScanLfCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Lf, false));
+        OpenHfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Hf, true));
+        OpenLfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Lf, true));
         SaveCommand = ReactiveCommand.CreateFromTask(SaveAsync, this.WhenAnyValue(x => x.IsDirty));
         DiscardCommand = ReactiveCommand.Create(Discard);
         AskResetCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.ResetSettings; });
@@ -53,6 +59,13 @@ public sealed class ChameleonViewModel : PageViewModelBase
         AskFactoryResetCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.FactoryReset; });
         CancelDangerCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.None; });
         ConfirmDangerCommand = ReactiveCommand.CreateFromTask(ConfirmDangerAsync);
+
+        Firmware.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(FirmwareUpdateViewModel.IsUpdateAvailable) && Firmware.IsUpdateAvailable)
+                IsDeviceInfoExpanded = true;
+        };
+        IsDeviceInfoExpanded = Firmware.IsUpdateAvailable;
 
         // Writing the mode on user toggles only, not when we load the current value.
         this.WhenAnyValue(x => x.ReaderMode)
@@ -71,6 +84,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _device.StateChanged += s => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (s == ConnectionState.Connected) return;
+            IsDeviceInfoExpanded = false;
             CancelBatteryRetry();
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
@@ -83,6 +97,24 @@ public sealed class ChameleonViewModel : PageViewModelBase
     }
 
     public FirmwareUpdateViewModel Firmware { get; }
+
+    public bool IsDeviceInfoExpanded
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public event Func<int, Task>? EditSlotRequested;
+    public event Func<CardBand, bool, Task>? ScanRequested;
+
+    private Task RequestScanAsync(CardBand band, bool continuous) =>
+        RunAsync(() => ScanRequested?.Invoke(band, continuous) ?? Task.CompletedTask);
+
+    public ICommand EditSlotCommand { get; }
+    public ICommand ScanHfCommand { get; }
+    public ICommand ScanLfCommand { get; }
+    public ICommand OpenHfContinuousScanCommand { get; }
+    public ICommand OpenLfContinuousScanCommand { get; }
 
     private int _activeSlot = 1;
 

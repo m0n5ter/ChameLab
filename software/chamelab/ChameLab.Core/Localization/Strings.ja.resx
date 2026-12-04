@@ -1075,7 +1075,7 @@
     <value>ファームウェア</value>
   </data>
   <data name="Chameleon_FirmwareInstalled" xml:space="preserve">
-    <value>インストール済み: {0}</value>
+    <value>ファームウェア: {0}</value>
   </data>
   <data name="Chameleon_FirmwareUpdateHeader" xml:space="preserve">
     <value>ファームウェア更新</value>
@@ -2716,7 +2716,7 @@
     <value>LED の色</value>
   </data>
   <data name="Slots_MifareClassicEmulatorHeader" xml:space="preserve">
-    <value>MIFARE CLASSIC エミュレーター</value>
+    <value>MIFARE Classic エミュレーター</value>
   </data>
   <data name="Slots_NoDevice" xml:space="preserve">
     <value>デバイスが接続されていません</value>
@@ -2812,7 +2812,7 @@
     <value>UID マジックモード</value>
   </data>
   <data name="Slots_UltralightNtagEmulatorHeader" xml:space="preserve">
-    <value>ULTRALIGHT / NTAG エミュレーター</value>
+    <value>Ultralight / NTAG エミュレーター</value>
   </data>
   <data name="Slots_UseUIDSAKATQAFromBlock" xml:space="preserve">
     <value>ブロック 0 の UID/SAK/ATQA を使用</value>

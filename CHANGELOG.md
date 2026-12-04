@@ -8,6 +8,15 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+
+## [v1.13.70][2026-12-05] · firmware v2.4.38-cl
+### Summary
+ - ChameLab: **Chameleon dashboard** — compact battery status, quick HF/LF scanning, hold-to-edit slots, and collapsible device settings
+ - ChameLab: **Setup and connection** — choose the installation folder and desktop shortcut, with stable device ordering
+ - Firmware v2.4.38-cl: **Accurate battery readings** — calibrated ADC and fresh measurements on request
+
+### Details
+ - ChameLab: simplify the Chameleon page with a compact circular battery gauge, rounded square slot badges (slightly taller on narrow screens) with hold-to-edit, immediate HF/LF and continuous scanning, and compact collapsible device information and settings; replace all-caps interface headings with normal capitalization across the app and website.
  - ChameLab: sort detected devices alphabetically on the Connect screen so the list order stays stable across rescans.
  - Firmware v2.4.38-cl: calibrate SAADC on startup, use a 40 µs acquisition time for the high-impedance battery divider, discard the first settling sample and average 8 samples, measure fresh battery readings on every `1025`/`1043` request (and after boot/LF reader exit) with re-entrancy protection, so initial readings on connect are accurate without waiting for the 5-second timer.
  - ChameLab: also perform a single background battery refresh ~5.2 s after opening the Chameleon page when the initial reading is non-zero, so older firmware or USB charging ramp-up updates automatically.

@@ -189,7 +189,7 @@
  "guide.slots.10.alt": "模拟卡槽页面，卡槽 1 到 3 已占用，卡槽 1 连同 MIFARE Classic 模拟器选项在编辑器中打开",
  "guide.slots.11": "三个卡槽在用。卡槽 1 已打开，显示其 MIFARE Classic 模拟器选项。",
  "guide.slots.12": "在 Chameleon 页面或用设备按钮切换活动卡槽。默认设置下，按钮 A 切到下一个卡槽，按钮 B 切到上一个。",
- "guide.multi-lf.1": "06 / CHAMELAB 独有",
+ "guide.multi-lf.1": "06 / ChameLab 独有",
  "guide.multi-lf.2": "多卡 LF",
  "guide.multi-lf.3": "一个 LF 卡槽最多可放八张任意可模拟类型的 LF 卡，自由混搭：EM410x、Electra、HID Prox、ioProx、Viking、PAC、Jablotron、IDTECK 和 Pyramid。每当读卡器的场出现，卡槽就发送列表中的下一张卡。反复刷卡，直到正确的卡打开门。",
  "guide.multi-lf.4": "选择一个卡槽，在 LF 下用<b>选择已保存的</b>添加第一张卡。",

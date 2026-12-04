@@ -68,6 +68,23 @@ public sealed class MainViewModel : ViewModelBase
         AppServices.LibraryStore.StateChanged += OnLibraryStateChanged;
 
         Slots.OpenCardRequested += card => _ = OpenCardAsync(card.Id);
+        Chameleon.EditSlotRequested += async index =>
+        {
+            Slots.RequestOpenSlot(index);
+            await NavigateAsync(Slots);
+        };
+        Chameleon.ScanRequested += async (band, continuous) =>
+        {
+            if (Cards.HasUnsavedWork)
+            {
+                await NavigateAsync(Cards);
+                if (ReferenceEquals(CurrentPage, Cards)) Cards.RequestScan(band, continuous);
+                return;
+            }
+            await Cards.ScanFromDeviceAsync(band, continuous);
+            if (_device.State == ConnectionState.Connected && ReferenceEquals(CurrentPage, Chameleon))
+                await NavigateAsync(Cards);
+        };
         Tools.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ToolsViewModel.IsConsoleRunning)) this.RaisePropertyChanged(nameof(IsNavigationLocked));

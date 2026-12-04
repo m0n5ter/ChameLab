@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Text.Json.Nodes;
 using ChameLab.Localization;
 using ChameLab.Models;
@@ -14,7 +13,7 @@ public sealed class MifareKeySearchSettingsViewModel : ReactiveObject
     public const string SettingsKey = "mifareKeySearch";
     private const string DefaultsMigratedKey = "oneSectorDefaultsMigrated";
     public static MifareKeySearchSettingsViewModel Shared { get; } = new();
-    public string Title => Strings.KeySearch_Options.ToUpper(CultureInfo.CurrentUICulture);
+    public string Title => Strings.KeySearch_Options;
     private MifareKeySearchMethod _method;
     private MifareKeySearchStart _start;
     private MifareKeySearchOrder _order;

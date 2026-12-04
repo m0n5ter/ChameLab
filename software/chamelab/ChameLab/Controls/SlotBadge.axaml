@@ -4,14 +4,20 @@
              xmlns:conv="using:ChameLab.Converters"
              xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              x:Class="ChameLab.Controls.SlotBadge"
-             x:Name="Root"
-             Width="36" Height="36">
+             x:Name="Root">
   <UserControl.Styles>
-    <Style Selector="Ellipse.ledring">
+    <Style Selector="c|SlotBadge">
+      <Setter Property="Width" Value="36" />
+      <Setter Property="Height" Value="36" />
+    </Style>
+    <Style Selector=".compact c|SlotBadge">
+      <Setter Property="Height" Value="40" />
+    </Style>
+    <Style Selector="Rectangle.ledring">
       <Setter Property="StrokeThickness" Value="2" />
       <Setter Property="Stroke" Value="Transparent" />
     </Style>
-    <Style Selector="Ellipse.ledring.active">
+    <Style Selector="Rectangle.ledring.active">
       <Setter Property="Stroke" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
     </Style>
     <Style Selector="Border.led">
@@ -48,18 +54,18 @@
     </Style>
   </UserControl.Styles>
 
-  <Panel DataContext="{Binding #Root}" x:DataType="c:SlotBadge" Width="36" Height="36">
-    <Ellipse Classes="ledring" Classes.active="{Binding IsActive}" />
+  <Panel DataContext="{Binding #Root}" x:DataType="c:SlotBadge">
+    <Rectangle RadiusX="11" RadiusY="11" Classes="ledring" Classes.active="{Binding IsActive}" />
     <Panel Classes.inactive="{Binding !IsSlotEnabled}">
       <!-- HF color on the left, LF on the right; one card fills both halves. -->
-      <Border Classes="led" Classes.active="{Binding IsActive}" Width="28" Height="28" CornerRadius="14"
+      <Border Classes="led" Classes.active="{Binding IsActive}" Margin="4" CornerRadius="8"
               ClipToBounds="True" IsVisible="{Binding !IsEmpty}">
         <Grid ColumnDefinitions="*,*">
           <Border Grid.Column="0" Background="{Binding LedLeft, Converter={x:Static conv:HexBrushConverter.Instance}}" />
           <Border Grid.Column="1" Background="{Binding LedRight, Converter={x:Static conv:HexBrushConverter.Instance}}" />
         </Grid>
       </Border>
-      <Ellipse Width="28" Height="28" StrokeThickness="1.5" StrokeDashArray="2,2"
+      <Rectangle Margin="4" RadiusX="8" RadiusY="8" StrokeThickness="1.5" StrokeDashArray="2,2"
                Stroke="{actipro:ThemeResource Container3BorderBrush}" IsVisible="{Binding IsEmpty}" />
       <TextBlock Classes="lednum" Classes.active="{Binding IsActive}" Classes.lit="{Binding !IsEmpty}"
                  Text="{Binding Index}" />

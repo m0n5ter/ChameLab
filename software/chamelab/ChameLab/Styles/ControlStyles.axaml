@@ -48,11 +48,16 @@
     <Setter Property="Padding" Value="20" />
   </Style>
 
+  <!-- Give expanded content room below every header. -->
+  <Style Selector="Expander">
+    <Setter Property="Padding" Value="0,12,0,0" />
+  </Style>
+
   <!-- Collapsible card: the whole section folds under its header. -->
   <Style Selector="Expander.card">
     <Setter Property="CornerRadius" Value="14" />
     <!-- Same inset as Border.card, so headers and content line up with the other cards. -->
-    <Setter Property="Padding" Value="20,0,20,20" />
+    <Setter Property="Padding" Value="20,12,20,20" />
   </Style>
   <Style Selector="Expander.card /template/ ToggleButton#ExpanderHeader">
     <Setter Property="Padding" Value="20,14" />
@@ -164,7 +169,6 @@
     <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
     <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="LetterSpacing" Value="0.6" />
   </Style>
   <Style Selector="c|MarkdownView">
     <Setter Property="LinkForeground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
@@ -1185,7 +1189,7 @@
     <Setter Property="Padding" Value="14" />
   </Style>
   <Style Selector=".compact Expander.card">
-    <Setter Property="Padding" Value="14,0,14,14" />
+    <Setter Property="Padding" Value="14,12,14,14" />
   </Style>
   <Style Selector=".compact Expander.card /template/ ToggleButton#ExpanderHeader">
     <Setter Property="Padding" Value="14,10" />
@@ -1452,4 +1456,56 @@
                    Border.dialog Button.dialog-default.danger:pressed /template/ ContentPresenter">
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
   </Style>
+  <!-- Shared scan actions on Add card and Chameleon. -->
+    <Style Selector="Border.scan-source">
+      <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="Border.scan-source.hf">
+      <Setter Property="Background" Value="{DynamicResource BrandBlueFaintBrush}" />
+    </Style>
+    <Style Selector="Border.scan-source.lf">
+      <Setter Property="Background" Value="{DynamicResource BrandAmberFaintBrush}" />
+    </Style>
+    <Style Selector="Border.scan-clip">
+      <Setter Property="Margin" Value="1" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.scan-frame">
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="Border.scan-source:pointerover Border.scan-frame">
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    </Style>
+    <Style Selector="Button.scanpart">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.scan-main">
+      <Setter Property="Padding" Value="14" />
+      <Setter Property="CornerRadius" Value="9,0,0,9" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Button.scan-continuous">
+      <Setter Property="Width" Value="52" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0,9,9,0" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.scanpart:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.scan-source Border.iconwell > PathIcon">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+    </Style>
 </Styles>

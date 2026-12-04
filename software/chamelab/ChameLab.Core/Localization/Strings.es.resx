@@ -106,7 +106,7 @@
     <value>Bits de acceso</value>
   </data>
   <data name="Cards_AccessBitsInvalid" xml:space="preserve">
-    <value> (NO VÁLIDOS)</value>
+    <value> (no válidos)</value>
   </data>
   <data name="Cards_AccessBitsValid" xml:space="preserve">
     <value> (válidos)</value>
@@ -130,7 +130,7 @@
     <value>Todos los tipos</value>
   </data>
   <data name="Cards_AlreadySavedHeader" xml:space="preserve">
-    <value>YA GUARDADA</value>
+    <value>Ya guardada</value>
   </data>
   <data name="Cards_AndroidApp" xml:space="preserve">
     <value>App de Android</value>
@@ -139,7 +139,7 @@
     <value>Asignar a ranura</value>
   </data>
   <data name="Cards_AssignToSlotHeader" xml:space="preserve">
-    <value>ASIGNAR A RANURA</value>
+    <value>Asignar a ranura</value>
   </data>
   <data name="Cards_AssumingGen2" xml:space="preserve">
     <value>No se detectó ninguna tarjeta mágica Gen1a ni Gen3; se supone Gen2 / CUID.</value>
@@ -175,7 +175,7 @@
     <value>Color de la tarjeta</value>
   </data>
   <data name="Cards_CardDetailsHeader" xml:space="preserve">
-    <value>DETALLES DE LA TARJETA</value>
+    <value>Detalles de la tarjeta</value>
   </data>
   <data name="Cards_CardFileCompatibleWithChameleonUltraGui" xml:space="preserve">
     <value>Archivo de tarjeta, compatible con ChameleonUltraGUI</value>
@@ -364,7 +364,7 @@
     <value>Ya existe una carpeta llamada «{0}».</value>
   </data>
   <data name="Cards_FoldersHeader" xml:space="preserve">
-    <value>CARPETAS</value>
+    <value>Carpetas</value>
   </data>
   <data name="Cards_FoundAfterChecks" xml:space="preserve">
     <value>encontrada tras {0} comprobaciones</value>
@@ -460,7 +460,7 @@
     <value>Tipo MIME, p. ej. text/plain</value>
   </data>
   <data name="Cards_MagicGenerationHeader" xml:space="preserve">
-    <value>GENERACIÓN MAGIC</value>
+    <value>Generación Magic</value>
   </data>
   <data name="Cards_ManualEntry" xml:space="preserve">
     <value>Entrada manual</value>
@@ -469,7 +469,7 @@
     <value>Datos del fabricante</value>
   </data>
   <data name="Cards_MemoryHeader" xml:space="preserve">
-    <value>MEMORIA</value>
+    <value>Memoria</value>
   </data>
   <data name="Cards_MessageOptional" xml:space="preserve">
     <value>Mensaje (opcional)</value>
@@ -616,7 +616,7 @@
     <value>Contraseña (opcional)</value>
   </data>
   <data name="Cards_PasswordProtectionHeader" xml:space="preserve">
-    <value>PROTECCIÓN CON CONTRASEÑA</value>
+    <value>Protección con contraseña</value>
   </data>
   <data name="Cards_PasswordRejected" xml:space="preserve">
     <value>no aceptada; las páginas protegidas no se leyeron</value>
@@ -898,10 +898,10 @@
     <value>Byte de usuario</value>
   </data>
   <data name="Cards_WarnAccessBits" xml:space="preserve">
-    <value>ADVERTENCIA: unos bits de acceso de sector incorrectos pueden inutilizar la tarjeta para siempre. Revisa el volcado y la tarjeta de destino antes de escribir.</value>
+    <value>Advertencia: unos bits de acceso de sector incorrectos pueden inutilizar la tarjeta para siempre. Revisa el volcado y la tarjeta de destino antes de escribir.</value>
   </data>
   <data name="Cards_WarnBlock0" xml:space="preserve">
-    <value>ADVERTENCIA: unos datos de bloque 0 o bits de acceso de sector incorrectos pueden inutilizar la tarjeta para siempre. Revisa el volcado y la tarjeta de destino antes de escribir.</value>
+    <value>Advertencia: unos datos de bloque 0 o bits de acceso de sector incorrectos pueden inutilizar la tarjeta para siempre. Revisa el volcado y la tarjeta de destino antes de escribir.</value>
   </data>
   <data name="Cards_WebsiteOptional" xml:space="preserve">
     <value>Sitio web (opcional)</value>
@@ -994,13 +994,13 @@
     <value>Acción con pulsación corta.</value>
   </data>
   <data name="Chameleon_ActiveSlotHeader" xml:space="preserve">
-    <value>RANURA ACTIVA</value>
+    <value>Ranura activa</value>
   </data>
   <data name="Chameleon_AllSlotsNicknamesEmulatorDataAnd" xml:space="preserve">
     <value>Todas las ranuras, nombres, ajustes y emparejamientos BLE volverán a los valores de fábrica, con tarjetas de demostración en las ranuras 1–3. Después el dispositivo se reiniciará.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
-    <value>BATERÍA</value>
+    <value>Batería</value>
   </data>
   <data name="Chameleon_BatteryVolts" xml:space="preserve">
     <value>{0:F2} V</value>
@@ -1009,7 +1009,7 @@
     <value>Comportamiento y controles. «Guardar» envía tus cambios al dispositivo y los mantiene tras reiniciar.</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
-    <value>DIRECCIÓN BLE</value>
+    <value>Dirección BLE</value>
   </data>
   <data name="Chameleon_BluetoothPairing" xml:space="preserve">
     <value>Emparejamiento Bluetooth</value>
@@ -1030,7 +1030,7 @@
     <value>Botón B (pulsación larga)</value>
   </data>
   <data name="Chameleon_ChipIdHeader" xml:space="preserve">
-    <value>ID DEL CHIP</value>
+    <value>ID del chip</value>
   </data>
   <data name="Chameleon_ClearAllBondedBLEDevices" xml:space="preserve">
     <value>¿Eliminar todos los dispositivos BLE emparejados?</value>
@@ -1048,7 +1048,7 @@
     <value>Los ajustes actuales del dispositivo se sustituirán por los de fábrica.</value>
   </data>
   <data name="Chameleon_DeviceSettingsHeader" xml:space="preserve">
-    <value>AJUSTES DEL DISPOSITIVO</value>
+    <value>Ajustes del dispositivo</value>
   </data>
   <data name="Chameleon_DeviceStatusFirmwareAndSettings" xml:space="preserve">
     <value>Estado del dispositivo, firmware y ajustes.</value>
@@ -1072,13 +1072,13 @@
     <value>¿Restablecer el Chameleon de fábrica?</value>
   </data>
   <data name="Chameleon_FirmwareHeader" xml:space="preserve">
-    <value>FIRMWARE</value>
+    <value>Firmware</value>
   </data>
   <data name="Chameleon_FirmwareInstalled" xml:space="preserve">
-    <value>Instalado: {0}</value>
+    <value>Firmware: {0}</value>
   </data>
   <data name="Chameleon_FirmwareUpdateHeader" xml:space="preserve">
-    <value>ACTUALIZACIÓN DE FIRMWARE</value>
+    <value>Actualización de firmware</value>
   </data>
   <data name="Chameleon_FirmwareUpdateTo" xml:space="preserve">
     <value>Actualizar a {0}</value>
@@ -1117,7 +1117,7 @@
     <value>No disponible</value>
   </data>
   <data name="Chameleon_OperatingModeHeader" xml:space="preserve">
-    <value>MODO DE FUNCIONAMIENTO</value>
+    <value>Modo de funcionamiento</value>
   </data>
   <data name="Chameleon_PairedPhonesAndTabletsWillHave" xml:space="preserve">
     <value>Los teléfonos y tabletas emparejados tendrán que emparejarse de nuevo, y quizá antes deban quitar el Chameleon de su lista de Bluetooth.</value>
@@ -1705,7 +1705,7 @@
     <value>Clave {0} · repite la clave {1}, se descarta al guardar</value>
   </data>
   <data name="Dictionaries_KeysHeader" xml:space="preserve">
-    <value>CLAVES</value>
+    <value>Claves</value>
   </data>
   <data name="Dictionaries_KnownCardKeys" xml:space="preserve">
     <value>Claves de tarjeta conocidas</value>
@@ -1957,7 +1957,7 @@
     <value>Comprobar métodos de recuperación</value>
   </data>
   <data name="KeyRecovery_KeyDictionariesHeader" xml:space="preserve">
-    <value>DICCIONARIOS DE CLAVES</value>
+    <value>Diccionarios de claves</value>
   </data>
   <data name="KeyRecovery_RecoverKeysOnFM11RF08SAndCompatible" xml:space="preserve">
     <value>Recuperar claves de FM11RF08S y tarjetas compatibles con claves backdoor conocidas</value>
@@ -2032,7 +2032,7 @@
     <value>Conectado</value>
   </data>
   <data name="Main_ConnectedDeviceHeader" xml:space="preserve">
-    <value>DISPOSITIVO CONECTADO</value>
+    <value>Dispositivo conectado</value>
   </data>
   <data name="Main_DeviceSummary" xml:space="preserve">
     <value>{0} {1}</value>
@@ -2053,7 +2053,7 @@
     <value>Instalar</value>
   </data>
   <data name="Main_NavigationHeader" xml:space="preserve">
-    <value>NAVEGACIÓN</value>
+    <value>Navegación</value>
   </data>
   <data name="Main_NoDeviceAttached" xml:space="preserve">
     <value>Ningún dispositivo conectado</value>
@@ -2062,7 +2062,7 @@
     <value>Apóyanos en {0}</value>
   </data>
   <data name="Main_NoDeviceHeader" xml:space="preserve">
-    <value>SIN DISPOSITIVO</value>
+    <value>Sin dispositivo</value>
   </data>
   <data name="Main_NoDeviceOpenConnectToAttach" xml:space="preserve">
     <value>No hay dispositivo. Abre Conectar para conectar uno.</value>
@@ -2716,7 +2716,7 @@
     <value>Color del LED</value>
   </data>
   <data name="Slots_MifareClassicEmulatorHeader" xml:space="preserve">
-    <value>EMULADOR MIFARE CLASSIC</value>
+    <value>Emulador MIFARE Classic</value>
   </data>
   <data name="Slots_NoDevice" xml:space="preserve">
     <value>Ningún dispositivo conectado</value>
@@ -2812,7 +2812,7 @@
     <value>Modo mágico UID</value>
   </data>
   <data name="Slots_UltralightNtagEmulatorHeader" xml:space="preserve">
-    <value>EMULADOR ULTRALIGHT / NTAG</value>
+    <value>Emulador Ultralight / NTAG</value>
   </data>
   <data name="Slots_UseUIDSAKATQAFromBlock" xml:space="preserve">
     <value>Usar UID/SAK/ATQA del bloque 0</value>
@@ -3878,7 +3878,7 @@
     <value>Mostrar la tarjeta como código QR para escanearla con otro móvil u ordenador</value>
   </data>
   <data name="Qr_ShareHeader" xml:space="preserve">
-    <value>COMPARTIR COMO CÓDIGO QR</value>
+    <value>Compartir como código QR</value>
   </data>
   <data name="Qr_ScanTile" xml:space="preserve">
     <value>Código QR</value>

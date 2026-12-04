@@ -189,7 +189,7 @@
  "guide.slots.10.alt": "スロット 1〜3 が使用中で、スロット 1 が MIFARE Classic エミュレーターのオプションとともにエディターで開かれたエミュレーションスロットページ",
  "guide.slots.11": "3 つのスロットが使用中。スロット 1 が MIFARE Classic エミュレーターのオプションとともに開かれています。",
  "guide.slots.12": "アクティブなスロットは Chameleon ページかデバイスのボタンで切り替えます。既定の設定では、A ボタンで次のスロット、B ボタンで前のスロットに移ります。",
- "guide.multi-lf.1": "06 / CHAMELAB だけ",
+ "guide.multi-lf.1": "06 / ChameLab だけ",
  "guide.multi-lf.2": "マルチカード LF",
  "guide.multi-lf.3": "ひとつの LF スロットに、エミュレート可能な任意の種類の LF カードを最大 8 枚、自由な組み合わせで入れられます: EM410x、Electra、HID Prox、ioProx、Viking、PAC、Jablotron、IDTECK、Pyramid。リーダーのフィールドが現れるたびに、スロットはリストの次のカードを送信します。正しいカードでドアが開くまで、何度でもかざしてください。",
  "guide.multi-lf.4": "スロットを選択し、LF の下の<b>保存済みから選択</b>で最初のカードを追加します。",

@@ -941,7 +941,7 @@
                   </ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:SlotTargetViewModel">
-                      <Button Classes="slottarget" Height="48"
+                      <Button Classes="slottarget" Height="52"
                               Command="{Binding $parent[ItemsControl].((vm:Mfkey32DialogViewModel)DataContext).SelectSlotCommand}"
                               CommandParameter="{Binding}" ToolTip.Tip="{Binding Label}"
                               AutomationProperties.Name="{Binding Label}">

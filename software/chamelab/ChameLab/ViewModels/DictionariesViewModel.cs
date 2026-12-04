@@ -528,7 +528,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         ShowDownloadsCommand = ReactiveCommand.Create(() => { Pane = DictionariesPane.Download; });
         BackToAddCommand = ReactiveCommand.Create(BeginAdd);
         DownloadSections = KnownDictionaries.All.GroupBy(d => d.Project)
-            .Select(g => new KnownDictionarySection(g.Key.ToUpperInvariant(),
+            .Select(g => new KnownDictionarySection(g.Key,
                 g.Select(d => new KnownDictionaryItemViewModel(d, item => _ = DownloadAsync(item))).ToArray()))
             .ToArray();
         OpenKnownKeysCommand = ReactiveCommand.Create(() => LeaveThen(() =>

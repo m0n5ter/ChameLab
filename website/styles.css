@@ -36,7 +36,7 @@ nav { position: sticky; top: 0; z-index: 20; background: #101112f2; border-botto
 .menu-toggle { display: none; font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 0 14px; cursor: pointer; }
 main { max-width: 1200px; padding: 0 32px 32px; margin: auto; }
 .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 64px; align-items: center; padding: 80px 0 64px; }
-.eyebrow { color: var(--accent); font-size: .875rem; font-weight: 700; letter-spacing: .16em; line-height: 1.8; text-transform: uppercase; margin: 0 0 20px; }
+.eyebrow { color: var(--accent); font-size: .875rem; font-weight: 700; letter-spacing: .16em; line-height: 1.8; margin: 0 0 20px; }
 .hero .eyebrow { display: flex; gap: 10px; align-items: center; }
 .status-dot { display: inline-block; width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px #d6ba8110; }
 .hero h1 { font-size: clamp(2.7rem, 5.2vw, 4.6rem); font-weight: 650; letter-spacing: -.055em; line-height: 1.08; margin: 0; }
@@ -79,7 +79,7 @@ ul.changes, ol.steps { padding-left: 22px; color: var(--muted); font-size: 1rem;
 ul.changes li, ol.steps li { margin: 12px 0; padding-left: 4px; }
 ul.changes b { color: var(--text); font-weight: 600; }
 li::marker { color: var(--accent); }
-.badge { display: inline-block; color: var(--new); background: var(--new-soft); padding: 3px 8px; border-radius: 5px; margin-left: 6px; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; vertical-align: middle; }
+.badge { display: inline-block; color: var(--new); background: var(--new-soft); padding: 3px 8px; border-radius: 5px; margin-left: 6px; font-size: .8rem; font-weight: 700; letter-spacing: .06em; vertical-align: middle; }
 .badge.fix { color: var(--accent); background: var(--accent-soft); }
 .release-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 28px; }
 .release-head h3 { margin: 0; color: var(--accent); }

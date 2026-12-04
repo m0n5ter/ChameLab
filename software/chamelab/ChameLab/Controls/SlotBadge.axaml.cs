@@ -4,8 +4,8 @@ using Avalonia.Controls;
 namespace ChameLab.Controls;
 
 /// <summary>
-/// Circular slot indicator matching the Chameleon page: split HF | LF LED colors,
-/// dashed outline when empty, accent ring when active, dimmed when disabled.
+/// Rounded rectangular slot indicator matching the Chameleon page: split HF | LF LED colors,
+/// dashed outline when empty, accent outline when active, dimmed when disabled.
 /// </summary>
 public partial class SlotBadge : UserControl
 {

@@ -1075,7 +1075,7 @@
     <value>펌웨어</value>
   </data>
   <data name="Chameleon_FirmwareInstalled" xml:space="preserve">
-    <value>설치됨: {0}</value>
+    <value>펌웨어: {0}</value>
   </data>
   <data name="Chameleon_FirmwareUpdateHeader" xml:space="preserve">
     <value>펌웨어 업데이트</value>
@@ -2716,7 +2716,7 @@
     <value>LED 색상</value>
   </data>
   <data name="Slots_MifareClassicEmulatorHeader" xml:space="preserve">
-    <value>MIFARE CLASSIC 에뮬레이터</value>
+    <value>MIFARE Classic 에뮬레이터</value>
   </data>
   <data name="Slots_NoDevice" xml:space="preserve">
     <value>연결된 장치 없음</value>
@@ -2812,7 +2812,7 @@
     <value>UID 매직 모드</value>
   </data>
   <data name="Slots_UltralightNtagEmulatorHeader" xml:space="preserve">
-    <value>ULTRALIGHT / NTAG 에뮬레이터</value>
+    <value>Ultralight / NTAG 에뮬레이터</value>
   </data>
   <data name="Slots_UseUIDSAKATQAFromBlock" xml:space="preserve">
     <value>블록 0의 UID/SAK/ATQA 사용</value>

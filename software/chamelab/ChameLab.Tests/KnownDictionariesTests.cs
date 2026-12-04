@@ -56,7 +56,7 @@ public class KnownDictionariesTests
 
         vm.ShowDownloadsCommand.Execute(null);
         Assert.True(vm.IsPickingDownload);
-        Assert.Equal(["PROXMARK3", "FLIPPER ZERO", "FLIPPER UNLEASHED"], vm.DownloadSections.Select(s => s.Title));
+        Assert.Equal(["Proxmark3", "Flipper Zero", "Flipper Unleashed"], vm.DownloadSections.Select(s => s.Title));
         Assert.Equal(KnownDictionaries.All.Count, vm.DownloadSections.Sum(s => s.Items.Count));
         Assert.Equal("MIFARE Classic", vm.DownloadSections[0].Items[0].Card);
         Assert.Equal(["PM3 - MIFARE Classic", "FZ - MIFARE Classic", "FZU - MIFARE Classic"],

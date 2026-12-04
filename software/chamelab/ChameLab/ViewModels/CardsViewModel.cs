@@ -575,7 +575,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private Action? _pendingLeave;
 
     /// <summary>The open card (saved and edited, or new) would be lost by navigating away.</summary>
-    private bool HasUnsavedWork => _pane switch
+    public bool HasUnsavedWork => _pane switch
     {
         CardsPane.Card => _form?.IsDirty == true,
         CardsPane.Add => IsNewCardUnsaved,
@@ -932,7 +932,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     {
         WriteT55xxKeys.Refresh();
         IsConnected = _device.State == ConnectionState.Connected;
-        return IsConnected ? RefreshSlotsAsync() : Task.CompletedTask;
+        return IsConnected && !IsContinuousScan ? RefreshSlotsAsync() : Task.CompletedTask;
     }
 
     private bool _rebuilding;
@@ -1446,6 +1446,26 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(AddSaveLabel));
     }
 
+    /// <summary>Start a scan from another page, preserving the usual unsaved-work prompt.</summary>
+    public void RequestScan(CardBand band, bool continuous) => LeaveThen(() =>
+    {
+        _ = ScanFromDeviceAsync(band, continuous);
+    });
+
+    /// <summary>Scan immediately; the shell shows the result or continuous scanner afterward.</summary>
+    public async Task ScanFromDeviceAsync(CardBand band, bool continuous)
+    {
+        IsConnected = _device.State == ConnectionState.Connected;
+        if (!IsConnected || IsBusy) return;
+        await ContinuousScan.StopAsync();
+        BeginAdd();
+        if (continuous) await RunAsync(() => StartContinuousScanAsync(band));
+        else if (band == CardBand.Hf) await ScanHfAsync();
+        else await ScanLfAsync();
+        // Finish posted scan state before page activation tries to refresh the slot targets.
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
     private void BeginAdd()
     {
         if (_selected is not null) SetSelected(null);
@@ -1804,7 +1824,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             Uid = result.Id,
         };
         var (scanMatch, scanByDump) = await ResolveScanMatchAsync(card, CancellationToken.None);
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        await InvokeOnUiAsync(() =>
         {
             ResetAddState();
             FormSource = string.Format(Strings.Cards_SourceTag, result.Type.DisplayName());

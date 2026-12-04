@@ -40,10 +40,10 @@
     <value>26-битный формат</value>
   </data>
   <data name="Cards_AlreadySavedHeader" xml:space="preserve">
-    <value>УЖЕ СОХРАНЕНА</value>
+    <value>Уже сохранена</value>
   </data>
   <data name="Cards_AssignToSlotHeader" xml:space="preserve">
-    <value>ЗАГРУЗИТЬ В СЛОТ</value>
+    <value>Загрузить в слот</value>
   </data>
   <data name="Cards_AccessBits" xml:space="preserve">
     <value>■ Биты доступа</value>
@@ -76,7 +76,7 @@
     <value>■ Блок 0</value>
   </data>
   <data name="Cards_CardDetailsHeader" xml:space="preserve">
-    <value>СВЕДЕНИЯ О КАРТЕ</value>
+    <value>Сведения о карте</value>
   </data>
   <data name="Cards_CardColor" xml:space="preserve">
     <value>Цвет карты</value>
@@ -175,7 +175,7 @@
     <value>Все страницы в hex</value>
   </data>
   <data name="Cards_FoldersHeader" xml:space="preserve">
-    <value>ПАПКИ</value>
+    <value>Папки</value>
   </data>
   <data name="Cards_FacilityCode0255" xml:space="preserve">
     <value>Код объекта (0–255)</value>
@@ -232,10 +232,10 @@
     <value>Долгота, например 2.2945</value>
   </data>
   <data name="Cards_MagicGenerationHeader" xml:space="preserve">
-    <value>ПОКОЛЕНИЕ MAGIC</value>
+    <value>Поколение Magic</value>
   </data>
   <data name="Cards_MemoryHeader" xml:space="preserve">
-    <value>ПАМЯТЬ</value>
+    <value>Память</value>
   </data>
   <data name="Cards_MIMEData" xml:space="preserve">
     <value>Данные MIME</value>
@@ -289,7 +289,7 @@
     <value>Организация (необязательно)</value>
   </data>
   <data name="Cards_PasswordProtectionHeader" xml:space="preserve">
-    <value>ЗАЩИТА ПАРОЛЕМ</value>
+    <value>Защита паролем</value>
   </data>
   <data name="Cards_PWD4BytesForNTAGUltralight" xml:space="preserve">
     <value>PWD (4 байта) для NTAG / Ultralight EV1 или ключ 3DES (16 байт) для Ultralight C</value>
@@ -472,7 +472,7 @@
     <value>6 цифр. Если пусто, PIN не меняется.</value>
   </data>
   <data name="Chameleon_ActiveSlotHeader" xml:space="preserve">
-    <value>АКТИВНЫЙ СЛОТ</value>
+    <value>Активный слот</value>
   </data>
   <data name="Chameleon_ActionOnALongPress" xml:space="preserve">
     <value>Действие при долгом нажатии.</value>
@@ -484,10 +484,10 @@
     <value>Все слоты, их имена, настройки и сопряжения BLE вернутся к заводским, в слотах 1–3 останутся демо-карты. После этого устройство перезагрузится.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
-    <value>БАТАРЕЯ</value>
+    <value>Батарея</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
-    <value>АДРЕС BLE</value>
+    <value>Адрес BLE</value>
   </data>
   <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
     <value>Поведение и управление. «Сохранить» отправляет изменения на устройство, и они сохраняются после перезагрузки.</value>
@@ -508,7 +508,7 @@
     <value>Кнопка B (долгое нажатие)</value>
   </data>
   <data name="Chameleon_ChipIdHeader" xml:space="preserve">
-    <value>ID ЧИПА</value>
+    <value>ID чипа</value>
   </data>
   <data name="Chameleon_ClearAllBondedBLEDevices" xml:space="preserve">
     <value>Удалить все сопряжённые BLE-устройства?</value>
@@ -526,7 +526,7 @@
     <value>Текущие настройки устройства будут заменены заводскими.</value>
   </data>
   <data name="Chameleon_DeviceSettingsHeader" xml:space="preserve">
-    <value>НАСТРОЙКИ УСТРОЙСТВА</value>
+    <value>Настройки устройства</value>
   </data>
   <data name="Chameleon_DeviceStatusFirmwareAndSettings" xml:space="preserve">
     <value>Состояние устройства, прошивка и настройки.</value>
@@ -538,10 +538,10 @@
     <value>Стереть всё</value>
   </data>
   <data name="Chameleon_FirmwareHeader" xml:space="preserve">
-    <value>ПРОШИВКА</value>
+    <value>Прошивка</value>
   </data>
   <data name="Chameleon_FirmwareUpdateHeader" xml:space="preserve">
-    <value>ОБНОВЛЕНИЕ ПРОШИВКИ</value>
+    <value>Обновление прошивки</value>
   </data>
   <data name="Chameleon_FactoryReset" xml:space="preserve">
     <value>Сброс к заводским</value>
@@ -586,7 +586,7 @@
     <value>Недоступно</value>
   </data>
   <data name="Chameleon_OperatingModeHeader" xml:space="preserve">
-    <value>РЕЖИМ РАБОТЫ</value>
+    <value>Режим работы</value>
   </data>
   <data name="Chameleon_PairedPhonesAndTabletsWillHave" xml:space="preserve">
     <value>Телефонам и планшетам придётся заново выполнить сопряжение; возможно, сначала нужно будет удалить Chameleon из их списка Bluetooth.</value>
@@ -802,7 +802,7 @@
     <value>Импортировать словарь .dic / .keys / .txt / .json</value>
   </data>
   <data name="Dictionaries_KeysHeader" xml:space="preserve">
-    <value>КЛЮЧИ</value>
+    <value>Ключи</value>
   </data>
   <data name="Dictionaries_KeepEditingThisDictionary" xml:space="preserve">
     <value>Продолжить редактирование словаря</value>
@@ -859,7 +859,7 @@
     <value>Проверить методы восстановления</value>
   </data>
   <data name="KeyRecovery_KeyDictionariesHeader" xml:space="preserve">
-    <value>СЛОВАРИ КЛЮЧЕЙ</value>
+    <value>Словари ключей</value>
   </data>
   <data name="KeyRecovery_RecoverKeysOnFM11RF08SAndCompatible" xml:space="preserve">
     <value>Восстановить ключи карт FM11RF08S и совместимых с помощью известных backdoor-ключей</value>
@@ -868,7 +868,7 @@
     <value>Поиск</value>
   </data>
   <data name="Main_ConnectedDeviceHeader" xml:space="preserve">
-    <value>ПОДКЛЮЧЁННОЕ УСТРОЙСТВО</value>
+    <value>Подключённое устройство</value>
   </data>
   <data name="Main_ChameLabDownloadUpdate" xml:space="preserve">
     <value>ChameLab — загрузить обновление</value>
@@ -889,13 +889,13 @@
     <value>Установить</value>
   </data>
   <data name="Main_NavigationHeader" xml:space="preserve">
-    <value>НАВИГАЦИЯ</value>
+    <value>Навигация</value>
   </data>
   <data name="Main_SupportUs" xml:space="preserve">
     <value>Поддержите нас на {0}</value>
   </data>
   <data name="Main_NoDeviceHeader" xml:space="preserve">
-    <value>НЕТ УСТРОЙСТВА</value>
+    <value>Нет устройства</value>
   </data>
   <data name="Main_NoDeviceAttached" xml:space="preserve">
     <value>Устройство не подключено</value>
@@ -1057,7 +1057,7 @@
     <value>Цвет светодиода</value>
   </data>
   <data name="Slots_MifareClassicEmulatorHeader" xml:space="preserve">
-    <value>ЭМУЛЯТОР MIFARE CLASSIC</value>
+    <value>Эмулятор MIFARE Classic</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>Нет слотов для отображения</value>
@@ -1111,7 +1111,7 @@
     <value>Режим magic UID</value>
   </data>
   <data name="Slots_UltralightNtagEmulatorHeader" xml:space="preserve">
-    <value>ЭМУЛЯТОР ULTRALIGHT / NTAG</value>
+    <value>Эмулятор Ultralight / NTAG</value>
   </data>
   <data name="Slots_UseUIDSAKATQAFromBlock" xml:space="preserve">
     <value>Брать UID/SAK/ATQA из блока 0</value>
@@ -1288,7 +1288,7 @@
     <value>{0:F2} В</value>
   </data>
   <data name="Chameleon_FirmwareInstalled" xml:space="preserve">
-    <value>Установлена: {0}</value>
+    <value>Прошивка: {0}</value>
   </data>
   <data name="Chameleon_FirmwareUpdateTo" xml:space="preserve">
     <value>Обновить до {0}</value>
@@ -1315,7 +1315,7 @@
     <value>Биты доступа</value>
   </data>
   <data name="Cards_AccessBitsInvalid" xml:space="preserve">
-    <value> (НЕКОРРЕКТНЫ)</value>
+    <value> (некорректны)</value>
   </data>
   <data name="Cards_AccessBitsValid" xml:space="preserve">
     <value> (корректны)</value>
@@ -1717,10 +1717,10 @@
     <value>Пользовательский байт</value>
   </data>
   <data name="Cards_WarnAccessBits" xml:space="preserve">
-    <value>ВНИМАНИЕ: неверные биты доступа секторов могут навсегда вывести карту из строя. Перед записью проверьте дамп и целевую карту.</value>
+    <value>Внимание: неверные биты доступа секторов могут навсегда вывести карту из строя. Перед записью проверьте дамп и целевую карту.</value>
   </data>
   <data name="Cards_WarnBlock0" xml:space="preserve">
-    <value>ВНИМАНИЕ: неверные данные блока 0 или биты доступа секторов могут навсегда вывести карту из строя. Перед записью проверьте дамп и целевую карту.</value>
+    <value>Внимание: неверные данные блока 0 или биты доступа секторов могут навсегда вывести карту из строя. Перед записью проверьте дамп и целевую карту.</value>
   </data>
   <data name="Cards_WriteError" xml:space="preserve">
     <value>Ошибка записи</value>
@@ -3895,7 +3895,7 @@
     <value>Показать карту QR-кодом, чтобы отсканировать её другим телефоном или компьютером</value>
   </data>
   <data name="Qr_ShareHeader" xml:space="preserve">
-    <value>ПОДЕЛИТЬСЯ QR-КОДОМ</value>
+    <value>Поделиться QR-кодом</value>
   </data>
   <data name="Qr_ScanTile" xml:space="preserve">
     <value>QR-код</value>

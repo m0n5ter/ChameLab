@@ -43,10 +43,10 @@
     <value>26-bit format</value>
   </data>
   <data name="Cards_AlreadySavedHeader" xml:space="preserve">
-    <value>ALREADY SAVED</value>
+    <value>Already saved</value>
   </data>
   <data name="Cards_AssignToSlotHeader" xml:space="preserve">
-    <value>ASSIGN TO SLOT</value>
+    <value>Assign to slot</value>
   </data>
   <data name="Cards_AccessBits" xml:space="preserve">
     <value>■ Access bits</value>
@@ -79,7 +79,7 @@
     <value>■ Block 0</value>
   </data>
   <data name="Cards_CardDetailsHeader" xml:space="preserve">
-    <value>CARD DETAILS</value>
+    <value>Card details</value>
   </data>
   <data name="Cards_CardColor" xml:space="preserve">
     <value>Card color</value>
@@ -178,7 +178,7 @@
     <value>Every page as hex</value>
   </data>
   <data name="Cards_FoldersHeader" xml:space="preserve">
-    <value>FOLDERS</value>
+    <value>Folders</value>
   </data>
   <data name="Cards_FacilityCode0255" xml:space="preserve">
     <value>Facility code (0–255)</value>
@@ -235,10 +235,10 @@
     <value>Longitude, e.g. 2.2945</value>
   </data>
   <data name="Cards_MagicGenerationHeader" xml:space="preserve">
-    <value>MAGIC GENERATION</value>
+    <value>Magic generation</value>
   </data>
   <data name="Cards_MemoryHeader" xml:space="preserve">
-    <value>MEMORY</value>
+    <value>Memory</value>
   </data>
   <data name="Cards_MIMEData" xml:space="preserve">
     <value>MIME data</value>
@@ -292,7 +292,7 @@
     <value>Organization (optional)</value>
   </data>
   <data name="Cards_PasswordProtectionHeader" xml:space="preserve">
-    <value>PASSWORD PROTECTION</value>
+    <value>Password protection</value>
   </data>
   <data name="Cards_PWD4BytesForNTAGUltralight" xml:space="preserve">
     <value>PWD (4 bytes) for NTAG / Ultralight EV1, or the 3DES key (16 bytes) for Ultralight C</value>
@@ -475,7 +475,7 @@
     <value>6 digits. Blank keeps the current PIN.</value>
   </data>
   <data name="Chameleon_ActiveSlotHeader" xml:space="preserve">
-    <value>ACTIVE SLOT</value>
+    <value>Active slot</value>
   </data>
   <data name="Chameleon_ActionOnALongPress" xml:space="preserve">
     <value>Action on a long press.</value>
@@ -487,10 +487,10 @@
     <value>All slots, nicknames, settings and BLE bonds will be reset to factory defaults with demo cards in slots 1–3. The device will restart afterwards.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
-    <value>BATTERY</value>
+    <value>Battery</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
-    <value>BLE ADDRESS</value>
+    <value>BLE address</value>
   </data>
   <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
     <value>Behavior and controls. Save sends your changes to the device and keeps them after a reboot.</value>
@@ -511,7 +511,7 @@
     <value>Button B (long press)</value>
   </data>
   <data name="Chameleon_ChipIdHeader" xml:space="preserve">
-    <value>CHIP ID</value>
+    <value>Chip ID</value>
   </data>
   <data name="Chameleon_ClearAllBondedBLEDevices" xml:space="preserve">
     <value>Clear all bonded BLE devices?</value>
@@ -529,7 +529,7 @@
     <value>Current device settings will be replaced by the factory defaults.</value>
   </data>
   <data name="Chameleon_DeviceSettingsHeader" xml:space="preserve">
-    <value>DEVICE SETTINGS</value>
+    <value>Device settings</value>
   </data>
   <data name="Chameleon_DeviceStatusFirmwareAndSettings" xml:space="preserve">
     <value>Device status, firmware and settings.</value>
@@ -541,10 +541,10 @@
     <value>Erase everything</value>
   </data>
   <data name="Chameleon_FirmwareHeader" xml:space="preserve">
-    <value>FIRMWARE</value>
+    <value>Firmware</value>
   </data>
   <data name="Chameleon_FirmwareUpdateHeader" xml:space="preserve">
-    <value>FIRMWARE UPDATE</value>
+    <value>Firmware update</value>
   </data>
   <data name="Chameleon_FactoryReset" xml:space="preserve">
     <value>Factory reset</value>
@@ -589,7 +589,7 @@
     <value>Not available</value>
   </data>
   <data name="Chameleon_OperatingModeHeader" xml:space="preserve">
-    <value>OPERATING MODE</value>
+    <value>Operating mode</value>
   </data>
   <data name="Chameleon_PairedPhonesAndTabletsWillHave" xml:space="preserve">
     <value>Paired phones and tablets will have to pair again, and may need the Chameleon removed from their Bluetooth list first.</value>
@@ -805,7 +805,7 @@
     <value>Import a .dic / .keys / .txt / .json dictionary</value>
   </data>
   <data name="Dictionaries_KeysHeader" xml:space="preserve">
-    <value>KEYS</value>
+    <value>Keys</value>
   </data>
   <data name="Dictionaries_KeepEditingThisDictionary" xml:space="preserve">
     <value>Keep editing this dictionary</value>
@@ -862,7 +862,7 @@
     <value>Check recovery methods</value>
   </data>
   <data name="KeyRecovery_KeyDictionariesHeader" xml:space="preserve">
-    <value>KEY DICTIONARIES</value>
+    <value>Key dictionaries</value>
   </data>
   <data name="KeyRecovery_RecoverKeysOnFM11RF08SAndCompatible" xml:space="preserve">
     <value>Recover keys on FM11RF08S and compatible cards using known backdoor keys</value>
@@ -871,7 +871,7 @@
     <value>Searching</value>
   </data>
   <data name="Main_ConnectedDeviceHeader" xml:space="preserve">
-    <value>CONNECTED DEVICE</value>
+    <value>Connected device</value>
   </data>
   <data name="Main_ChameLabDownloadUpdate" xml:space="preserve">
     <value>ChameLab - download update</value>
@@ -892,13 +892,13 @@
     <value>Install</value>
   </data>
   <data name="Main_NavigationHeader" xml:space="preserve">
-    <value>NAVIGATION</value>
+    <value>Navigation</value>
   </data>
   <data name="Main_SupportUs" xml:space="preserve">
     <value>Support us on {0}</value>
   </data>
   <data name="Main_NoDeviceHeader" xml:space="preserve">
-    <value>NO DEVICE</value>
+    <value>No device</value>
   </data>
   <data name="Main_NoDeviceAttached" xml:space="preserve">
     <value>No device attached</value>
@@ -1060,7 +1060,7 @@
     <value>LED color</value>
   </data>
   <data name="Slots_MifareClassicEmulatorHeader" xml:space="preserve">
-    <value>MIFARE CLASSIC EMULATOR</value>
+    <value>MIFARE Classic emulator</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>No slots to show</value>
@@ -1114,7 +1114,7 @@
     <value>UID magic mode</value>
   </data>
   <data name="Slots_UltralightNtagEmulatorHeader" xml:space="preserve">
-    <value>ULTRALIGHT / NTAG EMULATOR</value>
+    <value>Ultralight / NTAG emulator</value>
   </data>
   <data name="Slots_UseUIDSAKATQAFromBlock" xml:space="preserve">
     <value>Use UID/SAK/ATQA from block 0</value>
@@ -1291,7 +1291,7 @@
     <value>{0:F2} V</value>
   </data>
   <data name="Chameleon_FirmwareInstalled" xml:space="preserve">
-    <value>Installed: {0}</value>
+    <value>Firmware: {0}</value>
   </data>
   <data name="Chameleon_FirmwareUpdateTo" xml:space="preserve">
     <value>Update to {0}</value>
@@ -1318,7 +1318,7 @@
     <value>Access bits</value>
   </data>
   <data name="Cards_AccessBitsInvalid" xml:space="preserve">
-    <value> (INVALID)</value>
+    <value> (invalid)</value>
   </data>
   <data name="Cards_AccessBitsValid" xml:space="preserve">
     <value> (valid)</value>
@@ -1720,10 +1720,10 @@
     <value>User byte</value>
   </data>
   <data name="Cards_WarnAccessBits" xml:space="preserve">
-    <value>WARNING: Incorrect sector access bits can permanently brick the card. Double-check the dump and the target card before writing.</value>
+    <value>Warning: Incorrect sector access bits can permanently brick the card. Double-check the dump and the target card before writing.</value>
   </data>
   <data name="Cards_WarnBlock0" xml:space="preserve">
-    <value>WARNING: Incorrect block 0 data or sector access bits can permanently brick the card. Double-check the dump and the target card before writing.</value>
+    <value>Warning: Incorrect block 0 data or sector access bits can permanently brick the card. Double-check the dump and the target card before writing.</value>
   </data>
   <data name="Cards_WriteError" xml:space="preserve">
     <value>Write error</value>
@@ -3898,7 +3898,7 @@
     <value>Show the card as a QR code to scan with another phone or computer</value>
   </data>
   <data name="Qr_ShareHeader" xml:space="preserve">
-    <value>SHARE AS QR CODE</value>
+    <value>Share as QR code</value>
   </data>
   <data name="Qr_ScanTile" xml:space="preserve">
     <value>QR code</value>

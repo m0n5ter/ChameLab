@@ -38,6 +38,10 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     private bool _isSinglePane;
     private bool _autoOpened;
     private string? _progressText;
+    private int? _requestedSlot;
+
+    /// <summary>Open this slot after the next page activation has loaded its rows.</summary>
+    public void RequestOpenSlot(int index) => _requestedSlot = index;
 
     // Page margins 56 + list 280 + gap 18 + details 420 (see SlotsView).
     public override double MinContentWidth => 774;
@@ -68,6 +72,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         {
             IsConnected = s == ConnectionState.Connected;
             if (IsConnected) return;
+            _requestedSlot = null;
             // Nothing to show or edit without the device.
             _pendingLeave = null;
             SetSelected(null);
@@ -290,6 +295,18 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 if (_selected is null) Editor = null;
             }
             RaiseListState();
+            if (_requestedSlot is { } index)
+            {
+                _requestedSlot = null;
+                _autoOpened = false;
+                var requested = Slots.FirstOrDefault(s => s.Index == index);
+                if (requested is not null && !ReferenceEquals(requested, _selected))
+                {
+                    Selected = requested;
+                    return;
+                }
+                if (_editor?.IsDirty == true) return;
+            }
             if (reopen && _selected is { } open) OpenEditor(open);
             else
             {

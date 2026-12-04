@@ -1075,7 +1075,7 @@
     <value>固件</value>
   </data>
   <data name="Chameleon_FirmwareInstalled" xml:space="preserve">
-    <value>已安装：{0}</value>
+    <value>固件: {0}</value>
   </data>
   <data name="Chameleon_FirmwareUpdateHeader" xml:space="preserve">
     <value>固件更新</value>
@@ -2716,7 +2716,7 @@
     <value>LED 颜色</value>
   </data>
   <data name="Slots_MifareClassicEmulatorHeader" xml:space="preserve">
-    <value>MIFARE CLASSIC 模拟器</value>
+    <value>MIFARE Classic 模拟器</value>
   </data>
   <data name="Slots_NoDevice" xml:space="preserve">
     <value>未连接设备</value>
@@ -2812,7 +2812,7 @@
     <value>UID 魔术模式</value>
   </data>
   <data name="Slots_UltralightNtagEmulatorHeader" xml:space="preserve">
-    <value>ULTRALIGHT / NTAG 模拟器</value>
+    <value>Ultralight / NTAG 模拟器</value>
   </data>
   <data name="Slots_UseUIDSAKATQAFromBlock" xml:space="preserve">
     <value>使用块 0 中的 UID/SAK/ATQA</value>

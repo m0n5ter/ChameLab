@@ -1,15 +1,20 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:ChameLab.Localization"
-        xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              xmlns:vm="using:ChameLab.ViewModels"
              xmlns:conv="using:ChameLab.Converters"
-             xmlns:b="using:ChameLab.Behaviors"
              xmlns:c="using:ChameLab.Controls"
              x:Class="ChameLab.Views.ChameleonView"
              x:DataType="vm:ChameleonViewModel">
 
   <UserControl.Styles>
+    <Style Selector="Viewbox.slotbadge">
+      <Setter Property="Height" Value="46" />
+    </Style>
+    <Style Selector=".compact Viewbox.slotbadge">
+      <Setter Property="Height" Value="52" />
+    </Style>
     <!-- An empty frequency of the active slot: its chip dimmed. -->
     <Style Selector="Border.chip.off">
       <Setter Property="Opacity" Value="0.4" />
@@ -49,7 +54,7 @@
       <Setter Property="Margin" Value="14,0,14,8" />
     </Style>
     <Style Selector="Separator.row">
-      <Setter Property="Margin" Value="0,14" />
+      <Setter Property="Margin" Value="0,8" />
       <Setter Property="Opacity" Value="0.6" />
     </Style>
   </UserControl.Styles>
@@ -73,84 +78,43 @@
           </Button>
         </Grid>
 
-        <!-- Hero: battery + mode -->
-        <!-- Battery and mode stack before either card gets too narrow for its content. -->
-        <Panel>
-          <c:FitGrid Columns="2" MinColumnWidth="320" ColumnSpacing="16" RowSpacing="16">
-            <Border Classes="card">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                <!-- Ring gauge -->
-                <Panel Grid.Column="0" Width="96" Height="96" VerticalAlignment="Center">
-                  <Ellipse StrokeThickness="9" Stroke="{actipro:ThemeResource Container3BackgroundBrush}" />
-                  <Arc StartAngle="-90" StrokeThickness="9" StrokeLineCap="Round"
-                       SweepAngle="{Binding Battery?.Percent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
-                       Stroke="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                       IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                  <PathIcon Data="{StaticResource Icon.bolt}" Width="26" Height="26"
-                            Foreground="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                            IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                  <PathIcon Data="{StaticResource Icon.bolt}" Width="26" Height="26" Opacity="0.35"
-                            IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNull}}" />
-                </Panel>
-  
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                  <TextBlock Text="{x:Static loc:Strings.Chameleon_BatteryHeader}" Classes="overline" />
-                  <TextBlock Text="{Binding Battery?.Percent, StringFormat='{}{0}%'}"
-                             FontSize="34" FontWeight="Bold"
-                             IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                  <TextBlock Classes="caption"
-                             Text="{Binding Battery?.Volts, StringFormat={x:Static loc:Strings.Chameleon_BatteryVolts}}"
-                             IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                  <TextBlock Classes="caption" FontWeight="SemiBold"
-                             Text="{Binding Battery?.ConditionText}"
-                             Foreground="{Binding Battery?.Condition, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                             IsVisible="{Binding Battery?.ConditionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                  <TextBlock Text="{x:Static loc:Strings.Chameleon_NotAvailable}" FontSize="18" FontWeight="SemiBold" Margin="0,4,0,0"
-                             IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNull}}" />
-                  <TextBlock Text="{x:Static loc:Strings.Chameleon_ThisModelHasNoBatteryGauge}" Classes="caption"
-                             IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNull}}" />
-                </StackPanel>
-              </Grid>
-            </Border>
-  
-            <Border Classes="card">
-              <StackPanel Spacing="12">
-                <TextBlock Text="{x:Static loc:Strings.Chameleon_OperatingModeHeader}" Classes="overline" />
-                <Border Classes="segmented compact" HorizontalAlignment="Left">
-                  <UniformGrid Rows="1">
-                    <RadioButton Classes="segment" GroupName="DeviceMode"
-                                 IsChecked="{Binding ReaderMode, Converter={x:Static conv:InverseBoolConverter.Instance}}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="{StaticResource Icon.card}" />
-                        <TextBlock Text="{x:Static loc:Strings.Chameleon_Emulator}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </RadioButton>
-                    <RadioButton Classes="segment" GroupName="DeviceMode" IsChecked="{Binding ReaderMode}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="{StaticResource Icon.scan}" />
-                        <TextBlock Text="{x:Static loc:Strings.Chameleon_Reader}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </RadioButton>
-                  </UniformGrid>
-                </Border>
-                <TextBlock Classes="caption" IsVisible="{Binding !ReaderMode}"
-                           Text="{x:Static loc:Strings.Chameleon_TheDevicePresentsTheActiveSlot}" />
-                <TextBlock Classes="caption" IsVisible="{Binding ReaderMode}"
-                           Text="{x:Static loc:Strings.Chameleon_TheDeviceScansExternalCardsAnd}" />
-              </StackPanel>
-            </Border>
-          </c:FitGrid>
-        </Panel>
+        <!-- A small circular gauge within a full-width battery row. -->
+        <Border Classes="card" Padding="14,10">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Panel Width="44" Height="44" VerticalAlignment="Center">
+              <Ellipse StrokeThickness="4" Stroke="{actipro:ThemeResource Container3BackgroundBrush}" />
+              <Arc StartAngle="-90" StrokeThickness="4" StrokeLineCap="Round"
+                   SweepAngle="{Binding Battery?.Percent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
+                   Stroke="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
+                   IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <PathIcon Data="{StaticResource Icon.bolt}" Width="16" Height="16"
+                        Foreground="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+            </Panel>
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <WrapPanel ItemSpacing="8" LineSpacing="2">
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_BatteryHeader}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Battery?.Percent, StringFormat='{}{0}%'}" FontSize="18" FontWeight="SemiBold"
+                           IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_NotAvailable}"
+                           IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNull}}"
+                           ToolTip.Tip="{x:Static loc:Strings.Chameleon_ThisModelHasNoBatteryGauge}" />
+              </WrapPanel>
+              <WrapPanel ItemSpacing="10" LineSpacing="2" IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Classes="caption" Text="{Binding Battery?.Volts, StringFormat={x:Static loc:Strings.Chameleon_BatteryVolts}}" />
+                <TextBlock Classes="caption" Text="{Binding Battery?.ConditionText}"
+                           Foreground="{Binding Battery?.Condition, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
+                           IsVisible="{Binding Battery?.ConditionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </WrapPanel>
+            </StackPanel>
+          </Grid>
+        </Border>
 
         <!-- Active slot: the eight slots with their LED colors; arrows step through the filled ones -->
         <Border Classes="card">
           <StackPanel Spacing="14">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
               <Border Grid.Column="0" Classes="iconwell blue"><PathIcon Data="{StaticResource Icon.slots}" /></Border>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="{x:Static loc:Strings.Chameleon_ActiveSlotHeader}" Classes="overline" />
-                <TextBlock Text="{Binding ActiveHeader}" Classes="caption" />
-              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding ActiveHeader}" Classes="h2" FontSize="20" VerticalAlignment="Center" />
               <Button Grid.Column="2" Classes="icon" Command="{Binding PrevSlotCommand}" VerticalAlignment="Center"
                       ToolTip.Tip="{x:Static loc:Strings.Chameleon_PreviousFilledSlot}">
                 <PathIcon Data="{StaticResource Icon.back}" />
@@ -164,16 +128,17 @@
             <Viewbox Stretch="Uniform" MaxHeight="75">
               <ItemsControl ItemsSource="{Binding Slots}">
                 <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="0" /></ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:SlotItemViewModel">
-                    <Button Classes="slot" ToolTip.Tip="{Binding Summary}"
-                            Command="{Binding $parent[ItemsControl].((vm:ChameleonViewModel)DataContext).SelectSlotCommand}"
-                            CommandParameter="{Binding}">
-                      <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
+                    <Button Classes="slot" ToolTip.Tip="{Binding Summary}" MinWidth="0" MinHeight="0"
+                            PointerCaptureLost="OnSlotCaptureLost" Click="OnSlotClick">
+                      <Viewbox Classes="slotbadge" Width="46">
+                        <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
                                    IsEmpty="{Binding IsEmpty}" IsSlotEnabled="{Binding IsEnabled}"
                                    LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
+                      </Viewbox>
                     </Button>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -224,9 +189,69 @@
           </StackPanel>
         </Border>
 
-        <!-- Device identity -->
-        <Border Classes="card">
-          <StackPanel Spacing="14">
+        <!-- Primary actions: scan once, or keep scanning with the infinity button. -->
+        <c:FitGrid Columns="2" ColumnSpacing="8" RowSpacing="8" IsEnabled="{Binding !IsBusy}">
+          <Border Classes="scan-source hf">
+            <Panel>
+              <Border Classes="scan-clip">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <Button Grid.Column="0" Classes="scanpart scan-main" Command="{Binding ScanHfCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Cards_ScanAnISO14443ATagThe}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                      <Border Classes="iconwell blue" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource Icon.scan}" />
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Static loc:Strings.Cards_ScanHF}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Static loc:Strings.Cards_1356MHz}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Grid>
+                  </Button>
+                  <Border Grid.Column="1" Width="1" Background="{actipro:ThemeResource Container1BorderBrush}" />
+                  <Button Grid.Column="2" Classes="scanpart scan-continuous" Command="{Binding OpenHfContinuousScanCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Cards_ContinuousScanTip}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Cards_ContinuousScanTip}">
+                    <PathIcon Data="{StaticResource Icon.infinity}" Width="20" Height="20" />
+                  </Button>
+                </Grid>
+              </Border>
+              <Border Classes="scan-frame" IsHitTestVisible="False" />
+            </Panel>
+          </Border>
+          <Border Classes="scan-source lf">
+            <Panel>
+              <Border Classes="scan-clip">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <Button Grid.Column="0" Classes="scanpart scan-main" Command="{Binding ScanLfCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Cards_ScanA125KHzTagOf}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                      <Border Classes="iconwell amber" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource Icon.scan}" />
+                      </Border>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{x:Static loc:Strings.Cards_ScanLF}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Static loc:Strings.Common_125KHz}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                    </Grid>
+                  </Button>
+                  <Border Grid.Column="1" Width="1" Background="{actipro:ThemeResource Container1BorderBrush}" />
+                  <Button Grid.Column="2" Classes="scanpart scan-continuous" Command="{Binding OpenLfContinuousScanCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Cards_ContinuousScanTip}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Cards_ContinuousScanTip}">
+                    <PathIcon Data="{StaticResource Icon.infinity}" Width="20" Height="20" />
+                  </Button>
+                </Grid>
+              </Border>
+              <Border Classes="scan-frame" IsHitTestVisible="False" />
+            </Panel>
+          </Border>
+        </c:FitGrid>
+
+        <Separator Margin="0,4" Opacity="0.6" />
+
+        <!-- Device identity and firmware stay folded unless an update is available. -->
+        <Expander Classes="card" HorizontalAlignment="Stretch" IsExpanded="{Binding IsDeviceInfoExpanded, Mode=TwoWay}">
+          <Expander.Header>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Border Classes="iconwell green">
                 <PathIcon Data="{StaticResource Icon.info}" />
@@ -234,67 +259,28 @@
               <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="{Binding Info?.ModelName, TargetNullValue='Device'}" Classes="h2" />
                 <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_HardwareAndFirmwareIdentity}" />
+                <TextBlock Classes="caption" Text="{Binding Firmware.CheckMessage}" TextWrapping="Wrap"
+                           IsVisible="{Binding Firmware.IsUpdateAvailable}" />
               </StackPanel>
             </StackPanel>
-
-            <c:FitGrid Columns="3" ColumnSpacing="16" RowSpacing="16">
-              <Border Classes="inset">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="{x:Static loc:Strings.Chameleon_FirmwareHeader}" Classes="overline" />
-                    <TextBlock Text="{Binding Info?.FullFirmwareVersion, TargetNullValue='-'}" Classes="value mono" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="icon small" VerticalAlignment="Center"
-                          b:CopyToClipboard.Text="{Binding Info?.FullFirmwareVersion}">
-                    <PathIcon Data="{StaticResource Icon.copy}" />
-                  </Button>
-                </Grid>
-              </Border>
-              <Border Classes="inset">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="{x:Static loc:Strings.Chameleon_ChipIdHeader}" Classes="overline" />
-                    <TextBlock Text="{Binding Info?.ChipId, TargetNullValue='-'}" Classes="value mono" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="icon small" VerticalAlignment="Center"
-                          b:CopyToClipboard.Text="{Binding Info?.ChipId}">
-                    <PathIcon Data="{StaticResource Icon.copy}" />
-                  </Button>
-                </Grid>
-              </Border>
-              <Border Classes="inset">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Text="{x:Static loc:Strings.Chameleon_BleAddressHeader}" Classes="overline" />
-                    <TextBlock Text="{Binding Info?.Address, TargetNullValue='-'}" Classes="value mono" />
-                  </StackPanel>
-                  <Button Grid.Column="1" Classes="icon small" VerticalAlignment="Center"
-                          b:CopyToClipboard.Text="{Binding Info?.Address}">
-                    <PathIcon Data="{StaticResource Icon.copy}" />
-                  </Button>
-                </Grid>
-              </Border>
-            </c:FitGrid>
-          </StackPanel>
-        </Border>
-
-        <!-- Firmware updates -->
-        <Border Classes="card">
-          <StackPanel Spacing="12">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-              <Border Grid.Column="0" Classes="iconwell blue" VerticalAlignment="Center">
-                <PathIcon Data="{StaticResource Icon.upload}" />
-              </Border>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="{x:Static loc:Strings.Chameleon_FirmwareUpdateHeader}" Classes="overline" />
-                <TextBlock Text="{Binding Firmware.CurrentVersion, StringFormat={x:Static loc:Strings.Chameleon_FirmwareInstalled}}" FontWeight="SemiBold" />
+          </Expander.Header>
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+              <TextBlock Text="{x:Static loc:Strings.Chameleon_ChipIdHeader}" Classes="caption" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Info?.ChipId, TargetNullValue='-'}" Classes="mono" />
+              <TextBlock Grid.Row="1" Text="{x:Static loc:Strings.Chameleon_BleAddressHeader}" Classes="caption" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Info?.Address, TargetNullValue='-'}" Classes="mono" />
+              <TextBlock Grid.Row="2" Text="{x:Static loc:Strings.Chameleon_FirmwareHeader}" Classes="caption" VerticalAlignment="Top" Margin="0,2,0,0" />
+              <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Firmware.CurrentVersion}" Classes="mono" />
                 <TextBlock Text="{Binding Firmware.CheckMessage}" Classes="caption" TextWrapping="Wrap" />
               </StackPanel>
-              <Button Grid.Column="2" Classes="icon" VerticalAlignment="Center"
-                      Command="{Binding Firmware.CheckCommand}" ToolTip.Tip="{x:Static loc:Strings.Common_CheckGitHubForANewerRelease}">
+              <Button Grid.Row="2" Grid.Column="2" Classes="icon" Command="{Binding Firmware.CheckCommand}"
+                      VerticalAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.Common_CheckGitHubForANewerRelease}">
                 <PathIcon Data="{StaticResource Icon.refresh}" />
               </Button>
             </Grid>
+            <Separator Margin="0,4" Opacity="0.6" />
             <WrapPanel ItemSpacing="8" LineSpacing="8">
               <Button Classes="accent" Command="{Binding Firmware.InstallLatestCommand}"
                       IsVisible="{Binding Firmware.CanInstallLatest}">
@@ -307,212 +293,246 @@
                       ToolTip.Tip="{x:Static loc:Strings.Chameleon_InstallADFUPackageUltraDfu}" />
             </WrapPanel>
           </StackPanel>
-        </Border>
+        </Expander>
 
         <!-- Device settings: edited here, sent to the device by the save bar. -->
-        <Border Classes="card">
-          <StackPanel>
-            <StackPanel Spacing="2" Margin="0,0,0,14">
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_DeviceSettingsHeader}" Classes="overline" />
-              <TextBlock Classes="caption hint" TextWrapping="Wrap"
-                         Text="{x:Static loc:Strings.Chameleon_BehaviorAndControlsSaveSendsYour}" />
+        <Expander Classes="card" HorizontalAlignment="Stretch" IsExpanded="False">
+          <Expander.Header>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Border Classes="iconwell blue">
+                <PathIcon Data="{StaticResource Icon.settings}" />
+              </Border>
+              <TextBlock Text="{x:Static loc:Strings.Chameleon_DeviceSettingsHeader}" Classes="h2" VerticalAlignment="Center" />
             </StackPanel>
-            <!-- LED animation -->
-            <c:SettingRow Classes="setting">
-              <Border Classes="iconwell amber">
-                <PathIcon Data="{StaticResource Icon.led}" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_LEDAnimation}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_LightPatternOnWakeUp}" />
-              <ComboBox Classes="control"
-                        ItemsSource="{Binding AnimationModes}"
-                        SelectedItem="{Binding AnimationMode}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate>
-                    <TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </c:SettingRow>
+          </Expander.Header>
+          <StackPanel Spacing="14">
+            <StackPanel>
+              <StackPanel Spacing="12">
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_OperatingModeHeader}" Classes="overline" />
+                <Border Classes="segmented compact" HorizontalAlignment="Left">
+                  <UniformGrid Rows="1">
+                    <RadioButton Classes="segment" GroupName="DeviceMode"
+                                 IsChecked="{Binding ReaderMode, Converter={x:Static conv:InverseBoolConverter.Instance}}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource Icon.card}" />
+                        <TextBlock Text="{x:Static loc:Strings.Chameleon_Emulator}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </RadioButton>
+                    <RadioButton Classes="segment" GroupName="DeviceMode" IsChecked="{Binding ReaderMode}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource Icon.scan}" />
+                        <TextBlock Text="{x:Static loc:Strings.Chameleon_Reader}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </RadioButton>
+                  </UniformGrid>
+                </Border>
+                <TextBlock Classes="caption" IsVisible="{Binding !ReaderMode}"
+                           Text="{x:Static loc:Strings.Chameleon_TheDevicePresentsTheActiveSlot}" />
+                <TextBlock Classes="caption" IsVisible="{Binding ReaderMode}"
+                           Text="{x:Static loc:Strings.Chameleon_TheDeviceScansExternalCardsAnd}" />
+              </StackPanel>
+              <Separator Classes="row" />
+              <StackPanel Spacing="2" Margin="0,0,0,14">
+                <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                           Text="{x:Static loc:Strings.Chameleon_BehaviorAndControlsSaveSendsYour}" />
+              </StackPanel>
+              <!-- LED animation -->
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell amber">
+                  <PathIcon Data="{StaticResource Icon.led}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_LEDAnimation}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_LightPatternOnWakeUp}" />
+                <ComboBox Classes="control"
+                          ItemsSource="{Binding AnimationModes}"
+                          SelectedItem="{Binding AnimationMode}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </c:SettingRow>
 
-            <Separator Classes="row" />
+              <Separator Classes="row" />
 
-            <!-- Sleep timeout -->
-            <c:SettingRow Classes="setting">
-              <Border Classes="iconwell blue">
-                <PathIcon Data="{StaticResource Icon.sleep}" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_SleepTimeout}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_IdleSecondsBeforeSleep560}" />
-              <NumericUpDown Classes="control stepper" Minimum="5" Maximum="60" Increment="1"
-                             FormatString="0" Value="{Binding SleepTimeout}" />
-            </c:SettingRow>
+              <!-- Sleep timeout -->
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.sleep}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_SleepTimeout}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_IdleSecondsBeforeSleep560}" />
+                <NumericUpDown Classes="control stepper" Minimum="5" Maximum="60" Increment="1"
+                               FormatString="0" Value="{Binding SleepTimeout}" />
+              </c:SettingRow>
 
-            <Separator Classes="row" />
+              <Separator Classes="row" />
 
-            <!-- Button A -->
-            <c:SettingRow Classes="setting">
-              <Border Classes="iconwell green">
-                <TextBlock Text="A" FontWeight="Bold" FontSize="16"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonA}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnAShortPress}" />
-              <ComboBox Classes="control"
-                        ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonAShort}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </c:SettingRow>
+              <!-- Button A -->
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell green">
+                  <TextBlock Text="A" FontWeight="Bold" FontSize="16"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonA}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnAShortPress}" />
+                <ComboBox Classes="control"
+                          ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonAShort}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </c:SettingRow>
 
-            <Separator Classes="row" />
+              <Separator Classes="row" />
 
-            <!-- Button A (long press) -->
-            <c:SettingRow Classes="setting">
-              <Border Classes="iconwell green">
-                <TextBlock Text="A" FontWeight="Bold" FontSize="16"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonALongPress}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnALongPress}" />
-              <ComboBox Classes="control"
-                        ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonALong}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </c:SettingRow>
+              <!-- Button A (long press) -->
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell green">
+                  <TextBlock Text="A" FontWeight="Bold" FontSize="16"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonALongPress}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnALongPress}" />
+                <ComboBox Classes="control"
+                          ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonALong}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </c:SettingRow>
 
-            <Separator Classes="row" />
+              <Separator Classes="row" />
 
-            <!-- Button B -->
-            <c:SettingRow Classes="setting">
-              <Border Classes="iconwell green">
-                <TextBlock Text="B" FontWeight="Bold" FontSize="16"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonB}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnAShortPress}" />
-              <ComboBox Classes="control"
-                        ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonBShort}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </c:SettingRow>
+              <!-- Button B -->
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell green">
+                  <TextBlock Text="B" FontWeight="Bold" FontSize="16"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonB}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnAShortPress}" />
+                <ComboBox Classes="control"
+                          ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonBShort}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </c:SettingRow>
 
-            <Separator Classes="row" />
+              <Separator Classes="row" />
 
-            <!-- Button B (long press) -->
-            <c:SettingRow Classes="setting">
-              <Border Classes="iconwell green">
-                <TextBlock Text="B" FontWeight="Bold" FontSize="16"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonBLongPress}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnALongPress}" />
-              <ComboBox Classes="control"
-                        ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonBLong}">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-            </c:SettingRow>
+              <!-- Button B (long press) -->
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell green">
+                  <TextBlock Text="B" FontWeight="Bold" FontSize="16"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonBLongPress}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ActionOnALongPress}" />
+                <ComboBox Classes="control"
+                          ItemsSource="{Binding ButtonFunctions}" SelectedItem="{Binding ButtonBLong}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </c:SettingRow>
 
-            <Separator Classes="row" IsVisible="{Binding SupportsLongPressThreshold}" />
+              <Separator Classes="row" IsVisible="{Binding SupportsLongPressThreshold}" />
 
-            <!-- Long-press threshold -->
-            <c:SettingRow Classes="setting" IsVisible="{Binding SupportsLongPressThreshold}">
-              <Border Classes="iconwell blue">
-                <PathIcon Data="{StaticResource Icon.button}" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_LongPressThreshold}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_HoldTimeForALongPress}" />
-              <NumericUpDown Classes="control stepper" Minimum="100" Maximum="2000" Increment="50"
-                             FormatString="0" Value="{Binding LongPressThreshold}" />
-            </c:SettingRow>
+              <!-- Long-press threshold -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsLongPressThreshold}">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.button}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_LongPressThreshold}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_HoldTimeForALongPress}" />
+                <NumericUpDown Classes="control stepper" Minimum="100" Maximum="2000" Increment="50"
+                               FormatString="0" Value="{Binding LongPressThreshold}" />
+              </c:SettingRow>
 
-            <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
+              <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
 
-            <!-- BLE pairing -->
-            <c:SettingRow Classes="setting" IsVisible="{Binding SupportsBle}">
-              <Border Classes="iconwell blue">
-                <PathIcon Data="{StaticResource Icon.ble}" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_BluetoothPairing}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_RequireAPINToConnectOver}" />
-              <ToggleSwitch VerticalAlignment="Center" OnContent="" OffContent=""
-                            IsChecked="{Binding BlePairingEnabled}" />
-            </c:SettingRow>
-
-            <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
-
-            <!-- BLE PIN -->
-            <c:SettingRow Classes="setting" IsVisible="{Binding SupportsBle}">
-              <Border Classes="iconwell blue">
-                <PathIcon Data="{StaticResource Icon.key}" />
-              </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_PairingPIN}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_6DigitsBlankKeepsTheCurrent}" />
-              <TextBox Classes="control mono" MaxLength="6" Text="{Binding BlePin}"
-                       PlaceholderText="••••••" ToolTip.Tip="{x:Static loc:Strings.Chameleon_TheDefaultPINIs123456}" />
-            </c:SettingRow>
-          </StackPanel>
-        </Border>
-
-        <!-- Danger zone: rows laid out like settings, without icons (hidden placeholders). -->
-        <Border Classes="card" BorderBrush="{actipro:ThemeResource ControlBackgroundBrushSoftDanger}">
-          <StackPanel>
-            <!-- Bonded BLE devices -->
-            <c:SettingRow ControlTargetWidth="220" ControlGroup="danger" IsVisible="{Binding SupportsBle}">
-              <Panel IsVisible="False" />
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_ClearBondedDevices}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ForgetsEveryPhoneAndTabletPaired}" />
-              <Button Classes="danger" Command="{Binding AskClearBondsCommand}"
-                      ToolTip.Tip="{x:Static loc:Strings.Chameleon_ClearBonds2}"
-                      AutomationProperties.Name="{x:Static loc:Strings.Chameleon_ClearBonds2}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
+              <!-- BLE pairing -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsBle}">
+                <Border Classes="iconwell blue">
                   <PathIcon Data="{StaticResource Icon.ble}" />
-                  <TextBlock Text="{x:Static loc:Strings.Chameleon_ClearBonds2}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-            </c:SettingRow>
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_BluetoothPairing}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_RequireAPINToConnectOver}" />
+                <ToggleSwitch VerticalAlignment="Center" OnContent="" OffContent=""
+                              IsChecked="{Binding BlePairingEnabled}" />
+              </c:SettingRow>
 
-            <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
+              <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
 
-            <c:SettingRow ControlTargetWidth="220" ControlGroup="danger">
-              <Panel IsVisible="False" />
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_ResetToDefaults}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_RestoresFactorySettingsForLEDsSleep}" />
-              <Button Classes="danger" Command="{Binding AskResetCommand}"
-                      ToolTip.Tip="{x:Static loc:Strings.Chameleon_Reset}"
-                      AutomationProperties.Name="{x:Static loc:Strings.Chameleon_Reset}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource Icon.reset}" />
-                  <TextBlock Text="{x:Static loc:Strings.Chameleon_Reset}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-            </c:SettingRow>
+              <!-- BLE PIN -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsBle}">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.key}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_PairingPIN}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_6DigitsBlankKeepsTheCurrent}" />
+                <TextBox Classes="control mono" MaxLength="6" Text="{Binding BlePin}"
+                         PlaceholderText="••••••" ToolTip.Tip="{x:Static loc:Strings.Chameleon_TheDefaultPINIs123456}" />
+              </c:SettingRow>
+            </StackPanel>
 
-            <Separator Classes="row" />
+            <!-- Danger zone: rows laid out like settings, without icons (hidden placeholders). -->
+            <Border Classes="card" BorderBrush="{actipro:ThemeResource ControlBackgroundBrushSoftDanger}">
+              <StackPanel>
+                <!-- Bonded BLE devices -->
+                <c:SettingRow ControlTargetWidth="220" ControlGroup="danger" IsVisible="{Binding SupportsBle}">
+                  <Panel IsVisible="False" />
+                  <TextBlock Text="{x:Static loc:Strings.Chameleon_ClearBondedDevices}" FontWeight="SemiBold" />
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ForgetsEveryPhoneAndTabletPaired}" />
+                  <Button Classes="danger" Command="{Binding AskClearBondsCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Chameleon_ClearBonds2}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Chameleon_ClearBonds2}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.ble}" />
+                      <TextBlock Text="{x:Static loc:Strings.Chameleon_ClearBonds2}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </c:SettingRow>
 
-            <!-- Factory reset (wipe) -->
-            <c:SettingRow ControlTargetWidth="220" ControlGroup="danger">
-              <Panel IsVisible="False" />
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_FactoryReset}" FontWeight="SemiBold" />
-              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_WipesALLDataEverySlotNickname}" />
-              <Button Classes="danger" Command="{Binding AskFactoryResetCommand}"
-                      ToolTip.Tip="{x:Static loc:Strings.Chameleon_FactoryReset2}"
-                      AutomationProperties.Name="{x:Static loc:Strings.Chameleon_FactoryReset2}">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource Icon.delete}" />
-                  <TextBlock Text="{x:Static loc:Strings.Chameleon_FactoryReset2}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-            </c:SettingRow>
+                <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
+
+                <c:SettingRow ControlTargetWidth="220" ControlGroup="danger">
+                  <Panel IsVisible="False" />
+                  <TextBlock Text="{x:Static loc:Strings.Chameleon_ResetToDefaults}" FontWeight="SemiBold" />
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_RestoresFactorySettingsForLEDsSleep}" />
+                  <Button Classes="danger" Command="{Binding AskResetCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Chameleon_Reset}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Chameleon_Reset}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.reset}" />
+                      <TextBlock Text="{x:Static loc:Strings.Chameleon_Reset}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </c:SettingRow>
+
+                <Separator Classes="row" />
+
+                <!-- Factory reset (wipe) -->
+                <c:SettingRow ControlTargetWidth="220" ControlGroup="danger">
+                  <Panel IsVisible="False" />
+                  <TextBlock Text="{x:Static loc:Strings.Chameleon_FactoryReset}" FontWeight="SemiBold" />
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_WipesALLDataEverySlotNickname}" />
+                  <Button Classes="danger" Command="{Binding AskFactoryResetCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Chameleon_FactoryReset2}"
+                          AutomationProperties.Name="{x:Static loc:Strings.Chameleon_FactoryReset2}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.delete}" />
+                      <TextBlock Text="{x:Static loc:Strings.Chameleon_FactoryReset2}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </c:SettingRow>
+              </StackPanel>
+            </Border>
           </StackPanel>
-        </Border>
+        </Expander>
       </StackPanel>
     </ScrollViewer>
 
