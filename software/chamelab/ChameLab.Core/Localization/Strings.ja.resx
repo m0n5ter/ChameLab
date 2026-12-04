@@ -4990,4 +4990,22 @@ B - インポート</value>
   <data name="Setup_Retry" xml:space="preserve">
     <value>再試行</value>
   </data>
+  <data name="Setup_OptionsTitle" xml:space="preserve">
+    <value>インストール設定</value>
+  </data>
+  <data name="Setup_InstallationFolder" xml:space="preserve">
+    <value>インストール先フォルダー</value>
+  </data>
+  <data name="Setup_BrowseFolder" xml:space="preserve">
+    <value>フォルダーを選択</value>
+  </data>
+  <data name="Setup_DesktopShortcut" xml:space="preserve">
+    <value>デスクトップにショートカットを作成</value>
+  </data>
+  <data name="Setup_Back" xml:space="preserve">
+    <value>戻る</value>
+  </data>
+  <data name="Setup_InvalidFolder" xml:space="preserve">
+    <value>ChameLabのデータフォルダー以外の、書き込み可能なインストール先を選択してください。</value>
+  </data>
 </root>

@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -11,6 +12,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform;
+using Avalonia.Platform.Storage;
 using ChameLab.Controls;
 using ChameLab.Localization;
 using ChameLab.Services;
@@ -30,6 +32,10 @@ internal sealed class SetupWindow : Window
     private bool _installing;
     private bool _busy;
     private bool _portable;
+    private TextBox? _installationFolder;
+    private ToggleSwitch? _desktopShortcut;
+    private TextBlock? _folderError;
+    private double _navigationButtonWidth;
 
     internal SetupWindow()
     {
@@ -155,10 +161,119 @@ internal sealed class SetupWindow : Window
         });
         _page.Children.Add(_message);
         _footer.Children.Clear();
-        AddAction(Strings.Setup_Install, "download", ExecuteAsync, primary: true);
+        AddAction(Strings.Setup_Install, "download", () =>
+        {
+            if (!DesktopSetup.CanConfigureInstallation) return ExecuteAsync();
+            ShowInstallationOptions();
+            return Task.CompletedTask;
+        }, primary: true);
         if (DesktopSetup.Request.Preview || !DesktopSetup.ExistingInstallation)
             AddAction(Strings.Setup_Run, "play", JustRunAsync);
         AddAction(Strings.Common_Cancel, "close", () => { Close(); return Task.CompletedTask; });
+        MatchNavigationButtons();
+    }
+
+    private void ShowInstallationOptions()
+    {
+        var folder = _installationFolder?.Text ?? Path.GetDirectoryName(DesktopSetup.TargetExecutable)!;
+        var shortcut = _desktopShortcut?.IsChecked ?? true;
+        _heading.Text = Strings.Setup_OptionsTitle;
+        _page.Children.Clear();
+        var options = new StackPanel { Spacing = 10, MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Stretch };
+        options.Children.Add(new TextBlock { Text = Strings.Setup_InstallationFolder, FontSize = 13, Opacity = 0.8 });
+        var location = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        _installationFolder = new TextBox
+        {
+            Text = folder, Height = 40, CornerRadius = new CornerRadius(8),
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetName(_installationFolder, Strings.Setup_InstallationFolder);
+        location.Children.Add(_installationFolder);
+        var browse = new Button { Content = new PathIcon { Data = (Geometry)this.FindResource("Icon.folder")! }, Margin = new Thickness(8, 0, 0, 0) };
+        browse.Classes.Add("icon");
+        AutomationProperties.SetName(browse, Strings.Setup_BrowseFolder);
+        ToolTip.SetTip(browse, Strings.Setup_BrowseFolder);
+        browse.Click += async (_, _) => await BrowseInstallationFolderAsync();
+        Grid.SetColumn(browse, 1);
+        location.Children.Add(browse);
+        options.Children.Add(location);
+        var shortcutRow = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        var shortcutLabel = new TextBlock
+        {
+            Text = Strings.Setup_DesktopShortcut, TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        Grid.SetColumn(shortcutLabel, 1);
+        shortcutRow.Children.Add(shortcutLabel);
+        _desktopShortcut = new ToggleSwitch
+        {
+            OnContent = "", OffContent = "", IsChecked = shortcut, Margin = new Thickness(0, 0, 12, 0),
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        AutomationProperties.SetName(_desktopShortcut, Strings.Setup_DesktopShortcut);
+        shortcutRow.Children.Add(_desktopShortcut);
+        options.Children.Add(shortcutRow);
+        _folderError = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, IsVisible = false };
+        options.Children.Add(_folderError);
+        _page.Children.Add(options);
+        _footer.Children.Clear();
+        AddAction(Strings.Setup_Install, "download", async () =>
+        {
+            try { DesktopSetup.SetInstallationOptions(_installationFolder.Text ?? "", _desktopShortcut.IsChecked == true); }
+            catch (ArgumentException) { ShowFolderError(); return; }
+            await ExecuteAsync();
+        }, primary: true);
+        AddAction(Strings.Setup_Back, "back", () => { ShowWelcome(); return Task.CompletedTask; });
+        AddAction(Strings.Common_Cancel, "close", () => { Close(); return Task.CompletedTask; });
+        MatchNavigationButtons();
+    }
+
+    private void MatchNavigationButtons()
+    {
+        if (_navigationButtonWidth == 0)
+        {
+            // Both pages use the same slots, sized for the widest localized navigation label.
+            _navigationButtonWidth = 112;
+            foreach (var label in new[] { Strings.Setup_Install, Strings.Setup_Run, Strings.Setup_Back, Strings.Common_Cancel })
+            {
+                var text = new TextBlock { Text = label, FontFamily = FontFamily, FontSize = FontSize, FontWeight = FontWeight.SemiBold };
+                text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                _navigationButtonWidth = Math.Max(_navigationButtonWidth, Math.Ceiling(text.DesiredSize.Width) + 54);
+            }
+        }
+        foreach (var button in _footer.Children.OfType<Button>())
+        {
+            button.Width = _navigationButtonWidth;
+            button.Height = 40;
+        }
+    }
+
+    private async Task BrowseInstallationFolderAsync()
+    {
+        try
+        {
+            var path = _installationFolder?.Text;
+            var start = Directory.Exists(path) ? path! : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = Strings.Setup_BrowseFolder, AllowMultiple = false,
+                SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(start),
+            });
+            if (folders.FirstOrDefault()?.TryGetLocalPath() is { } selected && _installationFolder is { } field)
+            {
+                field.Text = selected;
+                if (_folderError is { } error) error.IsVisible = false;
+            }
+        }
+        catch (Exception) { ShowFolderError(); }
+    }
+
+    private void ShowFolderError()
+    {
+        if (_folderError is not { } error) return;
+        error.Text = Strings.Setup_InvalidFolder;
+        error.IsVisible = true;
+        _installationFolder?.Focus();
     }
 
     private Task JustRunAsync()

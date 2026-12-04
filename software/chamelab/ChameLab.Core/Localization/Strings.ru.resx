@@ -5004,4 +5004,22 @@ B - импортируемый объект</value>
   <data name="Setup_Retry" xml:space="preserve">
     <value>Повторить</value>
   </data>
+  <data name="Setup_OptionsTitle" xml:space="preserve">
+    <value>Параметры установки</value>
+  </data>
+  <data name="Setup_InstallationFolder" xml:space="preserve">
+    <value>Папка установки</value>
+  </data>
+  <data name="Setup_BrowseFolder" xml:space="preserve">
+    <value>Выбрать папку</value>
+  </data>
+  <data name="Setup_DesktopShortcut" xml:space="preserve">
+    <value>Создать ярлык на рабочем столе</value>
+  </data>
+  <data name="Setup_Back" xml:space="preserve">
+    <value>Назад</value>
+  </data>
+  <data name="Setup_InvalidFolder" xml:space="preserve">
+    <value>Выберите доступную для записи папку вне папки данных ChameLab.</value>
+  </data>
 </root>

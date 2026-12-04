@@ -4990,4 +4990,22 @@ B - importado</value>
   <data name="Setup_Retry" xml:space="preserve">
     <value>Reintentar</value>
   </data>
+  <data name="Setup_OptionsTitle" xml:space="preserve">
+    <value>Opciones de instalación</value>
+  </data>
+  <data name="Setup_InstallationFolder" xml:space="preserve">
+    <value>Carpeta de instalación</value>
+  </data>
+  <data name="Setup_BrowseFolder" xml:space="preserve">
+    <value>Elegir carpeta</value>
+  </data>
+  <data name="Setup_DesktopShortcut" xml:space="preserve">
+    <value>Crear un acceso directo en el escritorio</value>
+  </data>
+  <data name="Setup_Back" xml:space="preserve">
+    <value>Atrás</value>
+  </data>
+  <data name="Setup_InvalidFolder" xml:space="preserve">
+    <value>Elige una carpeta de instalación con permiso de escritura fuera de la carpeta de datos de ChameLab.</value>
+  </data>
 </root>

@@ -7,6 +7,7 @@ namespace ChameLab.Services;
 
 public sealed record InstallationState
 {
+    public bool DesktopShortcut { get; init; } = true;
     public bool PortableLaunchAccepted { get; init; }
     public string? PortableReadyVersion { get; init; }
     public string? InstalledReadyVersion { get; init; }
@@ -40,6 +41,7 @@ public sealed class InstallationStateStore(IKeyValueStore store)
                     if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
                     return new()
                     {
+                        DesktopShortcut = !root.TryGetProperty("desktopShortcut", out var shortcut) || shortcut.ValueKind != JsonValueKind.False,
                         PortableLaunchAccepted = root.TryGetProperty("portableLaunchAccepted", out var accepted) && accepted.ValueKind == JsonValueKind.True,
                         PortableReadyVersion = Text(root, "portableReadyVersion"),
                         InstalledReadyVersion = Text(root, "installedReadyVersion"),
@@ -76,6 +78,7 @@ public sealed class InstallationStateStore(IKeyValueStore store)
             store.Write(Key, new JsonObject
             {
                 ["schemaVersion"] = 1,
+                ["desktopShortcut"] = value.DesktopShortcut,
                 ["portableLaunchAccepted"] = value.PortableLaunchAccepted,
                 ["portableReadyVersion"] = value.PortableReadyVersion,
                 ["installedReadyVersion"] = value.InstalledReadyVersion,

@@ -66,6 +66,17 @@ public sealed class InstallationStateTests
         Assert.Null(second.Read().InstalledExecutable);
     }
 
+    [Fact]
+    public void DesktopShortcutDefaultsOnAndPreservesOptOutAcrossUpdates()
+    {
+        var store = new MemoryKeyValueStore();
+        store.Write("installation", "{\"installedVersion\":\"1.12.69\"}");
+        Assert.True(new InstallationStateStore(store).Read().DesktopShortcut);
+        new InstallationStateStore(store).Update(state => state with { DesktopShortcut = false });
+        new InstallationStateStore(store).Update(state => state with { InstalledVersion = "1.12.70", InstalledReadyVersion = "1.12.70" });
+        Assert.False(new InstallationStateStore(store).Read().DesktopShortcut);
+    }
+
     [Theory]
     [InlineData("[]")]
     [InlineData("broken")]

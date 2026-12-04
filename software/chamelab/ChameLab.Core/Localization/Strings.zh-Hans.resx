@@ -4990,4 +4990,22 @@ B - 导入</value>
   <data name="Setup_Retry" xml:space="preserve">
     <value>重试</value>
   </data>
+  <data name="Setup_OptionsTitle" xml:space="preserve">
+    <value>安装选项</value>
+  </data>
+  <data name="Setup_InstallationFolder" xml:space="preserve">
+    <value>安装文件夹</value>
+  </data>
+  <data name="Setup_BrowseFolder" xml:space="preserve">
+    <value>选择文件夹</value>
+  </data>
+  <data name="Setup_DesktopShortcut" xml:space="preserve">
+    <value>创建桌面快捷方式</value>
+  </data>
+  <data name="Setup_Back" xml:space="preserve">
+    <value>返回</value>
+  </data>
+  <data name="Setup_InvalidFolder" xml:space="preserve">
+    <value>请选择 ChameLab 数据文件夹之外的可写安装文件夹。</value>
+  </data>
 </root>

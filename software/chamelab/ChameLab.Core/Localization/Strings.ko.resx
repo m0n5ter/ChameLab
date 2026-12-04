@@ -4990,4 +4990,22 @@ B - 가져온 항목</value>
   <data name="Setup_Retry" xml:space="preserve">
     <value>다시 시도</value>
   </data>
+  <data name="Setup_OptionsTitle" xml:space="preserve">
+    <value>설치 옵션</value>
+  </data>
+  <data name="Setup_InstallationFolder" xml:space="preserve">
+    <value>설치 폴더</value>
+  </data>
+  <data name="Setup_BrowseFolder" xml:space="preserve">
+    <value>폴더 선택</value>
+  </data>
+  <data name="Setup_DesktopShortcut" xml:space="preserve">
+    <value>바탕 화면 바로 가기 만들기</value>
+  </data>
+  <data name="Setup_Back" xml:space="preserve">
+    <value>뒤로</value>
+  </data>
+  <data name="Setup_InvalidFolder" xml:space="preserve">
+    <value>ChameLab 데이터 폴더 밖의 쓰기 가능한 설치 폴더를 선택하세요.</value>
+  </data>
 </root>

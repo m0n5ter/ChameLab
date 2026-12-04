@@ -120,10 +120,9 @@ internal static class DesktopUninstall
     private static void DeleteApplicationDirectory(string executable)
     {
         var directory = Path.GetFullPath(Path.GetDirectoryName(executable)!);
-        // Remove generated leftovers only inside our own named app directory. A legacy custom
-        // location can contain unrelated files; the native backend removes its recorded files.
-        if (Path.GetFileName(directory).Equals("ChameLab", StringComparison.OrdinalIgnoreCase)) DeleteDirectory(directory);
-        else if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
+        // A user-selected folder may contain other software or documents, even when named
+        // ChameLab. The native backend removes recorded app files; only remove an empty folder.
+        if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
     }
 
     private static void DeleteDirectory(string directory)

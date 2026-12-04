@@ -168,7 +168,7 @@ jobs:
         if: matrix.rid == 'win-x64'
         shell: pwsh
         run: |
-          $installDir = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'ChameLab install check/ChameLab'))
+          $installDir = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'ChameLab install check/Custom application folder'))
           $dataDir = Join-Path $env:LOCALAPPDATA 'ChameLab'
           $installedExe = Join-Path $installDir 'ChameLab.exe'
           $registryKey = 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1'
@@ -198,13 +198,14 @@ jobs:
           }
           foreach ($deleteUserData in @($false, $true)) {
             if ($deleteUserData) {
-              $process = Start-Process -FilePath $setup -ArgumentList $setupArgs -Wait -PassThru -WindowStyle Hidden
+              $process = Start-Process -FilePath $setup -ArgumentList ($setupArgs + '/TASKS=') -Wait -PassThru -WindowStyle Hidden
               if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+              if (Test-Path $desktopShortcut) { throw 'Installation ignored the disabled desktop shortcut option' }
             }
             New-Item -ItemType Directory -Force -Path "$dataDir/native", "$dataDir/installer-cache" | Out-Null
             Set-Content -LiteralPath "$dataDir/personal-data.fixture" -Value 'keep unless explicitly selected'
             Set-Content -LiteralPath "$dataDir/native/cache.fixture" -Value 'cache'
-            Set-Content -LiteralPath "$installDir/leftover.fixture" -Value 'generated app file'
+            Set-Content -LiteralPath "$installDir/unrelated.fixture" -Value 'unrelated user file'
             New-Item -Path 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -Force | Out-Null
             Set-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Run' -Name ChameLab -Value "`"$installedExe`" --background"
             $uninstallArgs = @('--uninstall', '--silent')
@@ -214,10 +215,11 @@ jobs:
             $deadline = [DateTime]::UtcNow.AddSeconds(90)
             do {
               $dataComplete = if ($deleteUserData) { !(Test-Path $dataDir) } else { Test-Path "$dataDir/installation.json" }
-              $complete = !(Test-Path $installDir) -and !(Test-Path $registryKey) -and $dataComplete
+              $complete = !(Test-Path $installedExe) -and !(Test-Path $registration.ChameLabNativeUninstaller) -and !(Test-Path $registryKey) -and $dataComplete
               if (!$complete) { Start-Sleep -Milliseconds 250 }
             } while (!$complete -and [DateTime]::UtcNow -lt $deadline)
             if (!$complete) { throw 'Custom uninstall did not finish cleaning the app and registration' }
+            if (!(Test-Path "$installDir/unrelated.fixture")) { throw 'Uninstall deleted an unrelated file in the chosen folder' }
             if ((Test-Path $startMenu) -or (Test-Path $desktopShortcut) -or (Test-Path "$dataDir/native") -or (Test-Path "$dataDir/installer-cache")) {
               throw 'Uninstall left shortcuts or caches behind'
             }

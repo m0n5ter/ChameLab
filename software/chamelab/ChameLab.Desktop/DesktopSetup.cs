@@ -26,6 +26,8 @@ internal static class DesktopSetup
     internal static InstallationStateStore State { get; } = new(AppServices.Store);
     private static bool _updating;
     private static bool _inheritInstalledLanguage;
+    private static string? _selectedDirectory;
+    private static bool? _selectedDesktopShortcut;
     internal static SetupRequest Request { get; private set; } = new();
     internal static bool HasPackages => Assembly.GetExecutingAssembly().GetManifestResourceNames().Any(n => n.StartsWith(ResourcesPrefix, StringComparison.Ordinal));
     internal static string ApplicationVersion => typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
@@ -33,6 +35,34 @@ internal static class DesktopSetup
     internal static string FirmwareVersion => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(a => a.Key == "ChameLabFirmwareVersion")?.Value ?? "—";
     internal static bool PortableReadySeen => State.Read().PortableReadyVersion == ApplicationVersion;
+    internal static bool CanConfigureInstallation => OperatingSystem.IsWindows() && !Request.Apply && !Request.Uninstall
+        && (Request.Preview || !ExistingInstallation);
+
+    internal static void SetInstallationOptions(string directory, bool desktopShortcut)
+    {
+        if (!CanConfigureInstallation) throw new InvalidOperationException("Installation options are fixed during updates.");
+        directory = Environment.ExpandEnvironmentVariables(directory.Trim());
+        try
+        {
+            if (!Path.IsPathFullyQualified(directory)) throw new ArgumentException();
+            directory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+            var data = new FileKeyValueStore().RootDirectory;
+            if (directory == Path.GetPathRoot(directory) || File.Exists(directory)
+                || InstalledApplication.SamePath(directory, data)
+                || directory.StartsWith(Path.TrimEndingDirectorySeparator(data) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException();
+            if (!Request.Preview)
+            {
+                Directory.CreateDirectory(directory);
+                using var probe = new FileStream(Path.Combine(directory, ".chamelab-write-" + Guid.NewGuid().ToString("N")),
+                    FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        { throw new ArgumentException(Strings.Setup_InvalidFolder, nameof(directory), ex); }
+        _selectedDirectory = directory;
+        _selectedDesktopShortcut = desktopShortcut;
+    }
 
     internal static void InitializeLanguage()
     {
@@ -125,6 +155,7 @@ internal static class DesktopSetup
         get
         {
             if (Request.Target is { } target) return target;
+            if (CanConfigureInstallation && _selectedDirectory is { } directory) return Path.Combine(directory, "ChameLab.exe");
             if (InstalledApplication.Find() is { } installed) return installed.Executable;
             if (OperatingSystem.IsWindows())
             {
@@ -278,7 +309,8 @@ internal static class DesktopSetup
         if (OperatingSystem.IsWindows() && extension == ".exe")
         {
             start = Info(package, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTEXITCODE=3010", "/CLOSEAPPLICATIONS",
-                "/LOG=" + Path.Combine(Path.GetDirectoryName(package)!, "native-install.log"), "/DIR=" + Path.GetDirectoryName(TargetExecutable)]);
+                "/LOG=" + Path.Combine(Path.GetDirectoryName(package)!, "native-install.log"), "/DIR=" + Path.GetDirectoryName(TargetExecutable),
+                "/TASKS=" + ((_selectedDesktopShortcut ?? State.Read().DesktopShortcut) ? "desktopicon" : "")]);
         }
         else if (OperatingSystem.IsMacOS() && extension == ".pkg")
         {
@@ -314,7 +346,11 @@ internal static class DesktopSetup
         SaveInitialTheme();
         if (!_inheritInstalledLanguage) AppSettings.Set("language", "");
         RememberInstallation();
-        State.Update(state => state with { InstalledReadyVersion = Request.Version ?? ApplicationVersion });
+        State.Update(state => state with
+        {
+            InstalledReadyVersion = Request.Version ?? ApplicationVersion,
+            DesktopShortcut = _selectedDesktopShortcut ?? state.DesktopShortcut,
+        });
     }
     internal static void RememberPortableReady()
     {
