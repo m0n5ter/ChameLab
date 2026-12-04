@@ -320,11 +320,17 @@ public sealed class ConnectViewModel : PageViewModelBase
 
     /// <summary>
     /// Replaces the candidates of the transport kinds that were just scanned, keeping the others
-    /// (a quick serial poll mustn't drop BLE devices found earlier) and the current selection.
+    /// (a quick serial poll mustn't drop BLE devices found earlier), sorts them alphabetically,
+    /// and preserves the current selection.
     /// </summary>
     internal void Apply(IReadOnlyList<TransportCandidate> found, HashSet<TransportKind> scannedKinds)
     {
-        var next = Candidates.Where(c => !scannedKinds.Contains(c.Kind)).Concat(found).ToList();
+        var next = Candidates.Where(c => !scannedKinds.Contains(c.Kind))
+            .Concat(found)
+            .OrderBy(c => c.DisplayName, NaturalStringComparer.Instance)
+            .ThenBy(c => c.Kind)
+            .ThenBy(c => c.Id, StringComparer.Ordinal)
+            .ToList();
         if (!next.SequenceEqual(Candidates))
         {
             // Match by id: a rescanned device comes back as a new record (e.g. with a fresh RSSI).

@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: sort detected devices alphabetically on the Connect screen so the list order stays stable across rescans.
  - Firmware v2.4.38-cl: calibrate SAADC on startup, use a 40 µs acquisition time for the high-impedance battery divider, discard the first settling sample and average 8 samples, measure fresh battery readings on every `1025`/`1043` request (and after boot/LF reader exit) with re-entrancy protection, so initial readings on connect are accurate without waiting for the 5-second timer.
  - ChameLab: also perform a single background battery refresh ~5.2 s after opening the Chameleon page when the initial reading is non-zero, so older firmware or USB charging ramp-up updates automatically.
  - ChameLab: Fresh Windows installations have a separate page to choose the installation folder and desktop shortcut; updates keep these options automatically. Uninstall preserves unrelated files in the chosen folder.

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using ChameLab.Services;
 using ChameLab.Transport;
 using Plugin.BLE;
 using Plugin.BLE.Abstractions;
@@ -451,7 +452,10 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
             if (changed is null) return;
             var merged = new Dictionary<Guid, TransportCandidate>(_lastWindow);
             foreach (var (id, c) in _thisWindow) merged[id] = c;
-            list = merged.Values.OrderBy(c => c.DisplayName).ThenBy(c => c.Id).ToList();
+            list = merged.Values
+                .OrderBy(c => c.DisplayName, NaturalStringComparer.Instance)
+                .ThenBy(c => c.Id, StringComparer.Ordinal)
+                .ToList();
         }
         changed(list);
     }
@@ -514,7 +518,10 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
             _adapter.DeviceAdvertised -= OnDiscovered;
         }
 
-        return new List<TransportCandidate>(found.Values);
+        return found.Values
+            .OrderBy(c => c.DisplayName, NaturalStringComparer.Instance)
+            .ThenBy(c => c.Id, StringComparer.Ordinal)
+            .ToList();
     }
 
     public ITransport Create(TransportCandidate candidate)
