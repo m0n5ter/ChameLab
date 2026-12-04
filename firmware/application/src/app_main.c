@@ -1162,6 +1162,8 @@ int main(void) {
 
     check_wakeup_src();       // Detect wake-up source and decide BLE broadcast and subsequent hibernation action according to the wake-up source
     tag_mode_enter();         // Enter card emulation mode by default
+    // Refresh battery reading once power rails, boot animations, and radios have settled.
+    battery_level_refresh_and_notify();
 
     // usbd event listener
     APP_ERROR_CHECK(app_usbd_power_events_enable());

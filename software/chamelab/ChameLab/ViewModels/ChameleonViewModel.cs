@@ -341,10 +341,10 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
         if (!IsDirty) await LoadSettingsAsync(client);
 
-        // Older firmware only measures battery on a 5 s timer after wake-up, so connecting
-        // quickly over BLE can return 0 mV before the first tick; re-read quietly in the background.
-        if (bat is { Millivolts: 0 })
-            ScheduleBatteryRetry(client);
+        // Older firmware only measures battery on a 5 s timer (or takes a single unsettled sample at boot),
+        // so re-read quietly in the background until settled.
+        if (bat is not null)
+            ScheduleBatteryRetry(client, settleOnly: bat.Millivolts > 0);
     });
 
     public override Task OnDeactivatedAsync()
@@ -362,22 +362,25 @@ public sealed class ChameleonViewModel : PageViewModelBase
         previous.Dispose();
     }
 
-    private void ScheduleBatteryRetry(ChameleonClient client)
+    private void ScheduleBatteryRetry(ChameleonClient client, bool settleOnly)
     {
         CancelBatteryRetry();
         var cts = new CancellationTokenSource();
         _batteryRetryCts = cts;
-        _ = RetryBatteryAsync(client, cts.Token);
+        _ = RetryBatteryAsync(client, settleOnly, cts.Token);
     }
 
-    private static readonly int[] BatteryRetryDelaysMs = [0, 1500, 1500, 1500, 1500];
+    private static readonly int[] ZeroBatteryRetryDelaysMs = [0, 1500, 1500, 1500, 1500];
+    private static readonly int[] SettledBatteryRetryDelaysMs = [5200];
 
-    private async Task RetryBatteryAsync(ChameleonClient client, CancellationToken ct)
+    private async Task RetryBatteryAsync(ChameleonClient client, bool settleOnly, CancellationToken ct)
     {
-        // Re-check once right after settings load, then every 1.5 s up to 6 s to cover the 5 s ADC timer.
+        // For 0 mV (pre-v2.4.26-cl), re-check right after settings load and then every 1.5 s up to 6 s;
+        // otherwise re-check once after 5.2 s so older firmware / USB charger ramp-up updates cleanly.
         try
         {
-            foreach (var delay in BatteryRetryDelaysMs)
+            var delays = settleOnly ? SettledBatteryRetryDelaysMs : ZeroBatteryRetryDelaysMs;
+            foreach (var delay in delays)
             {
                 if (delay > 0) await Task.Delay(delay, ct);
                 if (ct.IsCancellationRequested || !ReferenceEquals(_device.Client, client)) return;
@@ -386,7 +389,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 {
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        if (!ct.IsCancellationRequested && ReferenceEquals(_device.Client, client))
+                        if (!ct.IsCancellationRequested && ReferenceEquals(_device.Client, client) && !Equals(Battery, fresh))
                             Battery = fresh;
                     });
                     return;

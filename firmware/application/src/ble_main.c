@@ -72,6 +72,7 @@ NRF_LOG_MODULE_REGISTER();
 #define ADC_CHANNEL                    0
 #define ADC_BUF_SIZE                   2048
 #define ADC_BUF_COUNT                  2
+#define BATTERY_ADC_SAMPLE_COUNT       8
 
 
 /**@brief Macro to convert the result of ADC conversion in millivolts.
@@ -769,6 +770,20 @@ void saadc_event_handler(nrfx_saadc_evt_t const *p_event) {
     }
 }
 
+static volatile bool m_battery_measuring = false;
+
+static void battery_level_notify_bas(void) {
+    ret_code_t err_code = ble_bas_battery_level_update(&m_bas, percentage_batt_lvl, BLE_CONN_HANDLE_ALL);
+    if ((err_code != NRF_SUCCESS) &&
+            (err_code != NRF_ERROR_INVALID_STATE) &&
+            (err_code != NRF_ERROR_RESOURCES) &&
+            (err_code != NRF_ERROR_BUSY) &&
+            (err_code != NRF_ERROR_FORBIDDEN) &&
+            (err_code != BLE_ERROR_GATTS_SYS_ATTR_MISSING)) {
+        APP_ERROR_HANDLER(err_code);
+    }
+}
+
 /**@brief Function for configuring ADC to do battery level conversion.
  */
 static void adc_configure(void) {
@@ -779,23 +794,66 @@ static void adc_configure(void) {
     APP_ERROR_CHECK(err_code);
 
     nrf_saadc_channel_config_t ch = NRFX_SAADC_DEFAULT_CHANNEL_CONFIG_SE(BAT_SENSE);
+    // VBAT_SENSE uses a 2M + 2M divider (1 MOhm source impedance) with no bypass capacitor,
+    // so use the longest SAADC acquisition window for the sampling capacitor to settle.
+    ch.acq_time = NRF_SAADC_ACQTIME_40US;
     err_code = nrfx_saadc_channel_init(ADC_CHANNEL, &ch);
     APP_ERROR_CHECK(err_code);
+
+    err_code = nrfx_saadc_calibrate_offset();
+    APP_ERROR_CHECK(err_code);
+    for (uint32_t us = 0; us < 10000U && nrfx_saadc_is_busy(); us++) {
+        bsp_delay_us(1);
+    }
+    if (nrfx_saadc_is_busy()) {
+        nrfx_saadc_abort();
+    }
 }
 
 void battery_level_measure_now(void) {
-    // When LF sample is enabled, PWM triggers ADC samples through PPI, at 125khz sample rate.
-    // To avoid corrupt LF samples, skip battery measurement while LF ADC owns SAADC.
-    if (m_lf_adc_callback != NULL) {
+    // Guard against re-entrancy between the main loop and the 5 s app_timer IRQ,
+    // while keeping SoftDevice critical sections to a few instructions.
+    bool skip = false;
+    CRITICAL_REGION_ENTER();
+    if (m_lf_adc_callback != NULL || m_battery_measuring || nrfx_saadc_is_busy()) {
+        skip = true;
+    } else {
+        m_battery_measuring = true;
+    }
+    CRITICAL_REGION_EXIT();
+    if (skip) {
         return;
     }
 
-    nrf_saadc_value_t adc_result;
+    nrf_saadc_value_t adc_result = 0;
+    // Discard the first sample after idle/System OFF so the high-impedance input settles,
+    // then average a short burst to suppress single-sample noise.
     ret_code_t err_code = nrfx_saadc_sample_convert(ADC_CHANNEL, &adc_result);
     APP_ERROR_CHECK(err_code);
 
-    batt_lvl_in_milli_volts = ADC_RESULT_IN_MILLI_VOLTS(adc_result) + 100;
-    percentage_batt_lvl = BATVOL2PERCENT(batt_lvl_in_milli_volts);
+    int32_t sum = 0;
+    for (uint8_t i = 0; i < BATTERY_ADC_SAMPLE_COUNT; i++) {
+        err_code = nrfx_saadc_sample_convert(ADC_CHANNEL, &adc_result);
+        APP_ERROR_CHECK(err_code);
+        if (adc_result > 0) {
+            sum += adc_result;
+        }
+    }
+
+    int32_t avg = sum / BATTERY_ADC_SAMPLE_COUNT;
+    uint16_t mv = (uint16_t)(ADC_RESULT_IN_MILLI_VOLTS(avg) + 100);
+    uint8_t pct = (uint8_t)BATVOL2PERCENT(mv);
+
+    CRITICAL_REGION_ENTER();
+    batt_lvl_in_milli_volts = mv;
+    percentage_batt_lvl = pct;
+    m_battery_measuring = false;
+    CRITICAL_REGION_EXIT();
+}
+
+void battery_level_refresh_and_notify(void) {
+    battery_level_measure_now();
+    battery_level_notify_bas();
 }
 
 /**@brief Function for handling the Battery measurement timer timeout.
@@ -817,18 +875,7 @@ static void battery_level_meas_timeout_handler(void *p_context) {
 
     // Here we fetch the conversion result from the ADC, convert the value into
     // percentage and send it to peer.
-    battery_level_measure_now();
-
-    // if battery service is notification enable, we can send msg to device.
-    ret_code_t err_code = ble_bas_battery_level_update(&m_bas, percentage_batt_lvl, BLE_CONN_HANDLE_ALL);
-    if ((err_code != NRF_SUCCESS) &&
-            (err_code != NRF_ERROR_INVALID_STATE) &&
-            (err_code != NRF_ERROR_RESOURCES) &&
-            (err_code != NRF_ERROR_BUSY) &&
-            (err_code != NRF_ERROR_FORBIDDEN) &&
-            (err_code != BLE_ERROR_GATTS_SYS_ATTR_MISSING)) {
-        APP_ERROR_HANDLER(err_code);
-    }
+    battery_level_refresh_and_notify();
 
     // check low battery level, if level == 0, we can try to shutdown.
     if (percentage_batt_lvl == 0) {
@@ -958,4 +1005,5 @@ void unregister_lf_adc_callback(void) {
     adc_configure();
     m_lf_adc_callback = NULL;
     m_lf_adc_oneshot = false;
+    battery_level_measure_now();
 }
