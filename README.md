@@ -147,7 +147,7 @@ Use `build-lite` for the ChameleonLite. The packages land in `firmware/objects/`
 ## The CLI
 
 The C# command line client shares protocol and recovery engines with the app.
-Build or run it with the .NET 10 SDK:
+Build or run it with the .NET 11 SDK:
 
 ```bash
 dotnet run --project software/chamelab/ChameLab.Cli -c Release

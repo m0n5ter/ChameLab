@@ -10,7 +10,10 @@ drawer on phones.
 
 | Project | Target | Notes |
 | --- | --- | --- |
-| `ChameLab` | `net11.0` | Shared core: protocol, transports, view models, views, theme |
+| `ChameLab.Core` | `net11.0` | No UI: protocol, TCP/relay transports, crypto and key recovery, libraries, sync |
+| `ChameLab` | `net11.0` | Shared UI: view models, views, theme |
+| `ChameLab.Serial` | `net11.0` | USB serial transport and firmware updates (Desktop, CLI, Tools) |
+| `ChameLab.Sqlite` | `net11.0` | Native SQLite for the card and dictionary libraries (Desktop, Android, iOS, CLI) |
 | `ChameLab.Desktop` | `net11.0` | Windows/macOS/Linux. Serial (USB-CDC) + TCP transports |
 | `ChameLab.Android` | `net11.0-android` | Phone/tablet. USB CDC (OTG) + BLE (Nordic UART) + TCP transports |
 | `ChameLab.iOS` | `net11.0-ios` | Phone/tablet (build on macOS). BLE + TCP |
