@@ -61,7 +61,7 @@ public static class CardTags
         _ => -1,
     };
 
-    /// <summary>Ultralight C: the 3DES key occupies pages 0x2C–0x2F; AUTH0 / AUTH1 are 0x2A / 0x2B.</summary>
+    /// <summary>Ultralight C: the 3DES key occupies pages 0x2C-0x2F; AUTH0 / AUTH1 are 0x2A / 0x2B.</summary>
     public const int UlcFirstKeyPage = 0x2C;
 
     /// <summary>
@@ -267,7 +267,7 @@ public static class CardFormats
     /// The dump to write onto a card. Block 0 carries the card's UID: built from the identity when the
     /// card has no block 0 (only scanned, or sector 0 never read), and with the UID (and the BCC of a
     /// 4-byte UID) put in when block 0 holds another one, so the UID shown is the UID written.
-    /// Optional access conditions replace trailer bytes 6–8 without changing keys or GPB.
+    /// Optional access conditions replace trailer bytes 6-8 without changing keys or GPB.
     /// </summary>
     public static MifareDump ToMifareWriteDump(this CardSave card, byte[]? accessConditions = null)
     {

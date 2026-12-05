@@ -49,7 +49,7 @@ public sealed partial class CliSession
         Add("hf mf eload", async (a, ct) =>
         {
             var data = LoadDump(a.Text("file"), a.Get("type"));
-            if (data.Length == 0 || data.Length % 16 != 0 || data.Length > 4096) throw new ArgumentException("MIFARE dump must contain 1–256 complete blocks.");
+            if (data.Length == 0 || data.Length % 16 != 0 || data.Length > 4096) throw new ArgumentException("MIFARE dump must contain 1-256 complete blocks.");
             for (var i = 0; i < data.Length; i += 16 * 30) await Client.Mf1WriteEmuBlockDataAsync(i / 16, data[i..Math.Min(i + 16 * 30, data.Length)], ct);
             Print("Emulator data loaded; use hw slot store to persist it.");
         });
@@ -227,7 +227,7 @@ public sealed partial class CliSession
         }
         keys = keys.DistinctBy(Convert.ToHexString).ToList();
         if (keys.Count == 0) throw new ArgumentException("Supply keys, --key FILE or --dic FILE.");
-        var maskText = a.Text("mask"); if (maskText.Length is < 1 or > 20) throw new ArgumentException("Mask must contain 1–20 hex digits.");
+        var maskText = a.Text("mask"); if (maskText.Length is < 1 or > 20) throw new ArgumentException("Mask must contain 1-20 hex digits.");
         var mask = Convert.FromHexString(maskText.PadRight(20, '0')); var sectors = a.Int("maxSectors", 16);
         for (var s = sectors; s < 40; s++) mask[s / 4] |= B(3 << (6 - s % 4 * 2));
         var found = new Dictionary<int, byte[]>();

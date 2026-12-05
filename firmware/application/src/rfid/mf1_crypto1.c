@@ -152,7 +152,7 @@ static const uint8_t TableC0[32] CRYPTO1_LUT = {
     FC(1, 1, 1, 0, 0), FC(1, 1, 1, 0, 1), FC(1, 1, 1, 1, 0), FC(1, 1, 1, 1, 1)
 };
 
-/* Filter Output Macros — TableC0 returns the FC output as a 0/1 bit.
+/* Filter Output Macros - TableC0 returns the FC output as a 0/1 bit.
  * The B7/B3 variants are just a shift at the call site; folded into the
  * following OR by the compiler. */
 #define CRYPTO1_FILTER_OUTPUT_B0_24(__O0, __O1, __O2) TableC0[ abFilterTable0[(__O0) >> 4] | \
@@ -186,7 +186,7 @@ static inline uint32_t Crypto1Shift24CondDecrypt(uint32_t word, uint8_t in,
 }
 
 /* LFSR feedback: XOR of tap-masked bits across both halves, folded to 1 bit.
- * Equivalent to the old byte-by-byte Crypto1LFSRbyteFeedback — XOR-parity is
+ * Equivalent to the old byte-by-byte Crypto1LFSRbyteFeedback - XOR-parity is
  * linear so folding after masking on the whole word gives the same bit. */
 static inline uint8_t Crypto1LFSRFeedback(uint32_t EvenWord, uint32_t OddWord) {
     uint32_t fb = (EvenWord & LFSR_MASK_EVEN) ^ (OddWord & LFSR_MASK_ODD);
@@ -204,7 +204,7 @@ static inline uint8_t Crypto1LFSRFeedback(uint32_t EvenWord, uint32_t OddWord) {
  * Semantics of C1_CLK / C1_CLK_ND:
  *   OUT holds the filter output for the CURRENT source half (0/1, B0 form).
  *   Each expansion folds OUT into KS at the MSB, updates TGT via feedback,
- *   then refreshes OUT with the filter output computed from the NEW TGT —
+ *   then refreshes OUT with the filter output computed from the NEW TGT -
  *   which becomes the source of the NEXT clock. Callers therefore prime OUT
  *   once from OddWord before the byte loop; OUT then flows across bits AND
  *   across byte boundaries with no re-priming.
@@ -296,7 +296,7 @@ void Crypto1Setup(uint8_t Key[6], uint8_t Uid[4], uint8_t CardNonce[4]) {
     uint8_t In, Out;
 
     /* Prime the filter output from Odd; C1_CLK carries OUT across bits AND
-     * byte boundaries — no re-priming inside the loop. */
+     * byte boundaries - no re-priming inside the loop. */
     Out = CRYPTO1_FILTER_OUTPUT_B0_24(BYTE0(OddWord), BYTE1(OddWord), BYTE2(OddWord));
 
     for (uint8_t ByteCount = 0; ByteCount < NONCE_SIZE; ByteCount++) {
@@ -336,7 +336,7 @@ void Crypto1SetupNested(uint8_t Key[6], uint8_t Uid[4], uint8_t CardNonce[4], ui
     uint8_t In, Out;
     uint8_t Dec = Decrypt ? 1 : 0;
 
-    /* Prime filter output from Odd — flows across bits AND across byte
+    /* Prime filter output from Odd - flows across bits AND across byte
      * boundaries (parity-step Out becomes bit-0 Out of the next byte). */
     Out = CRYPTO1_FILTER_OUTPUT_B0_24(BYTE0(OddWord), BYTE1(OddWord), BYTE2(OddWord));
 
@@ -351,7 +351,7 @@ void Crypto1SetupNested(uint8_t Key[6], uint8_t Uid[4], uint8_t CardNonce[4], ui
         C1_CLK_ND(EvenWord, OddWord, KeyStream, Out, In, Dec); In >>= 1;
         C1_CLK_ND(OddWord, EvenWord, KeyStream, Out, In, Dec);
 
-        /* Out already holds filter(Odd) after bit-7's shift — reuse for parity. */
+        /* Out already holds filter(Odd) after bit-7's shift - reuse for parity. */
         *NonceParity++ = Out ^ ODD_PARITY(*CardNonce);
         *CardNonce++ ^= KeyStream;
     }
@@ -498,7 +498,7 @@ uint16_t Crypto1EncryptToFrame(uint8_t *Frame, uint8_t *Src, uint8_t Count, uint
     Out = CRYPTO1_FILTER_OUTPUT_B0_24(BYTE0(OddWord), BYTE1(OddWord), BYTE2(OddWord));
     for (uint8_t i = 0; i < Count; i++) {
         if (CrcLen > 0 && i == CrcLen) {
-            /* All CrcLen leading bytes folded in — write the CRC_A now,
+            /* All CrcLen leading bytes folded in - write the CRC_A now,
              * just before it's read below and encrypted like any other byte. */
             Src[CrcLen]     = (uint8_t)(Crc & 0xFF);
             Src[CrcLen + 1] = (uint8_t)(Crc >> 8);
@@ -517,7 +517,7 @@ uint16_t Crypto1EncryptToFrame(uint8_t *Frame, uint8_t *Src, uint8_t Count, uint
         C1_CLK(EvenWord, OddWord, KeyStream, Out, 0);
         C1_CLK(OddWord, EvenWord, KeyStream, Out, 0);
 
-        /* Out holds filter(Odd) after bit 7 — the parity bit. */
+        /* Out holds filter(Odd) after bit 7 - the parity bit. */
         uint8_t Par    = ODD_PARITY(Plain) ^ Out;
         uint8_t Cipher = Plain ^ KeyStream;
         Crypto1PackFrame9(Frame, BitPos, Cipher, Par);

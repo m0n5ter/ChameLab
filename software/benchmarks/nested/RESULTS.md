@@ -1,4 +1,4 @@
-# Nested: automatic CPU parallelism and further optimization — 2026-11-01
+# Nested: automatic CPU parallelism and further optimization - 2026-11-01
 
 Intel Core i9-13900H (14 cores / 20 available logical processors), Windows
 x64 10.0.26100. C: MSVC toolset 14.51.36231, C11 `/O2`. C#: .NET SDK
@@ -36,8 +36,8 @@ instead of a four-worker limit. Work is dynamically acquired from the nonce
 queue. Each active worker owns its recovery buffers and key list.
 
 On this machine the limit is 20 logical processors. These captures expose
-only 7–9 independent nonce candidates, so actual recovery parallelism is
-7–9 workers. Full recovery parallelism is bounded by available processors
+only 7-9 independent nonce candidates, so actual recovery parallelism is
+7-9 workers. Full recovery parallelism is bounded by available processors
 and independent nonce tasks. Browser runtimes keep their sequential path.
 Production remains entirely managed; the C DLL is used only by the benchmark.
 

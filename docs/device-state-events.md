@@ -18,14 +18,14 @@ unsigned 32-bit slot revisions, making a 41-byte snapshot.
 | Offset | Field |
 | --- | --- |
 | 0 | Format version, `1` |
-| 1 | Active slot, zero-based (0–7) |
+| 1 | Active slot, zero-based (0-7) |
 | 2 | Mode: `0` emulator, `1` reader |
 | 3 | Emulation field active: `0` or `1` |
 | 4 | Slot invalidation mask: bit 0 is slot 1 (events only; snapshots use 0) |
-| 5–6 | Battery voltage, big-endian millivolts |
-| 7 | Battery percentage (0–100) |
+| 5-6 | Battery voltage, big-endian millivolts |
+| 7 | Battery percentage (0-100) |
 | 8 | Battery condition (same codes as command 1043) |
-| 9–40 | Snapshot only: eight slot revisions, in slot order |
+| 9-40 | Snapshot only: eight slot revisions, in slot order |
 
 Revisions are RAM-only, wrap at 32 bits, and reset on reboot. They invalidate a
 slot's content and metadata, including successful host mutations, button cloning,

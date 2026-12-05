@@ -21,7 +21,7 @@
 /* Maximum APDU size (FSCI=8 → FSC=256, minus PCB+CRC = 253) */
 #define NFC_14A_4_MAX_APDU  260  /* max APDU in RAM; flash entries capped at 253 */
 
-/* Static APDU response table — up to 12 pre-configured command/response pairs.
+/* Static APDU response table - up to 12 pre-configured command/response pairs.
  * Loaded before field activation; firmware responds autonomously without USB. */
 #define NFC_14A_4_MAX_STATIC_RESPONSES  12
 #define NFC_14A_4_MAX_LARGE_RESPONSES   4    /* RAM-only, for resp > 253 bytes   */
@@ -62,7 +62,7 @@ typedef struct __attribute__((packed)) {
 }
 nfc_tag_14a_4_tcl_state_t;
 
-/* Anti-collision resource — used by get_coll_res_data in app_cmd.c */
+/* Anti-collision resource - used by get_coll_res_data in app_cmd.c */
 nfc_tag_14a_coll_res_reference_t *nfc_tag_14a_4_get_coll_res(void);
 
 /* Handles the low-level ISO14443-4 communication. Returns true when a complete APDU has been read and is ready for response. */
@@ -79,7 +79,7 @@ void nfc_tag_14a_4_add_static_response(const uint8_t *cmd,  uint8_t cmd_len,
                                        const uint8_t *resp, uint16_t resp_len);
 void nfc_tag_14a_4_clear_static_responses(void);
 
-/* APDU relay — host-driven responses */
+/* APDU relay - host-driven responses */
 bool nfc_tag_14a_4_get_pending_apdu(uint8_t *buf, uint16_t *length);
 void nfc_tag_14a_4_set_response(const uint8_t *data, uint16_t length);
 

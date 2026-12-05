@@ -322,7 +322,7 @@ void set_scan_tag_timeout(uint32_t ms) { g_timeout_readem_ms = ms; }
  * Write a single raw 32-bit word to a T55xx block.
  *
  * Unlike write_em410x_to_t55xx() and friends, this writes the exact word
- * supplied with no protocol encoding — useful for custom configuration
+ * supplied with no protocol encoding - useful for custom configuration
  * words, recovery of locked tags, or scripted programming.
  *
  * Only available on Chameleon Ultra (Lite has no LF writer hardware).

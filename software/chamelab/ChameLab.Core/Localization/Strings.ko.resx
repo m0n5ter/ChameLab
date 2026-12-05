@@ -160,7 +160,7 @@
     <value>■ 블록 0</value>
   </data>
   <data name="Cards_BlocksRange" xml:space="preserve">
-    <value>블록 {0}–{1}</value>
+    <value>블록 {0}-{1}</value>
   </data>
   <data name="Cards_CannotWriteType" xml:space="preserve">
     <value>이 카드 유형은 아직 쓸 수 없습니다</value>
@@ -187,7 +187,7 @@
     <value>카드 이름</value>
   </data>
   <data name="Cards_CardNumber065535" xml:space="preserve">
-    <value>카드 번호(0–65535)</value>
+    <value>카드 번호(0-65535)</value>
   </data>
   <data name="Cards_CardType" xml:space="preserve">
     <value>카드 유형</value>
@@ -349,7 +349,7 @@
     <value>덤프를 .eml로 내보내기</value>
   </data>
   <data name="Cards_FacilityCode0255" xml:space="preserve">
-    <value>시설 코드(0–255)</value>
+    <value>시설 코드(0-255)</value>
   </data>
   <data name="Cards_FailedCount" xml:space="preserve">
     <value> · {0}개 실패</value>
@@ -592,7 +592,7 @@
     <value>{0}/{1} 페이지</value>
   </data>
   <data name="Cards_PagesRange" xml:space="preserve">
-    <value>페이지 {0}–{1}</value>
+    <value>페이지 {0}-{1}</value>
   </data>
   <data name="Cards_PagesRead" xml:space="preserve">
     <value>읽은 페이지</value>
@@ -781,7 +781,7 @@
     <value>{0} · {1}/{2}개 블록 씀</value>
   </data>
   <data name="Cards_SectorsDontFit" xml:space="preserve">
-    <value>섹터 {0}–{1}은(는) {2}에 맞지 않으므로 카드를 저장할 때 삭제됩니다.</value>
+    <value>섹터 {0}-{1}은(는) {2}에 맞지 않으므로 카드를 저장할 때 삭제됩니다.</value>
   </data>
   <data name="Cards_SectorsOf" xml:space="preserve">
     <value>{0}/{1}개 섹터</value>
@@ -919,7 +919,7 @@
     <value>모든 섹터의 액세스 조건 설정</value>
   </data>
   <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
-    <value>알려진 각 섹터 트레일러의 6–8바이트를 교체합니다. 키 A, 키 B 및 사용자 바이트(GPB)는 변경되지 않습니다.</value>
+    <value>알려진 각 섹터 트레일러의 6-8바이트를 교체합니다. 키 A, 키 B 및 사용자 바이트(GPB)는 변경되지 않습니다.</value>
   </data>
   <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
     <value>잘못된 액세스 조건입니다. 유효한 액세스 비트 인코딩의 3바이트를 정확히 입력하세요.</value>
@@ -997,7 +997,7 @@
     <value>활성 슬롯</value>
   </data>
   <data name="Chameleon_AllSlotsNicknamesEmulatorDataAnd" xml:space="preserve">
-    <value>모든 슬롯, 별명, 설정과 BLE 본딩이 공장 기본값으로 초기화되며 슬롯 1–3에는 데모 카드가 들어갑니다. 그 후 장치가 재부팅됩니다.</value>
+    <value>모든 슬롯, 별명, 설정과 BLE 본딩이 공장 기본값으로 초기화되며 슬롯 1-3에는 데모 카드가 들어갑니다. 그 후 장치가 재부팅됩니다.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
     <value>배터리</value>
@@ -1093,7 +1093,7 @@
     <value>길게 누르기로 인식할 시간(ms).</value>
   </data>
   <data name="Chameleon_IdleSecondsBeforeSleep560" xml:space="preserve">
-    <value>절전 전 대기 시간(초, 5–60).</value>
+    <value>절전 전 대기 시간(초, 5-60).</value>
   </data>
   <data name="Chameleon_InstallADFUPackageUltraDfu" xml:space="preserve">
     <value>DFU 패키지 설치(ultra-dfu-app.zip / lite-dfu-app.zip)</value>
@@ -1360,10 +1360,10 @@
     <value>수동</value>
   </data>
   <data name="Common_SortNameAz" xml:space="preserve">
-    <value>이름 A–Z</value>
+    <value>이름 A-Z</value>
   </data>
   <data name="Common_SortNameZa" xml:space="preserve">
-    <value>이름 Z–A</value>
+    <value>이름 Z-A</value>
   </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>시작하는 중…</value>
@@ -2398,7 +2398,7 @@
     <value>후보 {0}/{1}</value>
   </data>
   <data name="Recovery_CandidatesRange" xml:space="preserve">
-    <value>후보 {0}–{1}/{2}</value>
+    <value>후보 {0}-{1}/{2}</value>
   </data>
   <data name="Recovery_CardChanged" xml:space="preserve">
     <value>카드가 바뀌었습니다. 계속하기 전에 다시 스캔하세요.</value>
@@ -2689,10 +2689,10 @@
     <value>카드당 시간, 버스트</value>
   </data>
   <data name="Slots_TimePerCardTip" xml:space="preserve">
-    <value>카드당 1–10 버스트; 1 버스트는 카드의 10 프레임: EM410x는 약 0.33초, 다른 유형은 0.16(Viking, IDTECK)에서 0.66(Electra, Jablotron)초</value>
+    <value>카드당 1-10 버스트; 1 버스트는 카드의 10 프레임: EM410x는 약 0.33초, 다른 유형은 0.16(Viking, IDTECK)에서 0.66(Electra, Jablotron)초</value>
   </data>
   <data name="Slots_OneBurstByCardType" xml:space="preserve">
-    <value>1 버스트 ≈ 0.16–0.66초 (유형별).</value>
+    <value>1 버스트 ≈ 0.16-0.66초 (유형별).</value>
   </data>
   <data name="Slots_SilenceBetweenCardsS" xml:space="preserve">
     <value>카드 사이 무음, 초</value>
@@ -3223,7 +3223,7 @@
     <value>범위</value>
   </data>
   <data name="Tools_RangeMean" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2} · 평균 0x{2:X2}</value>
+    <value>0x{0:X2}-0x{1:X2} · 평균 0x{2:X2}</value>
   </data>
   <data name="Tools_RecordTheLFFieldNow" xml:space="preserve">
     <value>지금 LF 필드 기록</value>
@@ -4449,7 +4449,7 @@ B - 가져온 항목</value>
     <value>Ultralight / NTAG 변형</value>
   </data>
   <data name="Tools_Gen4MaxBlock" xml:space="preserve">
-    <value>최대 접근 가능 블록 (00–FF)</value>
+    <value>최대 접근 가능 블록 (00-FF)</value>
   </data>
   <data name="Tools_Gen4MaxBlockHelp" xml:space="preserve">
     <value>마지막 블록: 1K는 3F, 4K는 FF.</value>
@@ -4713,7 +4713,7 @@ B - 가져온 항목</value>
     <value>{0} · RF/{1} · 위상 {2} · 오류 {3}</value>
   </data>
   <data name="Tools_LabHysteresisRange" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2}</value>
+    <value>0x{0:X2}-0x{1:X2}</value>
   </data>
   <data name="Tools_LabInvalidCapture" xml:space="preserve">
     <value>LF 캡처 또는 분석 세션이 잘못되었거나 불완전합니다.</value>
@@ -4740,7 +4740,7 @@ B - 가져온 항목</value>
     <value>선택 영역 분석</value>
   </data>
   <data name="Tools_LabSelectionRange" xml:space="preserve">
-    <value>샘플 {0}–{1} · {2:0.###} ms</value>
+    <value>샘플 {0}-{1} · {2:0.###} ms</value>
   </data>
   <data name="Tools_LabSelectionHint" xml:space="preserve">
     <value>범위 선택을 켜고 파형 위에서 드래그하세요.</value>

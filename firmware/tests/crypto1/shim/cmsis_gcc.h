@@ -1,4 +1,4 @@
-/* Host-build shim for cmsis_gcc.h — only what mf1_crapto1.c / mf1_crypto1.c use. */
+/* Host-build shim for cmsis_gcc.h - only what mf1_crapto1.c / mf1_crypto1.c use. */
 #ifndef HOST_SHIM_CMSIS_GCC_H
 #define HOST_SHIM_CMSIS_GCC_H
 

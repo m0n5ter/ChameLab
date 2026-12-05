@@ -8,7 +8,7 @@ namespace ChameLab.Controls;
 public enum HexCellKind
 {
     Data,
-    /// <summary>UID / manufacturer bytes (MIFARE block 0, Ultralight pages 0–2).</summary>
+    /// <summary>UID / manufacturer bytes (MIFARE block 0, Ultralight pages 0-2).</summary>
     Manufacturer,
     KeyA,
     AccessBits,
@@ -184,7 +184,7 @@ public sealed class HexBuffer
 
     /// <summary>
     /// Heading drawn on its own line above a row that starts a group (e.g. "Sector 3" with
-    /// "blocks 12–15" as a dimmer detail); null for rows without one.
+    /// "blocks 12-15" as a dimmer detail); null for rows without one.
     /// </summary>
     public Func<int, (string Title, string? Detail)?> GroupHeader { get; init; } = _ => null;
 

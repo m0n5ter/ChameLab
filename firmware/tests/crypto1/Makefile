@@ -37,7 +37,7 @@ build/%.o: %.c | build
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c -o $@ $<
 
 # nfc_14a.c cannot be host-compiled (nrfx / NRF_LOG), but the harness needs the
-# REAL nfc_tag_14a_wrap_frame as its packing oracle — so extract just that
+# REAL nfc_tag_14a_wrap_frame as its packing oracle - so extract just that
 # function into its own translation unit.
 build/nfc_14a_wrap.c: $(NFCTAG_HF_DIR)/nfc_14a.c | build
 	{ echo '#include "nfc_14a_wrap.h"'; echo '#include "byte_mirror.h"'; \

@@ -84,7 +84,7 @@ typedef struct {
 // Communication reception function that needs to be implemented
 typedef void (*nfc_tag_14a_reset_handler_t)(void);
 
-/* Sniff callback — called for every received frame before the tag handler.
+/* Sniff callback - called for every received frame before the tag handler.
  * data    : raw frame bytes (after parity strip)
  * szBits  : number of bits received */
 typedef void (*nfc_tag_14a_sniff_cb_t)(const uint8_t *data, uint16_t szBits);
@@ -92,7 +92,7 @@ typedef void (*nfc_tag_14a_sniff_cb_t)(const uint8_t *data, uint16_t szBits);
 void nfc_tag_14a_set_sniff_cb(nfc_tag_14a_sniff_cb_t cb);
 void nfc_tag_14a_clear_sniff_cb(void);
 
-/* TX sniff callback — fires at TX_FRAMEEND with the completed frame, including
+/* TX sniff callback - fires at TX_FRAMEEND with the completed frame, including
  * bytes composed during streaming TX. Same signature as the RX sniff callback.
  * Install alongside nfc_tag_14a_set_sniff_cb() to capture both directions. */
 typedef void (*nfc_tag_14a_tx_sniff_cb_t)(const uint8_t *data, uint16_t szBits);
@@ -107,8 +107,8 @@ typedef void (*nfc_tag_14a_timed_sniff_cb_t)(const uint8_t *data, uint16_t szBit
 bool nfc_tag_14a_start_timed_sniff(nfc_tag_14a_timed_sniff_cb_t cb);
 void nfc_tag_14a_stop_timed_sniff(void);
 
-/* RX streaming decrypt callback — fires during RX airtime.
- * Runs in ISR context — keep short. */
+/* RX streaming decrypt callback - fires during RX airtime.
+ * Runs in ISR context - keep short. */
 typedef void (*nfc_tag_14a_rx_stream_cb_t)(const uint8_t *data, uint16_t ready_bits, bool is_final);
 
 void nfc_tag_14a_set_rx_stream_cb(nfc_tag_14a_rx_stream_cb_t cb);

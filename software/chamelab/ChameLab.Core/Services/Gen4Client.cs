@@ -180,7 +180,7 @@ public sealed class Gen4Client
             || (length is { } exact && clean.Length != exact * 2)
             || (maxLength is { } max && clean.Length > max * 2))
         {
-            var expected = length?.ToString() ?? $"0–{maxLength}";
+            var expected = length?.ToString() ?? $"0-{maxLength}";
             throw new FormatException(string.Format(Strings.Tools_Gen4HexRequired, expected));
         }
         return Convert.FromHexString(clean);

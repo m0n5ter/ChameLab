@@ -91,7 +91,7 @@
     <value>Card name</value>
   </data>
   <data name="Cards_CardNumber065535" xml:space="preserve">
-    <value>Card number (0–65535)</value>
+    <value>Card number (0-65535)</value>
   </data>
   <data name="Cards_CardType" xml:space="preserve">
     <value>Card type</value>
@@ -181,7 +181,7 @@
     <value>Folders</value>
   </data>
   <data name="Cards_FacilityCode0255" xml:space="preserve">
-    <value>Facility code (0–255)</value>
+    <value>Facility code (0-255)</value>
   </data>
   <data name="Cards_HoldATagAgainstTheDevice" xml:space="preserve">
     <value>Hold a tag against the device and scan it, import a file, or enter the card by hand.</value>
@@ -451,7 +451,7 @@
     <value>Set access conditions for all sectors</value>
   </data>
   <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
-    <value>Replace trailer bytes 6–8 in every known sector. Key A, Key B and the user byte (GPB) stay unchanged.</value>
+    <value>Replace trailer bytes 6-8 in every known sector. Key A, Key B and the user byte (GPB) stay unchanged.</value>
   </data>
   <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
     <value>Invalid access conditions. Enter exactly three bytes with valid access-bit encoding.</value>
@@ -484,7 +484,7 @@
     <value>Action on a short press.</value>
   </data>
   <data name="Chameleon_AllSlotsNicknamesEmulatorDataAnd" xml:space="preserve">
-    <value>All slots, nicknames, settings and BLE bonds will be reset to factory defaults with demo cards in slots 1–3. The device will restart afterwards.</value>
+    <value>All slots, nicknames, settings and BLE bonds will be reset to factory defaults with demo cards in slots 1-3. The device will restart afterwards.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
     <value>Battery</value>
@@ -565,7 +565,7 @@
     <value>Hold time for a long press (ms).</value>
   </data>
   <data name="Chameleon_IdleSecondsBeforeSleep560" xml:space="preserve">
-    <value>Idle seconds before sleep (5–60).</value>
+    <value>Idle seconds before sleep (5-60).</value>
   </data>
   <data name="Chameleon_InstallADFUPackageUltraDfu" xml:space="preserve">
     <value>Install a DFU package (ultra-dfu-app.zip / lite-dfu-app.zip)</value>
@@ -1036,10 +1036,10 @@
     <value>Time per card, bursts</value>
   </data>
   <data name="Slots_TimePerCardTip" xml:space="preserve">
-    <value>1–10 bursts per card; one burst is ten frames of the card: about 0.33 seconds for EM410x, from 0.16 (Viking, IDTECK) to 0.66 (Electra, Jablotron) for the other types</value>
+    <value>1-10 bursts per card; one burst is ten frames of the card: about 0.33 seconds for EM410x, from 0.16 (Viking, IDTECK) to 0.66 (Electra, Jablotron) for the other types</value>
   </data>
   <data name="Slots_OneBurstByCardType" xml:space="preserve">
-    <value>One burst ≈ 0.16–0.66 s by card type.</value>
+    <value>One burst ≈ 0.16-0.66 s by card type.</value>
   </data>
   <data name="Slots_SilenceBetweenCardsS" xml:space="preserve">
     <value>Silence between cards, s</value>
@@ -1339,7 +1339,7 @@
     <value>AUTH1 (0 = write protect only)</value>
   </data>
   <data name="Cards_BlocksRange" xml:space="preserve">
-    <value>blocks {0}–{1}</value>
+    <value>blocks {0}-{1}</value>
   </data>
   <data name="Cards_CannotWriteType" xml:space="preserve">
     <value>This card type cannot be written yet</value>
@@ -1549,7 +1549,7 @@
     <value>{0}/{1} pages</value>
   </data>
   <data name="Cards_PagesRange" xml:space="preserve">
-    <value>pages {0}–{1}</value>
+    <value>pages {0}-{1}</value>
   </data>
   <data name="Cards_PagesRead" xml:space="preserve">
     <value>Pages read</value>
@@ -1645,7 +1645,7 @@
     <value>{0} · {1}/{2} blocks written</value>
   </data>
   <data name="Cards_SectorsDontFit" xml:space="preserve">
-    <value>Sectors {0}–{1} don't fit a {2} and will be dropped when the card is saved.</value>
+    <value>Sectors {0}-{1} don't fit a {2} and will be dropped when the card is saved.</value>
   </data>
   <data name="Cards_SectorsOf" xml:space="preserve">
     <value>{0}/{1} sectors</value>
@@ -1867,10 +1867,10 @@
     <value>Manual</value>
   </data>
   <data name="Common_SortNameAz" xml:space="preserve">
-    <value>Name A–Z</value>
+    <value>Name A-Z</value>
   </data>
   <data name="Common_SortNameZa" xml:space="preserve">
-    <value>Name Z–A</value>
+    <value>Name Z-A</value>
   </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>Starting…</value>
@@ -2422,7 +2422,7 @@
     <value>One authentication only: capture again so the reader tries a second time.</value>
   </data>
   <data name="Tools_RangeMean" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2} · mean 0x{2:X2}</value>
+    <value>0x{0:X2}-0x{1:X2} · mean 0x{2:X2}</value>
   </data>
   <data name="Tools_Recovering" xml:space="preserve">
     <value>Recovering…</value>
@@ -2611,7 +2611,7 @@
     <value>Candidate {0}/{1}</value>
   </data>
   <data name="Recovery_CandidatesRange" xml:space="preserve">
-    <value>Candidates {0}–{1}/{2}</value>
+    <value>Candidates {0}-{1}/{2}</value>
   </data>
   <data name="Recovery_CardChanged" xml:space="preserve">
     <value>The card changed. Scan it again before continuing.</value>
@@ -4363,10 +4363,10 @@
     <value>Dark</value>
   </data>
   <data name="Firmware_WaitingRestartBle" xml:space="preserve">
-    <value>Waiting for the device to restart… On battery, it powers off after updating — press button B twice with a 1-second pause to turn it on.</value>
+    <value>Waiting for the device to restart… On battery, it powers off after updating - press button B twice with a 1-second pause to turn it on.</value>
   </data>
   <data name="Firmware_InstalledWakeBle" xml:space="preserve">
-    <value>The firmware was installed. On battery, the device powers off after updating — press button B twice with a 1-second pause to turn it on, then reconnect from the Connect page.</value>
+    <value>The firmware was installed. On battery, the device powers off after updating - press button B twice with a 1-second pause to turn it on, then reconnect from the Connect page.</value>
   </data>
   <data name="Backup_ConflictsTitle" xml:space="preserve">
     <value>Backup conflicts</value>
@@ -4466,7 +4466,7 @@ B - imported</value>
     <value>Ultralight / NTAG variant</value>
   </data>
   <data name="Tools_Gen4MaxBlock" xml:space="preserve">
-    <value>Maximum accessible block (00–FF)</value>
+    <value>Maximum accessible block (00-FF)</value>
   </data>
   <data name="Tools_Gen4MaxBlockHelp" xml:space="preserve">
     <value>Last block: 3F for 1K, FF for 4K.</value>
@@ -4730,7 +4730,7 @@ B - imported</value>
     <value>{0} · RF/{1} · phase {2} · errors: {3}</value>
   </data>
   <data name="Tools_LabHysteresisRange" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2}</value>
+    <value>0x{0:X2}-0x{1:X2}</value>
   </data>
   <data name="Tools_LabInvalidCapture" xml:space="preserve">
     <value>Invalid or incomplete LF capture or analysis session.</value>
@@ -4757,7 +4757,7 @@ B - imported</value>
     <value>Analyze selection</value>
   </data>
   <data name="Tools_LabSelectionRange" xml:space="preserve">
-    <value>Samples {0}–{1} · {2:0.###} ms</value>
+    <value>Samples {0}-{1} · {2:0.###} ms</value>
   </data>
   <data name="Tools_LabSelectionHint" xml:space="preserve">
     <value>Enable Select range, then drag on a waveform.</value>

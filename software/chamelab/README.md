@@ -1,4 +1,4 @@
-# ChameLab — Avalonia GUI for Chameleon Ultra
+# ChameLab - Avalonia GUI for Chameleon Ultra
 
 A cross-platform desktop + mobile client for the Chameleon Ultra, built with
 **Avalonia 12.2**, **ReactiveUI** (ReactiveUI.Avalonia 12.1.9) and the
@@ -76,7 +76,7 @@ Transport  (ITransport / ITransportScanner)
   ├─ BleTransport       (Android/iOS, Plugin.BLE over Nordic UART Service)
   ├─ WebSerialTransport (Browser, navigator.serial via JS interop)
   ├─ WebBluetoothTransport (Browser, navigator.bluetooth over Nordic UART Service)
-  └─ TcpTransport       (Core, host:port — bridge / simulator)
+  └─ TcpTransport       (Core, host:port - bridge / simulator)
         │
 ChameleonConnection    frame codec (SOF/LRC) + async request/response loop
         │
@@ -93,39 +93,39 @@ responses matched to requests by command id.
 
 ## Features
 
-- **Connect** — auto-scan serial ports (Chameleon VID flagged first) or a manual
+- **Connect** - auto-scan serial ports (Chameleon VID flagged first) or a manual
   `host:port` network bridge.
-- **Chameleon** — takes the place of Connect once a device is attached: model,
+- **Chameleon** - takes the place of Connect once a device is attached: model,
   firmware, git, chip id, BLE address, battery gauge, a Reader/Emulator mode
   toggle, firmware updates and the device settings (LEDs, sleep, buttons, BLE
   pairing, resets).
-- **Slots** — all eight emulation slots as cards (HF/LF type + nickname), tap to
+- **Slots** - all eight emulation slots as cards (HF/LF type + nickname), tap to
   activate, save to flash.
-- **Read** — HF (ISO14443-A) and LF (EM410x) scans with decoded UID/ATQA/SAK/ATS.
+- **Read** - HF (ISO14443-A) and LF (EM410x) scans with decoded UID/ATQA/SAK/ATS.
   MIFARE Classic cards (Mini / 1K / 4K) can then be dumped with a key dictionary,
   edited as hex and loaded into the active slot to emulate them.
-- **Saved cards** — local card library (create / edit / duplicate / delete,
+- **Saved cards** - local card library (create / edit / duplicate / delete,
   search, color tags). Save straight from **Read**, import
   ChameleonUltraGUI JSON, Proxmark3 JSON, Flipper `.nfc` / `.rfid`, MCT, `.bin` /
   `.eml`, export to JSON (same format as ChameleonUltraGUI) and MIFARE Classic
   memory to `.bin` / `.eml`. Load any card into one
-  of the eight slots — MIFARE Classic (blocks), Ultralight / NTAG (pages, version,
+  of the eight slots - MIFARE Classic (blocks), Ultralight / NTAG (pages, version,
   signature, counters), ISO14443-4 and LF (EM410x, HID Prox, ioProx, Viking,
   PAC, Jablotron, IDTECK). Stored under `LocalApplicationData/ChameLab`
   (`localStorage` in the browser build).
-- **mfkey32** — available in the card editor's attack toolbar after loading a
+- **mfkey32** - available in the card editor's attack toolbar after loading a
   MIFARE Classic card into a slot. The progress panel guides capture from a reader,
   saves recovered keys under the card's full UID, and waits for the original
   card on Chameleon before automatically reading it. Stop keeps recovered keys and any
   blocks already read; completion shows a green Done button. The previous device
   mode, active slot and emulator settings are restored when the operation ends.
-- **Tools** — Sniff HF (`HF14A_SNIFF`): the Chameleon answers a reader as the card in
+- **Tools** - Sniff HF (`HF14A_SNIFF`): the Chameleon answers a reader as the card in
   its active slot; both sides are listed and labelled, and MIFARE Classic keys are
   recovered from the reader's authentications (mfkey32 / mfkey64). Proxmark3
   `.trace` load / save. Sniff LF (`LF_SNIFF`): 32 ms of the 125 kHz antenna signal as a
   zoomable waveform, level summary, modulation and clock guess and a Manchester
   decode. Raw `.bin` load / save, so saved captures open without a device.
-- **Settings** — LED animation, sleep timeout, button functions; apply / save /
+- **Settings** - LED animation, sleep timeout, button functions; apply / save /
   reset.
 
 **Key dictionaries** hold keys of 4 to 16 bytes, and one dictionary can mix
@@ -342,7 +342,7 @@ The Python CLI retains its existing native solver.
 
 ## Web Serial (browser)
 
-The WASM build cannot use `System.IO.Ports` — browsers only reach USB-serial
+The WASM build cannot use `System.IO.Ports` - browsers only reach USB-serial
 devices through the Web Serial API. [`wwwroot/serial.js`](ChameLab.Browser/wwwroot/serial.js)
 bridges `navigator.serial`, and [`WebSerial.cs`](ChameLab.Browser/WebSerial.cs)
 wraps it as an `ITransport`. Clicking **Rescan** lists already-granted ports and,

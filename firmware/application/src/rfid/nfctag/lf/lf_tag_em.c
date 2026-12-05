@@ -214,7 +214,7 @@ static void lpcomp_event_handler(nrf_lpcomp_event_t event) {
     }
 
     sleep_timer_stop();  // turn off dormant delay
-    // Disable LPCOMP during emulation — LF_RSSI fluctuates during load
+    // Disable LPCOMP during emulation - LF_RSSI fluctuates during load
     // modulation and would trigger spurious DOWN events with DETECT_CROSS.
     // Field-loss is checked periodically via EVT_END_SEQ0 in pwm_handler.
     lpcomp_disable_safe();
@@ -247,7 +247,7 @@ static void lpcomp_event_handler(nrf_lpcomp_event_t event) {
         // later return to a cycle slot restarts at its first card.
         lf_cycle_pos_set(tag_emulation_get_slot(), 0);
     }
-    // Play a finite burst then stop — field check happens in EVT_STOPPED after
+    // Play a finite burst then stop - field check happens in EVT_STOPPED after
     // PWM has fully released LF_MOD, so ANT_NO_MOD() and the settle delay are
     // effective. NRFX_PWM_FLAG_LOOP kept the pin owned by the peripheral,
     // making the field check always read "present" due to self-drive on LF_RSSI.
@@ -291,7 +291,7 @@ static void pwm_handler(nrfx_pwm_evt_type_t event_type) {
     if (event_type != NRFX_PWM_EVT_STOPPED) {
         return;
     }
-    // PWM has fully stopped — LF_MOD is released back to GPIO.
+    // PWM has fully stopped - LF_MOD is released back to GPIO.
     // Now ANT_NO_MOD() and the settle delay are effective.
     ANT_NO_MOD();
     bsp_delay_ms(2);  // let peak detector drain: ~2 ms time constant on LF_RSSI
@@ -317,11 +317,11 @@ static void pwm_handler(nrfx_pwm_evt_type_t event_type) {
             cycle_advance();
         }
         lpcomp_disable_safe();
-        // Field still present — play another finite burst of the current card and check again.
+        // Field still present - play another finite burst of the current card and check again.
         // In the per-field mode the card only changes on the next field appearance.
         nrfx_pwm_simple_playback(&m_broadcast, m_pwm_seq, playback_burst_frames(), NRFX_PWM_FLAG_STOP);
     } else {
-        // Field gone — clean up.
+        // Field gone - clean up.
         lf_field_lost();
     }
 }
@@ -355,8 +355,8 @@ static void lf_sense_enable(void) {
     }
     // PWM bit timing divides HFCLK by a fixed ratio. On HFINT (64 MHz RC,
     // ±1.5% at 25°C after factory trim, wider over temperature) this gives a
-    // chip-to-chip spread that NRZ readers — which see cumulative error across
-    // runs of same-polarity bits with no intra-run resync — reject even when
+    // chip-to-chip spread that NRZ readers - which see cumulative error across
+    // runs of same-polarity bits with no intra-run resync - reject even when
     // Manchester/FSK readers don't. Holding HFXO brings the PWM clock to
     // ±40 ppm, which is also tight enough for differential PSK encodings
     // (e.g. IDTECK) where what the reader decodes are bit-to-bit phase

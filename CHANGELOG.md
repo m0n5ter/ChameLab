@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: replace typographic dashes with ASCII hyphens across UI translations, CLI messages, website text, documentation, and source comments.
  - ChameLab: slot edits apply automatically after a 300 ms debounce, without Save/Discard controls or a leave confirmation. Immutable write snapshots preserve edits made during transfers, navigation flushes pending updates, and slot transactions serialize with device-state reads and console commands. Background saves and live refreshes keep the editor in place without flashing the activity bar or disabling its fields.
  - Firmware v2.4.41-cl: button cloning works with empty HF/LF sides, discovers the LF protocol or HF UID emulator type, enables the copied side, saves it as "Cloned", and starts emulation even from reader mode. HF copies enable MIFARE nonce / Ultralight-NTAG password capture automatically.
  - Firmware v2.4.40-cl: add opt-in USB/BLE events for battery, mode, active slot, and slot changes, with RAM revision counters for button cloning and reader/host writes.
@@ -17,9 +18,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.13.70][2026-12-05] · firmware v2.4.38-cl
 ### Summary
- - ChameLab: **Chameleon dashboard** — compact battery status, quick HF/LF scanning, hold-to-edit slots, and collapsible device settings
- - ChameLab: **Setup and connection** — choose the installation folder and desktop shortcut, with stable device ordering
- - Firmware v2.4.38-cl: **Accurate battery readings** — calibrated ADC and fresh measurements on request
+ - ChameLab: **Chameleon dashboard** - compact battery status, quick HF/LF scanning, hold-to-edit slots, and collapsible device settings
+ - ChameLab: **Setup and connection** - choose the installation folder and desktop shortcut, with stable device ordering
+ - Firmware v2.4.38-cl: **Accurate battery readings** - calibrated ADC and fresh measurements on request
 
 ### Details
  - ChameLab: simplify the Chameleon page with a compact circular battery gauge, rounded square slot badges (slightly taller on narrow screens) with hold-to-edit, immediate HF/LF and continuous scanning, and compact collapsible device information and settings; replace all-caps interface headings with normal capitalization across the app and website.
@@ -30,9 +31,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.12.69][2026-12-04] · firmware v2.4.37-cl
 ### Summary
- - ChameLab: **Desktop installers and auto-updates** — one Windows EXE to run or install, themed setup, custom uninstall and desktop shortcuts
- - ChameLab: **RFID tools** — full Electra cloning to EM4305, password controls and Crypto1 decryption in HF sniffing
- - Firmware v2.4.37-cl: **Copying and reader fixes** — fix offline-copy resets and restore protected/Fudan reader compatibility
+ - ChameLab: **Desktop installers and auto-updates** - one Windows EXE to run or install, themed setup, custom uninstall and desktop shortcuts
+ - ChameLab: **RFID tools** - full Electra cloning to EM4305, password controls and Crypto1 decryption in HF sniffing
+ - Firmware v2.4.37-cl: **Copying and reader fixes** - fix offline-copy resets and restore protected/Fudan reader compatibility
 
 ### Details
  - ChameLab: ship one universal Windows EXE that runs without installation or installs/updates ChameLab, plus macOS DMG/PKG and Linux RUN/DEB/RPM. The fixed-window Welcome → Installing → Ready wizard includes three gradient background lights that drift and smoothly change size, the animated logo, app/firmware versions, a brief project introduction, community links (including Google Play) and inline Boosty/Patreon links, follows installed language preferences or the system language, and shows Ready once per version in portable mode. Installed copies download verified updates and run the native installer automatically, preserving user data; Windows registers uninstall commands.
@@ -46,9 +47,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.11.68][2026-12-03] · firmware v2.4.35-cl
 ### Summary
- - ChameLab: **SQLite library storage & virtualized lists** — store cards, dictionaries, folders, and known keys in SQLite (`library.sqlite3` / OPFS) with JSON migration and virtualized tile grids
- - ChameLab: **Auto-connect & UI fixes** — remember a USB/BLE device for single-device auto-connect, fix `HexBox` caret deletion across separators, and polish startup indicators
- - Firmware v2.4.35-cl: **MF3.2 emulation alignment** — align MIFARE Classic response delays, wire parity checks, and state/error handling with genuine MF3.2 tags
+ - ChameLab: **SQLite library storage & virtualized lists** - store cards, dictionaries, folders, and known keys in SQLite (`library.sqlite3` / OPFS) with JSON migration and virtualized tile grids
+ - ChameLab: **Auto-connect & UI fixes** - remember a USB/BLE device for single-device auto-connect, fix `HexBox` caret deletion across separators, and polish startup indicators
+ - Firmware v2.4.35-cl: **MF3.2 emulation alignment** - align MIFARE Classic response delays, wire parity checks, and state/error handling with genuine MF3.2 tags
 
 ### Details
  - ChameLab: store saved cards, key dictionaries, folders, known card keys, and sync journal in SQLite (`library.sqlite3` on Desktop/Android/iOS/CLI and OPFS in the browser) with automatic streaming migration from legacy JSON and paged on-demand loading for large libraries.
@@ -60,7 +61,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.10.67][2026-12-01] · firmware v2.4.33-cl
 ### Summary
- - ChameLab: **Startup library loading & diagnostic log** — load cards and dictionaries in the background at startup before enabling search or sync, and export a local diagnostic log in Settings (with process exit reasons on Android 11+)
+ - ChameLab: **Startup library loading & diagnostic log** - load cards and dictionaries in the background at startup before enabling search or sync, and export a local diagnostic log in Settings (with process exit reasons on Android 11+)
 
 ### Details
  - ChameLab: load the library during startup and wait for cards and dictionaries before enabling search or device sync.
@@ -68,13 +69,13 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.10.66][2026-12-01] · firmware v2.4.33-cl
 ### Summary
- - ChameLab: **LF Sniffing Studio** — 32K-sample LF capture with demodulation, overlaid waveform lab, Electra/EM410x auto-probe, and Firmware v2.4.32-cl bounded ADC capture
- - ChameLab: **HF sniffing UI & MIFARE tools** — interactive HF timeline with direction icons and cursor, aligned frame columns with Recover all progress, and MCT-style access conditions override
- - Firmware v2.4.31-cl & Sync: **Fudan probes & 3-device sync** — Fudan reader-probe handling and streaming Crypto1 RX/TX, plus 3-device sync admission and offline room recovery
+ - ChameLab: **LF Sniffing Studio** - 32K-sample LF capture with demodulation, overlaid waveform lab, Electra/EM410x auto-probe, and Firmware v2.4.32-cl bounded ADC capture
+ - ChameLab: **HF sniffing UI & MIFARE tools** - interactive HF timeline with direction icons and cursor, aligned frame columns with Recover all progress, and MCT-style access conditions override
+ - Firmware v2.4.31-cl & Sync: **Fudan probes & 3-device sync** - Fudan reader-probe handling and streaming Crypto1 RX/TX, plus 3-device sync admission and offline room recovery
 
 ### Details
  - ChameLab: refined the HF sniffing UI with an interactive timeline (direction icons and a single ringed cursor marker), split frame time and gap into aligned wide/narrow columns with direction icons, regular font sizes, softer row backgrounds, and Recover all progress; kept physical cell boundaries when inverting Manchester bits in the LF lab.
- - ChameLab: added an MCT-style option to override access conditions (trailer bytes 6–8) for every known MIFARE Classic sector while writing a dump, preserving keys and GPB and validating the encoding before writing.
+ - ChameLab: added an MCT-style option to override access conditions (trailer bytes 6-8) for every known MIFARE Classic sector while writing a dump, preserving keys and GPB and validating the encoding before writing.
  - ChameLab: removed copy buttons from LF result cards, tightened scrollbar gutters in Results/Bits/Samples, expanded error labels, and added a Reset icon.
  - ChameLab: LF waveform starts at 10 pixels per bit and caps zoom at 10 pixels per sample, offers a field-gap toggle, and follows caret navigation in decoded bits and both hex editors; result cards use two marquee lines, reserve a scrollbar gutter, and support mobile copying. The processed signal stays green, the cursor is red, and Show frame centers it at 80% of the plot width and scrolls the waveform into view.
  - ChameLab: reorganized the LF lab around a full-width waveform, a compact settings sidebar and tabbed results, decoded bits and raw samples; auto-probe highlights the active preset and the layout adapts to narrow windows.
@@ -89,9 +90,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.9.65][2026-11-29] · firmware v2.4.30-cl
 ### Summary
- - ChameLab: **MIFARE tools & unified dialogs** — probe card capacity/PRNG/backdoor, edit slot nonces, and use a modal `mfkey32` wizard with consistent action headers and buttons
- - Firmware v2.4.30-cl: **Static nonces & reliability fixes** — store a custom 32-bit static nonce per slot, cap nonce logs at 1000 records, and fix reader-mode slot-save reboots
- - ChameLab: **BLE discovery & scan fixes** — filter BLE to Chameleon devices, add timeout stage diagnostics, and fix missed HF scan feedback
+ - ChameLab: **MIFARE tools & unified dialogs** - probe card capacity/PRNG/backdoor, edit slot nonces, and use a modal `mfkey32` wizard with consistent action headers and buttons
+ - Firmware v2.4.30-cl: **Static nonces & reliability fixes** - store a custom 32-bit static nonce per slot, cap nonce logs at 1000 records, and fix reader-mode slot-save reboots
+ - ChameLab: **BLE discovery & scan fixes** - filter BLE to Chameleon devices, add timeout stage diagnostics, and fix missed HF scan feedback
 
 ### Details
  - ChameLab: unified dialog headers with action icons and separators, single-line prioritized action rows, accent outlines for default buttons, and red destructive actions; made mfkey32 slot targets compact and bounded the wizard by the viewport so all eight slots fit; the wizard uses shared typography, and capture counts now update after their per-block rows.
@@ -107,8 +108,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.9.64][2026-11-27] · firmware v2.4.27-cl
 ### Summary
- - ChameLab: **Single-file Desktop & CLI builds** — NativeAOT builds on Windows, Linux, and macOS now bundle native graphics libraries in one executable with automatic first-run self-extraction (lazy for CLI)
- - ChameLab: **Fixed NativeAOT language switching** — all translated UI resource assemblies are embedded into the native binary so switching languages works in release builds
+ - ChameLab: **Single-file Desktop & CLI builds** - NativeAOT builds on Windows, Linux, and macOS now bundle native graphics libraries in one executable with automatic first-run self-extraction (lazy for CLI)
+ - ChameLab: **Fixed NativeAOT language switching** - all translated UI resource assemblies are embedded into the native binary so switching languages works in release builds
 
 ### Details
  - ChameLab: desktop (`ChameLab`) and CLI (`chamelab`) NativeAOT builds on Windows, Linux, and macOS (`osx-arm64`, `osx-x64`) now ship as single executables by compressing native libraries (`av_libglesv2`, `libSkiaSharp`, `libHarfBuzzSharp`, `libAvaloniaNative`) into the binary and extracting them on demand into a hash-versioned local cache (in CLI, only when opening `--plot-capture`), and strip debug symbols from CLI release archives
@@ -116,9 +117,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.9.63][2026-11-27] · firmware v2.4.27-cl
 ### Summary
- - ChameLab: **.NET 11 & NativeAOT** — Desktop, CLI, and Relay now compile natively for faster startup and smaller self-contained builds (iOS now requires iOS 15.0+)
- - ChameLab: **Gen4 Ultimate config & multi-key mfkey32** — experimental GTU magic card configuration in Tools, plus recovering all distinct reader keys per block in mfkey32
- - ChameLab: **Mobile Console selection & MIFARE UX** — touch text selection handles in Tools → Console, smarter MIFARE key search defaults, and empty-dictionary hints
+ - ChameLab: **.NET 11 & NativeAOT** - Desktop, CLI, and Relay now compile natively for faster startup and smaller self-contained builds (iOS now requires iOS 15.0+)
+ - ChameLab: **Gen4 Ultimate config & multi-key mfkey32** - experimental GTU magic card configuration in Tools, plus recovering all distinct reader keys per block in mfkey32
+ - ChameLab: **Mobile Console selection & MIFARE UX** - touch text selection handles in Tools → Console, smarter MIFARE key search defaults, and empty-dictionary hints
 
 ### Details
  - ChameLab: migrated all .NET projects, packages, and CI to `.NET 11` (`Avalonia 12.2.0`), enabled NativeAOT (`PublishAot`) for Desktop, CLI (`chamelab`), Tools, and Relay, raised the minimum iOS version to `15.0`, and declared `UIApplicationSceneManifest` for the iOS 27 SDK
@@ -130,9 +131,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.8.62][2026-11-26] · firmware v2.4.27-cl
 ### Summary
- - ChameLab: **Backup conflict resolution & AltStore feeds** — choose Skip, Overwrite, or Keep both per item when importing a backup, and add AltStore / SideStore update feeds on the website
- - ChameLab: **Content-based slot matching & folder UX** — match slot cards by SHA-256 content hash, assign unique `(n)` names across imports/duplicates, and cap folder nesting indent
- - ChameLab: **Safer T55xx clear, modal danger dialogs & marquee notices** — clear T55xx password protection cleanly, use aligned modal dialogs on Chameleon, and scroll long success notices
+ - ChameLab: **Backup conflict resolution & AltStore feeds** - choose Skip, Overwrite, or Keep both per item when importing a backup, and add AltStore / SideStore update feeds on the website
+ - ChameLab: **Content-based slot matching & folder UX** - match slot cards by SHA-256 content hash, assign unique `(n)` names across imports/duplicates, and cap folder nesting indent
+ - ChameLab: **Safer T55xx clear, modal danger dialogs & marquee notices** - clear T55xx password protection cleanly, use aligned modal dialogs on Chameleon, and scroll long success notices
 
 ### Details
  - ChameLab: added a backup import conflict resolution dialog letting you pick Skip (`A`), Overwrite (`B`), or Keep both (`AB`) per conflicting card or dictionary (or for all at once)
@@ -144,20 +145,20 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.8.61][2026-11-25] · firmware v2.4.27-cl
 ### Summary
- - ChameLab: **Slot active toggle & unified slot badges** — enable or disable slots with cards in the slot editor, skip inactive slots when stepping, dim inactive slots, and show split-color circular slot badges across all pages
- - ChameLab: **Cleaner BLE battery firmware updates** — harden final DFU execute writes and prompt to wake the device with button B twice when needed
- - Firmware v2.4.27-cl: **Consistent slot enable handling** — keep the active slot unchanged when toggling another slot and immediately stop/update emulation on the active slot
+ - ChameLab: **Slot active toggle & unified slot badges** - enable or disable slots with cards in the slot editor, skip inactive slots when stepping, dim inactive slots, and show split-color circular slot badges across all pages
+ - ChameLab: **Cleaner BLE battery firmware updates** - harden final DFU execute writes and prompt to wake the device with button B twice when needed
+ - Firmware v2.4.27-cl: **Consistent slot enable handling** - keep the active slot unchanged when toggling another slot and immediately stop/update emulation on the active slot
 
 ### Details
  - ChameLab: added a "Slot active" switch in the slot editor header (automatically enabled when adding a card to an empty slot, disabled when all cards are removed, and guarded against deactivating the last active slot); inactive slots are dimmed in the slot lists and skipped by prev/next stepping on the Chameleon page while remaining selectable by direct tap
  - ChameLab: unified the circular split-color `SlotBadge` control across Chameleon, Slots (list and editor header), and Cards (slot assignment and MFKEY32 slot picker), and updated the slot editor header card to a compact one-line-per-frequency layout
- - ChameLab: handle BLE firmware updates on battery cleanly — harden final DFU execute writes against immediate bootloader disconnect, prompt to press button B twice to wake the device (the Chameleon bootloader enters System OFF on battery both after DFU and after firmware activation), and report the update as installed rather than failed if reconnect times out
+ - ChameLab: handle BLE firmware updates on battery cleanly - harden final DFU execute writes against immediate bootloader disconnect, prompt to press button B twice to wake the device (the Chameleon bootloader enters System OFF on battery both after DFU and after firmware activation), and report the update as installed rather than failed if reconnect times out
  - Firmware v2.4.27-cl: `cmd_processor_set_slot_enable` now switches away only when disabling the currently active slot (leaving it selected if no other slot is active) and updates `tag_emulation_sense_switch` and the slot LED immediately; slot cycling checks that an enabled frequency has a valid card type
 
 ## [v1.8.60][2026-11-24] · firmware v2.4.26-cl
 ### Summary
- - ChameLab: **Reliable Bluetooth connections** on Android, iOS, and Web — fixes hangs with BLE step timeouts and post-GATT MTU negotiation
- - Firmware v2.4.26-cl: **Accurate battery level on wake** — measures voltage on boot instead of reporting 0% over BLE (with an app fallback for older firmware)
+ - ChameLab: **Reliable Bluetooth connections** on Android, iOS, and Web - fixes hangs with BLE step timeouts and post-GATT MTU negotiation
+ - Firmware v2.4.26-cl: **Accurate battery level on wake** - measures voltage on boot instead of reporting 0% over BLE (with an app fallback for older firmware)
  - ChameLab: MIFARE Classic write mode is now always visible in slot settings, plus cleaner sync button and dialog layout
 
 ### Details
@@ -196,7 +197,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: fixed Bluetooth firmware updates on iOS (MTU payload alignment, DFU service UUID handling, and keeping the device awake during transfer)
  - ChameLab: redesigned Settings with grouped preferences, moved the theme picker from the app bar into Settings, and pinned the website and community links bar; the left navigation pane keeps only Cards and Dictionaries scrollable; device scanning and connecting run off the UI thread so the interface stays responsive; improved continuous scan icons
  - Firmware v2.4.24-cl / CLI: read IDTECK PSK1 cards with two-frame confirmation, including LF auto detection, T5577 write verification, and `lf idteck read` in the CLI
- - Firmware v2.4.24-cl: reliable PAC reading over USB and Bluetooth — resets tag power before repeated reads, captures three complete frame periods in one contiguous EasyDMA buffer (avoiding sample gaps when BLE delays streaming ADC interrupts), combines the periods with a coherent median filter to reject nonrepeating interference, filters short LC ringing, retains fractional symbol time across 32 clock phases with parallel clipped and full-range NRZ hysteresis decoders, and gives PAC the same 500 ms acquisition budget in LF auto detection as a direct scan
+ - Firmware v2.4.24-cl: reliable PAC reading over USB and Bluetooth - resets tag power before repeated reads, captures three complete frame periods in one contiguous EasyDMA buffer (avoiding sample gaps when BLE delays streaming ADC interrupts), combines the periods with a coherent median filter to reject nonrepeating interference, filters short LC ringing, retains fractional symbol time across 32 clock phases with parallel clipped and full-range NRZ hysteresis decoders, and gives PAC the same 500 ms acquisition budget in LF auto detection as a direct scan
  - Firmware v2.4.24-cl / CLI: negative ADC samples no longer wrap into large spikes in Pyramid, HID Prox and ioProx readers or LF captures, preventing missed reads and failed T5577 write verification near the antenna; improved EM410x/Electra DMA decoding and slot switching, LPCOMP state tracking, burst frame sizing, and SAADC circular buffer teardown; `lf em410x econfig` in the CLI handles 13-byte Electra IDs
  - Firmware v2.4.24-cl: fixed HF tag emulation ISO14443-A FDT timing (skips System ON sleep while emulating, holds the 64 MHz HFXO clock across HF field presence, and raises NFCT IRQ priority), improved NFCT recovery on field loss or incomplete transmissions, prevented changing an inactive slot type from overwriting the active slot RAM buffer, and added nested capture timing retries with TIMER2 IRQ recovery in `mf1_toolbox`
 
@@ -281,7 +282,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: Discard in the save bars is red with an icon
 
 ### Details
- - Firmware v2.3.20-cl / ChameLab: multi-card LF slots get a **Switch cards** setting. **Each tap** (the default) sends the next card on each appearance of the reader's field, as before. **In the field** brings back sending the cards in turn while the device stays at the reader, with the time per card (1–10 bursts) and the silence between cards (0–3 s); the card being sent when the field goes away is remembered, and the next pass starts from it instead of the first card. New commands 5910–5912 set and read the mode; 5907–5909 are unchanged. Lists saved by firmware v2.3.6-cl–v2.3.7-cl and not yet re-saved come back in **In the field** with their timing
+ - Firmware v2.3.20-cl / ChameLab: multi-card LF slots get a **Switch cards** setting. **Each tap** (the default) sends the next card on each appearance of the reader's field, as before. **In the field** brings back sending the cards in turn while the device stays at the reader, with the time per card (1-10 bursts) and the silence between cards (0-3 s); the card being sent when the field goes away is remembered, and the next pass starts from it instead of the first card. New commands 5910-5912 set and read the mode; 5907-5909 are unchanged. Lists saved by firmware v2.3.6-cl-v2.3.7-cl and not yet re-saved come back in **In the field** with their timing
  - ChameLab: on phones, when the on-screen keyboard opens over the card memory editor, the page scrolls to the caret instead of showing the top of the editor, which could leave the caret under the keyboard; on older Android the memory editor is scrolled into view at all
  - ChameLab: the save bars on the Cards, Slots, Dictionaries and device pages drop the Unsaved changes label; Discard is red with an icon on all of them
 
@@ -293,7 +294,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ### Details
  - ChameLab: the website and community links in Settings drop their labels and keep only icons when the row is too narrow, instead of running past the edge (the Russian UI with its four links did)
- - ChameLab: a link to the support page, in Settings and as a button under the device at the foot of the navigation pane (Support us on Patreon), with a heart in the accent color — Boosty in the Russian UI, Patreon in the others; it keeps its label longest when the links run short of room. The copies from Google Play and the App Store leave it out. The website footer, README and the GitHub Sponsor button link there too
+ - ChameLab: a link to the support page, in Settings and as a button under the device at the foot of the navigation pane (Support us on Patreon), with a heart in the accent color - Boosty in the Russian UI, Patreon in the others; it keeps its label longest when the links run short of room. The copies from Google Play and the App Store leave it out. The website footer, README and the GitHub Sponsor button link there too
  - ChameLab: the card editor no longer offers SEOS as a card type; loaded into a slot from the app it lacked its data and keys. SEOS emulation stays in the CLI (`hf seos eload`, `hf seos keys`)
  - ChameLab: writing a MIFARE Classic card to a magic card writes the UID shown on the card even when block 0 is empty (sector 0 cleared or never read) or holds another UID; block 0 is built from the UID, SAK and ATQA, as ChameleonUltraGUI does
  - ChameLab: on Android, the Enter key of the on-screen keyboard in hex editors keeps the keyboard open instead of hiding it: in the dictionary key list it adds a row, in card memory it moves to the start of the next row (Enter does the same on the desktop)
@@ -360,7 +361,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 ## [v1.5.43][2026-11-13] · firmware v2.3.19-cl
 ### Summary
  - ChameLab: Auto reaches Nested, Static nested or Hardnested faster, using a confirmed key after a reuse check instead of first running a long ordinary-key SEN search
- - ChameLab: card inspection stays fast — scanning and the recovery panels read the PRNG and cached results instead of running Darkside to decide which attacks to offer
+ - ChameLab: card inspection stays fast - scanning and the recovery panels read the PRNG and cached results instead of running Darkside to decide which attacks to offer
  - Firmware: a hidden-sector static encrypted nonce request returns the requested sector range instead of sector zero, so recovering the FM11RF08S sector needs v2.3.19-cl
 
 ### Details
@@ -368,7 +369,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: scanning a card and the read and target card recovery panels inspect the PRNG and reuse cached results instead of running Darkside to decide which attacks to offer, so card inspection stays fast. A weak PRNG keeps offering Darkside until a cached result rules it out; the attack confirms the card is vulnerable only when it is selected or when Auto needs a seed after SEN, and Auto limits that seed attempt to a single target instead of probing every sector
  - ChameLab: the host waits up to 120s for a Darkside reply, since a full parity sweep or a confirmed absence of NACK can exceed the former 60s limit; a Darkside capture drains its reply before honoring Stop, so a cancelled request's late response no longer leaks into the next collection
  - ChameLab: the host skips optional hidden-sector range captures on identified firmware older than v2.3.19-cl rather than accepting a stale sector-zero reply as genuine sector-32 evidence
- - ChameLab: the card details of a new or saved card have a dice button next to the UID that fills in a random UID valid for the tag type: an HF UID keeps its length (Ultralight and NTAG get 7 bytes with the NXP manufacturer byte) and avoids cascade-tag values, and a read MIFARE Classic block 0 or Ultralight / NTAG pages 0–2 take the new UID and its check bytes (Undo restores them); a scanned card is checked against the saved cards again, and a saved card shows as changed; LF cards get a random EM410x, EM4100 Electra, Viking, Jablotron or PAC ID, or a 26-bit HID Prox / Pyramid card. ioProx and IDTECK are not offered, since their IDs carry check fields
+ - ChameLab: the card details of a new or saved card have a dice button next to the UID that fills in a random UID valid for the tag type: an HF UID keeps its length (Ultralight and NTAG get 7 bytes with the NXP manufacturer byte) and avoids cascade-tag values, and a read MIFARE Classic block 0 or Ultralight / NTAG pages 0-2 take the new UID and its check bytes (Undo restores them); a scanned card is checked against the saved cards again, and a saved card shows as changed; LF cards get a random EM410x, EM4100 Electra, Viking, Jablotron or PAC ID, or a 26-bit HID Prox / Pyramid card. ioProx and IDTECK are not offered, since their IDs carry check fields
  - ChameLab CLI: a device can be shared and joined over the relay from the command line, the same way the app does it. `hw share` opens the connected Chameleon on this computer and prints a code (`hw share -p PORT` picks a specific serial port or `tcp://host:port`); `hw connect --code TR1-ABCD-1234` joins a device someone shares from another machine
  - Firmware v2.3.18-cl: Darkside nonce collection is bounded at 90s including resynchronization retries and returns a protocol result; partial NACK collection reports its Darkside status separately from the transport status
  - Firmware v2.3.19-cl: the hidden-sector static encrypted nonce command (2014) copies the requested sector range into its reply instead of the untouched sector-zero buffer, initializes that buffer and rejects invalid sector ranges before touching the reader. Full FM11RF08S collection now requires v2.3.19-cl; 2.3.17 and 2.3.18 read the right block but could return stale sector-zero evidence
@@ -380,7 +381,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Firmware: static encrypted nonce captures authenticate each sector's first block, matching Proxmark3
 
 ### Details
- - ChameLab: static encrypted nested recovery, both manual and inside Auto, runs the full Proxmark3 candidate pipeline — it prepares the missing A and B lists, intersects their seed sets, orders paired seed buckets, prioritizes keys repeated across sectors and batch-checks global reuse candidates. It keeps every sector list for cross-sector ranking on all platforms instead of a bounded working set, confirms each inferred key by RF and shortens a key's paired list once confirmed. The cross-sector reuse pass checks up to 8000 keys and the duplicate-priority pass is skipped above 8000, matching Proxmark3
+ - ChameLab: static encrypted nested recovery, both manual and inside Auto, runs the full Proxmark3 candidate pipeline - it prepares the missing A and B lists, intersects their seed sets, orders paired seed buckets, prioritizes keys repeated across sectors and batch-checks global reuse candidates. It keeps every sector list for cross-sector ranking on all platforms instead of a bounded working set, confirms each inferred key by RF and shortens a key's paired list once confirmed. The cross-sector reuse pass checks up to 8000 keys and the duplicate-priority pass is skipped above 8000, matching Proxmark3
  - ChameLab: static encrypted nested can recover the hidden FM11RF08S sector on Classic 1K cards. With firmware v2.3.17-cl the host makes a separate confirmed capture of sector 32 at block 128, and its recovered keys join reuse and pair reduction without adding a sector to the card dump; on older firmware or cards without it, a rejected optional capture leaves the normal-sector evidence intact
  - ChameLab: sharing a device keeps the computer awake, so a share no longer drops when the machine sleeps or turns off the display; leaving or stopping a share no longer cancels the pending receive, so the relay closes the link cleanly and tells a normal stop from a dropped connection
  - ChameLab: the computer is also kept awake during attacks and other long operations
@@ -528,7 +529,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Website: the download page and the guide are available in the same ten languages, picked from the menu or the browser's language
  - ChameLab: Hardnested now uses a shared, fully managed C# port of current Proxmark3 on desktop, Android, iOS and the web; compact state tables reduce memory use and remove the separate native hardnested build dependencies
  - ChameLab: sorting dictionaries and cards by name is now natural: numbers in names compare by value, so A1, A2, A11, A21 instead of A1, A11, A2, A21
- - Firmware: write EM410x IDs onto EM4205 / EM4305 tags (new command 3034): blocks 5–6 get the ID and block 4 the EM410x configuration (Manchester, RF/64, as Proxmark3 writes it); the result is read back with the EM410x reader and a mismatch is reported as an error. Raw word write and read (3035, 3036) take an optional password for tags that require login
+ - Firmware: write EM410x IDs onto EM4205 / EM4305 tags (new command 3034): blocks 5-6 get the ID and block 4 the EM410x configuration (Manchester, RF/64, as Proxmark3 writes it); the result is read back with the EM410x reader and a mismatch is reported as an error. Raw word write and read (3035, 3036) take an optional password for tags that require login
  - Firmware: EM4x05 scan now follows the EM4205 / EM4305 datasheet: correct command framing and parity, UID from block 1 and configuration from block 4, read-login and write-login bits from their real positions, and an optional LOGIN password. The previous framing did not match the chip
  - ChameLab: EM410x cards can be cloned onto an EM4305 instead of a T55xx: pick the chip in the writer; the current password field is sent as LOGIN when the tag is write-protected
  - CLI: `lf em 410x write --em4305 [--pwd]`, `lf em 4x05 rdbl` and `lf em 4x05 wrbl`; `lf em 4x05 read` takes `--pwd` and decodes the configuration word
@@ -553,7 +554,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: Tab moves through every NDEF record's fields in turn instead of skipping the whole list to Add record; the memory heading and its page count share a baseline, with less space above the page strip
 
 ## [v1.1.28][2026-11-02] · firmware v2.3.10-cl
- - ChameLab: faster Static encrypted nested recovery: candidate calculation is about 1.4× faster and RF08S A/B seed filtering is 7–7.5× faster in local Windows Release benchmarks. Candidate sets remain identical to the original solver; reproducible benchmarks and regression checks are included
+ - ChameLab: faster Static encrypted nested recovery: candidate calculation is about 1.4× faster and RF08S A/B seed filtering is 7-7.5× faster in local Windows Release benchmarks. Candidate sets remain identical to the original solver; reproducible benchmarks and regression checks are included
  - Website: a user guide with screenshots covers connecting, slots, card reading, key recovery, dictionaries, sniffing and device settings
 
 ## [v1.1.27][2026-11-02] · firmware v2.3.10-cl
@@ -564,7 +565,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [v1.1.26][2026-11-02] · firmware v2.3.8-cl
  - Firmware v2.3.8-cl / ChameLab: multi-card LF emulates one steady card per reader-field appearance and advances to the next card on the next tap, wrapping back to the first after the last card. The next position survives sleep; a battery pull or switching slots restarts at the first card
- - ChameLab: the multi-card LF editor no longer has time-per-card or silence settings; cycle commands 5907–5909 no longer carry those fields. Update the app and firmware together. Updating the firmware drops lists saved by earlier firmware, while keeping each slot's own card; add the extra cards again after updating
+ - ChameLab: the multi-card LF editor no longer has time-per-card or silence settings; cycle commands 5907-5909 no longer carry those fields. Update the app and firmware together. Updating the firmware drops lists saved by earlier firmware, while keeping each slot's own card; add the extra cards again after updating
  - CLI / source checkout: `Read-Mfc4k.ps1` runs MIFARE Classic 4K key recovery and reading through the CLI, records recovery, reading and total times in `report.json`, and saves a partial dump after every sector
 
 ## [v1.1.25][2026-11-01] · firmware v2.3.7-cl
@@ -580,26 +581,26 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Firmware v2.3.7-cl: BLE advertising is no longer restarted while a client is connected; it resumes on disconnect
 
 ## [v1.1.23][2026-10-31] · firmware v2.3.6-cl
- - Firmware v2.3.6-cl / ChameLab: multi-card LF works with every emulated LF type (EM410x, Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK, Pyramid), mixed freely in one list; a burst lasts 0.16–0.65 s depending on the type. The cycle commands are replaced by 5907–5909, which carry each card's type and the silence; lists saved by earlier firmware are dropped (each slot keeps its own card), and earlier firmware shows the single-card LF editor. Uploading a card of any LF type now stops emulation meanwhile and clears the slot's list
+ - Firmware v2.3.6-cl / ChameLab: multi-card LF works with every emulated LF type (EM410x, Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK, Pyramid), mixed freely in one list; a burst lasts 0.16-0.65 s depending on the type. The cycle commands are replaced by 5907-5909, which carry each card's type and the silence; lists saved by earlier firmware are dropped (each slot keeps its own card), and earlier firmware shows the single-card LF editor. Uploading a card of any LF type now stops emulation meanwhile and clears the slot's list
  - Firmware v2.3.6-cl / ChameLab: connecting and opening Slots no longer runs the slot LED animation several times: a new command reads the multi-card LF lists of all slots at once, without switching the active slot (older firmware keeps the previous way)
  - ChameLab: Hardnested recovery on Android, iOS and the web; local native/WebAssembly calculation with progress, cancellation and a bounded solver memory budget
- - Firmware v2.3.6-cl: the sleep timeout now applies to every restart of the sleep timer, not only after a button wakeup: button presses, end of HF / LF emulation, BLE disconnect and USB power loss no longer cut the remaining awake time to a fixed 3–4 seconds
+ - Firmware v2.3.6-cl: the sleep timeout now applies to every restart of the sleep timer, not only after a button wakeup: button presses, end of HF / LF emulation, BLE disconnect and USB power loss no longer cut the remaining awake time to a fixed 3-4 seconds
  - Firmware v2.3.6-cl: multi-card LF silence between cards now looks like the card was taken away: the antenna is detuned (shorted) and the field LED is off for the whole gap, so readers that wait for the previous card to be removed see the next one
- - ChameLab: the Sleep timeout setting is limited to the 5–60 seconds the firmware accepts
+ - ChameLab: the Sleep timeout setting is limited to the 5-60 seconds the firmware accepts
  - ChameLab: Cards has a New folder button beside Add card (it opens the new folder with its name ready to edit); in the navigation pane New folder now comes first too. An open folder's Rename and Delete have labels too. These buttons drop their labels only when the list is too narrow, Add card last
  - ChameLab: number fields with − / + buttons use slimmer buttons at phone width and in narrow setting rows, so the value fits
 
 ## [v1.1.22][2026-10-30] · firmware v2.3.4-cl
  - Website and README: describe multi-card LF (up to eight EM410x cards cycling in one slot, unique to ChameLab) and stopping any long operation; HF / LF sniffing is no longer listed as on the roadmap
  - ChameLab: switching pages is instant: the pages are built in the background while the app is idle, and then only shown or hidden (it used to be rebuilt and cross-faded every time, about half a second on phones). Pages keep their scroll position between visits
- - Firmware v2.3.4-cl: an LF slot can cycle through up to eight EM410x cards, with configurable time per card and 0–3 seconds of silence between cards in 0.1-second steps. Lists and timing settings persist across restarts and follow slots when swapped; existing single-card slots remain compatible.
+ - Firmware v2.3.4-cl: an LF slot can cycle through up to eight EM410x cards, with configurable time per card and 0-3 seconds of silence between cards in 0.1-second steps. Lists and timing settings persist across restarts and follow slots when swapped; existing single-card slots remain compatible.
 
 ## [v1.0.21][2026-10-29] · firmware v2.3.3-cl
  - ChameLab: the memory editor's Clear sector button uses danger styling and a delete icon
  - ChameLab: scanning a new card no longer probes MIFARE Classic recovery methods; Try keys and Check recovery methods are offered first, with attacks shown after an explicit check
  - ChameLab: mfkey32 no longer fails now and then with "The operation was canceled" when the nonces fit more than one key; it reports that no unique key was found. The Crapto1Sharp code, which carries the fix, is now part of ChameLab (ChameLab/Crypto)
  - ChameLab: new Tools page (in place of the old Sniff page) with Sniff HF and Sniff LF; each opens its own view with a Back button, like Add card. Its header (hint and one adaptive row of buttons) stays in place while the results scroll
- - ChameLab: Sniff HF: for 3–30 s the Chameleon answers a reader as the card in its active slot and records the reader's frames and its own answers. Every frame is labelled (REQA, anticollision, SELECT, SAK, AUTH, nonces, Ultralight commands, ISO14443-4 APDUs with AID names and status words), the encrypted part of a MIFARE Classic session is marked, and the card, AIDs and authentications are summed up. Frames have their own virtualized list, one line each when there is room (the meaning goes under the bytes otherwise); a range can be selected (Shift / Ctrl+click, or two taps on a phone) and copied. Reader keys are recovered in the app (mfkey32 from two tries on a block, mfkey64 from one the card accepted) and shown as a green badge. Captures load and save as Proxmark3 .trace files
+ - ChameLab: Sniff HF: for 3-30 s the Chameleon answers a reader as the card in its active slot and records the reader's frames and its own answers. Every frame is labelled (REQA, anticollision, SELECT, SAK, AUTH, nonces, Ultralight commands, ISO14443-4 APDUs with AID names and status words), the encrypted part of a MIFARE Classic session is marked, and the card, AIDs and authentications are summed up. Frames have their own virtualized list, one line each when there is room (the meaning goes under the bytes otherwise); a range can be selected (Shift / Ctrl+click, or two taps on a phone) and copied. Reader keys are recovered in the app (mfkey32 from two tries on a block, mfkey64 from one the card accepted) and shown as a green badge. Captures load and save as Proxmark3 .trace files
  - ChameLab: messages no longer cover the Save / Discard bar or need closing. A failure shows under the page (the page ends above it, so nothing moves at the top), with Copy and close buttons; it goes once another operation starts or the page is left. Why edits could not be saved shows in the save bar next to Save. Confirmations are a short notice at the top that clears after 3 s and lets clicks through, and are left out where the result is already on screen (saving, duplicating, deleting)
  - ChameLab: Sniff LF: records 32 ms of the 125 kHz antenna signal with its levels, field gaps, a modulation and clock guess and a Manchester decode at a chosen RF/n clock, plain or inverted. The waveform draws from a min / max pyramid so its cost follows the width, zooms with the wheel, the slider or a pinch (touch screen or touchpad), pans by dragging, has an overview strip framing the part in view, a legend, and a cursor whose sample, time and level are shown under it. The samples are listed in a read-only hex view that draws only the rows in sight. Captures load and save as raw .bin files, also without a device
 
@@ -622,18 +623,18 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: mfkey32 now runs from the card editor's attack toolbar using a slot that already holds the card. The progress panel guides reader capture, saves recovered keys against the card's full UID, and prompts for the original card before reading it. Stop becomes a green Done button after completion; cancellation and errors restore the device mode, active slot and emulator settings. The Tools page has been removed
 
 ## [v1.0.18][2026-10-27] · firmware v2.3.3-cl
- - ChameLab: a MIFARE Classic dump can recover unknown sector keys with the Darkside, Nested and Static nested attacks, run in the app — the buttons appear next to Dump once a scan has found which ones the card is open to (Darkside when the card is vulnerable and some keys are still missing; Nested and Static nested once at least one key is known, matched to the card's PRNG), and each one reads back the blocks it just unlocked
+ - ChameLab: a MIFARE Classic dump can recover unknown sector keys with the Darkside, Nested and Static nested attacks, run in the app - the buttons appear next to Dump once a scan has found which ones the card is open to (Darkside when the card is vulnerable and some keys are still missing; Nested and Static nested once at least one key is known, matched to the card's PRNG), and each one reads back the blocks it just unlocked
  - ChameLab: scanning a MIFARE Classic card now detects its PRNG type and whether it is open to Darkside, so the recovery buttons offered fit the card
  - ChameLab: keys recovered for a card are remembered in a read-only "Known card keys" dictionary, indexed by UID, and tried first the next time that card is dumped; it is shown in Dictionaries with its card and key counts
 
- - ChameLab: dumping a MIFARE Classic card now shows a key grid instead of a plain block strip — one cell per sector (16 per row, so 1K is one row and 4K three), each cell two stacked squares (key A over key B) colored by the key-search state; the key being searched fills up as candidates are tried, and the progress line names the sector and key with a bar for the search. Hover a sector for its blocks and recovered keys
+ - ChameLab: dumping a MIFARE Classic card now shows a key grid instead of a plain block strip - one cell per sector (16 per row, so 1K is one row and 4K three), each cell two stacked squares (key A over key B) colored by the key-search state; the key being searched fills up as candidates are tried, and the progress line names the sector and key with a bar for the search. Hover a sector for its blocks and recovered keys
  - ChameLab: the MIFARE Classic dump summary is down to sectors read and time; the rest is on the key grid
- - ChameLab: changing a scanned card's type drops its dump (grid, summary and the memory it read) and sets the dump up for the new type — a MIFARE Classic dump reads as many sectors as the chosen type has, so a card picked as 2K or 4K gets all of them; the type picker of a scanned card only offers types of its frequency (no MIFARE for an LF tag)
+ - ChameLab: changing a scanned card's type drops its dump (grid, summary and the memory it read) and sets the dump up for the new type - a MIFARE Classic dump reads as many sectors as the chosen type has, so a card picked as 2K or 4K gets all of them; the type picker of a scanned card only offers types of its frequency (no MIFARE for an LF tag)
  - ChameLab: MIFARE Classic 2K cards keep all 128 blocks when dumped, exported as .bin / .eml or written to a card (they were cut to 1K)
  - ChameLab: a MIFARE Classic dump recovers key A and key B for every sector independently (before it stopped at whichever key opened the sector first), and writes the recovered keys into the sector trailers so the saved dump carries them
  - ChameLab: a MIFARE Classic dump finds keys faster: keys that opened earlier sectors are tried first for both key A and key B, a known key the card rejects is not retried, and the dictionary pass skips keys already tried on the sector
  - ChameLab: stopping a MIFARE Classic dump now keeps what was read so far, so a partial dump can be saved (it was discarded before)
- - ChameLab: the memory editor sets MIFARE Classic sectors apart, each under a "Sector N · blocks a–b" heading, and the memory summary counts complete sectors (15/16 sectors) instead of blocks
+ - ChameLab: the memory editor sets MIFARE Classic sectors apart, each under a "Sector N · blocks a-b" heading, and the memory summary counts complete sectors (15/16 sectors) instead of blocks
  - ChameLab: the key dictionaries picked for a dump are remembered between sessions
  - ChameLab: the Tag type box no longer comes up empty now and then when switching between cards
  - ChameLab: the highlighted page in the navigation and the phone tab bar no longer goes astray when connecting or disconnecting a device
@@ -658,7 +659,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - v1.0.12 was not published (its release could not be created); its changes ship in this release
 
 ## [v1.0.12][2026-10-26] · firmware v2.3.3-cl
- - ChameLab: saved cards can be filed in folders (one level), shown A–Z (Folder 2 before Folder 10) indented under Cards in the navigation pane with their card counts; Cards itself lists the cards in no folder, followed by the folders as tiles, and the back arrow beside a folder's title returns to it. The + on Cards adds a folder, and the pencil / bin buttons on a folder (on hover, or right-click) rename or delete it (its cards go back to Cards). Drag a card onto a folder (in the navigation pane or a tile) to move it there, or onto Cards to take it out; the Folder button of an open card does the same. New and imported cards go into the folder shown
+ - ChameLab: saved cards can be filed in folders (one level), shown A-Z (Folder 2 before Folder 10) indented under Cards in the navigation pane with their card counts; Cards itself lists the cards in no folder, followed by the folders as tiles, and the back arrow beside a folder's title returns to it. The + on Cards adds a folder, and the pencil / bin buttons on a folder (on hover, or right-click) rename or delete it (its cards go back to Cards). Drag a card onto a folder (in the navigation pane or a tile) to move it there, or onto Cards to take it out; the Folder button of an open card does the same. New and imported cards go into the folder shown
  - ChameLab: the navigation pane keeps its layout while it slides open or shut
  - ChameLab: card, dictionary and slot rows light up on hover like card tiles, and the gaps between rows (and between navigation items) belong to the rows, so a click or hover never falls through
  - ChameLab: a scanned card that is already saved is shown under Already saved, with a tile that opens the saved card

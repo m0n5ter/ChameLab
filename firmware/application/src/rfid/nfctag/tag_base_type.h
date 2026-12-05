@@ -55,7 +55,7 @@ typedef enum {
     //////// FSK Tag-Talk-First   200
     TAG_TYPE_HID_PROX = 200,
     TAG_TYPE_IOPROX,
-    // Farpointe / Pyramid (FSK2a, RF/50) — read + emulation
+    // Farpointe / Pyramid (FSK2a, RF/50) - read + emulation
     TAG_TYPE_FARPOINTE_PYRAMID,
     // AWID
     // Paradox

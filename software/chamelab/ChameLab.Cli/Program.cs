@@ -49,7 +49,7 @@ public static class Program
                 }
                 return 0;
             }
-            Console.WriteLine("ChameLab — type help for commands, exit to quit.");
+            Console.WriteLine("ChameLab - type help for commands, exit to quit.");
             var editor = new LineEditor();
             while (!session.ExitRequested)
             {

@@ -78,10 +78,10 @@ Tick `[x]` as things land, and drop finished items over time.
 
 ## Low priority
 - [ ] Extensions: JSON plugins with access to the device, saved data, key recovery and settings
-- [ ] Emulated (demo) device — try the app without hardware
+- [ ] Emulated (demo) device - try the app without hardware
 - [ ] System / Light / Dark theme (currently only a Light/Dark toggle)
 - [ ] Sidebar mode (Expand / Retract / Auto)
-- [ ] Localization (~20 languages) and "Help translate" — 10 languages so far: en, de, es, fr, it, ja, ko, pt, ru, zh-Hans
+- [ ] Localization (~20 languages) and "Help translate" - 10 languages so far: en, de, es, fr, it, ja, ko, pt, ru, zh-Hans
 - [ ] Logs: production logging, view, copy, export, clear
 - [ ] Debug page
 - [ ] App changelog in the app (currently release notes exist only for firmware)
@@ -91,5 +91,5 @@ Tick `[x]` as things land, and drop finished items over time.
 - [ ] Hardnested speed and memory: the original sped up its native solver in 1.4; compare with ours on a benchmark
 
 ## Not counted
-Present in the original's code but unused in its UI — not included in parity:
+Present in the original's code but unused in its UI - not included in parity:
 `scanEM4X05`, `hf14a4EmvScan`, `hf14a4ReaderApdu`, `hf14a4AddStaticResponse`, `ioProxDecodeRaw`.

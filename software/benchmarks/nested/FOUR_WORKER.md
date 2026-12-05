@@ -1,4 +1,4 @@
-# Nested benchmark after managed optimization — 2026-11-01
+# Nested benchmark after managed optimization - 2026-11-01
 
 Measured on Intel Core i9-13900H (14 cores / 20 logical CPUs), Windows x64
 10.0.26100. C: MSVC toolset 14.51.36231, C11 `/O2`.

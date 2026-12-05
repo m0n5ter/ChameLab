@@ -20,32 +20,32 @@
 One app for Windows, macOS, Linux, Android, iOS and the browser. USB on desktop and in
 the browser, Bluetooth on phones and in Chrome / Edge, TCP everywhere.
 
-- **Slots** — all eight slots at a glance, with each card's name and LED color. Drag to
+- **Slots** - all eight slots at a glance, with each card's name and LED color. Drag to
   reorder, tap to activate, edit HF and LF separately.
-- **Multi-card LF** — one LF slot can hold up to eight LF cards of any emulated type, mixed
+- **Multi-card LF** - one LF slot can hold up to eight LF cards of any emulated type, mixed
   freely, and send the next one on each tap of a reader, or cycle through them while the device
   stays at the reader, so you can walk through them until the right card opens. No other Chameleon firmware or app can do this; see
   [LF card cycling](docs/lf-card-cycle.md).
-- **Read and dump** — ISO14443-A and LF scans. MIFARE Classic Mini, 1K and 4K dumps with
+- **Read and dump** - ISO14443-A and LF scans. MIFARE Classic Mini, 1K and 4K dumps with
   your key dictionaries, edited as hex and emulated in one tap.
-- **Saved cards** — a card library with search and color tags. Imports
+- **Saved cards** - a card library with search and color tags. Imports
   ChameleonUltraGUI, Proxmark3, Flipper `.nfc` / `.rfid`, MCT, `.bin` and `.eml`, and compares
   two dumps block by block.
-- **QR sharing** — show a card as a QR code (a series of codes for big dumps) and scan it with
+- **QR sharing** - show a card as a QR code (a series of codes for big dumps) and scan it with
   the camera on phones and in the web app, or from a screenshot; a phone's own camera opens it in
   the web app.
-- **Cloning** — write LF IDs to T55xx (EM410x also to EM4305) and MIFARE Classic to Gen1a / Gen2 magic cards.
-- **Emulator settings** — Gen1a / Gen2 modes, write modes, nonce detection for mfkey32,
+- **Cloning** - write LF IDs to T55xx (EM410x also to EM4305) and MIFARE Classic to Gen1a / Gen2 magic cards.
+- **Emulator settings** - Gen1a / Gen2 modes, write modes, nonce detection for mfkey32,
   Ultralight / NTAG version, signature and counters.
-- **HF sniffing** — answer a reader as the card in the active slot and record both
+- **HF sniffing** - answer a reader as the card in the active slot and record both
   sides, every frame labelled; MIFARE Classic keys come out of the reader's
   authentications (mfkey32, mfkey64). Proxmark3 `.trace` load and save.
-- **LF sniffing** — record the 125 kHz signal at the antenna, see it as a zoomable
+- **LF sniffing** - record the 125 kHz signal at the antenna, see it as a zoomable
   waveform with a modulation and clock guess, and decode it as Manchester. Captures
   load and save as raw `.bin`, the same as the CLI's `lf sniff --out`.
-- **Device settings** — LED animation, button actions, long-press threshold, sleep
+- **Device settings** - LED animation, button actions, long-press threshold, sleep
   timeout, BLE pairing, factory reset and firmware updates over USB or Bluetooth.
-- **Stop anything** — every long operation (dumps, key recovery attacks, writing magic
+- **Stop anything** - every long operation (dumps, key recovery attacks, writing magic
   cards, sniffing) has a Stop button and leaves the device in a usable state.
 
 Key recovery includes Darkside, Nested, Static nested and mfkey32, plus the
@@ -105,17 +105,17 @@ may ask you to confirm opening a downloaded installer.
 The ChameLab firmware runs on both ChameleonUltra and ChameleonLite and moves together
 with the app: features are added on both sides and shipped in the same release.
 
-- **Multi-card LF** — an LF slot holds up to eight cards of any emulated LF type
+- **Multi-card LF** - an LF slot holds up to eight cards of any emulated LF type
   (EM410x, Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK, Pyramid), in any mix,
-  and emulates the next one each time the reader's field appears — one steady card per tap,
-  wrapping back to the first — or, per slot, sends them in turn while the field is present, with
-  1–10 bursts per card and 0–3 s of silence between cards. The position is kept across sleep. The list is saved with the
+  and emulates the next one each time the reader's field appears - one steady card per tap,
+  wrapping back to the first - or, per slot, sends them in turn while the field is present, with
+  1-10 bursts per card and 0-3 s of silence between cards. The position is kept across sleep. The list is saved with the
   slot and follows it when slots are swapped. This is unique to ChameLab: neither the stock
   firmware nor other apps have it.
-- **Slot LED colors** — each card in a slot can have its own LED color, so you can tell
+- **Slot LED colors** - each card in a slot can have its own LED color, so you can tell
   which card is active by looking at the device. A slot that holds both an HF and an LF
   card alternates between their two colors.
-- **Fixes** — for example, saving no longer fails after many slot switches.
+- **Fixes** - for example, saving no longer fails after many slot switches.
 
 The full list is on the [website](https://m0n5ter.github.io/ChameLab/#firmware) and in
 the [changelog](CHANGELOG.md).
@@ -195,11 +195,11 @@ reruns, while the displayed app version continues to come from the release tag.
 
 ## Related projects
 
-- [ChameleonUltra](https://github.com/RfidResearchGroup/ChameleonUltra) — the official firmware,
+- [ChameleonUltra](https://github.com/RfidResearchGroup/ChameleonUltra) - the official firmware,
   Python CLI and hardware from RfidResearchGroup, which ChameLab builds on.
-- [ChameleonUltraGUI](https://github.com/GameTec-live/ChameleonUltraGUI) — a cross-platform app for
+- [ChameleonUltraGUI](https://github.com/GameTec-live/ChameleonUltraGUI) - a cross-platform app for
   ChameleonUltra and ChameleonLite; ChameLab imports its saved cards.
-- [Proxmark3 (Iceman)](https://github.com/RfidResearchGroup/proxmark3) — the RFID research tool;
+- [Proxmark3 (Iceman)](https://github.com/RfidResearchGroup/proxmark3) - the RFID research tool;
   ChameLab imports its dumps and reads and writes its traces.
 
 ## Support the project

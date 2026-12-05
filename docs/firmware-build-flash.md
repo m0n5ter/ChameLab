@@ -59,7 +59,7 @@ The app switches the device into DFU mode, flashes the package via Nordic Secure
    dotnet run --project software/chamelab/ChameLab.Cli -c Release -- -c "hw connect" -c "hw dfu"
    ```
 
-   (Or unplug, hold button **B**, and plug USB back in — LEDs 4 and 5 blink.)
+   (Or unplug, hold button **B**, and plug USB back in - LEDs 4 and 5 blink.)
 
 2. Flash the package:
 

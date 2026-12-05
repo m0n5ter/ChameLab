@@ -7,9 +7,9 @@ namespace ChameLab.Localization;
 public static class Loc
 {
     /// <summary>
-    /// Picks the plural form for <paramref name="count"/> from <paramref name="forms"/> — forms
+    /// Picks the plural form for <paramref name="count"/> from <paramref name="forms"/> - forms
     /// separated by '|', in the UI language's order (English: one|other; Russian: one|few|many;
-    /// Chinese, Japanese and Korean have a single form) —
+    /// Chinese, Japanese and Korean have a single form) -
     /// and formats it with the count as {0}, followed by <paramref name="args"/> as {1}, {2}…
     /// </summary>
     public static string Plural(string forms, long count, params object?[] args)

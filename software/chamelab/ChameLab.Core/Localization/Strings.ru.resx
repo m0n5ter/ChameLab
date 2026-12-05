@@ -88,7 +88,7 @@
     <value>Название карты</value>
   </data>
   <data name="Cards_CardNumber065535" xml:space="preserve">
-    <value>Номер карты (0–65535)</value>
+    <value>Номер карты (0-65535)</value>
   </data>
   <data name="Cards_CardType" xml:space="preserve">
     <value>Тип карты</value>
@@ -133,10 +133,10 @@
     <value>Текущий пароль</value>
   </data>
   <data name="Cards_DegreesEastNegativeWest" xml:space="preserve">
-    <value>Градусы восточной долготы (отрицательные — западной)</value>
+    <value>Градусы восточной долготы (отрицательные - западной)</value>
   </data>
   <data name="Cards_DegreesNorthNegativeSouth" xml:space="preserve">
-    <value>Градусы северной широты (отрицательные — южной)</value>
+    <value>Градусы северной широты (отрицательные - южной)</value>
   </data>
   <data name="Cards_DeleteThisCard" xml:space="preserve">
     <value>Удалить эту карту</value>
@@ -178,7 +178,7 @@
     <value>Папки</value>
   </data>
   <data name="Cards_FacilityCode0255" xml:space="preserve">
-    <value>Код объекта (0–255)</value>
+    <value>Код объекта (0-255)</value>
   </data>
   <data name="Cards_HoldATagAgainstTheDevice" xml:space="preserve">
     <value>Приложите метку к устройству и отсканируйте её, импортируйте файл или введите карту вручную.</value>
@@ -307,7 +307,7 @@
     <value>Пароль (4 байта) уже заблокированной метки T55xx. Для чистой метки оставьте пустым; стандартные пароли прошивки тоже проверяются.</value>
   </data>
   <data name="Cards_Password4BytesTheTagIs" xml:space="preserve">
-    <value>Пароль (4 байта), которым метка блокируется после записи. Если пусто, остаётся текущий пароль, а для чистой метки — стандартный пароль прошивки (20206666).</value>
+    <value>Пароль (4 байта), которым метка блокируется после записи. Если пусто, остаётся текущий пароль, а для чистой метки - стандартный пароль прошивки (20206666).</value>
   </data>
   <data name="Cards_PasswordOptional" xml:space="preserve">
     <value>Пароль (необязательно)</value>
@@ -448,7 +448,7 @@
     <value>Задать условия доступа для всех секторов</value>
   </data>
   <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
-    <value>Заменить байты 6–8 трейлера в каждом известном секторе. Key A, Key B и пользовательский байт (GPB) не изменяются.</value>
+    <value>Заменить байты 6-8 трейлера в каждом известном секторе. Key A, Key B и пользовательский байт (GPB) не изменяются.</value>
   </data>
   <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
     <value>Неверные условия доступа. Введите ровно три байта с корректным кодированием битов доступа.</value>
@@ -481,7 +481,7 @@
     <value>Действие при коротком нажатии.</value>
   </data>
   <data name="Chameleon_AllSlotsNicknamesEmulatorDataAnd" xml:space="preserve">
-    <value>Все слоты, их имена, настройки и сопряжения BLE вернутся к заводским, в слотах 1–3 останутся демо-карты. После этого устройство перезагрузится.</value>
+    <value>Все слоты, их имена, настройки и сопряжения BLE вернутся к заводским, в слотах 1-3 останутся демо-карты. После этого устройство перезагрузится.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
     <value>Батарея</value>
@@ -562,7 +562,7 @@
     <value>Время удержания для долгого нажатия (мс).</value>
   </data>
   <data name="Chameleon_IdleSecondsBeforeSleep560" xml:space="preserve">
-    <value>Секунд бездействия до сна (5–60).</value>
+    <value>Секунд бездействия до сна (5-60).</value>
   </data>
   <data name="Chameleon_InstallADFUPackageUltraDfu" xml:space="preserve">
     <value>Установить пакет DFU (ultra-dfu-app.zip / lite-dfu-app.zip)</value>
@@ -634,7 +634,7 @@
     <value>Тайм-аут сна</value>
   </data>
   <data name="Chameleon_TheDefaultPINIs123456" xml:space="preserve">
-    <value>PIN по умолчанию — 123456.</value>
+    <value>PIN по умолчанию - 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
     <value>Устройство представляется считывателям картой из активного слота.</value>
@@ -871,7 +871,7 @@
     <value>Подключённое устройство</value>
   </data>
   <data name="Main_ChameLabDownloadUpdate" xml:space="preserve">
-    <value>ChameLab — загрузить обновление</value>
+    <value>ChameLab - загрузить обновление</value>
   </data>
   <data name="Main_Disconnect" xml:space="preserve">
     <value>Отключить</value>
@@ -949,7 +949,7 @@
     <value>Цвет акцента</value>
   </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
-    <value>Настройки приложения. Применяются сразу и работают без устройства; настройки самого Chameleon — на его странице.</value>
+    <value>Настройки приложения. Применяются сразу и работают без устройства; настройки самого Chameleon - на его странице.</value>
   </data>
   <data name="Settings_Backup" xml:space="preserve">
     <value>Резервная копия</value>
@@ -1033,10 +1033,10 @@
     <value>Время на карту, бурсты</value>
   </data>
   <data name="Slots_TimePerCardTip" xml:space="preserve">
-    <value>1–10 бурстов на карту; один бурст — десять кадров карты: около 0,33 с для EM410x, от 0,16 (Viking, IDTECK) до 0,66 (Electra, Jablotron) для остальных типов</value>
+    <value>1-10 бурстов на карту; один бурст - десять кадров карты: около 0,33 с для EM410x, от 0,16 (Viking, IDTECK) до 0,66 (Electra, Jablotron) для остальных типов</value>
   </data>
   <data name="Slots_OneBurstByCardType" xml:space="preserve">
-    <value>Один бурст ≈ 0,16–0,66 с в зависимости от типа.</value>
+    <value>Один бурст ≈ 0,16-0,66 с в зависимости от типа.</value>
   </data>
   <data name="Slots_SilenceBetweenCardsS" xml:space="preserve">
     <value>Пауза между картами, с</value>
@@ -1258,7 +1258,7 @@
     <value>Chameleon отвечает считывателю как карта из активного слота и записывает обе стороны: команды считывателя и свои ответы. Держите его у считывателя, пока идёт прослушивание.</value>
   </data>
   <data name="Tools_TheReadersKeyFromItsAuthentications" xml:space="preserve">
-    <value>Ключ считывателя по его аутентификациям: mfkey32 нужны две попытки на одном блоке, mfkey64 — одна, принятая картой.</value>
+    <value>Ключ считывателя по его аутентификациям: mfkey32 нужны две попытки на одном блоке, mfkey64 - одна, принятая картой.</value>
   </data>
   <data name="Tools_ThisFirmwareHasNoHFSniffing" xml:space="preserve">
     <value>В этой прошивке нет сниффинга HF. Обновите прошивку Chameleon, чтобы им пользоваться.</value>
@@ -1336,7 +1336,7 @@
     <value>AUTH1 (0 = только защита от записи)</value>
   </data>
   <data name="Cards_BlocksRange" xml:space="preserve">
-    <value>блоки {0}–{1}</value>
+    <value>блоки {0}-{1}</value>
   </data>
   <data name="Cards_CannotWriteType" xml:space="preserve">
     <value>Этот тип карты пока нельзя записать</value>
@@ -1546,7 +1546,7 @@
     <value>Страниц: {0}/{1}</value>
   </data>
   <data name="Cards_PagesRange" xml:space="preserve">
-    <value>страницы {0}–{1}</value>
+    <value>страницы {0}-{1}</value>
   </data>
   <data name="Cards_PagesRead" xml:space="preserve">
     <value>Прочитано страниц</value>
@@ -1642,7 +1642,7 @@
     <value>{0} · записано блоков: {1}/{2}</value>
   </data>
   <data name="Cards_SectorsDontFit" xml:space="preserve">
-    <value>Секторы {0}–{1} не помещаются в {2} и будут отброшены при сохранении карты.</value>
+    <value>Секторы {0}-{1} не помещаются в {2} и будут отброшены при сохранении карты.</value>
   </data>
   <data name="Cards_SectorsOf" xml:space="preserve">
     <value>Секторов: {0}/{1}</value>
@@ -1846,7 +1846,7 @@
     <value>Страница</value>
   </data>
   <data name="Common_Password4Bytes" xml:space="preserve">
-    <value>Пароль — 4 байта.</value>
+    <value>Пароль - 4 байта.</value>
   </data>
   <data name="Common_Read" xml:space="preserve">
     <value>Прочитать</value>
@@ -1864,10 +1864,10 @@
     <value>Вручную</value>
   </data>
   <data name="Common_SortNameAz" xml:space="preserve">
-    <value>Имя А–Я</value>
+    <value>Имя А-Я</value>
   </data>
   <data name="Common_SortNameZa" xml:space="preserve">
-    <value>Имя Я–А</value>
+    <value>Имя Я-А</value>
   </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>Запуск…</value>
@@ -2041,7 +2041,7 @@
     <value>прошивки</value>
   </data>
   <data name="Firmware_UpToDate" xml:space="preserve">
-    <value>Актуальная версия (последняя — {0})</value>
+    <value>Актуальная версия (последняя - {0})</value>
   </data>
   <data name="Firmware_Updated" xml:space="preserve">
     <value>Прошивка обновлена</value>
@@ -2122,7 +2122,7 @@
     <value>Данные должны быть в hex.</value>
   </data>
   <data name="Ndef_SsidTooLong" xml:space="preserve">
-    <value>Имя сети — не больше 32 байт.</value>
+    <value>Имя сети - не больше 32 байт.</value>
   </data>
   <data name="Ndef_TnfAbsoluteUri" xml:space="preserve">
     <value>Абсолютный URI</value>
@@ -2140,7 +2140,7 @@
     <value>Тип или ID записи слишком длинные.</value>
   </data>
   <data name="Ndef_WpaLength" xml:space="preserve">
-    <value>Пароль WPA — от 8 до 63 символов.</value>
+    <value>Пароль WPA - от 8 до 63 символов.</value>
   </data>
   <data name="Plural_Bits" xml:space="preserve">
     <value>{0} бит|{0} бита|{0} бит</value>
@@ -2368,7 +2368,7 @@
     <value>Файл {0} пуст.</value>
   </data>
   <data name="Tools_FramesSummary" xml:space="preserve">
-    <value>Кадров: {0} — от считывателя {1}, от карты {2}</value>
+    <value>Кадров: {0} - от считывателя {1}, от карты {2}</value>
   </data>
   <data name="Tools_Gap" xml:space="preserve">
     <value>(пауза)</value>
@@ -2419,7 +2419,7 @@
     <value>Только одна аутентификация: захватите ещё раз, чтобы считыватель сделал вторую попытку.</value>
   </data>
   <data name="Tools_RangeMean" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2} · среднее 0x{2:X2}</value>
+    <value>0x{0:X2}-0x{1:X2} · среднее 0x{2:X2}</value>
   </data>
   <data name="Tools_Recovering" xml:space="preserve">
     <value>Восстановление…</value>
@@ -2440,10 +2440,10 @@
     <value>Трасса сохранена: {0}.</value>
   </data>
   <data name="Tools_WaveHintMouse" xml:space="preserve">
-    <value>Наведите, чтобы прочитать отсчёт. Масштаб — колесом, щипком или ползунком, перетаскивание сдвигает; полоса ниже перемещает вид.</value>
+    <value>Наведите, чтобы прочитать отсчёт. Масштаб - колесом, щипком или ползунком, перетаскивание сдвигает; полоса ниже перемещает вид.</value>
   </data>
   <data name="Tools_WaveHintTouch" xml:space="preserve">
-    <value>Коснитесь, чтобы прочитать отсчёт. Масштаб — щипком или ползунком, перетаскивание сдвигает; полоса ниже перемещает вид.</value>
+    <value>Коснитесь, чтобы прочитать отсчёт. Масштаб - щипком или ползунком, перетаскивание сдвигает; полоса ниже перемещает вид.</value>
   </data>
   <data name="Update_AppAvailable" xml:space="preserve">
     <value>Доступна версия ChameLab {0}.</value>
@@ -2461,7 +2461,7 @@
     <value>Нет записей</value>
   </data>
   <data name="Settings_TrademarkNotice" xml:space="preserve">
-    <value>MIFARE®, MIFARE® Classic и MIFARE® Ultralight — зарегистрированные товарные знаки NXP B.V. HID™ и HID ProxCard™ — товарные знаки HID Global. EM4100 и связанные названия продуктов — товарные знаки EM Microelectronic-Marin SA. Приложение не связано ни с одной из этих компаний.</value>
+    <value>MIFARE®, MIFARE® Classic и MIFARE® Ultralight - зарегистрированные товарные знаки NXP B.V. HID™ и HID ProxCard™ - товарные знаки HID Global. EM4100 и связанные названия продуктов - товарные знаки EM Microelectronic-Marin SA. Приложение не связано ни с одной из этих компаний.</value>
   </data>
   <data name="Backup_Invalid" xml:space="preserve">
     <value>Это не файл резервной копии.</value>
@@ -2608,7 +2608,7 @@
     <value>Кандидат {0}/{1}</value>
   </data>
   <data name="Recovery_CandidatesRange" xml:space="preserve">
-    <value>Кандидаты {0}–{1}/{2}</value>
+    <value>Кандидаты {0}-{1}/{2}</value>
   </data>
   <data name="Recovery_CardChanged" xml:space="preserve">
     <value>Карта сменилась. Отсканируйте её снова и продолжите.</value>
@@ -2836,7 +2836,7 @@
     <value>{0} нельзя записать на метку T55xx.</value>
   </data>
   <data name="Device_CommandFailed" xml:space="preserve">
-    <value>{0}: ошибка — {1}</value>
+    <value>{0}: ошибка - {1}</value>
   </data>
   <data name="Device_CommandTimeout" xml:space="preserve">
     <value>Команда {0} не ответила за {1} мс.</value>
@@ -2887,7 +2887,7 @@
     <value>Сниффинг LF не удался: {0}</value>
   </data>
   <data name="Device_NewPasswordLength" xml:space="preserve">
-    <value>Новый пароль должен быть длиной 4 байта, а PACK — 2 байта.</value>
+    <value>Новый пароль должен быть длиной 4 байта, а PACK - 2 байта.</value>
   </data>
   <data name="Device_NickTooLong" xml:space="preserve">
     <value>Имя слишком длинное (максимум 32 байта).</value>
@@ -2980,7 +2980,7 @@
     <value>Неожиданный ответ загрузчика {0}.</value>
   </data>
   <data name="Import_BadKeyLine" xml:space="preserve">
-    <value>Строка {0}: «{1}» — не 12-значный hex-ключ.</value>
+    <value>Строка {0}: «{1}» - не 12-значный hex-ключ.</value>
   </data>
   <data name="Import_BadSectorHeader" xml:space="preserve">
     <value>Неверный заголовок сектора «{0}».</value>
@@ -3727,7 +3727,7 @@
     <value>Relay-сервер прислал неожиданный ответ.</value>
   </data>
   <data name="Relay_InvalidCodeFormat" xml:space="preserve">
-    <value>Код выглядит так: TR1-ABCD-1234 — сервер, затем 8 букв и цифр.</value>
+    <value>Код выглядит так: TR1-ABCD-1234 - сервер, затем 8 букв и цифр.</value>
   </data>
   <data name="Share_AlreadySharing" xml:space="preserve">
     <value>Устройство уже открыто для доступа.</value>
@@ -3784,7 +3784,7 @@
     <value>+{0:F1} мкс</value>
   </data>
   <data name="Tools_FrameTimingHint" xml:space="preserve">
-    <value>Время от начала захвата; Δ — пауза после окончания предыдущего кадра.</value>
+    <value>Время от начала захвата; Δ - пауза после окончания предыдущего кадра.</value>
   </data>
   <data name="Share_TrafficToDevice" xml:space="preserve">
     <value>Отправлено на устройство</value>
@@ -3877,7 +3877,7 @@
     <value>В {0} не найден QR-код.</value>
   </data>
   <data name="Qr_NotACardCode" xml:space="preserve">
-    <value>Этот QR-код — не карта ChameLab.</value>
+    <value>Этот QR-код - не карта ChameLab.</value>
   </data>
   <data name="Qr_FromQrCode" xml:space="preserve">
     <value>Из QR-кода</value>
@@ -4261,7 +4261,7 @@
     <value>Отправить на другое устройство</value>
   </data>
   <data name="Sync_SendToDeviceTip" xml:space="preserve">
-    <value>Отправить карту в любой ChameLab — свой или чужой — по QR-коду или коду</value>
+    <value>Отправить карту в любой ChameLab - свой или чужой - по QR-коду или коду</value>
   </data>
   <data name="Sync_SendHint" xml:space="preserve">
     <value>На другом устройстве: Карты → Добавить → отсканируйте этот QR-код или выберите «Получить с устройства» и введите код.</value>
@@ -4360,10 +4360,10 @@
     <value>Тёмная</value>
   </data>
   <data name="Firmware_WaitingRestartBle" xml:space="preserve">
-    <value>Ожидание перезапуска устройства… При работе от батареи оно выключается после прошивки — нажмите кнопку B дважды с паузой в секунду, чтобы включить его.</value>
+    <value>Ожидание перезапуска устройства… При работе от батареи оно выключается после прошивки - нажмите кнопку B дважды с паузой в секунду, чтобы включить его.</value>
   </data>
   <data name="Firmware_InstalledWakeBle" xml:space="preserve">
-    <value>Прошивка установлена. При работе от батареи устройство выключается после прошивки — нажмите кнопку B дважды с паузой в секунду, чтобы включить его, затем подключитесь заново на странице «Подключение».</value>
+    <value>Прошивка установлена. При работе от батареи устройство выключается после прошивки - нажмите кнопку B дважды с паузой в секунду, чтобы включить его, затем подключитесь заново на странице «Подключение».</value>
   </data>
   <data name="Backup_ConflictsTitle" xml:space="preserve">
     <value>Конфликты импорта</value>
@@ -4451,7 +4451,7 @@ B - импортируемый объект</value>
     <value>Режим «Восстановление» может не работать на картах 06A0; режим «Разделённый» не проверялся на старых картах.</value>
   </data>
   <data name="Tools_Gen4PasswordHelp" xml:space="preserve">
-    <value>Сохраните этот пароль — восстановить его невозможно.</value>
+    <value>Сохраните этот пароль - восстановить его невозможно.</value>
   </data>
   <data name="Tools_Gen4AtsHelp" xml:space="preserve">
     <value>До 16 байт без CRC. Оставьте пустым, чтобы отключить.</value>
@@ -4463,7 +4463,7 @@ B - импортируемый объект</value>
     <value>Вариант Ultralight / NTAG</value>
   </data>
   <data name="Tools_Gen4MaxBlock" xml:space="preserve">
-    <value>Макс. доступный блок (00–FF)</value>
+    <value>Макс. доступный блок (00-FF)</value>
   </data>
   <data name="Tools_Gen4MaxBlockHelp" xml:space="preserve">
     <value>Последний блок: 3F для 1K, FF для 4K.</value>
@@ -4727,7 +4727,7 @@ B - импортируемый объект</value>
     <value>{0} · RF/{1} · фаза {2} · ошибок: {3}</value>
   </data>
   <data name="Tools_LabHysteresisRange" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2}</value>
+    <value>0x{0:X2}-0x{1:X2}</value>
   </data>
   <data name="Tools_LabInvalidCapture" xml:space="preserve">
     <value>Некорректный или неполный LF-захват либо сеанс анализа.</value>
@@ -4754,7 +4754,7 @@ B - импортируемый объект</value>
     <value>Анализ выделения</value>
   </data>
   <data name="Tools_LabSelectionRange" xml:space="preserve">
-    <value>Отсчёты {0}–{1} · {2:0.###} мс</value>
+    <value>Отсчёты {0}-{1} · {2:0.###} мс</value>
   </data>
   <data name="Tools_LabSelectionHint" xml:space="preserve">
     <value>Включите выделение и протяните по осциллограмме.</value>

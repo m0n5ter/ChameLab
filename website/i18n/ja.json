@@ -77,7 +77,7 @@
  "index.firmware.6": "<b>1 回のタッチで 1 枚:</b> フィールドが現れるたびに安定したカードを 1 枚だけ送るのが、入退室管理リーダーにとって最もきれいな切り替え方で、カードごとのタイミング調整も不要です。",
  "index.firmware.7": "<b>スリープ中も位置を保持:</b> 次のカードはタッチの間も記憶されます。バッテリーを外すかスロットを切り替えると、最初のカードからやり直しになります。",
  "index.firmware.8": "<b>スロットと一緒に保存:</b> リストは再起動後も残り、スロットを入れ替えるとスロットについていきます。カード 1 枚のスロットはこれまでどおり動作します。",
- "index.firmware.9": "ChameLab のスロットエディターで保存したカードからリストを作り、ドラッグで並べ替えます。アプリはコマンド 5907–5909 を使います。詳細は <a href=\"https://github.com/m0n5ter/ChameLab/blob/main/docs/lf-card-cycle.md\">LF card cycling</a> をご覧ください。",
+ "index.firmware.9": "ChameLab のスロットエディターで保存したカードからリストを作り、ドラッグで並べ替えます。アプリはコマンド 5907-5909 を使います。詳細は <a href=\"https://github.com/m0n5ter/ChameLab/blob/main/docs/lf-card-cycle.md\">LF card cycling</a> をご覧ください。",
  "index.firmware.fsk.1": "信頼性の高い LF FSK 読み取り <span class=\"badge\">新機能</span> <span class=\"badge\">ここだけ</span>",
  "index.firmware.fsk.2": "Farpointe / Pyramid、HID Prox、ioProx のタグを一度かざすだけで読み取れます。読み取りがたまたま始まった位置から各ビットを判定する FSK リーダーは、その位置がビットの途中だと失敗します。Pyramid のテストタグは 30 回中 2 回しか読めませんでした。ChameLab ファームウェアはビットのすべての位相を同時に見て、揃った位相からフレームを取り出します。結果は 30 回中 30 回です。さらに HID Prox と ioProx は 2 つのフレームが一致したときだけカードを受け入れるので、弱い信号で誤った ID が返ることはなくなりました。",
  "index.firmware.fsk.3": "<b>Scan LF がタグの種類を判別:</b> 1 つのコマンドで EM410x、Electra、Viking、Jablotron、HID Prox、ioProx、Pyramid、PAC を順に待ち受け、どれを読んだかを伝えます。先にプロトコルを選ぶ必要はありません。CLI では <code>lf search</code>。",

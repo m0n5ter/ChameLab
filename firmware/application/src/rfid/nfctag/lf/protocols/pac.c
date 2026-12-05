@@ -39,9 +39,9 @@ NRF_LOG_MODULE_REGISTER();
 // ADC demodulation: spike-clipping + threshold with dead zone.
 //
 // Signal has 3 amplitude zones:
-//   NRZ low  (~500-2000 ADC) — tag load modulation "0" state
-//   NRZ high (~4000-6000)    — tag load modulation "1" state
-//   Spikes   (~10k-14k)      — LC ringing at NRZ transitions (8-20 cycles wide)
+//   NRZ low  (~500-2000 ADC) - tag load modulation "0" state
+//   NRZ high (~4000-6000)    - tag load modulation "1" state
+//   Spikes   (~10k-14k)      - LC ringing at NRZ transitions (8-20 cycles wide)
 //
 // Prescan (128 samples) finds the NRZ floor (raw_min), then spike_cap
 // = max(raw_min * SPIKE_MULT, MIN_SPIKE_CAP) clips spikes while preserving
@@ -240,7 +240,7 @@ static bool pac_decoder_feed(pac_codec *d, uint16_t raw_sample) {
     int16_t sample = (int16_t)raw_sample;
     d->total_samples++;
 
-    // Phase 1: Prescan — track raw minimum to find the NRZ floor.
+    // Phase 1: Prescan - track raw minimum to find the NRZ floor.
     if (d->total_samples <= PAC_PRESCAN_SAMPLES) {
         if (sample < d->raw_min && sample > 0) {
             d->raw_min = sample;
@@ -265,7 +265,7 @@ static bool pac_decoder_feed(pac_codec *d, uint16_t raw_sample) {
 
     uint32_t warmup_samples = d->total_samples - PAC_PRESCAN_SAMPLES;
 
-    // Phase 2: Warmup — track min/max of clipped samples to find NRZ levels.
+    // Phase 2: Warmup - track min/max of clipped samples to find NRZ levels.
     if (warmup_samples <= PAC_WARMUP_SAMPLES) {
         if (sample > d->clip_max) d->clip_max = sample;
         if (sample < d->clip_min) d->clip_min = sample;
@@ -278,7 +278,7 @@ static bool pac_decoder_feed(pac_codec *d, uint16_t raw_sample) {
     }
 
     // Phase 3: Per-sample threshold with dead zone.
-    // Auto-recalibrate if no frame found after enough decode samples —
+    // Auto-recalibrate if no frame found after enough decode samples -
     // the one-shot calibration may have captured an unlucky NRZ segment.
     d->decode_samples++;
     if (d->decode_samples >= PAC_RECAL_SAMPLES) {
@@ -321,7 +321,7 @@ static bool pac_decoder_feed(pac_codec *d, uint16_t raw_sample) {
     // timestamp of its first sample once the excursion has persisted.
     if (++d->pending_samples < 4) return false;
 
-    // Transition detected — process the interval
+    // Transition detected - process the interval
     uint32_t interval = d->sample_count - (d->pending_samples - 1);
     d->sample_count = d->pending_samples - 1;
     d->pending_samples = 0;

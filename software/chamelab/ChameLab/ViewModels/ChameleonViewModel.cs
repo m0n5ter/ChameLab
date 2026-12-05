@@ -156,7 +156,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         if (_device.LiveState is { } state) ActiveSlot = state.ActiveSlot;
     }
 
-    public string ActiveHeader => ActiveItem?.Header ?? "–";
+    public string ActiveHeader => ActiveItem?.Header ?? "-";
 
     public ICommand PrevSlotCommand { get; }
     public ICommand NextSlotCommand { get; }

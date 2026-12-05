@@ -12,7 +12,7 @@ extern "C" {
  *
  * Reader-talk-first (RTF) protocols like EM4x05/4x69 and EM4x50/4x70
  * communicate with the tag by briefly cutting the 125kHz carrier field.
- * A "gap" — carrier off for a calibrated number of carrier cycles — encodes
+ * A "gap" - carrier off for a calibrated number of carrier cycles - encodes
  * one bit.  After the command sequence, the reader restores the field and
  * listens for the tag's Manchester- or Biphase-encoded response.
  *

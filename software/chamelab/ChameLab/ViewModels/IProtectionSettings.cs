@@ -47,8 +47,8 @@ public sealed record AuthLimitOption(int? Value, string Label)
     public bool IsLimited => Value > 0;
 
     /// <summary>
-    /// AUTHLIM choices as wrong attempts allowed: "No limit", a separator, then 1–7 on
-    /// Ultralight EV1 or 2–128 on NTAG21x.
+    /// AUTHLIM choices as wrong attempts allowed: "No limit", a separator, then 1-7 on
+    /// Ultralight EV1 or 2-128 on NTAG21x.
     /// </summary>
     public static IReadOnlyList<AuthLimitOption> For(TagSpecificType tag) =>
     [

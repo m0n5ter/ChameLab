@@ -38,7 +38,7 @@ public sealed record NdefWifi(string Ssid, NdefWifiAuth Auth, string Key);
 
 /// <summary>
 /// NDEF messages (NFC Forum NDEF 1.0): parsing and building records, plus the common record
-/// types phones understand — URI, text, Wi-Fi (Wi-Fi Simple Config), Android application
+/// types phones understand - URI, text, Wi-Fi (Wi-Fi Simple Config), Android application
 /// record, MIME media and the smart poster (read only).
 /// </summary>
 public static class Ndef
@@ -339,7 +339,7 @@ public sealed record Type2NdefArea(
 
 /// <summary>
 /// NDEF on Type 2 tags (NFC Forum Type 2 Tag 1.0): the capability container on page 3 and the
-/// TLV blocks of the data area from page 4 — lock / memory control TLVs, the NDEF message TLV
+/// TLV blocks of the data area from page 4 - lock / memory control TLVs, the NDEF message TLV
 /// and the terminator.
 /// </summary>
 public static class Type2Ndef

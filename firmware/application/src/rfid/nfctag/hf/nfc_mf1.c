@@ -5,7 +5,7 @@
 #include "nfc_14a.h"
 #include "hex_utils.h"
 #include "parity.h"
-#include "mf1_crapto1.h"  // for prng_successor — real MFC LFSR PRNG
+#include "mf1_crapto1.h"  // for prng_successor - real MFC LFSR PRNG
 #include "fds_util.h"
 #include "tag_persistence.h"
 
@@ -495,9 +495,9 @@ uint32_t nfc_tag_mf1_get_static_nonce(void) {
 
 /** @brief MF1 Get a random number.
  *  PRNG type is per-slot, persisted in FDS via the config struct.
- *    0 = STATIC  — per-slot fixed nonce (defaults to 0x01020304)
- *    1 = WEAK    — real Mifare Classic 16-bit LFSR (default, passes Eltis fingerprint)
- *    2 = HARD    — rand() seeded from hardware RNG (original behaviour)
+ *    0 = STATIC  - per-slot fixed nonce (defaults to 0x01020304)
+ *    1 = WEAK    - real Mifare Classic 16-bit LFSR (default, passes Eltis fingerprint)
+ *    2 = HARD    - rand() seeded from hardware RNG (original behaviour)
  * @param nonce     4-byte nonce output buffer
  * @param isNested  true if this is a nested authentication
      */
@@ -507,11 +507,11 @@ void nfc_tag_mf1_random_nonce(uint8_t nonce[4], bool isNested) {
         // Both first and nested authentication use the exact configured value, including zero.
         memcpy(nonce, m_tag_information->config.static_nonce, 4);
     } else if (prng_type == 1) {
-        // WEAK — real MFC LFSR, advance 32 clocks per call
+        // WEAK - real MFC LFSR, advance 32 clocks per call
         m_prng_state = prng_successor(m_prng_state, 32);
         num_to_bytes(m_prng_state, 4, nonce);
     } else {
-        // HARD — original rand() behaviour
+        // HARD - original rand() behaviour
         if (isNested) {
             nonce[0] = rand() & 0xff;
             nonce[1] = rand() & 0xff;
@@ -1564,7 +1564,7 @@ bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     p_mf1_information->config.detection_enable = false;
     p_mf1_information->config.field_off_do_reset = false;
 
-    // PRNG type defaults to WEAK (1) — real MFC LFSR, compatible with Eltis readers
+    // PRNG type defaults to WEAK (1) - real MFC LFSR, compatible with Eltis readers
     p_mf1_information->config.prng_type = 1;
     p_mf1_information->config.static_nonce_configured = 1;
     p_mf1_information->config.reserved2 = 0x00;

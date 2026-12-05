@@ -1590,7 +1590,7 @@
   },
   {
     "name": "hf 14a info",
-    "description": "Capture ISO14443A reader frames while CU acts as a tag. Place CU near a reader — all commands the reader sends are logged. Useful for understanding what a reader expects before configuring emulation.",
+    "description": "Capture ISO14443A reader frames while CU acts as a tag. Place CU near a reader - all commands the reader sends are logged. Useful for understanding what a reader expects before configuring emulation.",
     "options": [
       {
         "names": [
@@ -1759,7 +1759,7 @@
   },
   {
     "name": "hf 14a sniff",
-    "description": "Capture ISO14443A reader frames while CU acts as a tag. Place CU near a reader — all commands the reader sends are logged. Useful for understanding what a reader expects before configuring emulation.",
+    "description": "Capture ISO14443A reader frames while CU acts as a tag. Place CU near a reader - all commands the reader sends are logged. Useful for understanding what a reader expects before configuring emulation.",
     "options": [
       {
         "names": [
@@ -6532,7 +6532,7 @@
   },
   {
     "name": "emv scan",
-    "description": "EMV contactless card scan (reader mode) — like PM3 emv scan -at",
+    "description": "EMV contactless card scan (reader mode) - like PM3 emv scan -at",
     "options": [
       {
         "names": [

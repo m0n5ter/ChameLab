@@ -174,7 +174,7 @@ public sealed partial class CliSession
         Print(result.NewKey is { } final ? $"Password: {Convert.ToHexString(final)}" : "Password protection disabled.");
     }
 
-    private byte[] Capture() => _lfCapture ?? throw new InvalidOperationException("No capture in buffer — run lf sniff first.");
+    private byte[] Capture() => _lfCapture ?? throw new InvalidOperationException("No capture in buffer - run lf sniff first.");
     private async Task<uint> ReadEm4305Word(CliArguments a, CancellationToken ct)
     {
         var bytes = await Wire(3036, [B(Range(a.Int("block"), 0, 15, "block")), .. (a.Has("pwd") ? a.Hex("pwd", 4) : Array.Empty<byte>())], ct);
@@ -274,6 +274,6 @@ public sealed partial class CliSession
         var buckets = samples.Chunk(Math.Max(1, (samples.Length + columns - 1) / columns)).Select(c => c.Average(b => (double)b)).ToArray();
         for (var level = 224; level >= 0; level -= 32)
             Print($"{level:X2} |" + new string(buckets.Select(v => v >= level ? '#' : ' ').ToArray()));
-        Print($"Samples {start}–{start + samples.Length}, 8 us/sample");
+        Print($"Samples {start}-{start + samples.Length}, 8 us/sample");
     }
 }

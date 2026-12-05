@@ -2713,7 +2713,7 @@ static data_frame_tx_t *cmd_processor_lf_sniff_chunk(uint16_t cmd, uint16_t stat
 }
 
 /* ========================================================================
- * HF14A AUTH TRACE — full anticoll + Crypto1 auth flow, every frame returned.
+ * HF14A AUTH TRACE - full anticoll + Crypto1 auth flow, every frame returned.
  *
  * Performs a complete reader-side auth sequence against a real MIFARE Classic
  * tag and packs every wire frame (synthesized anticoll + actual auth) into the
@@ -2723,7 +2723,7 @@ static data_frame_tx_t *cmd_processor_lf_sniff_chunk(uint16_t cmd, uint16_t stat
  * Buffer format (identical to hf 14a sniff): [bits_be16][data...] per frame.
  * Bit15 of the bit-count header: 0 = reader→card, 1 = card→reader.
  *
- * Request payload: [type:1][block:1][key:6]   — 8 bytes total
+ * Request payload: [type:1][block:1][key:6]   - 8 bytes total
  *   type:  PICC_AUTHENT1A (0x60) or PICC_AUTHENT1B (0x61)
  *   block: target block number
  *   key:   6-byte sector key
@@ -2763,20 +2763,20 @@ static void auth_trace_store(const uint8_t *data, uint16_t szBits, bool is_tx) {
  * what every real cascading tag returns. Final SAK is the captured tag->sak.
  */
 static void auth_trace_emit_anticoll(const picc_14a_tag_t *tag) {
-    /* 1. REQA — 7 bits, reader→card */
+    /* 1. REQA - 7 bits, reader→card */
     uint8_t reqa = PICC_REQIDL;
     auth_trace_store(&reqa, 7, false);
 
-    /* 2. ATQA — 16 bits, card→reader */
+    /* 2. ATQA - 16 bits, card→reader */
     auth_trace_store(tag->atqa, 16, true);
 
-    /* 3. Anticoll/SELECT cycles — one per cascade level */
+    /* 3. Anticoll/SELECT cycles - one per cascade level */
     const uint8_t cascade_anticoll[3] = { PICC_ANTICOLL1, PICC_ANTICOLL2, PICC_ANTICOLL3 };
     uint8_t uid_pos = 0;
     for (uint8_t cl = 0; cl < tag->cascade; cl++) {
         bool is_last = (cl == (uint8_t)(tag->cascade - 1));
 
-        /* Anticoll request: <SEL> 0x20 — 16 bits, reader→card */
+        /* Anticoll request: <SEL> 0x20 - 16 bits, reader→card */
         uint8_t anticoll[2] = { cascade_anticoll[cl], 0x20 };
         auth_trace_store(anticoll, 16, false);
 
@@ -2784,10 +2784,10 @@ static void auth_trace_emit_anticoll(const picc_14a_tag_t *tag) {
          * with full UID inline. 5 bytes / 40 bits, card→reader. */
         uint8_t resp[5];
         if (is_last) {
-            /* Last level — 4 bytes of UID at the end of tag->uid */
+            /* Last level - 4 bytes of UID at the end of tag->uid */
             memcpy(resp, &tag->uid[uid_pos], 4);
         } else {
-            /* Cascading — CT (0x88) + 3 bytes UID */
+            /* Cascading - CT (0x88) + 3 bytes UID */
             resp[0] = 0x88;
             memcpy(&resp[1], &tag->uid[uid_pos], 3);
             uid_pos += 3;
@@ -2810,10 +2810,10 @@ static void auth_trace_emit_anticoll(const picc_14a_tag_t *tag) {
         auth_trace_store(sak_frame, 24, true);
     }
 
-    /* 4. RATS / ATS — only if scan_auto did RATS and the tag responded */
+    /* 4. RATS / ATS - only if scan_auto did RATS and the tag responded */
     if (tag->ats_len > 0) {
         /* RATS request: 0xE0 0x40 + 2-byte CRC = 4 bytes / 32 bits, reader→card.
-         * 0x40 = FSDI=4 (FSD=48), CID=0 — same as pcd_14a_reader_ats_request(). */
+         * 0x40 = FSDI=4 (FSD=48), CID=0 - same as pcd_14a_reader_ats_request(). */
         uint8_t rats[4] = { PICC_RATS, 0x40 };
         crc_14a_calculate(rats, 2, &rats[2]);
         auth_trace_store(rats, 32, false);
@@ -2842,7 +2842,7 @@ static uint8_t auth_trace_do_auth(picc_14a_tag_t *tag, uint8_t type, uint8_t blo
     uint16_t len               = 0;
     uint8_t  status;
 
-    /* AUTH command frame: [type, blockNo, CRC, CRC] — 32 bits, reader→card */
+    /* AUTH command frame: [type, blockNo, CRC, CRC] - 32 bits, reader→card */
     uint8_t auth_cmd[4] = { type, blockNo };
     crc_14a_calculate(auth_cmd, 2, &auth_cmd[2]);
     auth_trace_store(auth_cmd, 32, false);
@@ -2851,10 +2851,10 @@ static uint8_t auth_trace_do_auth(picc_14a_tag_t *tag, uint8_t type, uint8_t blo
      * primitive as authex's send_cmd() under the non-encrypted path. */
     pcd_14a_reader_bytes_transfer(PCD_TRANSCEIVE, auth_cmd, 4, answer, &len, U8ARR_BIT_LEN(answer));
     if (len != 32) {
-        return STATUS_HF_ERR_STAT;  /* no NT — partial trace already in buffer */
+        return STATUS_HF_ERR_STAT;  /* no NT - partial trace already in buffer */
     }
 
-    /* Capture NT — 32 bits, card→reader */
+    /* Capture NT - 32 bits, card→reader */
     auth_trace_store(answer, 32, true);
     uint32_t nt = ((uint32_t)answer[0] << 24) | ((uint32_t)answer[1] << 16)
                   | ((uint32_t)answer[2] <<  8) |  (uint32_t)answer[3];
@@ -2881,17 +2881,17 @@ static uint8_t auth_trace_do_auth(picc_14a_tag_t *tag, uint8_t type, uint8_t blo
         par[pos]      = filter(pcs.odd) ^ oddparity8(nt_succ & 0xFF);
     }
 
-    /* Capture NR||AR (encrypted) — 64 bits, reader→card. Stored before the
+    /* Capture NR||AR (encrypted) - 64 bits, reader→card. Stored before the
      * actual transfer so we still have the trace if the transfer fails. */
     auth_trace_store(mf_nr_ar, 64, false);
 
     /* Send NR||AR with manual parity, expect 4-byte AT */
     pcd_14a_reader_bits_transfer(mf_nr_ar, 64, par, answer, parity_resp, &len, U8ARR_BIT_LEN(answer));
     if (len != 32) {
-        return STATUS_MF_ERR_AUTH;  /* no AT — auth was rejected, partial trace */
+        return STATUS_MF_ERR_AUTH;  /* no AT - auth was rejected, partial trace */
     }
 
-    /* Capture AT — 32 bits, card→reader (still encrypted on the wire) */
+    /* Capture AT - 32 bits, card→reader (still encrypted on the wire) */
     auth_trace_store(answer, 32, true);
 
     /* Verify AT == prng_successor(nt, 64) ^ ks3 */
@@ -2900,7 +2900,7 @@ static uint8_t auth_trace_do_auth(picc_14a_tag_t *tag, uint8_t type, uint8_t blo
     uint32_t ntpp    = prng_successor(nt_succ, 32) ^ crypto1_word(&pcs, 0, 0);
     status = (ntpp == at_recv) ? STATUS_HF_TAG_OK : STATUS_MF_ERR_AUTH;
 
-    /* Auth state may be left armed in the RC522 — clear it for safety so
+    /* Auth state may be left armed in the RC522 - clear it for safety so
      * subsequent reader operations start clean. */
     pcd_14a_reader_mf1_unauth();
     return status;
@@ -2931,7 +2931,7 @@ static data_frame_tx_t *cmd_processor_hf14a_auth_trace(uint16_t cmd, uint16_t st
      * each attempt fails fast (~3-5 ms) and we back off briefly between
      * iterations to keep the WDT happy and avoid hammering the RC522.
      * The antenna is already on (before_hf_reader_run hook) and stays on
-     * for the whole polling window — same behaviour as a desktop reader. */
+     * for the whole polling window - same behaviour as a desktop reader. */
     picc_14a_tag_t tag;
     uint8_t scan_status = STATUS_HF_TAG_NO;
     autotimer *p_at = bsp_obtain_timer(0);
@@ -2940,7 +2940,7 @@ static data_frame_tx_t *cmd_processor_hf14a_auth_trace(uint16_t cmd, uint16_t st
         if (scan_status == STATUS_HF_TAG_OK) {
             break;
         }
-        /* 50 ms back-off between attempts — yields to USB/BLE main loop
+        /* 50 ms back-off between attempts - yields to USB/BLE main loop
          * and keeps the WDT fed (timeout is 5000 ms). */
         for (int i = 0; i < 50; i++) {
             bsp_delay_ms(1);
@@ -2959,7 +2959,7 @@ static data_frame_tx_t *cmd_processor_hf14a_auth_trace(uint16_t cmd, uint16_t st
     /* Step 3: perform the auth, tapping every TX/RX into the same buffer */
     uint8_t auth_status = auth_trace_do_auth(&tag, type, block, key);
 
-    /* Always return the buffer — even on auth failure, the partial trace is
+    /* Always return the buffer - even on auth failure, the partial trace is
      * useful for diagnosing why (wrong key vs. wrong block vs. no NT etc.). */
     if (m_auth_trace_len == 0) {
         return data_frame_make(cmd, auth_status, 0, NULL);
@@ -3045,7 +3045,7 @@ static data_frame_tx_t *cmd_processor_hf14a_sniff(uint16_t cmd, uint16_t status,
     bsp_delay_ms(100);
 
     /* Install sniff callback into the already-running tag emulation stack.
-     * Do NOT call tag_mode_enter() or sense_switch() here — those reinit
+     * Do NOT call tag_mode_enter() or sense_switch() here - those reinit
      * NFCT and wipe the anti-collision data, breaking the emulation.
      * The device must already be in emulator mode (hw mode --emulator)
      * with a slot active before running this command. */
@@ -3071,7 +3071,7 @@ static data_frame_tx_t *cmd_processor_hf14a_sniff(uint16_t cmd, uint16_t status,
     }
 
     /* Wait for duration, yielding each ms so USB stack stays alive.
-     * Feed watchdog every iteration — WDT timeout is 5000ms and the
+     * Feed watchdog every iteration - WDT timeout is 5000ms and the
      * main loop cannot feed it while we are blocking here. */
     autotimer *p_at = bsp_obtain_timer(0);
     while (NO_TIMEOUT_1MS(p_at, timeout_ms)) {
@@ -3099,7 +3099,7 @@ static data_frame_tx_t *cmd_processor_hf14a_sniff(uint16_t cmd, uint16_t status,
  * ======================================================================== */
 
 /**
- * HF14A-4 APDU recv — non-blocking poll.
+ * HF14A-4 APDU recv - non-blocking poll.
  * Returns STATUS_SUCCESS + APDU bytes if one is pending, STATUS_HF_TAG_NO otherwise.
  */
 static data_frame_tx_t *cmd_processor_hf14a_4_apdu_recv(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -3113,7 +3113,7 @@ static data_frame_tx_t *cmd_processor_hf14a_4_apdu_recv(uint16_t cmd, uint16_t s
 }
 
 /**
- * HF14A-4 APDU send — push a response for the next WTX-waiting I-block.
+ * HF14A-4 APDU send - push a response for the next WTX-waiting I-block.
  * payload: len_be16(2) + resp_bytes
  */
 static data_frame_tx_t *cmd_processor_hf14a_4_apdu_send(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -3174,7 +3174,7 @@ static data_frame_tx_t *cmd_processor_hf14a_4_static_resp(uint16_t cmd, uint16_t
 }
 
 /**
- * HF14A scan keeping field alive after completion — identical to hf14a_scan
+ * HF14A scan keeping field alive after completion - identical to hf14a_scan
  * but registered without after_hf_reader_run so the field stays on and the
  * card remains in T=CL state for subsequent hf14a_raw APDU calls.
  */
@@ -3200,13 +3200,13 @@ static data_frame_tx_t *cmd_processor_hf14a_scan_keep(uint16_t cmd, uint16_t sta
 
 
 /**
- * HF14A-4 reader APDU — activate field, select card (with RATS), send one
+ * HF14A-4 reader APDU - activate field, select card (with RATS), send one
  * ISO14443-4 T=CL APDU, return the response, keep field alive.
  *
  * This performs the full select+RATS+APDU sequence in a single firmware call,
  * avoiding the USB round-trip gap that would cause the card to lose power.
  *
- * payload: apdu_bytes (raw APDU, no PCB wrapping needed — added here)
+ * payload: apdu_bytes (raw APDU, no PCB wrapping needed - added here)
  * returns: raw APDU response bytes (PCB stripped)
  */
 static data_frame_tx_t *cmd_processor_hf14a_4_reader_apdu(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -3359,7 +3359,7 @@ static bool tcl_apdu_(
             /* S-block: handle S(WTX), reject others.
              * Some Visa/MC cards send WTX (PCB=0xF2) before their FCI,
              * requesting more processing time. We must echo it back.
-             * The WTXM byte was spuriously added to chain_buf — undo it. */
+             * The WTXM byte was spuriously added to chain_buf - undo it. */
             if ((resp_pcb & 0xF0u) == 0xF0u) {
                 chain_len -= dlen;       /* remove spurious WTXM byte(s) */
                 uint8_t wtx_r[4];
@@ -3391,7 +3391,7 @@ static bool tcl_apdu_(
         rf[0] = 0xA2u | (resp_pcb & 0x01u);
         crc_14a_append(rf, 1);
 
-        /* Use bytes_transfer for chain R(ACK) — clear stale RxIRq first */
+        /* Use bytes_transfer for chain R(ACK) - clear stale RxIRq first */
         write_register_single(ComIrqReg, 0x7F);
         pcd_14a_reader_timeout_set(600);
         chain_rbits = 0;
@@ -3417,7 +3417,7 @@ static bool tcl_apdu_(
 }
 
 /**
- * HF14A-4 EMV scan — complete EMV card read in a single firmware call.
+ * HF14A-4 EMV scan - complete EMV card read in a single firmware call.
  *
  * Performs: field cycle → scan_auto (select+RATS) → PPSE → SELECT AID →
  * GPO → READ RECORDs, all without returning to the host between APDUs.
@@ -3430,7 +3430,7 @@ static bool tcl_apdu_(
  *
  * Returns STATUS_HF_TAG_NO if card not found.
  * Returns STATUS_HF_TAG_OK with packed data on success (partial data if
- * some APDUs fail — num_apdus reflects how many completed).
+ * some APDUs fail - num_apdus reflects how many completed).
  */
 static data_frame_tx_t *cmd_processor_hf14a_4_emv_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     static uint8_t out[NETDATA_MAX_DATA_LENGTH];
@@ -3474,11 +3474,11 @@ static data_frame_tx_t *cmd_processor_hf14a_4_emv_scan(uint16_t cmd, uint16_t st
     /* ---- Clear RC522 stale state after RATS ----------------------- */
     /* After scan_auto+RATS, CommandReg=0x0C (PCD_TRANSCEIVE) and
      * ComIrqReg=0x64 (RxIRq+TxIRq+b6 set). bytes_transfer's wait loop
-     * reads ComIrqReg immediately after StartSend — if RxIRq is already
+     * reads ComIrqReg immediately after StartSend - if RxIRq is already
      * set it exits before the PPSE frame is even transmitted.
      *
      * Fix sequence:
-     * 1. Idle the RC522 — stops active TRANSCEIVE state
+     * 1. Idle the RC522 - stops active TRANSCEIVE state
      * 2. Wait for CommandReg to confirm idle (RC522 state machine settles)
      * 3. Clear all ComIrqReg interrupt flags
      * 4. Flush FIFO and clear StartSend bit */
@@ -3503,7 +3503,7 @@ static data_frame_tx_t *cmd_processor_hf14a_4_emv_scan(uint16_t cmd, uint16_t st
     memcpy(&out[out_len], tag.ats, tag.ats_len);
     out_len += tag.ats_len;
 
-    /* Placeholder for num_apdus — fill in at end */
+    /* Placeholder for num_apdus - fill in at end */
     uint16_t num_apdus_offset = out_len;
     out[out_len++] = 0;
     uint8_t num_apdus = 0;
@@ -3574,7 +3574,7 @@ static data_frame_tx_t *cmd_processor_hf14a_4_emv_scan(uint16_t cmd, uint16_t st
     APPEND_PAIR(sel_cmd, sel_len, sel_resp, sel_rlen);
     num_apdus++;
 
-    /* ---- Step 4: GPO — parse PDOL from SELECT AID FCI, fill zeros ------- */
+    /* ---- Step 4: GPO - parse PDOL from SELECT AID FCI, fill zeros ------- */
     /* PDOL is tag 9F38 in the FCI (sel_resp). Parse it to know how many
      * bytes the card expects. Fill all fields with zeros (offline scan). */
     uint8_t pdol_len = 0;
@@ -3648,7 +3648,7 @@ static data_frame_tx_t *cmd_processor_hf14a_4_emv_scan(uint16_t cmd, uint16_t st
     BUILD_GPO(pdol_len);
     if (!SEND_APDU(gpo_buf, gpo_len, &gpo_resp, &gpo_rlen) ||
             !GPO_OK(gpo_resp, gpo_rlen)) {
-        /* Attempt 2: try 4 bytes (TTQ only — some Visa/MC accept this) */
+        /* Attempt 2: try 4 bytes (TTQ only - some Visa/MC accept this) */
         if (pdol_len != 4) {
             BUILD_GPO(4);
             if (SEND_APDU(gpo_buf, gpo_len, &gpo_resp, &gpo_rlen) &&
@@ -3720,7 +3720,7 @@ gpo_done:
             uint8_t *rr_resp;
             uint16_t rr_rlen;
             if (!SEND_APDU(rr_cmd, 5, &rr_resp, &rr_rlen)) {
-                /* RC522 FIFO is 64 bytes — records > 61 bytes fail.
+                /* RC522 FIFO is 64 bytes - records > 61 bytes fail.
                  * Skip silently rather than aborting the whole scan. */
                 NRF_LOG_INFO("14A4_EMV_SCAN: READ RECORD SFI=%d rec=%d failed (response too large?)", sfi, r);
                 continue;

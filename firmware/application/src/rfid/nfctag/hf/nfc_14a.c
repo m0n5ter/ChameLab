@@ -82,7 +82,7 @@ static inline void nfc_14a_hfclk_release(void) {
 // Receiving buffer
 static uint8_t m_nfc_rx_buffer[MAX_NFC_RX_BUFFER_SIZE] = { 0x00 };
 
-/* Optional sniff callback — fires for every received frame */
+/* Optional sniff callback - fires for every received frame */
 static nfc_tag_14a_sniff_cb_t m_sniff_cb = NULL;
 
 void nfc_tag_14a_set_sniff_cb(nfc_tag_14a_sniff_cb_t cb) {
@@ -602,7 +602,7 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
         return;
     }
 
-    /* Sniff hook — fire before any tag response logic */
+    /* Sniff hook - fire before any tag response logic */
     if (m_sniff_cb != NULL) {
         m_sniff_cb(p_data, szDataBits);
     }

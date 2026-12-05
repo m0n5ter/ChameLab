@@ -144,7 +144,7 @@ public static class HfSniff
 
     /// <summary>
     /// Reads a Proxmark3 trace: records of <c>timestamp:le32, duration:le16, length:le16</c> (bit 15 set for a
-    /// tag answer), the bytes, then their parity bits. A one-byte frame whose parity byte is 1–7 is a short
+    /// tag answer), the bytes, then their parity bits. A one-byte frame whose parity byte is 1-7 is a short
     /// frame of that many bits.
     /// </summary>
     public static List<HfFrame> ParseTrace(ReadOnlySpan<byte> trace)

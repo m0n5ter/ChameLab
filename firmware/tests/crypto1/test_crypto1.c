@@ -3,8 +3,8 @@
  * DOCVERSION=CR1TEST_20260818
  *
  * Diffs mf1_crypto1.c (the implementation we are optimising) against
- * mf1_crapto1.c (reference — trusted, hardware-verified) plus
- * crypto1_helper.c (mf_crypto1_encryptEx — parity oracle).
+ * mf1_crapto1.c (reference - trusted, hardware-verified) plus
+ * crypto1_helper.c (mf_crypto1_encryptEx - parity oracle).
  *
  * The unmodified mf1_crypto1.c must pass 100% of test cases before any
  * optimisation change is committed.
@@ -58,7 +58,7 @@ static void rng_bytes(uint8_t *out, size_t n) {
 /* ---------------------------------------------------------------- */
 /* Byte-order helpers. Both implementations agree that a 4-byte     */
 /* on-wire value maps to a uint32 as (b0<<24 | b1<<16 | b2<<8 | b3) */
-/* — the reference's BEBIT(x,n)=BIT(x,n^24) traversal processes     */
+/* - the reference's BEBIT(x,n)=BIT(x,n^24) traversal processes     */
 /* byte 0 LSB-first, matching mf1_crypto1's inner-loop order.       */
 /* ---------------------------------------------------------------- */
 static uint32_t bytes4_to_u32(const uint8_t b[4]) {
@@ -73,7 +73,7 @@ static void u32_to_bytes4(uint32_t w, uint8_t out[4]) {
     out[3] = (uint8_t)(w);
 }
 
-/* Assemble the 6-byte key into a uint64 the way the firmware does it —
+/* Assemble the 6-byte key into a uint64 the way the firmware does it -
  * bytes_to_num(key,6) = key[0]<<40 | key[1]<<32 | ... | key[5]<<0, i.e.
  * key[0] is the MSB (see hex_utils.c:bytes_to_num). This is the exact
  * u64 both Crypto1Setup(key,...) and crypto1_init(pcs, ui64) agree on;
@@ -173,7 +173,7 @@ static bool case_t1_setup_encnt(uint32_t idx, uint64_t seed, test_stat_t *t,
 
 /* T2: Auth + N keystream bytes match.
  *   nr_enc is the (already encrypted) reader nonce as it arrives from the
- *   reader — this is what both Crypto1Auth and crypto1_word(s,nr_enc,1)
+ *   reader - this is what both Crypto1Auth and crypto1_word(s,nr_enc,1)
  *   expect. */
 static bool case_t2_auth_keystream(uint32_t idx, uint64_t seed, test_stat_t *t,
                                    const uint8_t key[6], const uint8_t uid[4],
@@ -208,7 +208,7 @@ static bool case_t2_auth_keystream(uint32_t idx, uint64_t seed, test_stat_t *t,
     return true;
 }
 
-/* T3: Nibble equivalence — Crypto1Nibble() vs 4 crypto1_bit() calls
+/* T3: Nibble equivalence - Crypto1Nibble() vs 4 crypto1_bit() calls
  * assembled into a nibble (bits 0..3). */
 static bool case_t3_nibble(uint32_t idx, uint64_t seed, test_stat_t *t,
                            const uint8_t key[6], const uint8_t uid[4],
@@ -243,7 +243,7 @@ static bool case_t3_nibble(uint32_t idx, uint64_t seed, test_stat_t *t,
     return true;
 }
 
-/* T4: SetupNested(Decrypt=false) — the "tag side" path. Produces both an
+/* T4: SetupNested(Decrypt=false) - the "tag side" path. Produces both an
  * encrypted nonce and an encrypted parity byte per nonce byte. The
  * encrypted nonce must match plain Setup (Decrypt=false makes
  * SHIFT24_COND_DECRYPT equivalent to SHIFT24), and each parity bit must
@@ -263,7 +263,7 @@ static bool case_t4_setup_nested_notdecrypt(uint32_t idx, uint64_t seed, test_st
     struct Crypto1State s;
     crypto1_init(&s, key6_to_u64(key));
 
-    /* Reference: crypto1_word processes all 32 bits together — but we need
+    /* Reference: crypto1_word processes all 32 bits together - but we need
      * per-byte hooks for parity. Do byte-at-a-time with crypto1_bit. */
     uint8_t ref_enc_nt[4] = {0};
     uint8_t ref_par[4]    = {0};
@@ -293,7 +293,7 @@ static bool case_t4_setup_nested_notdecrypt(uint32_t idx, uint64_t seed, test_st
     return true;
 }
 
-/* T5: SetupNested(Decrypt=true) — the "reader side" path. The reader
+/* T5: SetupNested(Decrypt=true) - the "reader side" path. The reader
  * receives an encrypted nested nonce and feeds the decrypted version to
  * the LFSR (equivalent to crypto1_word(&s, enc_nt, 1)). After the
  * nested setup, subsequent keystream must match. */
@@ -344,7 +344,7 @@ static bool case_t5_setup_nested_decrypt(uint32_t idx, uint64_t seed, test_stat_
     return true;
 }
 
-/* T6: Crypto1EncryptToFrame vs the unfused reference path — mf_crypto1_encrypt
+/* T6: Crypto1EncryptToFrame vs the unfused reference path - mf_crypto1_encrypt
  * (ciphertext + parity oracle) followed by the REAL nfc_tag_14a_wrap_frame
  * (wire-packing oracle, extracted from nfc_14a.c by the Makefile). The fused
  * function must yield a bit-identical frame and return count*9 bits. */
@@ -352,7 +352,7 @@ static bool case_t6_fused_frame_matches(uint32_t idx, uint64_t seed, test_stat_t
                                         const uint8_t key[6], const uint8_t uid[4],
                                         const uint8_t nt[4],  const uint8_t nr_enc[4],
                                         const uint8_t plaintext[ENC_LEN]) {
-    /* Path A — fused encrypt + parity + pack */
+    /* Path A - fused encrypt + parity + pack */
     uint8_t mf1_key[6]; memcpy(mf1_key, key, 6);
     uint8_t mf1_uid[4]; memcpy(mf1_uid, uid, 4);
     uint8_t mf1_nt[4];  memcpy(mf1_nt,  nt,  4);
@@ -364,7 +364,7 @@ static bool case_t6_fused_frame_matches(uint32_t idx, uint64_t seed, test_stat_t
     uint16_t bits_ret = Crypto1EncryptToFrame(frame_fused, mf1_src, ENC_LEN, /*CrcLen*/0,
                                               /*trigger*/0, /*cb*/NULL);
 
-    /* Path B — reference crypto1 encrypt-with-parity, then the real packer */
+    /* Path B - reference crypto1 encrypt-with-parity, then the real packer */
     struct Crypto1State s;
     crypto1_init(&s, key6_to_u64(key));
     (void)crypto1_word(&s, bytes4_to_u32(uid) ^ bytes4_to_u32(nt), 0);
@@ -406,7 +406,7 @@ static bool case_t7_streaming_cb(uint32_t idx, uint64_t seed, test_stat_t *t,
                                  const uint8_t key[6], const uint8_t uid[4],
                                  const uint8_t nt[4],  const uint8_t nr_enc[4],
                                  uint8_t plaintext[ENC_LEN]) {
-    /* Path A — streaming */
+    /* Path A - streaming */
     uint8_t k[6]; memcpy(k, key, 6);
     uint8_t u[4]; memcpy(u, uid, 4);
     uint8_t n[4]; memcpy(n, nt,  4);
@@ -419,7 +419,7 @@ static bool case_t7_streaming_cb(uint32_t idx, uint64_t seed, test_stat_t *t,
     (void)Crypto1EncryptToFrame(frame_stream, plaintext, ENC_LEN, /*CrcLen*/0,
                                 g_t7_trigger_bytes, t7_cb);
 
-    /* Path B — same, no streaming, from re-setup state */
+    /* Path B - same, no streaming, from re-setup state */
     uint8_t k2[6]; memcpy(k2, key, 6);
     uint8_t u2[4]; memcpy(u2, uid, 4);
     uint8_t n2[4]; memcpy(n2, nt,  4);
@@ -460,7 +460,7 @@ static bool case_t8_fused_crc_matches(uint32_t idx, uint64_t seed, test_stat_t *
                                       const uint8_t key[6], const uint8_t uid[4],
                                       const uint8_t nt[4],  const uint8_t nr_enc[4],
                                       const uint8_t plaintext[ENC_LEN]) {
-    /* Path A — new fused function; trailing 2 bytes start as garbage and
+    /* Path A - new fused function; trailing 2 bytes start as garbage and
      * must be overwritten with the correct CRC before being encrypted. */
     uint8_t src_a[CRC_TOTAL_LEN];
     memcpy(src_a, plaintext, CRC_DATA_LEN);
@@ -481,7 +481,7 @@ static bool case_t8_fused_crc_matches(uint32_t idx, uint64_t seed, test_stat_t *
     calc_14a_crc_lut((uint8_t *)plaintext, CRC_DATA_LEN, expected_crc);
     bool crc_ok = (src_a[CRC_DATA_LEN] == expected_crc[0] && src_a[CRC_DATA_LEN + 1] == expected_crc[1]);
 
-    /* Path B — separate append_crc then plain Crypto1EncryptToFrame, from the same state */
+    /* Path B - separate append_crc then plain Crypto1EncryptToFrame, from the same state */
     uint8_t src_b[CRC_TOTAL_LEN];
     memcpy(src_b, plaintext, CRC_DATA_LEN);
     calc_14a_crc_lut(src_b, CRC_DATA_LEN, &src_b[CRC_DATA_LEN]);

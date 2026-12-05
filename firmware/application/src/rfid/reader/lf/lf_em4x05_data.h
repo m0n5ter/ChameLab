@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 /* -----------------------------------------------------------------------
- * EM4205 / EM4305 (EM4x05) — reader-talk-first, 16 x 32-bit words.
+ * EM4205 / EM4305 (EM4x05) - reader-talk-first, 16 x 32-bit words.
  *
  * Downlink framing follows the EM4305 datasheet (and the Proxmark3
  * implementation that is known to work with real tags):

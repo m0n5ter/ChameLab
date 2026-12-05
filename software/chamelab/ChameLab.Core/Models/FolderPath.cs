@@ -76,7 +76,7 @@ public static class FolderPath
         string.Equals(a ?? string.Empty, b ?? string.Empty, StringComparison.CurrentCultureIgnoreCase);
 
     /// <summary>
-    /// Tree order: a folder before the folders in it, those before its next sibling; names A–Z
+    /// Tree order: a folder before the folders in it, those before its next sibling; names A-Z
     /// ignoring case, with runs of digits compared as numbers where the platform can.
     /// </summary>
     public static IComparer<string> TreeOrder { get; } = new TreeComparer();

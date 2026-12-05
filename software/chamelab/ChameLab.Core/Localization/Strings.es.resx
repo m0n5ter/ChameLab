@@ -160,7 +160,7 @@
     <value>■ Bloque 0</value>
   </data>
   <data name="Cards_BlocksRange" xml:space="preserve">
-    <value>bloques {0}–{1}</value>
+    <value>bloques {0}-{1}</value>
   </data>
   <data name="Cards_CannotWriteType" xml:space="preserve">
     <value>Este tipo de tarjeta aún no se puede escribir</value>
@@ -187,7 +187,7 @@
     <value>Nombre de la tarjeta</value>
   </data>
   <data name="Cards_CardNumber065535" xml:space="preserve">
-    <value>Número de tarjeta (0–65535)</value>
+    <value>Número de tarjeta (0-65535)</value>
   </data>
   <data name="Cards_CardType" xml:space="preserve">
     <value>Tipo de tarjeta</value>
@@ -349,7 +349,7 @@
     <value>Exportar volcado como .eml</value>
   </data>
   <data name="Cards_FacilityCode0255" xml:space="preserve">
-    <value>Código de instalación (0–255)</value>
+    <value>Código de instalación (0-255)</value>
   </data>
   <data name="Cards_FailedCount" xml:space="preserve">
     <value> · {0} con error</value>
@@ -592,7 +592,7 @@
     <value>{0}/{1} páginas</value>
   </data>
   <data name="Cards_PagesRange" xml:space="preserve">
-    <value>páginas {0}–{1}</value>
+    <value>páginas {0}-{1}</value>
   </data>
   <data name="Cards_PagesRead" xml:space="preserve">
     <value>Páginas leídas</value>
@@ -781,7 +781,7 @@
     <value>{0} · {1}/{2} bloques escritos</value>
   </data>
   <data name="Cards_SectorsDontFit" xml:space="preserve">
-    <value>Los sectores {0}–{1} no caben en una {2} y se descartarán al guardar la tarjeta.</value>
+    <value>Los sectores {0}-{1} no caben en una {2} y se descartarán al guardar la tarjeta.</value>
   </data>
   <data name="Cards_SectorsOf" xml:space="preserve">
     <value>{0}/{1} sectores</value>
@@ -919,7 +919,7 @@
     <value>Establecer condiciones de acceso para todos los sectores</value>
   </data>
   <data name="Cards_AccessConditionsForAllSectorsTip" xml:space="preserve">
-    <value>Sustituye los bytes 6–8 del tráiler en todos los sectores conocidos. La clave A, la clave B y el byte de usuario (GPB) no cambian.</value>
+    <value>Sustituye los bytes 6-8 del tráiler en todos los sectores conocidos. La clave A, la clave B y el byte de usuario (GPB) no cambian.</value>
   </data>
   <data name="Cards_InvalidWriteAccessConditions" xml:space="preserve">
     <value>Condiciones de acceso no válidas. Introduce exactamente tres bytes con una codificación de bits de acceso válida.</value>
@@ -997,7 +997,7 @@
     <value>Ranura activa</value>
   </data>
   <data name="Chameleon_AllSlotsNicknamesEmulatorDataAnd" xml:space="preserve">
-    <value>Todas las ranuras, nombres, ajustes y emparejamientos BLE volverán a los valores de fábrica, con tarjetas de demostración en las ranuras 1–3. Después el dispositivo se reiniciará.</value>
+    <value>Todas las ranuras, nombres, ajustes y emparejamientos BLE volverán a los valores de fábrica, con tarjetas de demostración en las ranuras 1-3. Después el dispositivo se reiniciará.</value>
   </data>
   <data name="Chameleon_BatteryHeader" xml:space="preserve">
     <value>Batería</value>
@@ -1093,7 +1093,7 @@
     <value>Tiempo de pulsación larga (ms).</value>
   </data>
   <data name="Chameleon_IdleSecondsBeforeSleep560" xml:space="preserve">
-    <value>Segundos de inactividad antes de dormir (5–60).</value>
+    <value>Segundos de inactividad antes de dormir (5-60).</value>
   </data>
   <data name="Chameleon_InstallADFUPackageUltraDfu" xml:space="preserve">
     <value>Instalar un paquete DFU (ultra-dfu-app.zip / lite-dfu-app.zip)</value>
@@ -1360,10 +1360,10 @@
     <value>Manual</value>
   </data>
   <data name="Common_SortNameAz" xml:space="preserve">
-    <value>Nombre A–Z</value>
+    <value>Nombre A-Z</value>
   </data>
   <data name="Common_SortNameZa" xml:space="preserve">
-    <value>Nombre Z–A</value>
+    <value>Nombre Z-A</value>
   </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>Iniciando…</value>
@@ -2398,7 +2398,7 @@
     <value>Candidato {0}/{1}</value>
   </data>
   <data name="Recovery_CandidatesRange" xml:space="preserve">
-    <value>Candidatos {0}–{1}/{2}</value>
+    <value>Candidatos {0}-{1}/{2}</value>
   </data>
   <data name="Recovery_CardChanged" xml:space="preserve">
     <value>La tarjeta cambió. Escanéala de nuevo antes de continuar.</value>
@@ -2689,10 +2689,10 @@
     <value>Tiempo por tarjeta, ráfagas</value>
   </data>
   <data name="Slots_TimePerCardTip" xml:space="preserve">
-    <value>1–10 ráfagas por tarjeta; una ráfaga son diez tramas de la tarjeta: unos 0,33 s para EM410x, de 0,16 (Viking, IDTECK) a 0,66 (Electra, Jablotron) para los demás tipos</value>
+    <value>1-10 ráfagas por tarjeta; una ráfaga son diez tramas de la tarjeta: unos 0,33 s para EM410x, de 0,16 (Viking, IDTECK) a 0,66 (Electra, Jablotron) para los demás tipos</value>
   </data>
   <data name="Slots_OneBurstByCardType" xml:space="preserve">
-    <value>Una ráfaga ≈ 0,16–0,66 s según el tipo.</value>
+    <value>Una ráfaga ≈ 0,16-0,66 s según el tipo.</value>
   </data>
   <data name="Slots_SilenceBetweenCardsS" xml:space="preserve">
     <value>Silencio entre tarjetas, s</value>
@@ -3223,7 +3223,7 @@
     <value>Rango</value>
   </data>
   <data name="Tools_RangeMean" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2} · media 0x{2:X2}</value>
+    <value>0x{0:X2}-0x{1:X2} · media 0x{2:X2}</value>
   </data>
   <data name="Tools_RecordTheLFFieldNow" xml:space="preserve">
     <value>Grabar el campo LF ahora</value>
@@ -4449,7 +4449,7 @@ B - importado</value>
     <value>Variante Ultralight / NTAG</value>
   </data>
   <data name="Tools_Gen4MaxBlock" xml:space="preserve">
-    <value>Bloque máximo accesible (00–FF)</value>
+    <value>Bloque máximo accesible (00-FF)</value>
   </data>
   <data name="Tools_Gen4MaxBlockHelp" xml:space="preserve">
     <value>Último bloque: 3F para 1K, FF para 4K.</value>
@@ -4713,7 +4713,7 @@ B - importado</value>
     <value>{0} · RF/{1} · fase {2} · errores: {3}</value>
   </data>
   <data name="Tools_LabHysteresisRange" xml:space="preserve">
-    <value>0x{0:X2}–0x{1:X2}</value>
+    <value>0x{0:X2}-0x{1:X2}</value>
   </data>
   <data name="Tools_LabInvalidCapture" xml:space="preserve">
     <value>Captura LF o sesión de análisis no válida o incompleta.</value>
@@ -4740,7 +4740,7 @@ B - importado</value>
     <value>Analizar selección</value>
   </data>
   <data name="Tools_LabSelectionRange" xml:space="preserve">
-    <value>Muestras {0}–{1} · {2:0.###} ms</value>
+    <value>Muestras {0}-{1} · {2:0.###} ms</value>
   </data>
   <data name="Tools_LabSelectionHint" xml:space="preserve">
     <value>Active la selección y arrastre sobre la señal.</value>

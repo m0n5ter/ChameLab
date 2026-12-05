@@ -679,7 +679,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// (sector, key type) and, when key A opens a sector, lifts key B straight from the trailer.
     /// Far fewer host round-trips than one authentication per key, which matters most over BLE.
     /// <paramref name="wanted"/> lists the pairs still missing a key (sectors 0..39); the result maps
-    /// the pairs that were opened to the key that opened them — it may include a key B the trailer
+    /// the pairs that were opened to the key that opened them - it may include a key B the trailer
     /// revealed even when only A was asked for. Each request contains at most 8 checks over USB/TCP
     /// or 32 over BLE: requested sector/key pairs times candidate keys. Pairs retain the supplied order.
     /// <paramref name="keysChecked"/> advances only after a candidate chunk has covered every pending pair.
@@ -1397,7 +1397,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             // One firmware batch pass fills most keys up front; the per-sector loop below then only
             // searches the few it missed and reads the blocks. Keeps what it found if the card leaves.
             // When the batch ran it already tried the whole dictionary, so the per-sector loop must not
-            // repeat it (that doubled the time on a big dictionary) — it only tries the keys that opened
+            // repeat it (that doubled the time on a big dictionary) - it only tries the keys that opened
             // other sectors and reads blocks.
             if (keySearch is not null)
                 await SearchConfiguredMifareKeysAsync(dump, keyDict, keySearch, onlyMissingData: true, keyProgress, ct);
@@ -1478,7 +1478,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         }
         // Fill what the firmware batch pass can before falling back to the per-sector search. When it
         // ran it already tried the whole dictionary, so the per-sector loop only retries the keys that
-        // opened other sectors — repeating the dictionary would double the time for nothing.
+        // opened other sectors - repeating the dictionary would double the time for nothing.
         var batched = await TryBatchRecoverKeysAsync(target, keyDict, onlyMissingData: false, keyProgress, ct);
         var searchDict = batched ? Array.Empty<byte[]>() : keyDict;
         var knownA = target.KeyA.OfType<byte[]>().ToList();
@@ -1504,7 +1504,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// cancellation, card loss, timeouts and disconnections propagate with found keys preserved.
     /// </summary>
     /// <returns>true once the firmware has checked the whole dictionary against every requested pair
-    /// (so the caller must not run the per-sector dictionary search again — that would double the work
+    /// (so the caller must not run the per-sector dictionary search again - that would double the work
     /// and the time, which is what made a big dictionary look like it hung). false means no batch ran:
     /// the firmware lacks the command, or the batch failed, so the per-sector search still owns the
     /// dictionary.</returns>
@@ -2458,7 +2458,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 var sig = await UltralightCommandAsync([0x3C, 0x00], ct);
                 if (sig.Length == 32) card.Extra.UltralightSignature = sig;
 
-                // READ_CNT: EV1 has counters 0–2; NTAG213/215/216 one NFC counter at address 2,
+                // READ_CNT: EV1 has counters 0-2; NTAG213/215/216 one NFC counter at address 2,
                 // which the card may keep behind the password.
                 var counters = type.Value switch
                 {

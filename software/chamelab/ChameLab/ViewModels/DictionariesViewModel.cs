@@ -73,7 +73,7 @@ public sealed class DictionaryItemViewModel : ViewModelBase
 
 /// <summary>
 /// Editable working copy of a dictionary: name, color and keys, edited in a hex editor with one
-/// key per row; keys can differ in length (4–16 bytes). Supports paged editing over SQLite for
+/// key per row; keys can differ in length (4-16 bytes). Supports paged editing over SQLite for
 /// large dictionaries while keeping in-memory editing identical for unit tests and new entries.
 /// </summary>
 public sealed class DictionaryEditorViewModel : ViewModelBase

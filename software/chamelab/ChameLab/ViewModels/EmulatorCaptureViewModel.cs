@@ -54,7 +54,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     public bool CanUseFiles => StorageService.IsAvailable;
     public int? Count { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public string CountLabel => IsMifare ? Strings.Slots_NonceCount : Strings.Slots_PasswordCount;
-    public string CountValue => Count?.ToString() ?? "—";
+    public string CountValue => Count?.ToString() ?? "-";
     public bool HasKeys => _keys.Count > 0;
     public string? KeysText => HasKeys ? string.Concat(_keys.Select(k => Convert.ToHexString(k) + "\n")) : null;
     public IReadOnlyList<EmulatorCaptureKey> KeyRows { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = [];

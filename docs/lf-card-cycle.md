@@ -12,7 +12,7 @@ firmware. The slot's **Switch cards** setting picks how the device moves through
   cards are simply the ones you tap past on the way to the one that opens.
 - **In the field**: while a reader's field is present the device sends the cards in turn,
   without taking it away from the reader, wrapping back to the first after the last. **Time
-  per card** is 1–10 bursts, **silence between cards** 0–3 seconds (see below).
+  per card** is 1-10 bursts, **silence between cards** 0-3 seconds (see below).
 
 ## Time per card and silence
 
@@ -27,7 +27,7 @@ the field check (about 2 ms), so its length depends on the protocol:
 | Farpointe Pyramid | ≈ 0.51 s |
 | EM410x Electra, Jablotron | ≈ 0.65 s |
 
-The default is one burst. **Silence between cards** adds 0–3 seconds without LF modulation
+The default is one burst. **Silence between cards** adds 0-3 seconds without LF modulation
 between each pair of cards, in steps of 0.1 seconds; the default is zero. During silence the
 antenna is detuned and the field LED is off, so the card looks removed; the field is checked
 when the gap ends and only then the next card starts. Readers may require a longer dwell or a
@@ -86,16 +86,16 @@ takes, zero-padded.
 | Get LF cycle mode | 5911 | Empty | Same as the Set LF cycle mode request |
 | Get all LF cycle modes | 5912 | Empty | 8 × 3 bytes, one entry per slot |
 
-Extra count must be 0–7 and each type an emulated LF type. Invalid types, lengths and ranges
+Extra count must be 0-7 and each type an emulated LF type. Invalid types, lengths and ranges
 return `STATUS_PAR_ERR` without modifying the slot. Count zero clears cycling; GET then returns
 `[0]`. SET updates RAM; command 1009 saves to flash. The set-emu-ID commands replace the
 slot's own card and clear cycling; the get-emu-ID commands return the slot's own card.
 
-Mode 0 is **Each tap**, 1 is **In the field**; bursts must be 1–10 and silence 0–30 (in
+Mode 0 is **Each tap**, 1 is **In the field**; bursts must be 1-10 and silence 0-30 (in
 100 ms units). The mode belongs to the card list: Set LF cycle mode needs a list of two or more
 cards (else `STATUS_PAR_ERR`), Set LF cycle keeps the mode the slot had, and GET returns
 `[0, 1, 0]` for a slot without a list. Get all LF cycle modes reads every slot like Get all LF
-cycles. The mode commands were added in v2.3.20-cl; 5907–5909 are unchanged, so clients that
+cycles. The mode commands were added in v2.3.20-cl; 5907-5909 are unchanged, so clients that
 only know them keep working.
 
 Get all LF cycles reads every slot without switching the active slot, so clients avoid the LED
@@ -125,7 +125,7 @@ the pause), resuming from the last card sent after removal and after sleep, swit
 the two modes, lists mixing protocols (including IDTECK next to 125 kHz-clock types and
 two cards of one protocol in a row), field removal/reapplication advancing to the next card,
 and that the accepted card opens its reader when reached. Check that the position is kept
-across sleep (tap, wait for the device to sleep, tap again — the next card should follow),
+across sleep (tap, wait for the device to sleep, tap again - the next card should follow),
 restarts at the first card after a battery pull, and restarts at the first card when switching
 to another slot and back. Also check restart persistence of the list itself, slot swaps, and
 replacing/clearing a cycling slot on real Ultra and Lite devices.

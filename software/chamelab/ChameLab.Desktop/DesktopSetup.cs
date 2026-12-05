@@ -33,7 +33,7 @@ internal static class DesktopSetup
     internal static string ApplicationVersion => typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
         ?.InformationalVersion?.Split('+')[0] ?? AppUpdateService.CurrentVersion;
     internal static string FirmwareVersion => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
-        .FirstOrDefault(a => a.Key == "ChameLabFirmwareVersion")?.Value ?? "—";
+        .FirstOrDefault(a => a.Key == "ChameLabFirmwareVersion")?.Value ?? "-";
     internal static bool PortableReadySeen => State.Read().PortableReadyVersion == ApplicationVersion;
     internal static bool CanConfigureInstallation => OperatingSystem.IsWindows() && !Request.Apply && !Request.Uninstall
         && (Request.Preview || !ExistingInstallation);

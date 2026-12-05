@@ -54,7 +54,7 @@ public class AltStoreSourceTests
             " - ChameLab: upcoming fix",
             "## [v1.8.61][2026-11-25] · firmware v2.4.27-cl",
             "### Summary",
-            " - ChameLab: **Slot toggle** — enable or disable slots",
+            " - ChameLab: **Slot toggle** - enable or disable slots",
         ];
 
         const string inputJson = """

@@ -37,7 +37,7 @@ typedef struct __attribute__((packed)) {
 }
 nfc_tag_seos_information_t;
 
-/* Anti-collision resource — used by get_coll_res_data in app_cmd.c */
+/* Anti-collision resource - used by get_coll_res_data in app_cmd.c */
 nfc_tag_14a_coll_res_reference_t *nfc_tag_seos_get_coll_res(void);
 
 /* tag_base_map callbacks */

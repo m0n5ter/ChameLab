@@ -60,7 +60,7 @@ static nfc_tag_14a_4_tcl_state_t m_tcl_session_state;
 /* TX scratch buffer */
 static uint8_t m_tx_buf[NFC_14A_4_MAX_APDU + 4];
 
-/* Debug counters — readable via hf 14a debug */
+/* Debug counters - readable via hf 14a debug */
 static uint8_t  m_dbg_iblocks_rx  = 0;  /* I-blocks received */
 static uint8_t  m_dbg_iblocks_tx  = 0;  /* I-blocks sent */
 static uint8_t  m_dbg_last_rx_pcb = 0;  /* PCB of last received I-block */
@@ -194,7 +194,7 @@ void nfc_tag_14a_4_base_respond(nfc_tag_14a_4_tcl_state_t *m_tcl_session_state) 
         m_tcl_session_state->m_response_ready = false;
         send_iblock(m_tcl_session_state);
     } else {
-        /* No response ready — keep reader alive with WTX */
+        /* No response ready - keep reader alive with WTX */
         send_wtx(m_tcl_session_state);
     }
 }
@@ -212,7 +212,7 @@ bool nfc_tag_14a_4_base_handler(nfc_tag_14a_4_tcl_state_t *m_tcl_session_state, 
             return false;
         }
         if ((pcb & 0x3F) == (PCB_SBLOCK_WTX & 0x3F)) {
-            /* Reader sending WTX — echo back with our WTXM */
+            /* Reader sending WTX - echo back with our WTXM */
             uint8_t wtxm = (szBytes > 1) ? data[szBytes - 1] & 0x3F : WTX_VALUE;
             uint8_t resp[3];
             uint8_t off = 0;
@@ -271,7 +271,7 @@ bool nfc_tag_14a_4_base_handler(nfc_tag_14a_4_tcl_state_t *m_tcl_session_state, 
 
         /* Block number check per ISO14443-4 §7.5.3.3:
          * If block number matches expected, process new APDU.
-         * If block number does NOT match, it is a retransmit —
+         * If block number does NOT match, it is a retransmit -
          * resend the last response without re-processing. */
         if (reader_blknum != (m_tcl_session_state->m_block_num & 0x01)) {
             /* Retransmit: resend last response */
@@ -309,7 +309,7 @@ bool nfc_tag_14a_4_base_handler(nfc_tag_14a_4_tcl_state_t *m_tcl_session_state, 
 static void nfc_tag_14a_4_state_handler(uint8_t *data, uint16_t szBytes) {
     if (!nfc_tag_14a_4_base_handler(&m_tcl_session_state, data, szBytes)) return;
     
-    /* APDU complete — check static table first, then WTX */
+    /* APDU complete - check static table first, then WTX */
     uint8_t  *static_resp = NULL;
     uint16_t  static_len  = 0;
     bool _found = find_static_response(m_tcl_session_state.m_apdu_buf, m_tcl_session_state.m_apdu_len,

@@ -46,7 +46,7 @@ public static class BlankMemory
         var count = tag.UltralightPages();
         var pages = Enumerable.Range(0, count).Select(_ => new byte[4]).ToList();
 
-        // Pages 0–2: UID0-2 BCC0 | UID3-6 | BCC1 internal lock lock (cascade tag 0x88 in BCC0).
+        // Pages 0-2: UID0-2 BCC0 | UID3-6 | BCC1 internal lock lock (cascade tag 0x88 in BCC0).
         var u = new byte[7];
         uid.AsSpan(0, Math.Min(uid.Length, 7)).CopyTo(u);
         pages[0] = new[] { u[0], u[1], u[2], (byte)(0x88 ^ u[0] ^ u[1] ^ u[2]) };

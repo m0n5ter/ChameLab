@@ -184,8 +184,8 @@ public static class T55xxPasswordRecovery
                             var reportedNew = finalStarted && clearPassword ? writeKey : finalPassword;
                             throw new InvalidOperationException(string.Format(Strings.Tools_T55xxRestoreFailed,
                                 original.Type.DisplayName(), Convert.ToHexString(original.Id),
-                                candidate is null ? "—" : Convert.ToHexString(candidate),
-                                reportedNew is null ? "—" : Convert.ToHexString(reportedNew),
+                                candidate is null ? "-" : Convert.ToHexString(candidate),
+                                reportedNew is null ? "-" : Convert.ToHexString(reportedNew),
                                 restoreError.Message), error);
                         }
                     }

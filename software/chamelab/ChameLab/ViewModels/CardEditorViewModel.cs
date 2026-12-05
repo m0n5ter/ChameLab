@@ -312,7 +312,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
     /// <summary>
     /// Fills the UID / ID with a random one valid for the type; an HF UID keeps its length. The UID
-    /// bytes in memory (MIFARE Classic block 0, Ultralight pages 0–2) follow when they were read.
+    /// bytes in memory (MIFARE Classic block 0, Ultralight pages 0-2) follow when they were read.
     /// </summary>
     public ICommand GenerateUidCommand { get; }
 
@@ -337,7 +337,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         var blank = BlankMemory.Create(_tag, uid, sak, atqa);
         int bytes;
         if (_tag.IsMifareClassic()) bytes = uid.Length == 4 ? 5 : uid.Length; // 4-byte UIDs are followed by their BCC
-        else if (_tag.IsUltralight() && uid.Length == 7) bytes = 9;            // pages 0–1 and BCC1 in page 2
+        else if (_tag.IsUltralight() && uid.Length == 7) bytes = 9;            // pages 0-1 and BCC1 in page 2
         else return;
         var source = blank.SelectMany(r => r).Take(bytes).ToArray();
         if (source.Length < bytes) return;
@@ -527,7 +527,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             while (_data.Count < tag.MifareClassicBlocks()) _data.Add(Array.Empty<byte>());
         Memory = _data.Count == 0 ? null : new HexBuffer(_data, RowLength)
         {
-            // MIFARE Classic sectors are set apart, each under a "Sector N · blocks a–b" heading,
+            // MIFARE Classic sectors are set apart, each under a "Sector N · blocks a-b" heading,
             // so the gutter keeps just the block number, like the page number of other tags.
             RowLabel = row => $"{row:D3}",
             // Four Ultralight pages make a 16-byte line, as one READ returns them.

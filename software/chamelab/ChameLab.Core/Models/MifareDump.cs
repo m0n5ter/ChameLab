@@ -62,7 +62,7 @@ public static class MifareClassic
         block == SectorTrailerBlock(SectorOfBlock(block));
 
     /// <summary>
-    /// The access bits (trailer bytes 6–8) are stored twice, once inverted; a
+    /// The access bits (trailer bytes 6-8) are stored twice, once inverted; a
     /// card refuses a trailer where the copies disagree and the sector is lost.
     /// </summary>
     public static bool AccessBitsValid(ReadOnlySpan<byte> trailer) =>
@@ -151,7 +151,7 @@ public static class MifareClassic
     /// <summary>
     /// Reads UID, SAK and ATQA from a manufacturer block 0. The layout depends on the UID size:
     /// 4 bytes: UID(4) BCC SAK ATQA(2); 7 bytes: UID(7) SAK ATQA(2); 10 bytes: UID(10) SAK ATQA(2).
-    /// The size is told by the BCC of a 4-byte UID and by the UID-size bits (7–6) of the ATQA's
+    /// The size is told by the BCC of a 4-byte UID and by the UID-size bits (7-6) of the ATQA's
     /// first byte (00 single, 01 double, 10 triple). ATQA is kept LSB first, as the card sends it.
     /// </summary>
     public static (byte[] Uid, byte Sak, byte[] Atqa)? DecodeBlock0(ReadOnlySpan<byte> b0)
@@ -250,7 +250,7 @@ public sealed class MifareDump(MifareClassicType type, byte[]? uid = null, byte[
     public byte[]? GetBlock(int block) => _blocks[block];
     public void SetBlock(int block, byte[]? data) => _blocks[block] = data;
 
-    /// <summary>Replaces trailer bytes 6–8 in every known sector, preserving both keys and GPB.</summary>
+    /// <summary>Replaces trailer bytes 6-8 in every known sector, preserving both keys and GPB.</summary>
     public void SetAccessConditions(ReadOnlySpan<byte> accessConditions)
     {
         if (!MifareClassic.AccessConditionsValid(accessConditions))

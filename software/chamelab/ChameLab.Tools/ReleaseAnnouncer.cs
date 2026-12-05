@@ -59,7 +59,7 @@ internal static class ReleaseAnnouncer
         // Even the first entry is too long: cut it at a word
         var cut = items[0][..(limit - 1)];
         var space = cut.LastIndexOf(' ');
-        return (space > 0 ? cut[..space] : cut).TrimEnd(',', ';', ':', ' ', '—') + "…";
+        return (space > 0 ? cut[..space] : cut).TrimEnd(',', ';', ':', ' ', '-') + "…";
     }
 
     // whatsnew-<locale> files for the Google Play upload, from the release's summary

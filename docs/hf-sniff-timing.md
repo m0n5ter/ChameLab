@@ -12,7 +12,7 @@ cannot begin a legacy frame. Each subsequent record is:
 
 | Field | Encoding | Meaning |
 | --- | --- | --- |
-| Header | be16 | Bit 15: card answer; bit 14: data includes interleaved parity; bits 0–13: stored bit count |
+| Header | be16 | Bit 15: card answer; bit 14: data includes interleaved parity; bits 0-13: stored bit count |
 | Start | be32 | Timer ticks since capture start, including the wait for the first frame |
 | Duration | be32 | Timer ticks from frame start to frame end |
 | Data | bytes | `ceil(stored bit count / 8)` bytes, in the original capture order |
