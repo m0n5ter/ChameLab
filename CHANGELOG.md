@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: slot edits apply automatically after a 300 ms debounce, without Save/Discard controls or a leave confirmation. Immutable write snapshots preserve edits made during transfers, navigation flushes pending updates, and slot transactions serialize with device-state reads and console commands. Background saves and live refreshes keep the editor in place without flashing the activity bar or disabling its fields.
  - Firmware v2.4.41-cl: button cloning works with empty HF/LF sides, discovers the LF protocol or HF UID emulator type, enables the copied side, saves it as "Cloned", and starts emulation even from reader mode. HF copies enable MIFARE nonce / Ultralight-NTAG password capture automatically.
  - Firmware v2.4.40-cl: add opt-in USB/BLE events for battery, mode, active slot, and slot changes, with RAM revision counters for button cloning and reader/host writes.
  - ChameLab: update connected-device status and slot contents from live events, preserve unsaved editor changes, recover missed events, and avoid switching slots during background capture polling. Add `hw state` diagnostics.

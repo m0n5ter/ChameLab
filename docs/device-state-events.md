@@ -51,9 +51,16 @@ Comparing counters by inequality recovers coalesced or missed invalidations.
 `chamelab hw state` prints the snapshot and revisions for diagnostics.
 
 The GUI updates battery, mode and active-slot highlighting immediately. Slot
-metadata and an open clean editor refresh after a short coalescing delay. Memory
+metadata and an editor without pending writes refresh after a short coalescing delay. Memory
 reads wait until the RF field is absent and foreground operations finish. They
 read the already-active slot without switching other slots. Unsaved edits are
-kept and the invalidation remains pending until the editor becomes clean.
+applied automatically after a 300 ms debounce. Writes capture immutable values and
+acknowledge only those values, so newer edits remain queued. Navigation flushes the
+previous slot before reading the next. All slot transactions use the connection's
+exclusive gate, shared with state resynchronization and console commands; state
+invalidations wait until pending writes finish.
+Automatic writes and background reads do not set the visible busy state. A live
+read of the current slot updates the existing editor in place, preserving focus
+and unchanged LF rows; an edit version rejects reads overtaken by user changes.
 Neither background capture polling nor live refresh reactivates the old slot
 after a physical button switch. Saved library cards are not overwritten.

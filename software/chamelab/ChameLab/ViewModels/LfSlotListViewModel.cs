@@ -51,7 +51,7 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     {
         if (from >= 0 && from < Cards.Count && to >= 0 && to < Cards.Count) Move(Cards[from], to - from);
     }
-    public void CommitOrder() { /* The slot save bar persists the edited list. */ }
+    public void CommitOrder() { /* Changes already notify the slot's automatic writer. */ }
     public LfSlotCardViewModel? SelectedCard { get => null; set { if (value is not null) OpenItem(value); } }
     public bool HasCards => Cards.Count > 0;
     public string ChooseLabel => HasCards ? Strings.Slots_Add : Strings.Slots_Choose;
@@ -162,7 +162,12 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
 
     public void MarkSaved()
     {
-        _saved = Cards.Select(c => c.Card).ToArray();
+        AcknowledgeWrite(Cards.Select(c => c.Card.Clone()).ToArray());
+    }
+
+    internal void AcknowledgeWrite(CardSave[] cards)
+    {
+        _saved = cards;
         Notify();
     }
 

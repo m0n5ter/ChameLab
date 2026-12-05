@@ -25,8 +25,8 @@ public enum SlotColorMode
 /// One frequency (HF or LF) of the slot editor. The card it holds is shown as the saved card
 /// whose full content matches it (the name picking among identical copies), or by name and type
 /// with an offer to save it. A card in the
-/// slot is always emulated (saving enables it). Picking a saved card, clearing and the LED color
-/// are edits held until the slot is saved.
+/// slot is always emulated. Picking a saved card, clearing and LED color changes
+/// are captured by the slot editor's automatic writer.
 /// </summary>
 public sealed class SlotSideViewModel : ViewModelBase
 {
@@ -38,7 +38,7 @@ public sealed class SlotSideViewModel : ViewModelBase
     private string _savedNick;
     // Null until the slot card is read from the device (or when it can't be): matched by type and name until then.
     private CardSave? _savedCard;
-    private readonly string? _deviceColor;
+    private string? _deviceColor;
     private SlotColorMode _savedMode;
     private string _savedCustom;
 
@@ -156,6 +156,24 @@ public sealed class SlotSideViewModel : ViewModelBase
         ApplyCardRead();
     }
 
+    internal bool ApplyLiveSnapshot(SlotSideViewModel snapshot)
+    {
+        var sameCard = _savedCard is null ? snapshot._savedCard is null
+            : snapshot._savedCard is { } card && CardSave.ContentEquals(_savedCard, card);
+        if (_savedType == snapshot._savedType && _savedNick == snapshot._savedNick
+            && _deviceColor == snapshot._deviceColor && sameCard) return false;
+        _savedType = snapshot._savedType;
+        _savedNick = snapshot._savedNick;
+        _savedCard = snapshot._savedCard;
+        _deviceColor = snapshot._deviceColor;
+        _savedMode = _colorMode = snapshot._savedMode;
+        _savedCustom = _customColor = snapshot._savedCustom;
+        _match = snapshot._match;
+        _cardColor = snapshot._cardColor;
+        RaiseAll();
+        return true;
+    }
+
     private void ApplyCardRead()
     {
         FindMatch();
@@ -165,7 +183,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         RaiseAll();
     }
 
-    /// <summary>Puts <paramref name="card"/> into the frequency (on save), colored like the card where the firmware can.</summary>
+    /// <summary>Queues a card for the frequency, colored like the card where the firmware can.</summary>
     public void Pick(CardSave card)
     {
         _pending = card;
@@ -178,7 +196,7 @@ public sealed class SlotSideViewModel : ViewModelBase
     private void Clear()
     {
         _pending = null;
-        _cleared = _savedType != TagSpecificType.Undefined;
+        _cleared = true; // Keep an explicit clear even if an earlier card upload is still in flight.
         FindMatch();
         RaiseAll();
     }
@@ -313,20 +331,55 @@ public sealed class SlotSideViewModel : ViewModelBase
     /// <summary>Writes the edits to <paramref name="slot"/> (not yet to flash).</summary>
     public async Task WriteAsync(ChameleonClient client, int slot, IProgress<MifareProgress>? progress)
     {
-        var (pending, cleared, hasCard, color) = (_pending, _cleared, HasCard, EffectiveColor);
-        if (cleared)
+        await WriteSnapshotAsync(CaptureWrite(), client, slot, progress);
+    }
+
+    internal sealed record WriteSnapshot(CardSave? Original, CardSave? Card, bool Cleared, bool HasCard,
+        TagSpecificType Type, string Nick, SlotColorMode Mode, string Custom, string? Color, bool Changed)
+    {
+        public bool ReplacesCard => Card is not null || Cleared;
+    }
+
+    internal WriteSnapshot CaptureWrite() => new(_pending, _pending?.Clone(), _cleared, HasCard,
+        Type, Nick, _colorMode, _customColor, EffectiveColor, IsDirty);
+
+    internal async Task WriteSnapshotAsync(WriteSnapshot state, ChameleonClient client, int slot,
+        IProgress<MifareProgress>? progress = null)
+    {
+        if (!state.Changed) return;
+        if (state.Cleared)
         {
             await client.DeleteSlotSenseTypeAsync(slot, Sense);
             return;
         }
-        if (!hasCard) return;
-        if (pending is not null) await client.LoadCardToSlotAsync(pending, slot, progress);
-        if (SupportsColors) await client.SetSlotColorAsync(slot, Sense, color);
+        if (!state.HasCard) return;
+        if (state.Card is not null) await client.LoadCardToSlotAsync(state.Card, slot, progress);
+        if (SupportsColors) await client.SetSlotColorAsync(slot, Sense, state.Color);
+    }
+
+    internal void AcknowledgeWrite(WriteSnapshot state)
+    {
+        if (!state.Changed) return;
+        if (state.Card is not null) _savedCard = state.Card;
+        else if (state.Cleared) _savedCard = null;
+        _savedType = state.Type;
+        _savedNick = state.Nick;
+        _savedMode = state.HasCard ? state.Mode : SlotColorMode.Default;
+        _savedCustom = state.Custom;
+        _deviceColor = state.Color;
+        if (ReferenceEquals(_pending, state.Original) && _cleared == state.Cleared)
+        {
+            _pending = null;
+            _cleared = false;
+        }
+        FindMatch();
+        RaiseAll();
     }
 
     /// <summary>The edits are on the device now.</summary>
     public void MarkSaved()
     {
+        _deviceColor = EffectiveColor;
         if (_pending is { } card) _savedCard = card;
         else if (_cleared) _savedCard = null;
         _savedType = Type;

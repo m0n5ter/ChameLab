@@ -218,7 +218,7 @@ public sealed class SlotCardMatchingTests
         Assert.Equal(rightDumpOtherName.Id, editor.Hf.Match?.Card.Id);
         Assert.False(editor.Hf.IsUnmatched);
         Assert.Equal(SlotColorMode.Card, editor.Hf.ColorMode);
-        Assert.False(editor.IsDirty);
+        Assert.False(editor.HasPendingChanges);
     }
 
     [Fact]

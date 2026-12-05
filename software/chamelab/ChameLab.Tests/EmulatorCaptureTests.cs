@@ -86,10 +86,12 @@ public class EmulatorCaptureTests
             if (isMifare) editor.MfcDetection = true; else editor.UlDetection = true;
             await page.RefreshCaptureAsync();
             Assert.Empty(transport.Requests);
-            capture.CollectionEnabled = true;
+            Assert.True(await editor.FlushAsync());
+            transport.Requests.Clear();
             await page.RefreshCaptureAsync();
             Assert.Equal(1, capture.Count);
-            Assert.Equal(2, transport.Requests.First(r => r.Command == Command.SetActiveSlot).Data[0]);
+            Assert.DoesNotContain(transport.Requests, r => r.Command == Command.SetActiveSlot);
+            Assert.Contains(transport.Requests, r => r.Command == Command.GetActiveSlot);
             var count = transport.Requests.Count;
 
             var busy = typeof(PageViewModelBase).GetProperty(nameof(PageViewModelBase.IsBusy))!;
@@ -197,7 +199,7 @@ public class EmulatorCaptureTests
         var page = new SlotsViewModel(device, cards, dictionaries);
         var editor = new SlotEditorViewModel(device, cards,
             new SlotInfo { Index = 3, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
-            () => { }, _ => { }, dictionaries);
+            () => { }, _ => { }, dictionaries) { PostToUi = a => a(), AutoSaveDelay = TimeSpan.FromHours(1) };
         typeof(SlotsViewModel).GetProperty(nameof(SlotsViewModel.Editor))!.SetValue(page, editor);
         return (page, editor, dictionaries);
     }
@@ -215,7 +217,7 @@ public class EmulatorCaptureTests
         var store = new MemoryKeyValueStore();
         var editor = new SlotEditorViewModel(device, new CardLibrary(store),
             new SlotInfo { Index = 1, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
-            () => { }, _ => { }, new DictionaryLibrary(store));
+            () => { }, _ => { }, new DictionaryLibrary(store)) { PostToUi = a => a(), AutoSaveDelay = TimeSpan.FromHours(1) };
         var capture = isMifare ? editor.MfcCapture : editor.UlCapture;
         void Toggle(bool enabled)
         {
@@ -226,10 +228,10 @@ public class EmulatorCaptureTests
         Toggle(true);
         Assert.False(capture.RefreshCommand.CanExecute(null));
         transport.SaveSucceeds = false;
-        Assert.False(await editor.SaveAsync());
+        Assert.False(await editor.FlushAsync());
         Assert.False(capture.RefreshCommand.CanExecute(null));
         transport.SaveSucceeds = true;
-        Assert.True(await editor.SaveAsync());
+        Assert.True(await editor.FlushAsync());
         Assert.True(capture.RefreshCommand.CanExecute(null));
 
         var busyProperty = typeof(PageViewModelBase).GetProperty(nameof(PageViewModelBase.IsBusy))!;
@@ -241,10 +243,10 @@ public class EmulatorCaptureTests
         Toggle(false);
         Assert.True(capture.RefreshCommand.CanExecute(null));
         transport.SaveSucceeds = false;
-        Assert.False(await editor.SaveAsync());
+        Assert.False(await editor.FlushAsync());
         Assert.True(capture.RefreshCommand.CanExecute(null));
         transport.SaveSucceeds = true;
-        Assert.True(await editor.SaveAsync());
+        Assert.True(await editor.FlushAsync());
         Assert.False(capture.RefreshCommand.CanExecute(null));
         Toggle(true);
         Assert.False(capture.RefreshCommand.CanExecute(null));
@@ -265,7 +267,7 @@ public class EmulatorCaptureTests
         var store = new MemoryKeyValueStore();
         var editor = new SlotEditorViewModel(device, new CardLibrary(store),
             new SlotInfo { Index = 1, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
-            () => { }, _ => { }, new DictionaryLibrary(store));
+            () => { }, _ => { }, new DictionaryLibrary(store)) { PostToUi = a => a(), AutoSaveDelay = TimeSpan.FromHours(1) };
         await editor.OnActivatedAsync();
         Assert.Equal(enabled, (isMifare ? editor.MfcCapture : editor.UlCapture).RefreshCommand.CanExecute(null));
         Assert.False((isMifare ? editor.UlCapture : editor.MfcCapture).RefreshCommand.CanExecute(null));
@@ -286,12 +288,17 @@ public class EmulatorCaptureTests
         var store = new MemoryKeyValueStore();
         var editor = new SlotEditorViewModel(device, new CardLibrary(store),
             new SlotInfo { Index = 1, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
-            () => { }, _ => { }, new DictionaryLibrary(store));
+            () => { }, _ => { }, new DictionaryLibrary(store)) { PostToUi = a => a(), AutoSaveDelay = TimeSpan.FromHours(1) };
         var capture = isMifare ? editor.MfcCapture : editor.UlCapture;
+        transport.SaveSucceeds = true;
+        if (isMifare) editor.MfcDetection = true; else editor.UlDetection = true;
+        Assert.True(await editor.FlushAsync());
         await capture.RefreshAsync();
         Assert.True(capture.HasKeys);
+        if (isMifare) editor.MfcDetection = false; else editor.UlDetection = false;
+        transport.SaveSucceeds = succeeds;
 
-        Assert.Equal(succeeds, await editor.SaveAsync());
+        Assert.Equal(succeeds, await editor.FlushAsync());
         Assert.Equal(!succeeds, capture.HasKeys);
         Assert.Equal(succeeds ? 0 : 2, capture.Count);
         if (succeeds)
@@ -547,6 +554,7 @@ public class EmulatorCaptureTests
         public int Count { get; set; }
         public byte NonceBlock { get; set; } = 3;
         public bool SaveSucceeds { get; set; } = true;
+        public byte ActiveSlot { get; set; } = 2;
         public bool DetectionEnabled { get; init; } = true;
         public byte[]? PasswordBatch { get; init; }
         public TransportKind Kind => TransportKind.Tcp;
@@ -558,8 +566,10 @@ public class EmulatorCaptureTests
             foreach (var request in _parser.Push(data))
             {
                 Requests.Add(request);
+                if (request.Command == Command.SetActiveSlot) ActiveSlot = request.Data[0];
                 byte[] payload = request.Command switch
                 {
+                    Command.GetActiveSlot => [ActiveSlot],
                     Command.Hf14aGetAntiCollData => [4, 0x12, 0x34, 0x56, 0x78, 4, 0, 8, 0],
                     Command.Mf1GetEmulatorConfig => [(byte)(DetectionEnabled ? 1 : 0), 0, 0, 0, 0],
                     Command.Mf1GetPrngType => [(byte)MifareClassicPrngType.Weak, 1, 2, 3, 4],

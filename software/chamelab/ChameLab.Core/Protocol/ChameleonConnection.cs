@@ -173,6 +173,11 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
     /// <summary>Low-priority housekeeping runs only when no command or exclusive operation is in progress.</summary>
     public async Task<bool> TryRunWhenIdleAsync(Func<Task> work)
     {
+        if (ReferenceEquals(ExclusiveOwner.Value, this))
+        {
+            await work();
+            return true;
+        }
         TaskCompletionSource ended;
         lock (_exclusiveSync)
         {

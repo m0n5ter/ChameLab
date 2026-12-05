@@ -17,7 +17,7 @@ namespace ChameLab.ViewModels;
 /// <summary>
 /// The device's eight emulation slots, laid out like the Cards page: the list of slots on the
 /// left and an editor for the open one on the right (the saved card and LED color of
-/// each frequency plus the HF emulator settings, saved from the bar below). Opening a slot makes
+/// each frequency plus the automatically saved HF emulator settings). Opening a slot makes
 /// it the active one, since the firmware reads and writes only the active slot. Dropping a slot
 /// onto another swaps what the two hold.
 /// </summary>
@@ -39,6 +39,9 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     private bool _autoOpened;
     private string? _progressText;
     private int? _requestedSlot;
+    private Task _editorTransition = Task.CompletedTask;
+    private int _selectionVersion;
+    private bool _switchingEditor;
 
     /// <summary>Open this slot after the next page activation has loaded its rows.</summary>
     public void RequestOpenSlot(int index) => _requestedSlot = index;
@@ -55,13 +58,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         _saveFolder = saveFolder;
         _isConnected = device.State == ConnectionState.Connected;
 
-        CloseCommand = ReactiveCommand.Create(() => LeaveThen(() => SetSelected(null)));
-        SaveSlotCommand = ReactiveCommand.CreateFromTask(async () => { if (_editor is { } e) await e.SaveAsync(); });
-        DiscardCommand = ReactiveCommand.Create(() => _editor?.Discard());
-        SaveAndLeaveCommand = ReactiveCommand.CreateFromTask(async () =>
-            ResolveLeave(run: _editor is not { } e || await e.SaveAsync()));
-        DiscardAndLeaveCommand = ReactiveCommand.Create(() => ResolveLeave(run: true));
-        StayCommand = ReactiveCommand.Create(() => ResolveLeave(run: false));
+        CloseCommand = ReactiveCommand.Create(() => SetSelected(null));
 
         _cards.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -74,11 +71,10 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             if (IsConnected) return;
             _requestedSlot = null;
             // Nothing to show or edit without the device.
-            _pendingLeave = null;
+            _editor?.Abandon();
             SetSelected(null);
             Slots.Clear();
             RaiseListState();
-            this.RaisePropertyChanged(nameof(IsConfirmingLeave));
             this.RaisePropertyChanged(nameof(IsAsking));
         });
     }
@@ -115,7 +111,8 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         if (client is null || state is null || state.FieldActive || IsBusy || IsAsking || _loadingEditor is not null) return false;
         var previous = _editor;
         if (previous is null) return true;
-        if (previous.IsDirty || previous.HasActivity) return false;
+        if (previous.HasPendingChanges || previous.HasActivity || previous.IsApplying) return false;
+        var editVersion = previous.EditVersion;
         if (previous.SlotIndex == state.ActiveSlot && (changedSlots & (1 << (state.ActiveSlot - 1))) == 0) return true;
         var slot = Slots.FirstOrDefault(s => s.Index == state.ActiveSlot);
         if (slot is null) return false;
@@ -127,16 +124,29 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         {
             await editor.LoadLiveAsync();
             if (!ReferenceEquals(_device.Client, client) || !ReferenceEquals(_editor, previous)
-                || previous.IsDirty || previous.HasActivity || IsBusy || IsAsking
+                || previous.HasPendingChanges || previous.HasActivity || previous.IsApplying
+                || previous.EditVersion != editVersion || IsBusy || IsAsking
                 || _device.LiveState is not { FieldActive: false } fresh
                 || fresh.ActiveSlot != slot.Index || !editor.LiveLoaded || editor.Error is not null) return false;
-            _selected = slot;
-            this.RaisePropertyChanged(nameof(Selected));
-            Editor = editor;
+            if (!ReferenceEquals(_selected, slot))
+            {
+                _selected = slot;
+                this.RaisePropertyChanged(nameof(Selected));
+            }
+            if (previous.SlotIndex == editor.SlotIndex)
+            {
+                if (!previous.TryApplyLiveSnapshot(editor, editVersion)) return false;
+            }
+            else
+            {
+                previous.Abandon();
+                Editor = editor;
+            }
             return true;
         }
         finally
         {
+            if (!ReferenceEquals(_editor, editor)) editor.Abandon();
             if (ReferenceEquals(_loadingEditor, editor)) _loadingEditor = null;
             ScheduleCaptureRefresh();
         }
@@ -190,8 +200,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     void IDropOntoList.DropOnto(object item, object target)
     {
         var (a, b) = ((SlotItemViewModel)item, (SlotItemViewModel)target);
-        // Unsaved edits of the open slot would be overwritten by the swap: save or drop them first.
-        LeaveThen(() => _ = SwapAsync(a, b));
+        _ = FlushThenAsync(() => SwapAsync(a, b));
     }
 
     /// <summary>What a long operation (a swap) is doing; shown under the title instead of the count.</summary>
@@ -205,44 +214,70 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         }
     }
 
-    /// <summary>The slot open in the editor; picking another one with unsaved edits asks first.</summary>
+    /// <summary>The selected slot. A transition flushes the previous editor without a confirmation dialog.</summary>
     public SlotItemViewModel? Selected
     {
         get => _selected;
         set
         {
-            if (ReferenceEquals(value, _selected)) return;
-            // Clearing the list during a reload resets the ListBox selection; the reload restores it itself.
-            if (_rebuilding) return;
-            if (_editor?.IsDirty == true)
-            {
-                LeaveThen(() => SetSelected(value));
-                // The list has already moved its highlight; put it back on the open slot.
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => this.RaisePropertyChanged());
-                return;
-            }
+            if (ReferenceEquals(value, _selected) || _rebuilding) return;
             SetSelected(value);
         }
     }
 
     private void SetSelected(SlotItemViewModel? value, bool auto = false)
     {
-        if (ReferenceEquals(value, _selected)) return;
-        _autoOpened = auto && value is not null;
-        this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
-        if (value is null) Editor = null;
-        else OpenEditor(value);
+        if (ReferenceEquals(value, _selected) && (value is not null || Editor is null)) return;
+        QueueEditor(value, auto);
     }
 
-    /// <summary>A fresh editor on what the slot holds; activates the slot on the device.</summary>
-    private void OpenEditor(SlotItemViewModel slot)
+    private void QueueEditor(SlotItemViewModel? value, bool auto = false)
     {
-        var hasOtherEnabled = Slots.Any(s => s.Index != slot.Index && s.IsEnabled);
-        var editor = new SlotEditorViewModel(_device, _cards, slot.Info, OnSlotChanged, OpenCard, _dictionaries, hasOtherEnabled, _saveFolder);
-        Editor = editor;
-        foreach (var s in Slots) s.IsActive = s.Index == slot.Index;
-        this.RaisePropertyChanged(nameof(CountText));
-        _ = ActivateEditorAsync(editor);
+        var previous = Editor;
+        Editor = null;
+        _autoOpened = auto && value is not null;
+        this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
+        _switchingEditor = true;
+        this.RaisePropertyChanged(nameof(HasActivity));
+        var version = ++_selectionVersion;
+        _editorTransition = SwitchEditorAsync(_editorTransition, previous, value, version);
+    }
+
+    private async Task SwitchEditorAsync(Task preceding, SlotEditorViewModel? previous, SlotItemViewModel? slot, int version)
+    {
+        try
+        {
+            await preceding;
+            if (previous is not null && !await previous.CloseAsync() && IsConnected)
+                ReportError(previous.WriteError ?? previous.Error ?? Strings.Device_Disconnected);
+            if (version != _selectionVersion || !IsConnected || slot is null || !_capturePageActive) return;
+            var editor = new SlotEditorViewModel(_device, _cards, slot.Info, OnSlotChanged, OpenCard, _dictionaries,
+                Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder);
+            Editor = editor;
+            foreach (var item in Slots) item.IsActive = item.Index == slot.Index;
+            this.RaisePropertyChanged(nameof(CountText));
+            await ActivateEditorAsync(editor);
+        }
+        catch (Exception ex) { if (IsConnected) ReportError(ex.Message); }
+        finally
+        {
+            if (version == _selectionVersion)
+            {
+                _switchingEditor = false;
+                this.RaisePropertyChanged(nameof(HasActivity));
+            }
+        }
+    }
+
+    private async Task FlushThenAsync(Func<Task> next)
+    {
+        await _editorTransition;
+        if (_editor is { } editor && !await editor.FlushAsync())
+        {
+            ReportError(editor.WriteError ?? editor.Error ?? Strings.Device_Disconnected);
+            return;
+        }
+        await next();
     }
 
     private async Task ActivateEditorAsync(SlotEditorViewModel editor)
@@ -263,11 +298,13 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         return LoadAsync(reopen: true);
     }
 
-    public override Task OnDeactivatedAsync()
+    public override async Task OnDeactivatedAsync()
     {
         StopCaptureRefresh();
-        return Task.CompletedTask;
+        await FlushPendingAsync();
     }
+
+    internal Task FlushPendingAsync() => FlushThenAsync(() => Task.CompletedTask);
 
     internal void StartCaptureRefresh()
     {
@@ -306,7 +343,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     internal async Task RefreshCaptureAsync()
     {
         if (!_capturePageActive || !IsConnected || IsBusy || IsAsking || _capturePoll is not null
-            || _editor is not { IsBusy: false } editor) return;
+            || _editor is not { IsBusy: false } editor || editor.HasPendingChanges || editor.HasActivity || editor.IsApplying) return;
         var capture = editor.ShowMfcSettings ? editor.MfcCapture : editor.ShowUlSettings ? editor.UlCapture : null;
         if (capture?.RefreshCommand.CanExecute(null) != true) return;
         using var poll = new CancellationTokenSource();
@@ -319,7 +356,9 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     /// Reads the slots, updating the rows in place so the selection stays. With
     /// <paramref name="reopen"/> the open slot's editor starts over from what was read.
     /// </summary>
-    private Task LoadAsync(bool reopen) => RunAsync(async () =>
+    private Task LoadAsync(bool reopen) => RunAsync(() => ReadSlotsAsync(reopen));
+
+    private async Task ReadSlotsAsync(bool reopen)
     {
         var client = _device.Client;
         if (client is null) return;
@@ -331,6 +370,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         });
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
+            if (!ReferenceEquals(_device.Client, client)) return;
             if (Slots.Count == slots.Count && Slots.Select(s => s.Index).SequenceEqual(slots.Select(s => s.Index)))
             {
                 for (var i = 0; i < slots.Count; i++) Slots[i].Update(slots[i]);
@@ -360,14 +400,14 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                     Selected = requested;
                     return;
                 }
-                if (_editor?.IsDirty == true) return;
+                if (_editor?.HasPendingChanges == true) return;
             }
-            if (reopen && _editor?.IsDirty != true && _device.LiveState is { } live)
+            if (reopen && _editor?.HasPendingChanges != true && _device.LiveState is { } live)
             {
                 _selected = Slots.FirstOrDefault(s => s.Index == live.ActiveSlot);
                 this.RaisePropertyChanged(nameof(Selected));
             }
-            if (reopen && _editor?.IsDirty != true && _selected is { } open) OpenEditor(open);
+            if (reopen && _capturePageActive && _editor?.HasPendingChanges != true && _selected is { } open) QueueEditor(open);
             else
             {
                 if (_editor is { } openEditor)
@@ -375,13 +415,13 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 OpenActiveIfIdle();
             }
         });
-    });
+    }
 
     // Nothing open yet: start on the slot the device has active. Only beside the list; on a
     // narrow screen the details would cover it, so the list comes first there.
     private void OpenActiveIfIdle()
     {
-        if (_selected is null && !_isSinglePane && Slots.FirstOrDefault(s => s.IsActive) is { } active)
+        if (_capturePageActive && _selected is null && !_isSinglePane && Slots.FirstOrDefault(s => s.IsActive) is { } active)
             SetSelected(active, auto: true);
     }
 
@@ -393,20 +433,29 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         {
             if (value == _isSinglePane) return;
             _isSinglePane = value;
-            // A slot the page opened by itself would now hide the list: close it, unless it is being edited.
-            if (value && _autoOpened && _editor?.IsDirty != true) SetSelected(null);
+            // Flush an automatically opened editor before the compact layout returns to the list.
+            if (value && _autoOpened) SetSelected(null);
             else if (!value) OpenActiveIfIdle();
         }
     }
 
     // The editor saved something: show it in the list, keep the editor as it is.
-    private void OnSlotChanged() => _ = LoadAsync(reopen: false);
+    private void OnSlotChanged() => _ = RefreshAfterWriteAsync();
+
+    private async Task RefreshAfterWriteAsync()
+    {
+        try { await ReadSlotsAsync(reopen: false); }
+        catch (Exception ex) { ReportError(ex.Message); }
+    }
 
     /// <summary>Asks for a saved card to be opened in the Cards page (MainViewModel goes there).</summary>
     public event Action<CardSave>? OpenCardRequested;
 
-    // Leaving for the card editor asks first about unsaved slot edits.
-    private void OpenCard(CardSave card) => LeaveThen(() => OpenCardRequested?.Invoke(card));
+    private void OpenCard(CardSave card) => _ = FlushThenAsync(() =>
+    {
+        OpenCardRequested?.Invoke(card);
+        return Task.CompletedTask;
+    });
 
     // ---- Editor ----------------------------------------------------------
 
@@ -423,7 +472,6 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             if (_editor is not null) _editor.PropertyChanged += OnEditorPropertyChanged;
             this.RaisePropertyChanged(nameof(HasActivity));
             this.RaisePropertyChanged(nameof(HasPane));
-            this.RaisePropertyChanged(nameof(IsDirty));
             this.RaisePropertyChanged(nameof(IsAsking));
         }
     }
@@ -435,13 +483,10 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             case nameof(HasActivity):
                 this.RaisePropertyChanged(nameof(HasActivity));
                 break;
-            case nameof(SlotEditorViewModel.IsDirty):
-                this.RaisePropertyChanged(nameof(IsDirty));
-                break;
             case nameof(SlotEditorViewModel.IsPicking):
                 this.RaisePropertyChanged(nameof(IsAsking));
                 break;
-            // The editor's messages show on this page (its save errors bind to the save bar directly).
+            // Automatic write errors and editor messages are shown on the slot page.
             case nameof(Notice) when sender is SlotEditorViewModel { Notice: { } notice }:
                 Notify(notice);
                 break;
@@ -454,49 +499,13 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     /// <summary>The right-hand pane is in use; on phones it replaces the list.</summary>
     public bool HasPane => _editor is not null;
 
-    public override bool HasActivity => base.HasActivity || _editor?.HasActivity == true;
-
-    /// <summary>The open slot has unsaved edits (drives the save bar).</summary>
-    public bool IsDirty => _editor?.IsDirty == true;
+    public override bool HasActivity => base.HasActivity || _switchingEditor || _editor?.HasActivity == true;
+    internal bool IsApplying => _editor?.IsApplying == true;
 
     public ICommand CloseCommand { get; }
-    public ICommand SaveSlotCommand { get; }
-    public ICommand DiscardCommand { get; }
 
-    // ---- Leaving unsaved edits -------------------------------------------
-
-    private Action? _pendingLeave;
-
-    /// <summary>Runs <paramref name="next"/> now, or holds it until the user saves or discards.</summary>
-    private void LeaveThen(Action next)
-    {
-        if (_editor?.IsDirty != true) { next(); return; }
-        _pendingLeave = next;
-        this.RaisePropertyChanged(nameof(IsConfirmingLeave));
-        this.RaisePropertyChanged(nameof(LeaveText));
-        this.RaisePropertyChanged(nameof(IsAsking));
-    }
-
-    private void ResolveLeave(bool run)
-    {
-        var next = _pendingLeave;
-        _pendingLeave = null;
-        this.RaisePropertyChanged(nameof(IsConfirmingLeave));
-        this.RaisePropertyChanged(nameof(IsAsking));
-        if (run) next?.Invoke();
-    }
-
-    /// <summary>Asking whether to save before switching slot, closing or swapping.</summary>
-    public bool IsConfirmingLeave => _pendingLeave is not null;
-
-    public string LeaveText => string.Format(Strings.Slots_SaveChangesTo, _selected?.Index);
-
-    /// <summary>A question or the card picker waits for an answer; the editor is dimmed until then.</summary>
-    public bool IsAsking => IsConfirmingLeave || _editor?.IsPicking == true;
-
-    public ICommand SaveAndLeaveCommand { get; }
-    public ICommand DiscardAndLeaveCommand { get; }
-    public ICommand StayCommand { get; }
+    /// <summary>The saved-card picker is open.</summary>
+    public bool IsAsking => _editor?.IsPicking == true;
 
     // ---- Actions ---------------------------------------------------------
 

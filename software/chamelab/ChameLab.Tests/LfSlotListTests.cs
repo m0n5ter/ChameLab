@@ -222,7 +222,7 @@ public class LfSlotListTests
     }
 
     [Fact]
-    public void CycleModeEditsShowForListsAndDiscardWithTheSlot()
+    public void CycleModeEditsShowForListsAndValidateBeforeAutomaticWrites()
     {
         var library = new CardLibrary(new MemoryKeyValueStore());
         var editor = new SlotEditorViewModel(new DeviceService([]), library,
@@ -236,15 +236,15 @@ public class LfSlotListTests
         Assert.True(editor.ShowLfCycle);
         Assert.True(editor.CyclePerField);
         Assert.False(editor.ShowCycleTiming);
-        Assert.False(editor.IsDirty);
+        Assert.False(editor.HasPendingChanges);
 
         // Timing only counts while it applies.
         editor.CycleBursts = 4;
-        Assert.False(editor.IsDirty);
+        Assert.False(editor.HasPendingChanges);
         editor.CycleWhilePresent = true;
         Assert.False(editor.CyclePerField);
         Assert.True(editor.ShowCycleTiming);
-        Assert.True(editor.IsDirty);
+        Assert.True(editor.HasPendingChanges);
         editor.CycleGapSeconds = 1.24m;
         Assert.Equal(1.2m, editor.CycleGapSeconds);
         editor.CycleGapSeconds = 4;
@@ -254,10 +254,7 @@ public class LfSlotListTests
         editor.CycleBursts = 11;
         Assert.Equal(10, editor.CycleBursts);
 
-        editor.Discard();
-        Assert.True(editor.CyclePerField);
-        Assert.Equal(1, editor.CycleBursts);
-        Assert.False(editor.IsDirty);
+        Assert.True(editor.HasPendingChanges);
     }
 
     [Fact]
@@ -286,7 +283,7 @@ public class LfSlotListTests
         editor.SetLfCapabilities([]);
         editor.Lf.UidRead(TagSpecificType.Em410x, first.Uid);
         Assert.False(editor.SupportsMultiLf);
-        Assert.False(editor.IsDirty);
+        Assert.False(editor.HasPendingChanges);
         editor.Lf.PickCommand.Execute(null);
         Assert.True(editor.IsPicking);
         Assert.Equal("Choose a saved LF card", editor.PickerTitle);
@@ -295,13 +292,10 @@ public class LfSlotListTests
         editor.PickSavedCard(editor.Lf, second);
         Assert.Equal(TagSpecificType.Viking, editor.Lf.Type);
         Assert.Equal(second.Uid, editor.Lf.CurrentCard().Uid);
-        Assert.True(editor.IsDirty);
-        editor.Discard();
-        Assert.Equal(first.Uid, editor.Lf.CurrentCard().Uid);
-        Assert.False(editor.IsDirty);
+        Assert.True(editor.HasPendingChanges);
         editor.Lf.ClearCommand.Execute(null);
         Assert.False(editor.Lf.HasCard);
-        Assert.True(editor.IsDirty);
+        Assert.True(editor.HasPendingChanges);
     }
 
     [Fact]

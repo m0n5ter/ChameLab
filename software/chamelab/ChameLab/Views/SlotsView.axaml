@@ -316,7 +316,7 @@
             <PathIcon Data="{StaticResource Icon.back}" />
           </Button>
           <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10"
-                      DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel">
+                      DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
             <ToggleSwitch VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent=""
                           IsChecked="{Binding IsSlotEnabled}"
                           IsEnabled="{Binding CanToggleSlotEnabled}" />
@@ -336,7 +336,7 @@
       </Border>
 
       <ScrollViewer Grid.Row="1" IsVisible="{Binding HasPane}" IsEnabled="{Binding !IsAsking}">
-        <StackPanel Classes="panestack" DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel">
+        <StackPanel Classes="panestack" DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
 
           <!-- ===================== HF (with the emulator settings of its card) ===================== -->
           <Border Classes="card">
@@ -349,7 +349,7 @@
                 <Expander.Header>
                   <TextBlock Text="{x:Static loc:Strings.Slots_MifareClassicEmulatorHeader}" Classes="overline" />
                 </Expander.Header>
-                <StackPanel Spacing="10" Margin="10,0">
+                <StackPanel Spacing="10" Margin="10,0,10,10">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                       <TextBlock Text="{x:Static loc:Strings.Slots_PRNGType}" VerticalAlignment="Center" />
                       <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
@@ -414,7 +414,7 @@
                 <Expander.Header>
                   <TextBlock Text="{x:Static loc:Strings.Slots_UltralightNtagEmulatorHeader}" Classes="overline" />
                 </Expander.Header>
-                <StackPanel Spacing="10" Margin="10,0">
+                <StackPanel Spacing="10" Margin="10,0,10,10">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <TextBlock Text="{x:Static loc:Strings.Slots_UIDMagicMode}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent=""
@@ -548,73 +548,6 @@
       <!-- Lightbox: dims and blocks the editor while a question waits for an answer. -->
       <Border Grid.Row="0" Grid.RowSpan="2" Classes="lightbox" Classes.on="{Binding IsAsking}" CornerRadius="12" />
 
-      <!-- ===================== Save bar (stays in view) ===================== -->
-      <!-- Appears only once something changed. -->
-      <Border Grid.Row="2" Classes="savebar">
-        <Border.IsVisible>
-          <MultiBinding Converter="{x:Static BoolConverters.And}">
-            <Binding Path="IsDirty" />
-            <Binding Path="!IsAsking" />
-          </MultiBinding>
-        </Border.IsVisible>
-        <StackPanel>
-          <DockPanel Classes="saveerror" IsVisible="{Binding Editor?.SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
-            <PathIcon Data="{StaticResource Icon.error}" />
-            <TextBlock Text="{Binding Editor?.SaveError}" />
-          </DockPanel>
-          <c:ActionBar>
-            <!-- No message, but ActionBar takes its first child as one; keep the slot empty. -->
-            <TextBlock IsVisible="False" />
-            <Button Classes="danger" Command="{Binding DiscardCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.delete}" />
-                <TextBlock Text="{x:Static loc:Strings.Common_Discard}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Classes="accent" Command="{Binding SaveSlotCommand}"
-                    ToolTip.Tip="{x:Static loc:Strings.Slots_WriteTheSlotToTheDevice}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.save}" />
-                <TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </c:ActionBar>
-        </StackPanel>
-      </Border>
-      <!-- Switching slot, closing or swapping with unsaved edits: save, drop them, or stay. -->
-      <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsConfirmingLeave}">
-        <StackPanel Spacing="14">
-          <c:DialogHeader Title="{x:Static loc:Strings.Common_Save}" Icon="{StaticResource Icon.save}" />
-          <TextBlock Text="{Binding LeaveText}" VerticalAlignment="Center" TextWrapping="Wrap" />
-          <!-- Short of room, Cancel gives up its label first, then Discard; Save keeps it longest. -->
-          <c:ActionRow HorizontalAlignment="Right">
-            <Button Command="{Binding StayCommand}" b:DialogKeys.IsCancel="True"
-                    ToolTip.Tip="{x:Static loc:Strings.Slots_KeepEditingThisSlot}"
-                    AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.close}" />
-                <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Classes="danger" Command="{Binding DiscardAndLeaveCommand}" c:ActionRow.Priority="1"
-                    ToolTip.Tip="{x:Static loc:Strings.Common_Discard}"
-                    AutomationProperties.Name="{x:Static loc:Strings.Common_Discard}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.delete}" />
-                <TextBlock Text="{x:Static loc:Strings.Common_Discard}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Command="{Binding SaveAndLeaveCommand}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
-                    ToolTip.Tip="{x:Static loc:Strings.Common_Save}"
-                    AutomationProperties.Name="{x:Static loc:Strings.Common_Save}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.save}" />
-                <TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </c:ActionRow>
-        </StackPanel>
-      </Border>
       <!-- Choosing a saved card for a frequency: search, then click one. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Name="PickerDialog" Classes="savebar dialog picker"
               DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsVisible="{Binding IsPicking}">

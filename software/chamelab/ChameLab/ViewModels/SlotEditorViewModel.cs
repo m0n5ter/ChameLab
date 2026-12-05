@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ChameLab.Models;
@@ -18,8 +19,8 @@ namespace ChameLab.ViewModels;
 /// Editor for one emulation slot: the HF and LF card (a saved card picked from the library,
 /// or cleared), their LED colors, and the MIFARE Classic / Ultralight
 /// emulator settings of the HF card. All firmware calls act on the active slot, so the editor
-/// activates its slot before reading or writing anything. Every edit is held until
-/// <see cref="SaveAsync"/> writes the slot to the device (see <see cref="IsDirty"/>).
+/// activates its slot before reading or writing anything. Edits are written automatically
+/// after a short debounce; each immutable snapshot is one exclusive device transaction.
 /// </summary>
 public sealed class SlotEditorViewModel : PageViewModelBase
 {
@@ -28,6 +29,17 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private readonly int _slot;
     private readonly Action _onChanged;
     private readonly Func<string>? _saveFolder;
+    private readonly ChameleonClient? _client;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private CancellationTokenSource? _debounce;
+    private Task _loadTask = Task.CompletedTask;
+    private Task _pickerLoad = Task.CompletedTask;
+    private int _autoSaveSuppression = 1;
+    private bool _closed, _applying, _refreshingLive;
+    internal int EditVersion { get; private set; }
+    internal bool IsApplying => _applying;
+    internal TimeSpan AutoSaveDelay { get; set; } = TimeSpan.FromMilliseconds(300);
+    internal string? WriteError { get; private set; }
     internal Action<Action> PostToUi { get; set; } = a => Avalonia.Threading.Dispatcher.UIThread.Post(a);
 
     /// <summary>The HF card's emulator settings; compared against what the slot holds.</summary>
@@ -140,6 +152,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         : base(() => string.Format(Strings.Slots_SlotN, info.Index), "slots")
     {
         _device = device;
+        _client = device.Client;
         _library = library;
         _slot = info.Index;
         _onChanged = onChanged;
@@ -164,8 +177,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         if (device.Client?.Capabilities is { } capabilities) SetLfCapabilities(capabilities);
         LoadCycle(LfCycleCard.CanCycle(info.LfType) ? info.LfCycle ?? new LfCardCycle([]) : new LfCardCycle([]));
         SetEmulator(Emulator.Defaults);
+        _savedKind = _fieldsKind = TypeKind;
 
         ClosePickerCommand = ReactiveCommand.Create(ClosePicker);
+        _autoSaveSuppression--;
     }
 
     public int SlotIndex => _slot;
@@ -176,6 +191,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public EmulatorCaptureViewModel UlCapture { get; }
 
     public override bool HasActivity => base.HasActivity || MfcCapture.IsBusy || UlCapture.IsBusy;
+
+    internal bool HasPendingChanges => Hf.IsDirty || Lf.IsDirty || IsEmulatorDirty || IsCycleDirty
+        || IsSlotEnabled != _savedSlotEnabled;
 
     private void OnCapturePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -215,25 +233,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
     }
 
-    /// <summary>Anything differs from what the slot holds (drives the save bar).</summary>
-    public bool IsDirty => Hf.IsDirty || Lf.IsDirty || IsEmulatorDirty || IsCycleDirty || IsSlotEnabled != _savedSlotEnabled;
-
     private bool IsEmulatorDirty => ShownKind != EmulatorKind.None && CurrentEmulator != _savedEmulator;
 
-    private void RaiseDirty() => this.RaisePropertyChanged(nameof(IsDirty));
-
-    /// <summary>Puts every field back to what the slot holds.</summary>
-    public void Discard()
+    private void RaiseDirty()
     {
-        ClearSaveError();
-        Hf.Discard();
-        Lf.Discard();
-        LfCards.Discard();
-        RestoreCycleMode();
-        SetEmulator(_savedEmulator);
-        _hadAnyCard = HasAnyCard;
-        IsSlotEnabled = _savedSlotEnabled;
-        this.RaisePropertyChanged(nameof(CanToggleSlotEnabled));
+        this.RaisePropertyChanged(nameof(HasPendingChanges));
+        if (_autoSaveSuppression == 0)
+        {
+            EditVersion++;
+            ScheduleAutoSave();
+        }
     }
 
     /// <summary>The library changed: the sides re-match their cards, the open picker its list.</summary>
@@ -299,7 +308,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void OnLfChanged()
     {
-        if (Lf is null || LfCards is null) return;
+        if (_refreshingLive || Lf is null || LfCards is null) return;
         Hf.RaiseLed();
         LfCards.RefreshPrimary();
         UpdateSlotEnabledForCardChange();
@@ -314,7 +323,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void OnHfChanged()
     {
-        if (Lf is null || LfCards is null) return;
+        if (_refreshingLive || Lf is null || LfCards is null) return;
         Lf.RaiseLed();
         UpdateSlotEnabledForCardChange();
         // Another kind of card starts from the firmware's defaults; the saved kind gets the slot's settings back.
@@ -398,49 +407,100 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public bool UlDetection { get => _ulDetection; set => SetField(ref _ulDetection, value, nameof(UlDetection)); }
     public EmulatorWriteMode UlWriteMode { get => _ulWriteMode; set => SetField(ref _ulWriteMode, value, nameof(UlWriteMode)); }
 
-    public override Task OnActivatedAsync() => LoadAsync(activate: true);
+    public override Task OnActivatedAsync() => _loadTask = LoadAsync(activate: true);
 
     /// <summary>Background refresh must never reactivate a slot changed with the device buttons.</summary>
     internal bool LiveLoaded { get; private set; }
-    internal Task LoadLiveAsync() => LoadAsync(activate: false);
+    internal Task LoadLiveAsync() => _loadTask = LoadAsync(activate: false);
 
-    private Task LoadAsync(bool activate) => RunAsync(async () =>
+    private Task LoadAsync(bool activate) => activate ? RunAsync(() => ReadSlotAsync(true)) : ReadSlotAsync(false);
+
+    private async Task ReadSlotAsync(bool activate)
     {
-        var client = _device.Client;
-        if (client is null) return;
-        var capture = TypeKind switch
+        _autoSaveSuppression++;
+        try
         {
-            EmulatorKind.Mfc => MfcCapture,
-            EmulatorKind.Ul => UlCapture,
-            _ => null,
-        };
-        await client.WithSlotLockAsync(async () =>
-        {
-            async Task ReadAsync()
+            var client = _client;
+            if (client is null || !ReferenceEquals(_device.Client, client)) return;
+            var capture = TypeKind switch
             {
-                if (activate) await client.SetActiveSlotAsync(_slot);
-                else if (await client.GetActiveSlotAsync() != _slot || _device.LiveState?.FieldActive == true) return;
-                await LoadCardAsync(client, Hf);
-                await LoadCardAsync(client, Lf);
-                var capabilities = await client.GetCapabilitiesAsync();
-                var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
-                var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
-                    ? await client.GetLfCycleAsync() : new LfCardCycle([]);
-                PostToUi(() =>
+                EmulatorKind.Mfc => MfcCapture,
+                EmulatorKind.Ul => UlCapture,
+                _ => null,
+            };
+            await client.WithSlotLockAsync(async () =>
+            {
+                async Task ReadAsync()
                 {
-                    SetLfCapabilities(capabilities);
-                    // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
-                    if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle);
-                });
-                await LoadEmulatorAsync(client);
-                if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
-            }
-            if (activate) await ReadAsync();
-            else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
-        });
-        // Refresh acquires the slot lock itself; run it after loading the slot has released it.
-        if (activate && capture is not null) await capture.RefreshAsync();
-    });
+                    if (activate) await client.SetActiveSlotAsync(_slot);
+                    else if (await client.GetActiveSlotAsync() != _slot || _device.LiveState?.FieldActive == true) return;
+                    await LoadCardAsync(client, Hf);
+                    await LoadCardAsync(client, Lf);
+                    var capabilities = await client.GetCapabilitiesAsync();
+                    var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
+                    var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
+                        ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+                    PostToUi(() =>
+                    {
+                        SetLfCapabilities(capabilities);
+                        // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
+                        if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle);
+                    });
+                    await LoadEmulatorAsync(client);
+                    if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
+                }
+                if (activate) await ReadAsync();
+                else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
+            });
+            // Refresh acquires the slot lock itself; run it after loading the slot has released it.
+            if (activate && capture is not null) await capture.RefreshAsync();
+        }
+        finally
+        {
+            await OnUiAsync(() => _autoSaveSuppression--);
+        }
+    }
+
+    /// <summary>Apply a detached read without rebuilding the pane or overwriting an intervening edit.</summary>
+    internal bool TryApplyLiveSnapshot(SlotEditorViewModel snapshot, int editVersion)
+    {
+        if (_closed || snapshot.SlotIndex != SlotIndex || EditVersion != editVersion
+            || HasPendingChanges || HasActivity || IsApplying) return false;
+        _autoSaveSuppression++;
+        _refreshingLive = true;
+        try
+        {
+            Hf.ApplyLiveSnapshot(snapshot.Hf);
+            var lfChanged = Lf.ApplyLiveSnapshot(snapshot.Lf);
+            var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle;
+            _supportsLfCycle = snapshot._supportsLfCycle;
+            _supportsCycleMode = snapshot._supportsCycleMode;
+            this.RaisePropertyChanged(nameof(SupportsMultiLf));
+            var sameCycle = _shownCycle is null ? snapshot._shownCycle is null
+                : snapshot._shownCycle is { } cycle && _shownCycle.SameAs(cycle);
+            if (lfChanged || capabilitiesChanged || !sameCycle)
+                LoadCycle(snapshot._shownCycle ?? new LfCardCycle([]));
+            _savedEmulator = snapshot._savedEmulator;
+            _savedKind = _fieldsKind = snapshot._savedKind;
+            SetEmulator(_savedEmulator);
+            _savedSlotEnabled = snapshot._savedSlotEnabled;
+            IsSlotEnabled = _savedSlotEnabled;
+            _hadAnyCard = HasAnyCard;
+            UpdateSavedCollection(_savedKind, _savedEmulator);
+            if (!MfcCapture.CollectionEnabled) MfcCapture.Clear();
+            if (!UlCapture.CollectionEnabled) UlCapture.Clear();
+            _refreshingLive = false;
+            OnHfChanged();
+            RaiseCycleShown();
+            RaiseDirty();
+            return true;
+        }
+        finally
+        {
+            _refreshingLive = false;
+            _autoSaveSuppression--;
+        }
+    }
 
     private void LoadCycle(LfCardCycle cycle)
     {
@@ -536,97 +596,197 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         UlCapture.CollectionEnabled = kind == EmulatorKind.Ul && emulator.UlDetection;
     }
 
-    /// <returns>False when the slot could not be saved (the edits stay).</returns>
-    public async Task<bool> SaveAsync()
+    private void CancelDebounce()
     {
-        var saved = false;
-        await RunSaveAsync(async () =>
-        {
-            var client = _device.Client;
-            if (client is null) return;
-            var kind = ShownKind;
-            if (StaticNonceError is { } nonceError) throw new FormatException(nonceError);
-            var emulator = CurrentEmulator;
-            // Validate before writing either frequency, so invalid input leaves the device untouched.
-            var cycle = _supportsLfCycle && LfCycleCard.CanCycle(Lf.Type)
-                ? EditedCycle() : null;
-            var progress = new Progress<MifareProgress>(p => Notify(string.Format(Strings.Common_UploadingProgress, p.Done, p.Total)));
+        var previous = Interlocked.Exchange(ref _debounce, null);
+        previous?.Cancel();
+        previous?.Dispose();
+    }
 
+    private void ScheduleAutoSave(TimeSpan? delay = null)
+    {
+        CancelDebounce();
+        if (_closed || _client is null || _client.Connection.IsClosed || !ReferenceEquals(_device.Client, _client)
+            || (!HasPendingChanges && !_applying)) return;
+        var cts = new CancellationTokenSource();
+        _debounce = cts;
+        _ = DebounceAsync(delay ?? AutoSaveDelay, cts.Token);
+    }
+
+    private async Task DebounceAsync(TimeSpan delay, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(delay, ct);
+            await WritePendingAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { ReportError(ex.Message); }
+    }
+
+    /// <summary>Flushes the last edit before navigation; it does not cancel a transaction already sending.</summary>
+    internal async Task<bool> FlushAsync()
+    {
+        await _pickerLoad;
+        CancelDebounce();
+        do
+        {
+            if (!await WritePendingAsync(CancellationToken.None)) return false;
+        } while (HasPendingChanges);
+        return true;
+    }
+
+    internal async Task<bool> CloseAsync()
+    {
+        await _pickerLoad;
+        _closed = true;
+        ClosePicker();
+        return await FlushAsync();
+    }
+
+    internal void Abandon()
+    {
+        _closed = true;
+        CancelDebounce();
+    }
+
+    private Task OnUiAsync(Action action)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        PostToUi(() =>
+        {
+            try { action(); done.TrySetResult(); }
+            catch (Exception ex) { done.TrySetException(ex); }
+        });
+        return done.Task;
+    }
+
+    private async Task<bool> WritePendingAsync(CancellationToken ct)
+    {
+        await _loadTask;
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            if (_client is null || _client.Connection.IsClosed || !ReferenceEquals(_device.Client, _client)) return !HasPendingChanges;
+            if (!HasPendingChanges) return true;
+            if (StaticNonceError is { } nonceError)
+            {
+                WriteError = nonceError;
+                ReportError(nonceError);
+                return false;
+            }
+            var client = _client;
+            var hf = Hf.CaptureWrite();
+            var lf = Lf.CaptureWrite();
+            var kind = ShownKind;
+            var emulator = CurrentEmulator;
+            var writeEmulator = IsEmulatorDirty || hf.ReplacesCard;
+            var writeEnabled = IsSlotEnabled != _savedSlotEnabled;
+            var enabled = IsSlotEnabled;
+            var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || lf.ReplacesCard)
+                ? EditedCycle() : null;
+            var lfCards = LfCards.Cards.Select(c => c.Card.Clone()).ToArray();
+            _applying = true;
+            WriteError = null;
+            ClearError();
             await client.WithSlotLockAsync(async () =>
             {
-                await client.SetActiveSlotAsync(_slot);
-                await Hf.WriteAsync(client, _slot, progress);
-                await Lf.WriteAsync(client, _slot, progress);
-                if (cycle is not null)
+                var previous = await client.GetActiveSlotAsync();
+                if (previous != _slot) await client.SetActiveSlotAsync(_slot);
+                try
                 {
-                    await client.SetActiveSlotAsync(_slot);
-                    await client.SetLfCycleAsync(cycle);
+                    await Hf.WriteSnapshotAsync(hf, client, _slot);
+                    await Lf.WriteSnapshotAsync(lf, client, _slot);
+                    if (cycle is not null) await client.SetLfCycleAsync(cycle);
+                    if (writeEmulator && kind != EmulatorKind.None)
+                        await client.ApplyEmulatorSettingsAsync(new SlotEmulatorSettings(
+                            kind == EmulatorKind.Mfc
+                                ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
+                                    emulator.MfcDetection, emulator.MfcWriteMode, emulator.Prng, emulator.FieldOffReset, emulator.StaticNonce)
+                                : null,
+                            kind == EmulatorKind.Ul
+                                ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
+                                : null));
+                    if (hf.HasCard && (writeEnabled || hf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, enabled);
+                    if (lf.HasCard && (writeEnabled || lf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, enabled);
                 }
-                if (kind != EmulatorKind.None)
+                finally
                 {
-                    await client.SetActiveSlotAsync(_slot);
-                    await client.ApplyEmulatorSettingsAsync(new SlotEmulatorSettings(
-                        kind == EmulatorKind.Mfc
-                            ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
-                                emulator.MfcDetection, emulator.MfcWriteMode, emulator.Prng, emulator.FieldOffReset, emulator.StaticNonce)
-                            : null,
-                        kind == EmulatorKind.Ul
-                            ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
-                            : null));
+                    if (previous != _slot && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
                 }
-                if (Hf.HasCard) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, IsSlotEnabled);
-                if (Lf.HasCard) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, IsSlotEnabled);
                 await client.SaveSlotConfigAsync();
             });
-
-            UpdateSavedCollection(kind, emulator);
-            if (kind == EmulatorKind.Mfc && !emulator.MfcDetection) MfcCapture.Clear();
-            if (kind == EmulatorKind.Ul && !emulator.UlDetection) UlCapture.Clear();
-
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            // Acknowledge the values actually sent; edits made while awaiting I/O stay pending.
+            await OnUiAsync(() =>
             {
-                Hf.MarkSaved();
-                Lf.MarkSaved();
-                LfCards.MarkSaved();
-                _savedSlotEnabled = IsSlotEnabled;
-                _hadAnyCard = HasAnyCard;
-                if (cycle is not null && cycle.Extras.Length > 0 && _supportsCycleMode)
+                _autoSaveSuppression++;
+                try
                 {
-                    _savedCycleWhilePresent = cycle.Mode == LfCycleMode.WhilePresent;
-                    _savedCycleBursts = cycle.Bursts;
-                    _savedCycleGapSeconds = cycle.GapSteps / 10m;
+                    Hf.AcknowledgeWrite(hf);
+                    Lf.AcknowledgeWrite(lf);
+                    if (cycle is not null || lf.ReplacesCard) LfCards.AcknowledgeWrite(lfCards);
+                    _savedSlotEnabled = enabled;
+                    if (cycle is not null)
+                    {
+                        _shownCycle = cycle;
+                        _savedCycleWhilePresent = cycle.Mode == LfCycleMode.WhilePresent;
+                        _savedCycleBursts = cycle.Bursts;
+                        _savedCycleGapSeconds = cycle.GapSteps / 10m;
+                    }
+                    _savedEmulator = emulator;
+                    _savedKind = kind;
+                    UpdateSavedCollection(kind, emulator);
+                    if (kind == EmulatorKind.Mfc && !emulator.MfcDetection) MfcCapture.Clear();
+                    if (kind == EmulatorKind.Ul && !emulator.UlDetection) UlCapture.Clear();
+                    RaiseDirty();
                 }
-                _savedEmulator = emulator;
-                _savedKind = _fieldsKind = TypeKind;
-                RaiseDirty();
+                finally { _autoSaveSuppression--; }
             });
             _onChanged();
-            saved = true;
-        }, Strings.Slots_SlotSaved);
-        return saved;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_device.Client, _client))
+            {
+                WriteError = ex.Message;
+                ReportError(ex.Message);
+                if (ex is not (ArgumentException or FormatException)) ScheduleAutoSave(TimeSpan.FromSeconds(2));
+            }
+            return false;
+        }
+        finally
+        {
+            _applying = false;
+            _writeGate.Release();
+        }
     }
 
     /// <summary>Copies the card a frequency holds on the device into Saved cards.</summary>
     private Task SaveToLibraryAsync(SlotSideViewModel side) => RunAsync(async () =>
     {
-        var client = _device.Client;
-        if (client is null || side.SavedType == TagSpecificType.Undefined) return;
+        if (!await FlushAsync()) return;
+        var client = _client;
+        if (client is null || !ReferenceEquals(_device.Client, client) || side.SavedType == TagSpecificType.Undefined) return;
         var folder = _saveFolder?.Invoke();
         var info = side.IsHf
             ? new SlotInfo { Index = _slot, HfType = side.SavedType, HfNick = side.SavedNick, HfColor = side.SavedColor }
             : new SlotInfo { Index = _slot, LfType = side.SavedType, LfNick = side.SavedNick, LfColor = side.SavedColor };
-        var card = await client.WithSlotLockAsync(() => client.ReadCardFromSlotAsync(info, side.Sense));
-        card.Name = _library.FreeName(card.Name);
-        card.Folder = string.IsNullOrEmpty(folder) ? string.Empty : _library.FindFolder(folder) ?? string.Empty;
-
-        // A slot without a nick is matched to the card by the name the card got.
-        var nick = ChameleonClient.SlotNickFor(card);
-        if (nick != side.SavedNick)
+        CardSave card = null!;
+        var nick = side.SavedNick;
+        await client.WithSlotLockAsync(async () =>
         {
-            await client.SetSlotNickAsync(_slot, side.Sense, nick);
-            await client.SaveSlotConfigAsync();
-            _onChanged();
-        }
+            card = await client.ReadCardFromSlotAsync(info, side.Sense);
+            card.Name = _library.FreeName(card.Name);
+            card.Folder = string.IsNullOrEmpty(folder) ? string.Empty : _library.FindFolder(folder) ?? string.Empty;
+            nick = ChameleonClient.SlotNickFor(card);
+            if (nick != side.SavedNick)
+            {
+                await client.SetSlotNickAsync(_slot, side.Sense, nick);
+                await client.SaveSlotConfigAsync();
+            }
+        });
+        _onChanged();
         PostToUi(() =>
         {
             _library.Add(card);
@@ -662,13 +822,20 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         set
         {
             if (value is null || _pickerSide is not { } side) return;
-            // The list is still committing the selection: emptying it now would break that.
-            Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+            // Keep a chosen card in the transition queue even if its lazy library load finishes later.
+            var picked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pickerLoad = Task.WhenAll(_pickerLoad, picked.Task);
+            PostToUi(async () =>
             {
-                if (!ReferenceEquals(_pickerSide, side)) return;
-                ClosePicker();
-                var card = value.LoadedCard ?? (_library.IsReady ? await _library.GetCardAsync(value.Id) : null);
-                if (card is not null) PickSavedCard(side, card);
+                try
+                {
+                    if (_closed || !ReferenceEquals(_pickerSide, side)) return;
+                    ClosePicker();
+                    var card = value.LoadedCard ?? (_library.IsReady ? await _library.GetCardAsync(value.Id) : null);
+                    if (!_closed && card is not null) PickSavedCard(side, card);
+                }
+                catch (Exception ex) { WriteError = ex.Message; ReportError(ex.Message); }
+                finally { picked.TrySetResult(); }
             });
         }
     }

@@ -150,7 +150,7 @@ public sealed class MainViewModel : ViewModelBase
             _liveRefreshTimer.Stop();
             return;
         }
-        if (CurrentPage.HasActivity || Slots.HasActivity || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
+        if (CurrentPage.HasActivity || Slots.HasActivity || Slots.IsApplying || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
         _liveRefreshing = true;
         try
         {
@@ -515,10 +515,11 @@ public sealed class MainViewModel : ViewModelBase
         if (Dictionaries.AddCommand.CanExecute(null)) Dictionaries.AddCommand.Execute(null);
     }
 
-    private Task DisconnectAsync()
+    private async Task DisconnectAsync()
     {
         _connect.SuppressAutoConnect();
-        return _device.DisconnectAsync();
+        await Slots.FlushPendingAsync();
+        await _device.DisconnectAsync();
     }
 
     /// <summary>Drops the device connection as the app closes; a failure only gets logged.</summary>

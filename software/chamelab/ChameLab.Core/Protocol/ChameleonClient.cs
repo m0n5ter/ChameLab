@@ -66,21 +66,18 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             await conn.SendExpectAsync(Command.LfSetCycleMode, Status.Success, mode, ct: ct);
     }
 
-    private readonly SemaphoreSlim _slotLock = new(1, 1);
-
     /// <summary>
-    /// Runs <paramref name="work"/> alone among callers of this method. Commands act on the active
-    /// slot, so a sequence that switches it and then reads or writes must not have another switch
-    /// it midway. Not reentrant.
+    /// Runs a slot transaction exclusively on the connection, including against state reads and
+    /// console commands. Reentrant in the owning async flow; one connection gate avoids lock inversion.
     /// </summary>
     public Task WithSlotLockAsync(Func<Task> work, CancellationToken ct = default) =>
         WithSlotLockAsync(async () => { await work(); return true; }, ct);
 
     public async Task<T> WithSlotLockAsync<T>(Func<Task<T>> work, CancellationToken ct = default)
     {
-        await _slotLock.WaitAsync(ct);
-        try { return await work(); }
-        finally { _slotLock.Release(); }
+        T result = default!;
+        await conn.RunExclusiveAsync(async () => result = await work(), ct);
+        return result;
     }
 
     // ---- Device info ---------------------------------------------------
