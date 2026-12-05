@@ -492,8 +492,8 @@
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
     <value>BLE address</value>
   </data>
-  <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
-    <value>Behavior and controls. Save sends your changes to the device and keeps them after a reboot.</value>
+  <data name="Chameleon_DeviceSettingsDescription" xml:space="preserve">
+    <value>Modes, animation, buttons, timeouts</value>
   </data>
   <data name="Chameleon_BluetoothPairing" xml:space="preserve">
     <value>Bluetooth pairing</value>

@@ -489,8 +489,8 @@
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
     <value>Адрес BLE</value>
   </data>
-  <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
-    <value>Поведение и управление. «Сохранить» отправляет изменения на устройство, и они сохраняются после перезагрузки.</value>
+  <data name="Chameleon_DeviceSettingsDescription" xml:space="preserve">
+    <value>Режимы, анимация, кнопки, таймауты</value>
   </data>
   <data name="Chameleon_BluetoothPairing" xml:space="preserve">
     <value>Сопряжение по Bluetooth</value>

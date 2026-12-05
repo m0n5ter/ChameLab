@@ -9,6 +9,9 @@
              x:DataType="vm:ChameleonViewModel">
 
   <UserControl.Styles>
+    <Style Selector="Expander.card:not(:expanded) /template/ ToggleButton#headerButton">
+      <Setter Property="Padding" Value="14" />
+    </Style>
     <Style Selector="Viewbox.slotbadge">
       <Setter Property="Height" Value="46" />
     </Style>
@@ -45,22 +48,10 @@
     <Style Selector=":is(Control).setting.stacked > NumericUpDown.control, :is(Control).setting.stacked > TextBox.control">
       <Setter Property="Width" Value="116" />
     </Style>
-    <!-- The save bar sits under the scrolling page, lined up with its cards. -->
-    <Style Selector="Border.savebar.pagebar">
-      <Setter Property="MaxWidth" Value="980" />
-      <Setter Property="Margin" Value="28,0,28,24" />
-    </Style>
-    <Style Selector=".compact Border.savebar.pagebar">
-      <Setter Property="Margin" Value="14,0,14,8" />
-    </Style>
-    <Style Selector="Separator.row">
-      <Setter Property="Margin" Value="0,8" />
-      <Setter Property="Opacity" Value="0.6" />
-    </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="*,Auto" IsEnabled="{Binding !IsConfirmingDanger}">
-    <ScrollViewer Grid.Row="0">
+  <Grid IsEnabled="{Binding !IsConfirmingDanger}">
+    <ScrollViewer>
       <StackPanel Classes="page">
 
         <!-- Header -->
@@ -295,21 +286,33 @@
           </StackPanel>
         </Expander>
 
-        <!-- Device settings: edited here, sent to the device by the save bar. -->
-        <Expander Classes="card" HorizontalAlignment="Stretch" IsExpanded="False">
+        <!-- Device settings apply automatically after a short debounce. -->
+        <Expander Classes="card" HorizontalAlignment="Stretch" IsExpanded="False" IsEnabled="{Binding !IsBusy}">
           <Expander.Header>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <Border Classes="iconwell blue">
                 <PathIcon Data="{StaticResource Icon.settings}" />
               </Border>
-              <TextBlock Text="{x:Static loc:Strings.Chameleon_DeviceSettingsHeader}" Classes="h2" VerticalAlignment="Center" />
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_DeviceSettingsHeader}" Classes="h2" />
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_DeviceSettingsDescription}" Classes="caption" TextWrapping="Wrap" />
+              </StackPanel>
             </StackPanel>
           </Expander.Header>
           <StackPanel Spacing="14">
-            <StackPanel>
-              <StackPanel Spacing="12">
-                <TextBlock Text="{x:Static loc:Strings.Chameleon_OperatingModeHeader}" Classes="overline" />
-                <Border Classes="segmented compact" HorizontalAlignment="Left">
+            <StackPanel Spacing="16">
+              <c:SettingRow Classes="setting">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.scan}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_OperatingModeHeader}" FontWeight="SemiBold" />
+                <StackPanel>
+                  <TextBlock Classes="caption" IsVisible="{Binding !ReaderMode}"
+                             Text="{x:Static loc:Strings.Chameleon_TheDevicePresentsTheActiveSlot}" />
+                  <TextBlock Classes="caption" IsVisible="{Binding ReaderMode}"
+                             Text="{x:Static loc:Strings.Chameleon_TheDeviceScansExternalCardsAnd}" />
+                </StackPanel>
+                <Border Classes="segmented compact" VerticalAlignment="Center">
                   <UniformGrid Rows="1">
                     <RadioButton Classes="segment" GroupName="DeviceMode"
                                  IsChecked="{Binding ReaderMode, Converter={x:Static conv:InverseBoolConverter.Instance}}">
@@ -326,16 +329,9 @@
                     </RadioButton>
                   </UniformGrid>
                 </Border>
-                <TextBlock Classes="caption" IsVisible="{Binding !ReaderMode}"
-                           Text="{x:Static loc:Strings.Chameleon_TheDevicePresentsTheActiveSlot}" />
-                <TextBlock Classes="caption" IsVisible="{Binding ReaderMode}"
-                           Text="{x:Static loc:Strings.Chameleon_TheDeviceScansExternalCardsAnd}" />
-              </StackPanel>
-              <Separator Classes="row" />
-              <StackPanel Spacing="2" Margin="0,0,0,14">
-                <TextBlock Classes="caption hint" TextWrapping="Wrap"
-                           Text="{x:Static loc:Strings.Chameleon_BehaviorAndControlsSaveSendsYour}" />
-              </StackPanel>
+              </c:SettingRow>
+              <Separator Opacity="0.6" />
+
               <!-- LED animation -->
               <c:SettingRow Classes="setting">
                 <Border Classes="iconwell amber">
@@ -354,8 +350,6 @@
                 </ComboBox>
               </c:SettingRow>
 
-              <Separator Classes="row" />
-
               <!-- Sleep timeout -->
               <c:SettingRow Classes="setting">
                 <Border Classes="iconwell blue">
@@ -367,7 +361,7 @@
                                FormatString="0" Value="{Binding SleepTimeout}" />
               </c:SettingRow>
 
-              <Separator Classes="row" />
+              <Separator Opacity="0.6" />
 
               <!-- Button A -->
               <c:SettingRow Classes="setting">
@@ -385,8 +379,6 @@
                 </ComboBox>
               </c:SettingRow>
 
-              <Separator Classes="row" />
-
               <!-- Button A (long press) -->
               <c:SettingRow Classes="setting">
                 <Border Classes="iconwell green">
@@ -402,8 +394,6 @@
                   </ComboBox.ItemTemplate>
                 </ComboBox>
               </c:SettingRow>
-
-              <Separator Classes="row" />
 
               <!-- Button B -->
               <c:SettingRow Classes="setting">
@@ -421,8 +411,6 @@
                 </ComboBox>
               </c:SettingRow>
 
-              <Separator Classes="row" />
-
               <!-- Button B (long press) -->
               <c:SettingRow Classes="setting">
                 <Border Classes="iconwell green">
@@ -439,8 +427,6 @@
                 </ComboBox>
               </c:SettingRow>
 
-              <Separator Classes="row" IsVisible="{Binding SupportsLongPressThreshold}" />
-
               <!-- Long-press threshold -->
               <c:SettingRow Classes="setting" IsVisible="{Binding SupportsLongPressThreshold}">
                 <Border Classes="iconwell blue">
@@ -452,7 +438,7 @@
                                FormatString="0" Value="{Binding LongPressThreshold}" />
               </c:SettingRow>
 
-              <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
+              <Separator Opacity="0.6" IsVisible="{Binding SupportsLongPressThreshold}" />
 
               <!-- BLE pairing -->
               <c:SettingRow Classes="setting" IsVisible="{Binding SupportsBle}">
@@ -465,15 +451,18 @@
                               IsChecked="{Binding BlePairingEnabled}" />
               </c:SettingRow>
 
-              <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
-
               <!-- BLE PIN -->
               <c:SettingRow Classes="setting" IsVisible="{Binding SupportsBle}">
                 <Border Classes="iconwell blue">
                   <PathIcon Data="{StaticResource Icon.key}" />
                 </Border>
                 <TextBlock Text="{x:Static loc:Strings.Chameleon_PairingPIN}" FontWeight="SemiBold" />
-                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_6DigitsBlankKeepsTheCurrent}" />
+                <StackPanel>
+                  <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_6DigitsBlankKeepsTheCurrent}" />
+                  <TextBlock Classes="caption" Text="{Binding BlePinError}" TextWrapping="Wrap"
+                             IsVisible="{Binding BlePinError, Converter={x:Static ObjectConverters.IsNotNull}}"
+                             Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}" />
+                </StackPanel>
                 <TextBox Classes="control mono" MaxLength="6" Text="{Binding BlePin}"
                          PlaceholderText="••••••" ToolTip.Tip="{x:Static loc:Strings.Chameleon_TheDefaultPINIs123456}" />
               </c:SettingRow>
@@ -481,7 +470,7 @@
 
             <!-- Danger zone: rows laid out like settings, without icons (hidden placeholders). -->
             <Border Classes="card" BorderBrush="{actipro:ThemeResource ControlBackgroundBrushSoftDanger}">
-              <StackPanel>
+              <StackPanel Spacing="16">
                 <!-- Bonded BLE devices -->
                 <c:SettingRow ControlTargetWidth="220" ControlGroup="danger" IsVisible="{Binding SupportsBle}">
                   <Panel IsVisible="False" />
@@ -497,8 +486,6 @@
                   </Button>
                 </c:SettingRow>
 
-                <Separator Classes="row" IsVisible="{Binding SupportsBle}" />
-
                 <c:SettingRow ControlTargetWidth="220" ControlGroup="danger">
                   <Panel IsVisible="False" />
                   <TextBlock Text="{x:Static loc:Strings.Chameleon_ResetToDefaults}" FontWeight="SemiBold" />
@@ -512,8 +499,6 @@
                     </StackPanel>
                   </Button>
                 </c:SettingRow>
-
-                <Separator Classes="row" />
 
                 <!-- Factory reset (wipe) -->
                 <c:SettingRow ControlTargetWidth="220" ControlGroup="danger">
@@ -536,31 +521,5 @@
       </StackPanel>
     </ScrollViewer>
 
-    <!-- ===================== Save bar (stays in view) ===================== -->
-    <!-- Appears only once a device setting changed. -->
-    <Border Grid.Row="1" Classes="savebar pagebar" IsVisible="{Binding IsDirty}">
-      <StackPanel>
-        <DockPanel Classes="saveerror" IsVisible="{Binding SaveError, Converter={x:Static ObjectConverters.IsNotNull}}">
-          <PathIcon Data="{StaticResource Icon.error}" />
-          <TextBlock Text="{Binding SaveError}" />
-        </DockPanel>
-        <c:ActionBar>
-          <TextBlock Text="{x:Static loc:Strings.Common_UnsavedChanges}" VerticalAlignment="Center" FontWeight="SemiBold" />
-          <Button Classes="danger" Command="{Binding DiscardCommand}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.delete}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Discard}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Classes="accent" Command="{Binding SaveCommand}"
-                  ToolTip.Tip="{x:Static loc:Strings.Chameleon_SendTheseValuesToTheDevice}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.save}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </c:ActionBar>
-      </StackPanel>
-    </Border>
   </Grid>
 </UserControl>

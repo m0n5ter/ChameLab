@@ -1005,8 +1005,8 @@
   <data name="Chameleon_BatteryVolts" xml:space="preserve">
     <value>{0:F2} V</value>
   </data>
-  <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
-    <value>行为和控制。“保存”会将修改发送到设备，重启后仍然保留。</value>
+  <data name="Chameleon_DeviceSettingsDescription" xml:space="preserve">
+    <value>模式、动画、按钮、超时</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
     <value>BLE 地址</value>

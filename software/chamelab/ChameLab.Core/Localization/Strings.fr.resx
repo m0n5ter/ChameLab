@@ -1005,8 +1005,8 @@
   <data name="Chameleon_BatteryVolts" xml:space="preserve">
     <value>{0:F2} V</value>
   </data>
-  <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
-    <value>Comportement et commandes. « Enregistrer » envoie vos modifications à l'appareil et les conserve après un redémarrage.</value>
+  <data name="Chameleon_DeviceSettingsDescription" xml:space="preserve">
+    <value>Modes, animation, boutons, délais d'attente</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
     <value>Adresse BLE</value>

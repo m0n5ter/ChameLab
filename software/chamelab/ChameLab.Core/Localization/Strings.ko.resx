@@ -1005,8 +1005,8 @@
   <data name="Chameleon_BatteryVolts" xml:space="preserve">
     <value>{0:F2} V</value>
   </data>
-  <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
-    <value>동작 및 조작. ‘저장’을 누르면 변경 사항이 장치로 전송되어 재부팅 후에도 유지됩니다.</value>
+  <data name="Chameleon_DeviceSettingsDescription" xml:space="preserve">
+    <value>모드, 애니메이션, 버튼, 시간 제한</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
     <value>BLE 주소</value>

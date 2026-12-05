@@ -1005,8 +1005,8 @@
   <data name="Chameleon_BatteryVolts" xml:space="preserve">
     <value>{0:F2} V</value>
   </data>
-  <data name="Chameleon_BehaviorAndControlsSaveSendsYour" xml:space="preserve">
-    <value>Comportamento e comandi. Salva invia le modifiche al dispositivo, che le mantiene dopo un riavvio.</value>
+  <data name="Chameleon_DeviceSettingsDescription" xml:space="preserve">
+    <value>Modalità, animazione, pulsanti, timeout</value>
   </data>
   <data name="Chameleon_BleAddressHeader" xml:space="preserve">
     <value>Indirizzo BLE</value>

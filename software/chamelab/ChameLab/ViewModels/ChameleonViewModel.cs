@@ -31,6 +31,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private bool _suppressModeWrite;
     private Values _saved;
     private CancellationTokenSource? _batteryRetryCts;
+    private CancellationTokenSource? _settingsDebounce;
+    private readonly SemaphoreSlim _settingsGate = new(1, 1);
+    private ChameleonClient? _settingsClient;
+    private bool _loadingSettings;
+    private bool _settingsNeedRetry;
+    private bool? _pendingMode;
 
     public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware) : base(() => Strings.Nav_Chameleon, "dashboard")
     {
@@ -42,7 +48,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
         });
         Firmware = firmware;
         RefreshCommand = ReactiveCommand.CreateFromTask(OnActivatedAsync);
-        ToggleModeCommand = ReactiveCommand.CreateFromTask(ToggleModeAsync);
         PrevSlotCommand = ReactiveCommand.CreateFromTask(() => ChangeSlotAsync(-1));
         NextSlotCommand = ReactiveCommand.CreateFromTask(() => ChangeSlotAsync(+1));
         SelectSlotCommand = ReactiveCommand.CreateFromTask<SlotItemViewModel>(s => ActivateSlotAsync(s.Index));
@@ -52,8 +57,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
         ScanLfCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Lf, false));
         OpenHfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Hf, true));
         OpenLfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => RequestScanAsync(CardBand.Lf, true));
-        SaveCommand = ReactiveCommand.CreateFromTask(SaveAsync, this.WhenAnyValue(x => x.IsDirty));
-        DiscardCommand = ReactiveCommand.Create(Discard);
         AskResetCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.ResetSettings; });
         AskClearBondsCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.ClearBonds; });
         AskFactoryResetCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.FactoryReset; });
@@ -70,7 +73,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
         // Writing the mode on user toggles only, not when we load the current value.
         this.WhenAnyValue(x => x.ReaderMode)
             .Skip(1)
-            .Subscribe(ignored => { if (!_suppressModeWrite) { _ = ToggleModeAsync(); } });
+            .Subscribe(ignored =>
+            {
+                if (_suppressModeWrite) return;
+                _pendingMode = ReaderMode;
+                ScheduleSettingsSave();
+            });
 
         _saved = Current;
         PropertyChanged += (_, e) =>
@@ -78,7 +86,10 @@ public sealed class ChameleonViewModel : PageViewModelBase
             if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
                 or nameof(LongPressThreshold) or nameof(BlePairingEnabled) or nameof(BlePin))
-                RaiseDirty();
+            {
+                if (e.PropertyName == nameof(BlePin)) this.RaisePropertyChanged(nameof(BlePinError));
+                if (!_loadingSettings) ScheduleSettingsSave();
+            }
         };
 
         _device.StateChanged += s => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -89,10 +100,13 @@ public sealed class ChameleonViewModel : PageViewModelBase
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
             SupportsLongPressThreshold = false;
+            CancelSettingsDebounce();
+            _settingsClient = null;
+            _settingsNeedRetry = false;
+            _pendingMode = null;
             // Edits meant for that device are dropped; the next connection loads fresh values.
             BlePin = string.Empty;
             _saved = Current;
-            RaiseDirty();
         });
     }
 
@@ -139,9 +153,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         Battery = state.Battery;
         ActiveSlot = state.ActiveSlot;
-        _suppressModeWrite = true;
-        ReaderMode = state.Mode == DeviceMode.Reader;
-        _suppressModeWrite = false;
+        if (_pendingMode is null)
+        {
+            _suppressModeWrite = true;
+            ReaderMode = state.Mode == DeviceMode.Reader;
+            _suppressModeWrite = false;
+        }
     }
 
     internal void ApplyLiveSlots(IReadOnlyList<SlotInfo> slots)
@@ -202,7 +219,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
     }
 
     public ICommand RefreshCommand { get; }
-    public ICommand ToggleModeCommand { get; }
 
     public IReadOnlyList<AnimationMode> AnimationModes { get; } = new[]
     {
@@ -281,12 +297,15 @@ public sealed class ChameleonViewModel : PageViewModelBase
         set => this.RaiseAndSetIfChanged(ref field, value);
     } = string.Empty;
 
-    /// <summary>A device setting differs from what the device holds (drives the save bar).</summary>
-    public bool IsDirty => Current != _saved || !string.IsNullOrEmpty(BlePin);
+    private static bool IsValidPin(string? pin) => pin is { Length: 6 } && pin.All(char.IsAsciiDigit);
 
-    private void RaiseDirty() => this.RaisePropertyChanged(nameof(IsDirty));
+    public string? BlePinError => string.IsNullOrEmpty(BlePin) || IsValidPin(BlePin)
+        ? null : Strings.Chameleon_PinLength;
 
-    // The editable device settings, as loaded or last saved; a typed PIN counts as a change on its own.
+    private bool HasPendingSettings => _settingsNeedRetry || Current != _saved
+        || (SupportsBle && IsValidPin(BlePin)) || _pendingMode is not null;
+
+    // Settings as loaded or last persisted; a complete PIN is saved independently.
     private readonly record struct Values(
         AnimationMode AnimationMode, int SleepTimeout,
         ButtonPressFunction ButtonAShort, ButtonPressFunction ButtonBShort,
@@ -296,8 +315,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private Values Current => new(AnimationMode, SleepTimeout, ButtonAShort, ButtonBShort,
         ButtonALong, ButtonBLong, LongPressThreshold, BlePairingEnabled);
 
-    public ICommand SaveCommand { get; }
-    public ICommand DiscardCommand { get; }
     public ICommand AskResetCommand { get; }
     public ICommand AskClearBondsCommand { get; }
     public ICommand AskFactoryResetCommand { get; }
@@ -353,7 +370,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _ => "delete",
     };
 
-    /// <summary>Reads the device afresh; unsaved setting edits survive leaving and coming back.</summary>
+    /// <summary>Reads the device afresh without overwriting settings waiting to be applied.</summary>
     public override Task OnActivatedAsync() => RunAsync(async () =>
     {
         CancelBatteryRetry();
@@ -387,13 +404,17 @@ public sealed class ChameleonViewModel : PageViewModelBase
             foreach (var slot in slots) Slots.Add(new SlotItemViewModel(slot, _cards));
             _activeSlot = 0;
             ActiveSlot = active;
-            _suppressModeWrite = true;
-            ReaderMode = info.Mode == DeviceMode.Reader;
-            _suppressModeWrite = false;
+            if (_pendingMode is null)
+            {
+                _suppressModeWrite = true;
+                ReaderMode = info.Mode == DeviceMode.Reader;
+                _suppressModeWrite = false;
+            }
             if (_device.LiveState is { } state) ApplyLiveState(state);
         });
 
-        if (!IsDirty) await LoadSettingsAsync(client);
+        if (!ReferenceEquals(_settingsClient, client) || !HasPendingSettings) await LoadSettingsAsync(client);
+        if (HasPendingSettings) ScheduleSettingsSave();
 
         // Older firmware only measures battery on a 5 s timer (or takes a single unsettled sample at boot),
         // so re-read quietly in the background until settled.
@@ -401,11 +422,13 @@ public sealed class ChameleonViewModel : PageViewModelBase
             ScheduleBatteryRetry(client, settleOnly: bat.Millivolts > 0);
     });
 
-    public override Task OnDeactivatedAsync()
+    public override async Task OnDeactivatedAsync()
     {
         CancelBatteryRetry();
         PendingDanger = ChameleonDangerAction.None;
-        return base.OnDeactivatedAsync();
+        CancelSettingsDebounce();
+        await WriteSettingsAsync(CancellationToken.None);
+        await base.OnDeactivatedAsync();
     }
 
     private void CancelBatteryRetry()
@@ -453,16 +476,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
         catch { /* disconnected, canceled, or unsupported */ }
     }
 
-    private Task ToggleModeAsync() => RunAsync(async () =>
-    {
-        var client = _device.Client;
-        if (client is null) return;
-        var target = ReaderMode ? DeviceMode.Reader : DeviceMode.Tag;
-        await client.SetDeviceModeAsync(target);
-        Notify(string.Format(Strings.Chameleon_SwitchedMode, target));
-    });
-
     private async Task LoadSettingsAsync(ChameleonClient client)
+    {
+        await _settingsGate.WaitAsync();
+        try { await ReadSettingsAsync(client); }
+        finally { _settingsGate.Release(); }
+    }
+
+    private async Task ReadSettingsAsync(ChameleonClient client)
     {
         var anim = await client.GetAnimationModeAsync();
         var sleep = await client.GetSleepTimeoutAsync();
@@ -481,70 +502,116 @@ public sealed class ChameleonViewModel : PageViewModelBase
         try { blePairing = await client.GetBlePairingEnableAsync(); hasBle = true; }
         catch { /* lite / older firmware has no BLE */ }
 
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
         {
-            AnimationMode = anim;
-            SleepTimeout = sleep;
-            ButtonAShort = a;
-            ButtonBShort = b;
-            ButtonALong = aLong;
-            ButtonBLong = bLong;
-            LongPressThreshold = threshold;
-            SupportsLongPressThreshold = hasThreshold;
-            BlePairingEnabled = blePairing;
-            SupportsBle = hasBle;
-            BlePin = string.Empty;
-            _saved = Current;
-            RaiseDirty();
+            if (!ReferenceEquals(_device.Client, client)) return;
+            _loadingSettings = true;
+            try
+            {
+                AnimationMode = anim;
+                SleepTimeout = sleep;
+                ButtonAShort = a;
+                ButtonBShort = b;
+                ButtonALong = aLong;
+                ButtonBLong = bLong;
+                LongPressThreshold = threshold;
+                SupportsLongPressThreshold = hasThreshold;
+                BlePairingEnabled = blePairing;
+                SupportsBle = hasBle;
+                BlePin = string.Empty;
+                _saved = Current;
+                _settingsNeedRetry = false;
+                _settingsClient = client;
+            }
+            finally { _loadingSettings = false; }
         });
     }
 
-    // Sends the values and persists them in one go, so they survive a reboot.
-    private Task SaveAsync() => RunSaveAsync(async () =>
+    private void CancelSettingsDebounce()
     {
-        var client = _device.Client;
-        if (client is null) return;
-        var values = Current;
-        var pin = BlePin ?? string.Empty;
-        if (pin.Length > 0 && (pin.Length != 6 || !pin.All(char.IsDigit)))
-            throw new FormatException(Strings.Chameleon_PinLength);
+        var previous = Interlocked.Exchange(ref _settingsDebounce, null);
+        previous?.Cancel();
+        previous?.Dispose();
+    }
 
-        await client.SetAnimationModeAsync(values.AnimationMode);
-        await client.SetSleepTimeoutAsync(values.SleepTimeout);
-        await client.SetButtonConfigAsync(ButtonType.A, false, values.ButtonAShort);
-        await client.SetButtonConfigAsync(ButtonType.B, false, values.ButtonBShort);
-        await client.SetButtonConfigAsync(ButtonType.A, true, values.ButtonALong);
-        await client.SetButtonConfigAsync(ButtonType.B, true, values.ButtonBLong);
-        if (SupportsLongPressThreshold)
-            try { await client.SetLongPressThresholdAsync(values.LongPressThreshold); } catch { }
-        if (SupportsBle)
+    private void ScheduleSettingsSave(TimeSpan? delay = null)
+    {
+        CancelSettingsDebounce();
+        if (_loadingSettings || _settingsClient is null || !ReferenceEquals(_device.Client, _settingsClient)
+            || !HasPendingSettings) return;
+        var cts = new CancellationTokenSource();
+        _settingsDebounce = cts;
+        _ = DebounceSettingsAsync(delay ?? TimeSpan.FromMilliseconds(500), cts.Token);
+    }
+
+    private async Task DebounceSettingsAsync(TimeSpan delay, CancellationToken ct)
+    {
+        try
         {
-            await client.SetBlePairingEnableAsync(values.BlePairingEnabled);
-            if (pin.Length > 0) await client.SetBlePairingKeyAsync(pin);
+            await Task.Delay(delay, ct);
+            await WriteSettingsAsync(ct);
         }
-        await client.SaveSettingsAsync();
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
 
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            _saved = values;
-            if (BlePin == pin) BlePin = string.Empty;
-            RaiseDirty();
-        });
-    });
-
-    /// <summary>Puts every field back to what the device holds.</summary>
-    private void Discard()
+    // Keep the snapshot immutable during I/O; later edits get their own debounced transaction.
+    private async Task WriteSettingsAsync(CancellationToken ct)
     {
-        ClearSaveError();
-        AnimationMode = _saved.AnimationMode;
-        SleepTimeout = _saved.SleepTimeout;
-        ButtonAShort = _saved.ButtonAShort;
-        ButtonBShort = _saved.ButtonBShort;
-        ButtonALong = _saved.ButtonALong;
-        ButtonBLong = _saved.ButtonBLong;
-        LongPressThreshold = _saved.LongPressThreshold;
-        BlePairingEnabled = _saved.BlePairingEnabled;
-        BlePin = string.Empty;
+        await _settingsGate.WaitAsync(ct);
+        var client = _settingsClient;
+        try
+        {
+            if (client is null || client.Connection.IsClosed || !ReferenceEquals(_device.Client, client)
+                || !HasPendingSettings) return;
+            var values = Current;
+            var saved = _saved;
+            var pin = SupportsBle && IsValidPin(BlePin) ? BlePin : string.Empty;
+            var mode = _pendingMode;
+            var hasThreshold = SupportsLongPressThreshold;
+            var hasBle = SupportsBle;
+            var retry = _settingsNeedRetry;
+            _settingsNeedRetry = true;
+            ClearError();
+            await client.Connection.RunExclusiveAsync(async () =>
+            {
+                if (mode is { } reader) await client.SetDeviceModeAsync(reader ? DeviceMode.Reader : DeviceMode.Tag);
+                if (retry || values.AnimationMode != saved.AnimationMode) await client.SetAnimationModeAsync(values.AnimationMode);
+                if (retry || values.SleepTimeout != saved.SleepTimeout) await client.SetSleepTimeoutAsync(values.SleepTimeout);
+                if (retry || values.ButtonAShort != saved.ButtonAShort) await client.SetButtonConfigAsync(ButtonType.A, false, values.ButtonAShort);
+                if (retry || values.ButtonBShort != saved.ButtonBShort) await client.SetButtonConfigAsync(ButtonType.B, false, values.ButtonBShort);
+                if (retry || values.ButtonALong != saved.ButtonALong) await client.SetButtonConfigAsync(ButtonType.A, true, values.ButtonALong);
+                if (retry || values.ButtonBLong != saved.ButtonBLong) await client.SetButtonConfigAsync(ButtonType.B, true, values.ButtonBLong);
+                if (hasThreshold && (retry || values.LongPressThreshold != saved.LongPressThreshold))
+                    await client.SetLongPressThresholdAsync(values.LongPressThreshold);
+                if (hasBle && (retry || values.BlePairingEnabled != saved.BlePairingEnabled))
+                    await client.SetBlePairingEnableAsync(values.BlePairingEnabled);
+                if (pin.Length > 0) await client.SetBlePairingKeyAsync(pin);
+                if (retry || values != saved || pin.Length > 0) await client.SaveSettingsAsync();
+            });
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!ReferenceEquals(_settingsClient, client) || !ReferenceEquals(_device.Client, client)) return;
+                _saved = values;
+                _settingsNeedRetry = false;
+                if (_pendingMode == mode) _pendingMode = null;
+                _loadingSettings = true;
+                try { if (pin.Length > 0 && BlePin == pin) BlePin = string.Empty; }
+                finally { _loadingSettings = false; }
+                // A user can return a field to its old saved value while this write is in flight.
+                // That edit may have canceled its debounce, but now differs from the snapshot just sent.
+                if (HasPendingSettings) ScheduleSettingsSave();
+            });
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_device.Client, client))
+            {
+                DiagnosticLog.Record("Device settings auto-save failed", ex);
+                ReportError(ex.Message);
+                if (ex is not (ArgumentException or FormatException)) ScheduleSettingsSave(TimeSpan.FromSeconds(2));
+            }
+        }
+        finally { _settingsGate.Release(); }
     }
 
     private Task ConfirmDangerAsync()
@@ -564,8 +631,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         var client = _device.Client;
         if (client is null) return;
-        await client.ResetSettingsAsync();
-        await LoadSettingsAsync(client);
+        CancelSettingsDebounce();
+        await _settingsGate.WaitAsync();
+        try
+        {
+            await client.ResetSettingsAsync();
+            await ReadSettingsAsync(client);
+        }
+        finally { _settingsGate.Release(); }
     }, Strings.Chameleon_SettingsReset);
 
     private Task ClearBondsAsync() => RunAsync(async () =>
@@ -579,8 +652,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         var client = _device.Client;
         if (client is null) return;
-        await client.WipeFdsAsync();
-        // The device drops the link after a factory reset.
-        await _device.DisconnectAsync();
+        CancelSettingsDebounce();
+        await _settingsGate.WaitAsync();
+        try
+        {
+            await client.WipeFdsAsync();
+            // The device drops the link after a factory reset.
+            await _device.DisconnectAsync();
+        }
+        finally { _settingsGate.Release(); }
     }, Strings.Chameleon_FactoryResetDone);
 }
