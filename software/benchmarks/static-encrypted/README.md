@@ -5,7 +5,7 @@ The solver was optimized again on 2026-11-10. See the current
 describes the previous version. Current recovery uses up to eight workers;
 the runner now counts allocations across all threads.
 
-Run with the .NET 10 SDK (no card or native compiler required):
+Run with the .NET 11 SDK (no card or native compiler required):
 
 ```powershell
 dotnet run --project software/chamelab/ChameLab.Tools -c Release -- benchmark static-encrypted 7 2

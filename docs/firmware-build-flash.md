@@ -7,7 +7,7 @@ This is the shortest path to build uncommitted firmware changes and flash a conn
 - **Docker** (uses `ghcr.io/rfidresearchgroup/chameleonultra-fw-builder:main`, which bundles `arm-none-eabi-gcc` and `nrfutil nrf5sdk-tools`).
 - **One of** for flashing over USB:
   - **ChameLab Desktop** (no external flashing tools needed), or
-  - **`.NET 10+ SDK`** (uses `ChameLab.Core` + `ChameLab.Serial` directly over USB), or
+  - **`.NET 11+ SDK`** (uses `ChameLab.Core` + `ChameLab.Serial` directly over USB), or
   - **`nrfutil`** (`nrfutil install device`).
 
 ## 1. Build the DFU application package (fast incremental)
@@ -69,9 +69,9 @@ The app switches the device into DFU mode, flashes the package via Nordic Secure
 
 > **Note:** `firmware/flash-dfu-app.sh` is Linux-only (`lsusb` + `nrfutil`) and references a legacy `enter_dfu.py` path (the script is at `firmware/tools/enter_dfu.py`). Prefer Option A, Option B, or Option C.
 
-### Option C: Headless CLI without `nrfutil` (.NET 10+ SDK)
+### Option C: Headless CLI without `nrfutil` (.NET 11+ SDK)
 
-`ChameLab.Core` and `ChameLab.Serial` include a pure-C# Nordic Secure DFU USB flasher (`FirmwareUpdateService` + `SerialDfuLocator`). With the .NET 10+ SDK you can run a small file-based C# script outside the repo (or in a temp directory) referencing `software/chamelab/ChameLab.Serial/ChameLab.Serial.csproj`:
+`ChameLab.Core` and `ChameLab.Serial` include a pure-C# Nordic Secure DFU USB flasher (`FirmwareUpdateService` + `SerialDfuLocator`). With the .NET 11+ SDK you can run a small file-based C# script outside the repo (or in a temp directory) referencing `software/chamelab/ChameLab.Serial/ChameLab.Serial.csproj`:
 
 ```csharp
 #:project <path-to-repo>/software/chamelab/ChameLab.Serial/ChameLab.Serial.csproj
