@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware v2.4.41-cl: button cloning works with empty HF/LF sides, discovers the LF protocol or HF UID emulator type, enables the copied side, saves it as "Cloned", and starts emulation even from reader mode. HF copies enable MIFARE nonce / Ultralight-NTAG password capture automatically.
+ - Firmware v2.4.40-cl: add opt-in USB/BLE events for battery, mode, active slot, and slot changes, with RAM revision counters for button cloning and reader/host writes.
+ - ChameLab: update connected-device status and slot contents from live events, preserve unsaved editor changes, recover missed events, and avoid switching slots during background capture polling. Add `hw state` diagnostics.
  - Firmware v2.4.39-cl: fix button UID copying while preserving the configured slot types: allow long presses when the short press is disabled, support PAC/IDTECK/Pyramid slots, use the copied HF UID instead of the old MIFARE block 0, save HF changes immediately (including shadow mode), restore LF playback after reader mode, and show one combined HF/LF result. Name copied cards "Cloned".
 
 ## [v1.13.70][2026-12-05] · firmware v2.4.38-cl

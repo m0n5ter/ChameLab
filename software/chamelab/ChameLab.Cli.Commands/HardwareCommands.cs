@@ -19,6 +19,13 @@ public sealed partial class CliSession
             if (a.Flag("reader") || a.Flag("emulator")) await Client.SetDeviceModeAsync(a.Flag("reader") ? DeviceMode.Reader : DeviceMode.Tag, ct);
             Print("Device Mode: " + await Client.GetDeviceModeAsync(ct));
         });
+        Add("hw state", async (_, ct) =>
+        {
+            var state = await Client.GetDeviceStateAsync(ct: ct);
+            Print($"Active slot: {state.ActiveSlot}; mode: {state.Mode}; field: {state.FieldActive}");
+            Print($"Battery: {state.Battery.Millivolts} mV, {state.Battery.Percent}% ({state.Battery.ConditionText})");
+            Print("Slot revisions: " + string.Join(", ", state.SlotRevisions ?? []));
+        });
         Add("hw battery", async (_, ct) =>
         {
             var b = await Client.GetBatteryInfoAsync(ct);

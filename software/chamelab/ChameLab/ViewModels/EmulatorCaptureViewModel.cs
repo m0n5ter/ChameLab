@@ -68,7 +68,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
 
     public Task RefreshAsync() => RefreshAsync(CancellationToken.None);
 
-    internal async Task RefreshAsync(CancellationToken ct)
+    internal async Task RefreshAsync(CancellationToken ct, bool activate = true)
     {
         if (IsRefreshing || IsBusy) return;
         IsRefreshing = true;
@@ -76,7 +76,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
         try
         {
             await using var wakeLock = await AppServices.WakeLock.AcquireAsync();
-            await ReadCollectionAsync(ct);
+            await ReadCollectionAsync(ct, activate);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
@@ -87,14 +87,16 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
         finally { IsRefreshing = false; }
     }
 
-    private async Task ReadCollectionAsync(CancellationToken ct)
+    private async Task ReadCollectionAsync(CancellationToken ct, bool activate)
     {
         ct.ThrowIfCancellationRequested();
         var version = _collectionVersion;
         var client = _client() ?? throw new InvalidOperationException(Strings.Common_ConnectFirst);
         var captured = await client.WithSlotLockAsync(async () =>
         {
-            await client.SetActiveSlotAsync(_slot, ct);
+            if (activate) await client.SetActiveSlotAsync(_slot, ct);
+            else if (await client.GetActiveSlotAsync(ct) != _slot)
+                return (Count: -1, Passwords: (IReadOnlyList<byte[]>?)null, Nonces: (IReadOnlyList<DetectionLog>?)null);
             if (IsMifare)
             {
                 var count = await client.GetMf1DetectionCountAsync(ct);
@@ -106,7 +108,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
                 Nonces: (IReadOnlyList<DetectionLog>?)null);
         }, ct);
         ct.ThrowIfCancellationRequested();
-        if (version != _collectionVersion) return;
+        if (version != _collectionVersion || captured.Count < 0) return;
         SetCount(captured.Count);
         if (captured.Passwords is { } values)
         {

@@ -398,7 +398,13 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public bool UlDetection { get => _ulDetection; set => SetField(ref _ulDetection, value, nameof(UlDetection)); }
     public EmulatorWriteMode UlWriteMode { get => _ulWriteMode; set => SetField(ref _ulWriteMode, value, nameof(UlWriteMode)); }
 
-    public override Task OnActivatedAsync() => RunAsync(async () =>
+    public override Task OnActivatedAsync() => LoadAsync(activate: true);
+
+    /// <summary>Background refresh must never reactivate a slot changed with the device buttons.</summary>
+    internal bool LiveLoaded { get; private set; }
+    internal Task LoadLiveAsync() => LoadAsync(activate: false);
+
+    private Task LoadAsync(bool activate) => RunAsync(async () =>
     {
         var client = _device.Client;
         if (client is null) return;
@@ -410,23 +416,30 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         };
         await client.WithSlotLockAsync(async () =>
         {
-            await client.SetActiveSlotAsync(_slot);
-            await LoadCardAsync(client, Hf);
-            await LoadCardAsync(client, Lf);
-            var capabilities = await client.GetCapabilitiesAsync();
-            var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
-            var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
-                ? await client.GetLfCycleAsync() : new LfCardCycle([]);
-            PostToUi(() =>
+            async Task ReadAsync()
             {
-                SetLfCapabilities(capabilities);
-                // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
-                if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle);
-            });
-            await LoadEmulatorAsync(client);
+                if (activate) await client.SetActiveSlotAsync(_slot);
+                else if (await client.GetActiveSlotAsync() != _slot || _device.LiveState?.FieldActive == true) return;
+                await LoadCardAsync(client, Hf);
+                await LoadCardAsync(client, Lf);
+                var capabilities = await client.GetCapabilitiesAsync();
+                var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
+                var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
+                    ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+                PostToUi(() =>
+                {
+                    SetLfCapabilities(capabilities);
+                    // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
+                    if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle);
+                });
+                await LoadEmulatorAsync(client);
+                if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
+            }
+            if (activate) await ReadAsync();
+            else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
         });
         // Refresh acquires the slot lock itself; run it after loading the slot has released it.
-        if (capture is not null) await capture.RefreshAsync();
+        if (activate && capture is not null) await capture.RefreshAsync();
     });
 
     private void LoadCycle(LfCardCycle cycle)

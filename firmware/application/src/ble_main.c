@@ -1,3 +1,4 @@
+#include "device_state.h"
 #include "ble_hci.h"
 #include "ble_advdata.h"
 #include "ble_advertising.h"
@@ -239,6 +240,12 @@ void nus_data_response(uint8_t *p_data, uint16_t length) {
     } while (count != length && g_is_ble_connected);
 }
 
+// Events fit in one notification and retry from the main loop under backpressure.
+bool nus_try_event(uint8_t *data, uint16_t length) {
+    if (!g_is_ble_connected || length > m_ble_nus_max_data_len) return false;
+    return ble_nus_data_send(&m_nus, data, &length, m_conn_handle) == NRF_SUCCESS;
+}
+
 bool is_nus_working(void) {
     return g_is_ble_connected;
 }
@@ -460,6 +467,7 @@ static void ble_evt_handler(ble_evt_t const *p_ble_evt, void *p_context) {
             break;
 
         case BLE_GAP_EVT_DISCONNECTED:
+            device_state_disconnect();
             NRF_LOG_INFO("Disconnected");
             // LED indication will be changed when advertising starts.
             m_conn_handle = BLE_CONN_HANDLE_INVALID;

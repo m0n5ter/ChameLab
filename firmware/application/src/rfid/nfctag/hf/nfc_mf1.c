@@ -1,3 +1,4 @@
+#include "device_state.h"
 #include <stdlib.h>
 
 #include "nfc_mf1.h"
@@ -744,6 +745,7 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                     if (nfc_tag_14a_checks_crc(p_data, NFC_TAG_MF1_FRAME_SIZE)) {
                         // The data verification passes, we need to put the data sent in RAM
                         memcpy(m_tag_information->memory[CurrentAddress], p_data, NFC_TAG_MF1_DATA_SIZE);
+                        device_state_active_changed();
                         // Restore the Gen1A special state machine for waiting operation status
                         m_gen1a_state = GEN1A_STATE_UNLOCKED_RW_WAIT;
                         // Reply to read head ACK, complete the writing operation
@@ -1108,6 +1110,7 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             } else {
                                 // Write the block address specified by the global buffer back in the instruction parameter
                                 memcpy(m_tag_information->memory[CurrentAddress], m_data_block_buffer, MEM_BYTES_PER_BLOCK);
+                                device_state_active_changed();
                                 status = ACK_VALUE;
                             }
                             if (status == ACK_VALUE) {
@@ -1290,6 +1293,7 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             }
                         }
                         memcpy(m_tag_information->memory[CurrentAddress], p_data, NFC_TAG_MF1_DATA_SIZE);
+                        device_state_active_changed();
                         status = ACK_VALUE;
                     }
                 } else {

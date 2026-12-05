@@ -20,6 +20,7 @@ void ble_usb_cdc_set_open(bool open);
 void delete_bonds_all(void);
 void nus_data_response(uint8_t *p_data, uint16_t length);
 bool is_nus_working(void);
+bool nus_try_event(uint8_t *data, uint16_t length);
 void set_ble_connect_key(uint8_t *key);
 
 void register_lf_adc_callback(lf_adc_callback_t cb);

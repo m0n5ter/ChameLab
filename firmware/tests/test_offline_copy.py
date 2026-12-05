@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from contextlib import nullcontext
 from test_mifare_recovery import function
 
 
@@ -19,8 +20,10 @@ def main():
         "static void timer_button_event_handle(",
         "static void offline_copy_set_nick(", "static bool btn_fn_copy_lf(",
         "static void btn_fn_copy_ic_uid("])
-    with tempfile.TemporaryDirectory(prefix="chamelab-offline-copy-") as directory:
+    emit = sys.argv[sys.argv.index("--emit-dir") + 1] if "--emit-dir" in sys.argv else None
+    with nullcontext(emit) if emit else tempfile.TemporaryDirectory(prefix="chamelab-offline-copy-") as directory:
         temp = Path(directory)
+        temp.mkdir(parents=True, exist_ok=True)
         generated = temp / "offline_copy_under_test.c"
         generated.write_text(handlers, encoding="utf-8")
         binary = temp / "test-offline-copy"
@@ -28,6 +31,7 @@ def main():
                  f"-I{temp}", f"-I{src}", f"-I{src / 'rfid/nfctag'}",
                  str(firmware / "tests/test_offline_copy.c"), "-o", str(binary)]
         subprocess.run(build, check=True)
+        if "--build-only" in sys.argv: return
         subprocess.run([str(binary)], check=True)
         if "--check-regression" in sys.argv:
             # Reintroduce the old unconditional restart while PWM0 belongs to the reader.

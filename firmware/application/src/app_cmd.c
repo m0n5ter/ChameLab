@@ -1,3 +1,4 @@
+#include "device_state.h"
 #include "fds_util.h"
 #include "bsp_time.h"
 #include "bsp_delay.h"
@@ -169,6 +170,14 @@ static data_frame_tx_t *cmd_processor_set_animation_mode(uint16_t cmd, uint16_t 
 static data_frame_tx_t *cmd_processor_get_animation_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     uint8_t animation_mode = settings_get_animation_config();
     return data_frame_make(cmd, STATUS_SUCCESS, 1, &animation_mode);
+}
+
+static data_frame_tx_t *cmd_processor_device_state(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length > 1 || (length == 1 && data[0] > 1)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    if (length == 1) device_state_subscribe(data[0] != 0);
+    uint8_t snapshot[DEVICE_STATE_SIZE];
+    device_state_snapshot(snapshot);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(snapshot), snapshot);
 }
 
 static data_frame_tx_t *cmd_processor_get_battery_info(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -3759,6 +3768,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_DELETE_SLOT_TAG_NICK,         NULL,                        cmd_processor_delete_slot_tag_nick,          NULL                   },
     {    DATA_CMD_GET_ENABLED_SLOTS,            NULL,                        cmd_processor_get_enabled_slots,             NULL                   },
     {    DATA_CMD_DELETE_SLOT_SENSE_TYPE,       NULL,                        cmd_processor_delete_slot_sense_type,        NULL                   },
+    {    DATA_CMD_DEVICE_STATE,                 NULL,                        cmd_processor_device_state,                 NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO,             NULL,                        cmd_processor_get_battery_info,              NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO_EX,          NULL,                        cmd_processor_get_battery_info_ex,           NULL                   },
     {    DATA_CMD_GET_BUTTON_PRESS_CONFIG,      NULL,                        cmd_processor_get_button_press_config,       NULL                   },
@@ -3962,6 +3972,55 @@ static void auto_response_data(data_frame_tx_t *resp) {
 
 /**@brief Function to process data frame(cmd)
  */
+static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t *data) {
+    switch (cmd) {
+        case DATA_CMD_SET_SLOT_TAG_TYPE:
+        case DATA_CMD_SET_SLOT_DATA_DEFAULT:
+        case DATA_CMD_SET_SLOT_ENABLE:
+        case DATA_CMD_SET_SLOT_TAG_NICK:
+        case DATA_CMD_DELETE_SLOT_TAG_NICK:
+        case DATA_CMD_DELETE_SLOT_SENSE_TYPE:
+        case DATA_CMD_SET_SLOT_COLOR:
+            if (length > 0) device_state_slot_changed(data[0]);
+            break;
+        case DATA_CMD_MF1_WRITE_EMU_BLOCK_DATA:
+        case DATA_CMD_HF14A_SET_ANTI_COLL_DATA:
+        case DATA_CMD_MF1_SET_DETECTION_ENABLE:
+        case DATA_CMD_MF1_SET_GEN1A_MODE:
+        case DATA_CMD_MF1_SET_GEN2_MODE:
+        case DATA_CMD_MF1_SET_BLOCK_ANTI_COLL_MODE:
+        case DATA_CMD_MF1_SET_WRITE_MODE:
+        case DATA_CMD_MF0_NTAG_SET_UID_MAGIC_MODE:
+        case DATA_CMD_MF0_NTAG_WRITE_EMU_PAGE_DATA:
+        case DATA_CMD_MF0_NTAG_SET_VERSION_DATA:
+        case DATA_CMD_MF0_NTAG_SET_SIGNATURE_DATA:
+        case DATA_CMD_MF0_NTAG_SET_COUNTER_DATA:
+        case DATA_CMD_MF0_NTAG_RESET_AUTH_CNT:
+        case DATA_CMD_MF0_NTAG_SET_WRITE_MODE:
+        case DATA_CMD_MF0_NTAG_SET_DETECTION_ENABLE:
+        case DATA_CMD_MF1_SET_FIELD_OFF_DO_RESET:
+        case DATA_CMD_MF1_SET_PRNG_TYPE:
+        case DATA_CMD_SEOS_WRITE_EMU_DATA:
+        case DATA_CMD_SEOS_WRITE_EMU_KEYS:
+        case DATA_CMD_HF14A_4_SET_ANTI_COLL:
+        case DATA_CMD_HF14A_4_STATIC_RESP:
+        case DATA_CMD_EM410X_SET_EMU_ID:
+        case DATA_CMD_LF_SET_CYCLE:
+        case DATA_CMD_LF_SET_CYCLE_MODE:
+        case DATA_CMD_HIDPROX_SET_EMU_ID:
+        case DATA_CMD_VIKING_SET_EMU_ID:
+        case DATA_CMD_PAC_SET_EMU_ID:
+        case DATA_CMD_IOPROX_SET_EMU_ID:
+        case DATA_CMD_JABLOTRON_SET_EMU_ID:
+        case DATA_CMD_IDTECK_SET_EMU_ID:
+        case DATA_CMD_PYRAMID_SET_EMU_ID:
+            device_state_active_changed();
+            break;
+        default:
+            break;
+    }
+}
+
 void on_data_frame_received(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     data_frame_tx_t *response = NULL;
     bool is_cmd_support = false;
@@ -3991,6 +4050,9 @@ void on_data_frame_received(uint16_t cmd, uint16_t status, uint16_t length, uint
     if (is_cmd_support) {
         // check and response
         if (response != NULL) {
+            if (response->length >= 10 && response->buffer[4] == (STATUS_SUCCESS >> 8) && response->buffer[5] == (STATUS_SUCCESS & 0xff)) {
+                device_state_command_changed(cmd, length, data);
+            }
             auto_response_data(response);
         }
     } else {

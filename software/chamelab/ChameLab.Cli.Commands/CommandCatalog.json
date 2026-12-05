@@ -1228,6 +1228,15 @@
     "scopedSlot": false
   },
   {
+    "name": "hw state",
+    "description": "Read live state and slot change counters (firmware v2.4.40-cl+)",
+    "options": [],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw battery",
     "description": "Get battery information, voltage and level",
     "options": [],
@@ -1266,6 +1275,7 @@
           "ENTER_BOOTLOADER",
           "GET_ACTIVE_SLOT",
           "GET_ALL_SLOT_COLORS",
+          "DEVICE_STATE",
           "GET_ALL_SLOT_NICKS",
           "GET_ANIMATION_MODE",
           "GET_APP_VERSION",

@@ -51,6 +51,9 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
     /// <summary>Raised (on a background thread) when the link drops unexpectedly.</summary>
     public event Action<Exception?>? Disconnected;
 
+    /// <summary>State replies and unsolicited notifications, in wire order; handlers must not block the reader.</summary>
+    public event Action<ChameleonFrame>? DeviceStateChanged;
+
     public async Task OpenAsync(CancellationToken ct = default)
     {
         await transport.ConnectAsync(ct);
@@ -68,6 +71,13 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
                 if (n <= 0) continue;
                 foreach (var frame in _parser.Push(buffer.AsMemory(0, n)))
                 {
+                    if (frame.Command is Command.DeviceState or Command.DeviceStateChanged && frame.Status == Status.Success)
+                        DeviceStateChanged?.Invoke(frame);
+                    // A dedicated event id must never complete a pending RPC, even if a caller sent that id.
+                    if (frame.Command == Command.DeviceStateChanged)
+                    {
+                        continue;
+                    }
                     if (_pending.TryRemove(frame.Command, out var tcs))
                         tcs.TrySetResult(frame);
                 }
@@ -156,6 +166,29 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
                 _exclusiveEnded = null;
                 _sharedDrained = null;
             }
+            ended.TrySetResult();
+        }
+    }
+
+    /// <summary>Low-priority housekeeping runs only when no command or exclusive operation is in progress.</summary>
+    public async Task<bool> TryRunWhenIdleAsync(Func<Task> work)
+    {
+        TaskCompletionSource ended;
+        lock (_exclusiveSync)
+        {
+            if (_exclusiveEnded is not null || _sharedInFlight != 0) return false;
+            ended = _exclusiveEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        try
+        {
+            ExclusiveOwner.Value = this;
+            await work();
+            return true;
+        }
+        finally
+        {
+            ExclusiveOwner.Value = null;
+            lock (_exclusiveSync) _exclusiveEnded = null;
             ended.TrySetResult();
         }
     }

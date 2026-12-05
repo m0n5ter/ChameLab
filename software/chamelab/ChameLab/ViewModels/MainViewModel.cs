@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using ChameLab.Services;
 using ChameLab.Services.Sqlite;
+using ChameLab.Models;
+using ChameLab.Protocol;
+using Avalonia.Threading;
 using ReactiveUI;
 using ChameLab.Localization;
 
@@ -16,6 +19,10 @@ public sealed class MainViewModel : ViewModelBase
     private readonly ConnectViewModel _connect;
     private PageViewModelBase _currentPage;
     private DateTime _exitHintShownAt;
+    private readonly DispatcherTimer _liveRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private byte _liveSlotsDirty;
+    private byte _liveEditorDirty;
+    private bool _liveRefreshing;
 
     /// <summary>How long a second Back press still counts as confirming the exit.</summary>
     private static readonly TimeSpan ExitConfirmWindow = TimeSpan.FromSeconds(2);
@@ -34,6 +41,28 @@ public sealed class MainViewModel : ViewModelBase
         Tools = new ToolsViewModel(device, dictionaries, cards);
         AppUpdate = new AppUpdateViewModel();
         Settings = new SettingsViewModel(cards, dictionaries, AppUpdate);
+
+        _liveRefreshTimer.Tick += async (_, _) => await RefreshLiveDeviceAsync();
+        device.DeviceChanged += state =>
+        {
+            var source = device.Client;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(device.Client, source) || device.LiveState is null) return;
+                Chameleon.ApplyLiveState(state);
+                Slots.ApplyLiveState(state);
+                _liveSlotsDirty |= state.ChangedSlots;
+                _liveEditorDirty |= state.ChangedSlots;
+                if (Slots.Editor is { } editor && editor.SlotIndex != state.ActiveSlot) _liveEditorDirty = 255;
+                _liveRefreshTimer.Start();
+            });
+        };
+        device.StateChanged += state => Dispatcher.UIThread.Post(() =>
+        {
+            if (state == ConnectionState.Connected) return;
+            _liveRefreshTimer.Stop();
+            _liveSlotsDirty = _liveEditorDirty = 0;
+        });
 
         // Chameleon takes the place of Connect once a device is attached.
         _connectedPages = new PageViewModelBase[] { Chameleon, Slots, Cards, Dictionaries, Tools, Settings };
@@ -112,6 +141,54 @@ public sealed class MainViewModel : ViewModelBase
         AppLinks.Subscribe(link => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = OpenLinkAsync(link)));
     }
 
+    private async Task RefreshLiveDeviceAsync()
+    {
+        if (_liveRefreshing) return;
+        var client = _device.Client;
+        if (client is null || _device.LiveState is not { } state)
+        {
+            _liveRefreshTimer.Stop();
+            return;
+        }
+        if (CurrentPage.HasActivity || Slots.HasActivity || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
+        _liveRefreshing = true;
+        try
+        {
+            if (_liveSlotsDirty != 0)
+            {
+                var dirty = _liveSlotsDirty;
+                _liveSlotsDirty = 0;
+                try
+                {
+                    var slots = await client.WithSlotLockAsync(async () =>
+                    {
+                        var all = await client.GetAllSlotsAsync();
+                        await client.ReadLfCyclesAsync(all);
+                        return all;
+                    });
+                    if (!ReferenceEquals(_device.Client, client)) return;
+                    Chameleon.ApplyLiveSlots(slots);
+                    Slots.ApplyLiveSlots(slots);
+                }
+                catch { _liveSlotsDirty |= dirty; throw; }
+            }
+            if (ReferenceEquals(CurrentPage, Slots) && !state.FieldActive && _liveEditorDirty != 0)
+            {
+                var dirty = _liveEditorDirty;
+                _liveEditorDirty = 0;
+                if (!await Slots.RefreshLiveEditorAsync(dirty)) _liveEditorDirty |= dirty;
+            }
+            if (_liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
+                _liveRefreshTimer.Stop();
+        }
+        catch (Exception ex)
+        {
+            // Keep invalidations for retry without disrupting the current page with background errors.
+            DiagnosticLog.Record("Live device refresh failed", ex);
+        }
+        finally { _liveRefreshing = false; }
+    }
+
     private async Task OpenLinkAsync(string link)
     {
         if (!ChameLab.Models.CardQr.TryParse(link, out _)) return;
@@ -146,6 +223,7 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (!ReferenceEquals(_currentPage, value)) DiagnosticLog.Record($"Page: {value.Icon}");
             this.RaiseAndSetIfChanged(ref _currentPage, value);
+            if (_device.LiveState is not null) _liveRefreshTimer.Start();
             RaiseNavSelectionProperties();
             UpdateWatching();
         }

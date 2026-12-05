@@ -20,6 +20,14 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 {
     public ChameleonConnection Connection => conn;
 
+    /// <summary>Read state, optionally enabling/disabling unsolicited events for this transport session.</summary>
+    public async Task<DeviceState> GetDeviceStateAsync(bool? subscribe = null, CancellationToken ct = default)
+    {
+        var frame = await conn.SendExpectAsync(Command.DeviceState, Status.Success,
+            subscribe is { } enabled ? [(byte)(enabled ? 1 : 0)] : null, ct: ct);
+        return DeviceState.Decode(frame.Data);
+    }
+
     public async Task<LfCardCycle> GetLfCycleAsync(CancellationToken ct = default)
     {
         var frame = await conn.SendExpectAsync(Command.LfGetCycle, Status.Success, ct: ct);

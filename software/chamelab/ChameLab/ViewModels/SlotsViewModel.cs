@@ -87,6 +87,61 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     public ObservableCollection<SlotItemViewModel> Slots { get; } = new();
 
+    internal void ApplyLiveState(DeviceState state)
+    {
+        foreach (var slot in Slots) slot.IsActive = slot.Index == state.ActiveSlot;
+        RaiseListState();
+    }
+
+    internal void ApplyLiveSlots(System.Collections.Generic.IReadOnlyList<SlotInfo> slots)
+    {
+        if (Slots.Count == slots.Count)
+        {
+            for (var i = 0; i < slots.Count; i++) Slots[i].Update(slots[i]);
+        }
+        else
+        {
+            Slots.Clear();
+            foreach (var slot in slots) Slots.Add(new SlotItemViewModel(slot, _cards));
+        }
+        if (_device.LiveState is { } state) ApplyLiveState(state);
+        RaiseListState();
+    }
+
+    internal async Task<bool> RefreshLiveEditorAsync(byte changedSlots)
+    {
+        var client = _device.Client;
+        var state = _device.LiveState;
+        if (client is null || state is null || state.FieldActive || IsBusy || IsAsking || _loadingEditor is not null) return false;
+        var previous = _editor;
+        if (previous is null) return true;
+        if (previous.IsDirty || previous.HasActivity) return false;
+        if (previous.SlotIndex == state.ActiveSlot && (changedSlots & (1 << (state.ActiveSlot - 1))) == 0) return true;
+        var slot = Slots.FirstOrDefault(s => s.Index == state.ActiveSlot);
+        if (slot is null) return false;
+        var editor = new SlotEditorViewModel(_device, _cards, slot.Info, OnSlotChanged, OpenCard, _dictionaries,
+            Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder);
+        _loadingEditor = editor;
+        _captureTimer?.Stop();
+        try
+        {
+            await editor.LoadLiveAsync();
+            if (!ReferenceEquals(_device.Client, client) || !ReferenceEquals(_editor, previous)
+                || previous.IsDirty || previous.HasActivity || IsBusy || IsAsking
+                || _device.LiveState is not { FieldActive: false } fresh
+                || fresh.ActiveSlot != slot.Index || !editor.LiveLoaded || editor.Error is not null) return false;
+            _selected = slot;
+            this.RaisePropertyChanged(nameof(Selected));
+            Editor = editor;
+            return true;
+        }
+        finally
+        {
+            if (ReferenceEquals(_loadingEditor, editor)) _loadingEditor = null;
+            ScheduleCaptureRefresh();
+        }
+    }
+
     public bool IsConnected
     {
         get => _isConnected;
@@ -256,7 +311,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         if (capture?.RefreshCommand.CanExecute(null) != true) return;
         using var poll = new CancellationTokenSource();
         _capturePoll = poll;
-        try { await capture.RefreshAsync(poll.Token); }
+        try { await capture.RefreshAsync(poll.Token, activate: false); }
         finally { _capturePoll = null; }
     }
 
@@ -307,7 +362,12 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 }
                 if (_editor?.IsDirty == true) return;
             }
-            if (reopen && _selected is { } open) OpenEditor(open);
+            if (reopen && _editor?.IsDirty != true && _device.LiveState is { } live)
+            {
+                _selected = Slots.FirstOrDefault(s => s.Index == live.ActiveSlot);
+                this.RaisePropertyChanged(nameof(Selected));
+            }
+            if (reopen && _editor?.IsDirty != true && _selected is { } open) OpenEditor(open);
             else
             {
                 if (_editor is { } openEditor)

@@ -56,6 +56,8 @@
 // commands never collide with them.
 #define DATA_CMD_SET_SLOT_COLOR                 (1900)
 #define DATA_CMD_GET_ALL_SLOT_COLORS            (1901)
+#define DATA_CMD_DEVICE_STATE                   (1902)
+#define DATA_EVENT_DEVICE_STATE                 (1903)
 
 //
 // ******************************************************************

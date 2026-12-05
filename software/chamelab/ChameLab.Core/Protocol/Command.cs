@@ -54,6 +54,8 @@ public enum Command : ushort
     // ChameLab-specific, numbered away from upstream's commands
     SetSlotColor = 1900,
     GetAllSlotColors = 1901,
+    DeviceState = 1902,
+    DeviceStateChanged = 1903,
 
     Hf14aScan = 2000,
     Mf1DetectSupport = 2001,

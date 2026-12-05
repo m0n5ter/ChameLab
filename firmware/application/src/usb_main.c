@@ -1,3 +1,4 @@
+#include "device_state.h"
 #include "usb_main.h"
 
 #include <string.h>
@@ -79,6 +80,7 @@ static void usb_tx_kick(void) {
 }
 
 static void usb_port_set_open(bool open) {
+    device_state_disconnect();
     g_usb_port_opened = open;
     ble_usb_cdc_set_open(open);
 }
@@ -218,6 +220,13 @@ void usb_cdc_write(const void *p_buf, uint16_t length) {
     m_tx_head = (m_tx_head + length) % USB_TX_QUEUE_SIZE;
     m_tx_used += length;
     usb_tx_kick();
+}
+
+// Reserve room for a maximum command reply; events must never crowd it out.
+bool usb_cdc_try_event(const void *buffer, uint16_t length) {
+    if (!is_usb_working() || USB_TX_QUEUE_SIZE - m_tx_used < (size_t)length + 4106) return false;
+    usb_cdc_write(buffer, length);
+    return true;
 }
 
 // override fputc to printf to cdc serial

@@ -59,6 +59,7 @@ static unsigned lf_scans, hf_scans, restarts, saves, successes, errors;
 static tag_specific_type_t detected_type;
 
 static uint8_t tag_emulation_get_slot(void) { return 0; }
+static void device_state_slot_changed(uint8_t slot) { assert(slot == 0); }
 static uint8_t get_device_mode(void) { return mode; }
 static void tag_emulation_get_specific_types_by_slot(uint8_t slot, tag_slot_specific_type_t *out) {
     assert(slot == 0);
@@ -102,6 +103,21 @@ static uint8_t scan_lf(uint8_t *out, bool em410x) {
         out[1] = detected_type;
     }
     return card_present ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND;
+}
+static uint16_t lf_tag_id_size(tag_specific_type_t type);
+static uint8_t scan_lf_auto(uint8_t *out, uint16_t *length) {
+    assert(reader_owns_pwm && !sensing);
+    lf_scans++;
+    *length = 0;
+    if (!card_present) return STATUS_LF_TAG_NO_FOUND;
+    out[0] = detected_type >> 8;
+    out[1] = detected_type;
+    *length = 2 + lf_tag_id_size(detected_type);
+    memset(out + 2, 0x42, *length - 2);
+    return STATUS_LF_TAG_OK;
+}
+static void tag_emulation_slot_set_enable(uint8_t slot, tag_sense_type_t sense, bool enabled) {
+    assert(slot == 0 && sense == TAG_SENSE_LF && enabled);
 }
 static uint8_t scan_em410x(uint8_t *out) { return scan_lf(out, true); }
 static uint8_t scan_viking(uint8_t *out) { return scan_lf(out, false); }
@@ -192,16 +208,17 @@ static void check_copy(bool start_in_reader, bool present, bool hf, tag_specific
 
     btn_fn_copy_ic_uid();
 
-    assert(mode == (start_in_reader ? DEVICE_MODE_READER : DEVICE_MODE_TAG));
-    assert(reader_owns_pwm == start_in_reader && sensing == !start_in_reader);
-    assert(restarts == (start_in_reader ? 0U : 1U));
+    bool copied_lf = present;
+    bool emulating = copied_lf || hf || !start_in_reader;
+    assert(mode == (emulating ? DEVICE_MODE_TAG : DEVICE_MODE_READER));
+    assert(reader_owns_pwm == !emulating && sensing == emulating);
+    assert(restarts == (emulating ? 1U : 0U));
     assert(hf_scans == 1);
-    assert(lf_scans == (lf_type == TAG_TYPE_UNDEFINED ? 0U : 1U));
-    bool copied_lf = present && lf_type != TAG_TYPE_UNDEFINED;
+    assert(lf_scans == 1);
     assert(saves == (copied_lf || hf ? 1U : 0U));
     assert(successes == saves && errors == (saves ? 0U : 1U));
     bool em410x = lf_type == TAG_TYPE_EM410X || lf_type == TAG_TYPE_EM410X_ELECTRA;
-    assert(types.tag_lf == (copied_lf && em410x ? detected : lf_type));
+    assert(types.tag_lf == (copied_lf && (em410x || lf_type == TAG_TYPE_UNDEFINED) ? detected : lf_type));
     if (copied_lf) {
         uint16_t size = lf_tag_id_size(types.tag_lf);
         assert(card_data[0] == 0x42 && card_data[size - 1] == 0x42);
@@ -233,6 +250,11 @@ int main(void) {
             }
         }
     }
-    printf("Offline copying preserves slot types, radio ownership and the original mode (%u cases).\n", cases);
+    for (size_t i = 1; i < sizeof(lf_types) / sizeof(lf_types[0]); i++) {
+        check_copy(false, true, false, TAG_TYPE_UNDEFINED, lf_types[i]);
+        check_copy(true, true, false, TAG_TYPE_UNDEFINED, lf_types[i]);
+        cases += 2;
+    }
+    printf("Offline copying initializes empty LF sides, preserves populated types and starts emulation (%u cases).\n", cases);
     return 0;
 }

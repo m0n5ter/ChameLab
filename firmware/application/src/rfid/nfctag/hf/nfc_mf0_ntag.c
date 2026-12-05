@@ -1,3 +1,4 @@
+#include "device_state.h"
 #include <stdlib.h>
 
 #include "nfc_mf0_ntag.h"
@@ -660,6 +661,7 @@ static void handle_any_read(uint8_t block_num, uint8_t block_cnt, uint8_t block_
                     ctr[0] = (uint8_t)(counter >> 16);
                     ctr[1] = (uint8_t)(counter >> 8);
                     ctr[2] = (uint8_t)(counter);
+                    device_state_active_changed();
                 }
                 break;
             }
@@ -913,6 +915,7 @@ static int handle_write_command(uint8_t block_num, uint8_t *p_data) {
     if (m_tag_information->config.mode_uid_magic) {
         // anything can be written in this mode
         memcpy(m_tag_information->memory[block_num], p_data, NFC_TAG_MF0_NTAG_DATA_SIZE);
+        device_state_active_changed();
         return ACK_VALUE;
     }
 
@@ -943,6 +946,7 @@ static int handle_write_command(uint8_t block_num, uint8_t *p_data) {
             break;
     }
 
+    device_state_active_changed();
     return ACK_VALUE;
 }
 
@@ -992,6 +996,7 @@ static void handle_incr_cnt_command(uint8_t block_num, uint8_t *p_data) {
         return;
     }
 
+    device_state_active_changed();
     uint8_t *cnt_data = m_tag_information->memory[ctr_page_off + block_num];
     uint32_t incr_value = ((uint32_t)p_data[0] << 16) | ((uint32_t)p_data[1] << 8) | ((uint32_t)p_data[2]);
     uint32_t cnt = ((uint32_t)cnt_data[0] << 16) | ((uint32_t)cnt_data[1] << 8) | ((uint32_t)cnt_data[2]);
@@ -1042,11 +1047,13 @@ static void handle_pwd_auth_command(uint8_t *p_data) {
         if (auth_lim) {
             cnt_data[MF0_NTAG_AUTHLIM_OFF_IN_CTR] &= ~MF0_NTAG_AUTHLIM_MASK_IN_CTR;
             cnt_data[MF0_NTAG_AUTHLIM_OFF_IN_CTR] |= (auth_cnt + 1) & MF0_NTAG_AUTHLIM_MASK_IN_CTR;
+            device_state_active_changed();
         }
         nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
         return;
     }
 
+    if (auth_cnt != 0) device_state_active_changed();
     // reset authentication attempts counter and authenticate user
     cnt_data[MF0_NTAG_AUTHLIM_OFF_IN_CTR] &= ~MF0_NTAG_AUTHLIM_MASK_IN_CTR;
     m_tag_authenticated = true; // TODO: this should be possible to reset somehow
@@ -1318,7 +1325,10 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     uint8_t default_p1[] = { 0xFA, 0x5C, 0x64, 0x80 };
     uint8_t default_p2[] = { 0x42, 0x48, 0x0F, 0xE0 };
 
-    if (!is_ntag()) {
+    // Factory initialization can run before this type is loaded into the active emulator.
+    bool ntag = tag_type == TAG_TYPE_NTAG_210 || tag_type == TAG_TYPE_NTAG_212
+                || tag_type == TAG_TYPE_NTAG_213 || tag_type == TAG_TYPE_NTAG_215 || tag_type == TAG_TYPE_NTAG_216;
+    if (!ntag) {
         default_p2[2] = 0;
         default_p2[3] = 0;
     }

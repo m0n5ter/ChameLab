@@ -20,6 +20,12 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
 {
     private readonly IReadOnlyList<ITransportScanner> _scanners = scanners.ToList();
     private ChameleonConnection? _conn;
+    private CancellationTokenSource? _stateMonitor;
+    private uint[]? _slotRevisions;
+    private readonly object _liveSync = new();
+
+    public DeviceState? LiveState { get; private set; }
+    public event Action<DeviceState>? DeviceChanged;
 
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
     public ChameleonClient? Client { get; private set; }
@@ -90,15 +96,70 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
             Client = client;
             DeviceInfo = info;
             Candidate = candidate;
+            conn.DeviceStateChanged += frame =>
+            {
+                try { PublishDeviceState(client, DeviceState.Decode(frame.Data)); }
+                catch (FormatException) { /* An unknown event payload must not break the RPC reader. */ }
+            };
+            if ((await client.GetCapabilitiesAsync(ct)).Contains((ushort)Command.DeviceState))
+            {
+                await client.GetDeviceStateAsync(subscribe: true, ct);
+                _stateMonitor = new CancellationTokenSource();
+                _ = MonitorDeviceStateAsync(client, _stateMonitor.Token);
+            }
             SetState(ConnectionState.Connected);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[Device] Connecting to {candidate.Id} failed: {ex}");
-            await transport.DisposeAsync();
-            SetState(ConnectionState.Disconnected);
+            if (ReferenceEquals(_conn?.Transport, transport)) await DisconnectAsync();
+            else
+            {
+                await transport.DisposeAsync();
+                SetState(ConnectionState.Disconnected);
+            }
             throw;
         }
+    }
+
+    private void PublishDeviceState(ChameleonClient client, DeviceState state)
+    {
+        lock (_liveSync)
+        {
+            if (!ReferenceEquals(Client, client)) return;
+            var changed = state.ChangedSlots;
+            if (state.SlotRevisions is { } revisions)
+            {
+                for (var i = 0; i < 8; i++)
+                    if (_slotRevisions is null || _slotRevisions[i] != revisions[i]) changed |= (byte)(1 << i);
+                _slotRevisions = revisions;
+            }
+            state = state with { ChangedSlots = changed };
+            var previous = LiveState;
+            LiveState = state;
+            if (changed == 0 && previous is not null && previous.ActiveSlot == state.ActiveSlot
+                && previous.Mode == state.Mode && previous.FieldActive == state.FieldActive && previous.Battery == state.Battery) return;
+            // Subscribers only enqueue UI work. Keep publication ordered with incoming events and resync replies.
+            DeviceChanged?.Invoke(state);
+        }
+    }
+
+    private async Task MonitorDeviceStateAsync(ChameleonClient client, CancellationToken ct)
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct);
+                try { await client.Connection.TryRunWhenIdleAsync(async () => await client.GetDeviceStateAsync(ct: ct)); }
+                catch (Exception ex) when (!ct.IsCancellationRequested && !client.Connection.IsClosed)
+                {
+                    Console.WriteLine($"[Device] State resync failed, will retry: {ex.Message}");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) { Console.WriteLine($"[Device] State resync stopped: {ex.Message}"); }
     }
 
     private async Task HandleDropAsync(ChameleonConnection conn)
@@ -112,10 +173,18 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
 
     public async Task DisconnectAsync()
     {
+        var monitor = Interlocked.Exchange(ref _stateMonitor, null);
+        monitor?.Cancel();
+        monitor?.Dispose();
         var conn = _conn;
         _conn = null;
         Client = null;
         DeviceInfo = null;
+        lock (_liveSync)
+        {
+            LiveState = null;
+            _slotRevisions = null;
+        }
         if (conn is not null)
             await conn.DisposeAsync();
         SetState(ConnectionState.Disconnected);

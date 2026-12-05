@@ -135,6 +135,27 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
     public SlotItemViewModel? ActiveItem => Slots.FirstOrDefault(s => s.Index == ActiveSlot);
 
+    internal void ApplyLiveState(DeviceState state)
+    {
+        Battery = state.Battery;
+        ActiveSlot = state.ActiveSlot;
+        _suppressModeWrite = true;
+        ReaderMode = state.Mode == DeviceMode.Reader;
+        _suppressModeWrite = false;
+    }
+
+    internal void ApplyLiveSlots(IReadOnlyList<SlotInfo> slots)
+    {
+        if (Slots.Count != slots.Count)
+        {
+            Slots.Clear();
+            foreach (var slot in slots) Slots.Add(new SlotItemViewModel(slot, _cards));
+        }
+        else
+            for (var i = 0; i < slots.Count; i++) Slots[i].Update(slots[i]);
+        if (_device.LiveState is { } state) ActiveSlot = state.ActiveSlot;
+    }
+
     public string ActiveHeader => ActiveItem?.Header ?? "–";
 
     public ICommand PrevSlotCommand { get; }
@@ -369,6 +390,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             _suppressModeWrite = true;
             ReaderMode = info.Mode == DeviceMode.Reader;
             _suppressModeWrite = false;
+            if (_device.LiveState is { } state) ApplyLiveState(state);
         });
 
         if (!IsDirty) await LoadSettingsAsync(client);
