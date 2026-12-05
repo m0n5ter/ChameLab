@@ -27,6 +27,8 @@ public class ActionRow : Panel
         AvaloniaProperty.Register<ActionRow, bool>(nameof(Wrap));
     public static readonly StyledProperty<bool> KeepPrimaryLabelProperty =
         AvaloniaProperty.Register<ActionRow, bool>(nameof(KeepPrimaryLabel));
+    public static readonly StyledProperty<bool> RightAlignButtonsProperty =
+        AvaloniaProperty.Register<ActionRow, bool>(nameof(RightAlignButtons));
 
     /// <summary>Higher keeps its label longer when the row runs out of room.</summary>
     public static readonly AttachedProperty<int> PriorityProperty =
@@ -42,6 +44,7 @@ public class ActionRow : Panel
     static ActionRow()
     {
         AffectsMeasure<ActionRow>(SpacingProperty, WrapProperty, KeepPrimaryLabelProperty);
+        AffectsArrange<ActionRow>(RightAlignButtonsProperty);
         PriorityProperty.Changed.AddClassHandler<Control>((c, _) => (c.GetVisualParent() as ActionRow)?.InvalidateMeasure());
     }
 
@@ -56,6 +59,10 @@ public class ActionRow : Panel
     /// <summary>Before hiding the highest-priority button's label, let it use the remaining
     /// width with an ellipsis while the other actions stay as icons.</summary>
     public bool KeepPrimaryLabel { get => GetValue(KeepPrimaryLabelProperty); set => SetValue(KeepPrimaryLabelProperty, value); }
+
+    /// <summary>On a single row, leave leading status controls at the left and push the
+    /// buttons to the right, without changing their collapse priorities.</summary>
+    public bool RightAlignButtons { get => GetValue(RightAlignButtonsProperty); set => SetValue(RightAlignButtonsProperty, value); }
 
     public static int GetPriority(Control control) => control.GetValue(PriorityProperty);
     public static void SetPriority(Control control, int value) => control.SetValue(PriorityProperty, value);
@@ -319,9 +326,18 @@ public class ActionRow : Panel
             return finalSize;
         }
         // Stretched buttons take the row's height, so icon-only ones match their labeled neighbors.
+        var visible = Visible();
+        var spare = RightAlignButtons
+            ? Math.Max(0, finalSize.Width - visible.Sum(c => c.DesiredSize.Width) - Math.Max(0, visible.Count - 1) * _gap)
+            : 0;
         var x = 0.0;
-        foreach (var child in Visible())
+        foreach (var child in visible)
         {
+            if (child is Button)
+            {
+                x += spare;
+                spare = 0;
+            }
             var size = child.DesiredSize;
             var height = child.VerticalAlignment == VerticalAlignment.Stretch ? finalSize.Height : size.Height;
             child.Arrange(new Rect(x, (finalSize.Height - height) / 2, size.Width, height));

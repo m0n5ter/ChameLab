@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: place slot card status icons inside card tiles, remove the tile edit shortcut, and right-align action buttons. Use a comparison icon for changed data. Choose keeps its label longest; Add uses the accent style.
  - ChameLab: prefer Android's system document save picker to prevent Xiaomi file managers from returning files without write access when exporting sniffs, dumps, and other files.
  - ChameLab: slightly brighten the blue HF and amber LF scan button backgrounds on the Chameleon and Add card pages.
  - ChameLab: identify slot cards by full dump hash, then UID/type/sector-key hash, then UID/type. Show match status and offer editing, saving a copy, updating the saved card, and comparing the slot dump without saving it. Slot actions use short labels, collapse by priority, and keep the primary label with an ellipsis when space is limited.
