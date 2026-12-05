@@ -9,6 +9,13 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.13.71][2026-12-05] · firmware v2.4.42-cl
+### Summary
+ - ChameLab: **Slot cards and live updates** - identify saved cards, compare slot dumps, and apply slot edits automatically without leaving the editor
+ - ChameLab: **Phone navigation and exports** - return through visited screens with Back and save files through Android's system document picker
+ - Firmware v2.4.42-cl: **Offline copying and device events** - fix button cloning into empty slots, restore LF emulation, and report live battery, mode, and slot changes
+
+### Details
  - ChameLab: remember visited pages for Back navigation on phones. Closing an HF/LF scan opened from Chameleon returns to Chameleon; slot editors, slot cards, and comparisons also return to the screen that opened them, preserving unsaved-change prompts.
  - ChameLab: place slot card status icons inside card tiles, remove the tile edit shortcut, and right-align action buttons. Use a comparison icon for changed data. Choose keeps its label longest; Add uses the accent style.
  - ChameLab: prefer Android's system document save picker to prevent Xiaomi file managers from returning files without write access when exporting sniffs, dumps, and other files.
