@@ -10,6 +10,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 ## [unreleased][unreleased]
 
  - ChameLab: prefer Android's system document save picker to prevent Xiaomi file managers from returning files without write access when exporting sniffs, dumps, and other files.
+ - ChameLab: slightly brighten the blue HF and amber LF scan button backgrounds on the Chameleon and Add card pages.
  - ChameLab: identify slot cards by full dump hash, then UID/type/sector-key hash, then UID/type. Show match status and offer editing, saving a copy, updating the saved card, and comparing the slot dump without saving it. Slot actions use short labels, collapse by priority, and keep the primary label with an ellipsis when space is limited.
  - ChameLab: replace typographic dashes with ASCII hyphens across UI translations, CLI messages, website text, documentation, and source comments.
  - ChameLab: slot edits apply automatically after a 300 ms debounce, without Save/Discard controls or a leave confirmation. Immutable write snapshots preserve edits made during transfers, navigation flushes pending updates, and slot transactions serialize with device-state reads and console commands. Background saves and live refreshes keep the editor in place without flashing the activity bar or disabling its fields.

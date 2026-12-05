@@ -1462,10 +1462,10 @@
       <Setter Property="CornerRadius" Value="10" />
     </Style>
     <Style Selector="Border.scan-source.hf">
-      <Setter Property="Background" Value="{DynamicResource BrandBlueFaintBrush}" />
+      <Setter Property="Background" Value="#1E3DA9FC" />
     </Style>
     <Style Selector="Border.scan-source.lf">
-      <Setter Property="Background" Value="{DynamicResource BrandAmberFaintBrush}" />
+      <Setter Property="Background" Value="#1EF6A623" />
     </Style>
     <Style Selector="Border.scan-clip">
       <Setter Property="Margin" Value="1" />
