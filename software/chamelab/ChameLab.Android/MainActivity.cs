@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Android.App;
+using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
@@ -54,6 +55,53 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnResume();
         WatchSurface();
+    }
+
+    public override void StartActivityForResult(Intent? intent, int requestCode)
+    {
+        base.StartActivityForResult(PrepareSavePicker(intent), requestCode);
+    }
+
+    private Intent? PrepareSavePicker(Intent? intent)
+    {
+        var picker = intent;
+        if (intent?.Action == Intent.ActionChooser)
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(33))
+                picker = intent.GetParcelableExtra(Intent.ExtraIntent, Java.Lang.Class.FromType(typeof(Intent))) as Intent;
+            else
+            {
+#pragma warning disable CA1422 // The typed overload is only available from Android 13.
+                picker = intent.GetParcelableExtra(Intent.ExtraIntent) as Intent;
+#pragma warning restore CA1422
+            }
+        }
+        if (picker?.Action != Intent.ActionCreateDocument) return intent;
+
+        // Some OEM file managers handle Avalonia's chooser but return a FileProvider URI
+        // with only read access. Use the system DocumentsUI save activity when available.
+        // Keep Avalonia's request code and result handling, including cancellation.
+        picker.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
+        var handlers = PackageManager?.QueryIntentActivities(picker, PackageInfoFlags.MatchDefaultOnly);
+        if (handlers is not null)
+            foreach (var handler in handlers)
+            {
+                var activity = handler.ActivityInfo;
+                if (activity?.PackageName is not ("com.android.documentsui" or "com.google.android.documentsui")
+                    || activity.Name is null || !activity.Exported || !activity.Enabled
+                    || activity.ApplicationInfo is not { } app
+                    || (app.Flags & (ApplicationInfoFlags.System | ApplicationInfoFlags.UpdatedSystemApp)) == 0)
+                    continue;
+                return picker.SetComponent(new ComponentName(activity.PackageName, activity.Name));
+            }
+
+        // Devices without DocumentsUI still use the normal chooser with explicit write access.
+        if (intent?.Action == Intent.ActionChooser)
+        {
+            intent.PutExtra(Intent.ExtraIntent, picker);
+            intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
+        }
+        return intent;
     }
 
     // ---- Layout after another activity covered the app ----------------------------------------

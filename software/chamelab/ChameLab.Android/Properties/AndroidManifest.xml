@@ -1,5 +1,13 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
+	<!-- Android 11+ package visibility: discover the system document save activity. -->
+	<queries>
+		<intent>
+			<action android:name="android.intent.action.CREATE_DOCUMENT" />
+			<category android:name="android.intent.category.OPENABLE" />
+			<data android:mimeType="*/*" />
+		</intent>
+	</queries>
 	<uses-permission android:name="android.permission.INTERNET" />
 	<!-- Device sync finds the user's other devices on the local network over mDNS. -->
 	<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />

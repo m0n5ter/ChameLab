@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: prefer Android's system document save picker to prevent Xiaomi file managers from returning files without write access when exporting sniffs, dumps, and other files.
  - ChameLab: replace typographic dashes with ASCII hyphens across UI translations, CLI messages, website text, documentation, and source comments.
  - ChameLab: slot edits apply automatically after a 300 ms debounce, without Save/Discard controls or a leave confirmation. Immutable write snapshots preserve edits made during transfers, navigation flushes pending updates, and slot transactions serialize with device-state reads and console commands. Background saves and live refreshes keep the editor in place without flashing the activity bar or disabling its fields.
  - Firmware v2.4.41-cl: button cloning works with empty HF/LF sides, discovers the LF protocol or HF UID emulator type, enables the copied side, saves it as "Cloned", and starts emulation even from reader mode. HF copies enable MIFARE nonce / Ultralight-NTAG password capture automatically.
