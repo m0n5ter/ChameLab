@@ -47,7 +47,11 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         InitCompare(cards ?? AppServices.Cards);
         OpenHfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Hf; });
         OpenLfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Lf; });
-        BackCommand = ReactiveCommand.Create(() => { Tool = SniffTool.None; }, idle);
+        BackCommand = ReactiveCommand.Create(() =>
+        {
+            Tool = SniffTool.None;
+            OnContentClosed();
+        }, idle);
         _device.StateChanged += _ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             this.RaisePropertyChanged(nameof(IsConnected));

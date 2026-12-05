@@ -88,6 +88,11 @@ public abstract class PageViewModelBase : ViewModelBase
     /// <summary>Called when the page is left for another; override to undo anything the page set up.</summary>
     public virtual Task OnDeactivatedAsync() => Task.CompletedTask;
 
+    /// <summary>The page's editor or tool was closed through its own Back command.</summary>
+    public event Action? ContentClosed;
+
+    protected void OnContentClosed() => ContentClosed?.Invoke();
+
     /// <summary>
     /// Confirms something whose result is not already on screen. Saving, deleting or duplicating
     /// shows for itself (the save bar goes, the list changes), so those need no notice.

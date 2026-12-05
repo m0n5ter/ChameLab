@@ -743,8 +743,21 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// </summary>
     public bool IsNewCardUnsaved => IsEditingNew && !HasScanMatches;
 
-    /// <summary>The header's Back: a new card returns to choosing a source, a saved one to the list.</summary>
-    public string HeaderBackTip => IsEditingNew
+    /// <summary>The page that opened this card directly, if Back should return there.</summary>
+    public string? BackPageTitle
+    {
+        get;
+        internal set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HeaderBackTip));
+        }
+    }
+
+    /// <summary>Back returns to the caller, source selection, or library list.</summary>
+    public string HeaderBackTip => BackPageTitle is { } title
+        ? string.Format(Strings.Common_BackTo, title)
+        : IsEditingNew
         ? string.Format(Strings.Common_BackTo, Strings.Cards_AddACard)
         : Strings.Common_BackToTheList;
 
@@ -1215,11 +1228,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void ClosePane()
     {
-        if (_pane == CardsPane.Card) { SetSelected(null); return; }
+        if (_pane == CardsPane.Card) SetSelected(null);
         // Back from a scanned or imported card returns to choosing a source, not to an empty pane.
-        if (IsEditingNew) { CancelAdd(); return; }
-        Form = null;
-        Pane = CardsPane.None;
+        else if (IsEditingNew) CancelAdd();
+        else
+        {
+            Form = null;
+            Pane = CardsPane.None;
+        }
+        OnContentClosed();
     }
 
     // ---- Add a card ----------------------------------------------------
@@ -1736,6 +1753,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         ResetAddState();
         Form = null;
         Pane = CardsPane.Add;
+        OnContentClosed();
     }
 
     private async Task OpenContinuousCardAsync(CardItemViewModel row)

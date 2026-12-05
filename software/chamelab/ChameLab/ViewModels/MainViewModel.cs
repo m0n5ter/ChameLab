@@ -19,11 +19,16 @@ public sealed class MainViewModel : ViewModelBase
     private readonly CardLibrary _cards;
     private readonly ConnectViewModel _connect;
     private PageViewModelBase _currentPage;
+    private readonly List<NavigationEntry> _navigationHistory = new();
+    private bool _returnOnContentClose;
+
     private DateTime _exitHintShownAt;
     private readonly DispatcherTimer _liveRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private byte _liveSlotsDirty;
     private byte _liveEditorDirty;
     private bool _liveRefreshing;
+
+    private sealed record NavigationEntry(PageViewModelBase Page, bool ReturnOnContentClose);
 
     /// <summary>How long a second Back press still counts as confirming the exit.</summary>
     private static readonly TimeSpan ExitConfirmWindow = TimeSpan.FromSeconds(2);
@@ -43,6 +48,12 @@ public sealed class MainViewModel : ViewModelBase
         Tools = new ToolsViewModel(device, dictionaries, cards);
         AppUpdate = new AppUpdateViewModel();
         Settings = new SettingsViewModel(cards, dictionaries, AppUpdate);
+
+        foreach (var page in new PageViewModelBase[] { Cards, Slots, Tools })
+            page.ContentClosed += () =>
+            {
+                if (ReferenceEquals(CurrentPage, page) && _returnOnContentClose) GoBack();
+            };
 
         _liveRefreshTimer.Tick += async (_, _) => await RefreshLiveDeviceAsync();
         device.DeviceChanged += state =>
@@ -91,6 +102,7 @@ public sealed class MainViewModel : ViewModelBase
         LocalizationService.LanguageChanged += () =>
         {
             UpdateDeviceSummary();
+            UpdateContentBackTarget();
             RaiseLibraryStateChanged();
         };
 
@@ -103,19 +115,19 @@ public sealed class MainViewModel : ViewModelBase
         Chameleon.EditSlotRequested += async index =>
         {
             Slots.RequestOpenSlot(index);
-            await NavigateAsync(Slots);
+            await NavigateToContentAsync(Slots);
         };
         Chameleon.ScanRequested += async (band, continuous) =>
         {
             if (Cards.HasUnsavedWork)
             {
-                await NavigateAsync(Cards);
+                await NavigateToContentAsync(Cards);
                 if (ReferenceEquals(CurrentPage, Cards)) Cards.RequestScan(band, continuous);
                 return;
             }
             await Cards.ScanFromDeviceAsync(band, continuous);
             if (_device.State == ConnectionState.Connected && ReferenceEquals(CurrentPage, Chameleon))
-                await NavigateAsync(Cards);
+                await NavigateToContentAsync(Cards);
         };
         Tools.PropertyChanged += (_, e) =>
         {
@@ -439,7 +451,7 @@ public sealed class MainViewModel : ViewModelBase
 
     /// <summary>
     /// Steps back inside the shell for the system Back button: closes the overlaid navigation
-    /// pane, else returns to the start page. False when already there, so the app may close.
+    /// pane, else returns through the visited pages. False at the start, so the app may close.
     /// </summary>
     public bool TryGoBack()
     {
@@ -449,9 +461,25 @@ public sealed class MainViewModel : ViewModelBase
             return true;
         }
         if (IsNavigationLocked) return true;
+        if (GoBack()) return true;
         if (ReferenceEquals(CurrentPage, StartPage)) return false;
-        _ = NavigateAsync(StartPage);
+        _ = NavigateAsync(StartPage, remember: false, returnOnContentClose: false);
         return true;
+    }
+
+    private bool GoBack()
+    {
+        if (IsNavigationLocked) return false;
+        while (_navigationHistory.Count > 0)
+        {
+            var entry = _navigationHistory[^1];
+            _navigationHistory.RemoveAt(_navigationHistory.Count - 1);
+            // Removing unavailable device pages can leave adjacent visits to the same page.
+            if (ReferenceEquals(entry.Page, CurrentPage)) continue;
+            _ = NavigateAsync(entry.Page, remember: false, returnOnContentClose: entry.ReturnOnContentClose);
+            return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -479,7 +507,14 @@ public sealed class MainViewModel : ViewModelBase
     /// <summary>The navigation pane's Add on Dictionaries: opens the page and where a new dictionary comes from.</summary>
     public ICommand AddDictionaryCommand { get; }
 
-    private async Task NavigateAsync(PageViewModelBase page)
+    private Task NavigateAsync(PageViewModelBase page) =>
+        NavigateAsync(page, remember: true, returnOnContentClose: false);
+
+    /// <summary>A shortcut opened an editor or tool directly: its Back returns to the caller.</summary>
+    internal Task NavigateToContentAsync(PageViewModelBase page) =>
+        NavigateAsync(page, remember: true, returnOnContentClose: true);
+
+    private async Task NavigateAsync(PageViewModelBase page, bool remember, bool returnOnContentClose)
     {
         if (page is null) return;
         // Held on the console while its command runs; the selection snaps back to it.
@@ -489,7 +524,14 @@ public sealed class MainViewModel : ViewModelBase
             return;
         }
         var leaving = CurrentPage;
+        if (!ReferenceEquals(leaving, page))
+        {
+            if (remember) _navigationHistory.Add(new NavigationEntry(leaving, _returnOnContentClose));
+            _returnOnContentClose = returnOnContentClose;
+            IsExitHintVisible = false;
+        }
         CurrentPage = page;
+        UpdateContentBackTarget();
         if (IsCompact) IsPaneOpen = false;
         if (!ReferenceEquals(leaving, page))
         {
@@ -499,6 +541,10 @@ public sealed class MainViewModel : ViewModelBase
         await page.OnActivatedAsync();
     }
 
+    private void UpdateContentBackTarget() => Cards.BackPageTitle =
+        ReferenceEquals(CurrentPage, Cards) && _returnOnContentClose && _navigationHistory.Count > 0
+            ? _navigationHistory[^1].Page.Title : null;
+
     private async Task OpenCardAsync(string id)
     {
         await NavigateAsync(Cards);
@@ -507,7 +553,7 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task OpenSlotCardAsync(CardSave card)
     {
-        await NavigateAsync(Cards);
+        await NavigateToContentAsync(Cards);
         if (!ReferenceEquals(CurrentPage, Cards)) return;
         if (await _cards.GetCardAsync(card.Id) is not null) Cards.OpenCard(card.Id);
         else Cards.OpenUnsavedCard(card);
@@ -515,7 +561,7 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task CompareSlotCardAsync(CardSave saved, CardSave slot)
     {
-        await NavigateAsync(Tools);
+        await NavigateToContentAsync(Tools);
         if (ReferenceEquals(CurrentPage, Tools)) Tools.OpenComparison(saved, slot);
     }
 
@@ -569,6 +615,17 @@ public sealed class MainViewModel : ViewModelBase
         {
             _swappingNavPages = false;
         }
+        // A disconnected device's pages (or Connect after attaching) cannot be revisited.
+        for (var i = _navigationHistory.Count - 1; i >= 0; i--)
+        {
+            if (NavPages.Contains(_navigationHistory[i].Page)) continue;
+            _navigationHistory.RemoveAt(i);
+            // The shortcut's caller went away; closing it should now stay on its library page.
+            if (i < _navigationHistory.Count)
+                _navigationHistory[i] = _navigationHistory[i] with { ReturnOnContentClose = false };
+            else _returnOnContentClose = false;
+        }
+        UpdateContentBackTarget();
         RaiseNavSelection();
     }
 
@@ -587,7 +644,8 @@ public sealed class MainViewModel : ViewModelBase
                 UpdateDeviceSummary();
                 _ = Firmware.OnConnectedAsync();
                 // Connecting from the Connect page goes on to the device; any other page stays.
-                if (ReferenceEquals(CurrentPage, _connect)) await NavigateAsync(Chameleon);
+                if (ReferenceEquals(CurrentPage, _connect))
+                    await NavigateAsync(Chameleon, remember: false, returnOnContentClose: false);
             }
             else
             {
@@ -595,7 +653,8 @@ public sealed class MainViewModel : ViewModelBase
                 SetNavPages(_disconnectedPages);
                 UpdateWatching();
                 // A device page has nothing left to show: back to Connect. App-side pages stay.
-                if (!NavPages.Contains(CurrentPage)) await NavigateAsync(_connect);
+                if (!NavPages.Contains(CurrentPage))
+                    await NavigateAsync(_connect, remember: false, returnOnContentClose: false);
             }
         });
     }

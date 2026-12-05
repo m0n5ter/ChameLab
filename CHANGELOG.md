@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: remember visited pages for Back navigation on phones. Closing an HF/LF scan opened from Chameleon returns to Chameleon; slot editors, slot cards, and comparisons also return to the screen that opened them, preserving unsaved-change prompts.
  - ChameLab: place slot card status icons inside card tiles, remove the tile edit shortcut, and right-align action buttons. Use a comparison icon for changed data. Choose keeps its label longest; Add uses the accent style.
  - ChameLab: prefer Android's system document save picker to prevent Xiaomi file managers from returning files without write access when exporting sniffs, dumps, and other files.
  - ChameLab: slightly brighten the blue HF and amber LF scan button backgrounds on the Chameleon and Add card pages.

@@ -58,7 +58,11 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         _saveFolder = saveFolder;
         _isConnected = device.State == ConnectionState.Connected;
 
-        CloseCommand = ReactiveCommand.Create(() => SetSelected(null));
+        CloseCommand = ReactiveCommand.Create(() =>
+        {
+            SetSelected(null);
+            OnContentClosed();
+        });
 
         _cards.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
