@@ -251,6 +251,7 @@ internal sealed class BrowserSqliteConnection(string databaseName) : ISqliteConn
                 BinaryPrimitives.WriteInt32LittleEndian(buf, r.Sense); ms.Write(buf[..4]);
                 BinaryPrimitives.WriteInt32LittleEndian(buf, r.HasData); ms.Write(buf[..4]);
                 WriteStr(ms, r.ContentHash, buf);
+                WriteStr(ms, r.IdentityKeysHash ?? string.Empty, buf);
                 WriteStr(ms, r.PayloadJson, buf);
             }
 

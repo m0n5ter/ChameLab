@@ -482,6 +482,14 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Opens a saved card in the editor (asked from another page), clearing filters that hide it.</summary>
     public void OpenCard(string id) => LeaveThen(() => RunAsyncOrSyncInTests(() => OpenCardAsync(id)));
 
+    /// <summary>Review a slot snapshot as a new card without adding it to the library.</summary>
+    public void OpenUnsavedCard(CardSave card) => LeaveThen(() =>
+    {
+        BeginAdd();
+        _scannedAts = card.Ats.ToArray();
+        Form = new CardEditorViewModel(card.Clone(), sameFrequency: true);
+    });
+
     public async Task OpenCardAsync(string id)
     {
         if (!_library.IsReady)

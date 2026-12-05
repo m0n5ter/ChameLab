@@ -2749,7 +2749,7 @@
     <value>LED-Farbe wählen</value>
   </data>
   <data name="Slots_PutOneOfYourSavedCards" xml:space="preserve">
-    <value>Eine Ihrer gespeicherten Karten auf diese Frequenz legen</value>
+    <value>Eine Ihrer gespeicherten Karten in diesen Slot legen</value>
   </data>
   <data name="Slots_ReadTheCardFromTheSlot" xml:space="preserve">
     <value>Karte aus dem Slot lesen und zu den gespeicherten Karten hinzufügen</value>
@@ -2766,8 +2766,8 @@
   <data name="Slots_RemoveCardFromSlot" xml:space="preserve">
     <value>Karte aus dem Slot entfernen</value>
   </data>
-  <data name="Slots_RemoveTheCardFromThisFrequency" xml:space="preserve">
-    <value>Karte von dieser Frequenz entfernen</value>
+  <data name="Slots_RemoveTheCardFromThisSlot" xml:space="preserve">
+    <value>Karte aus diesem Slot entfernen</value>
   </data>
   <data name="Slots_ResetOnFieldOff" xml:space="preserve">
     <value>Zurücksetzen bei Feldverlust</value>
@@ -5007,5 +5007,41 @@ B - importiert</value>
   </data>
   <data name="Setup_InvalidFolder" xml:space="preserve">
     <value>Wählen Sie einen beschreibbaren Installationsordner außerhalb des Datenordners von ChameLab.</value>
+  </data>
+  <data name="Slots_MatchFull" xml:space="preserve">
+    <value>Vollständige Übereinstimmung</value>
+  </data>
+  <data name="Slots_MatchDataChanged" xml:space="preserve">
+    <value>Daten geändert</value>
+  </data>
+  <data name="Slots_MatchKeysChanged" xml:space="preserve">
+    <value>Daten und Schlüssel geändert</value>
+  </data>
+  <data name="Slots_MatchUnknown" xml:space="preserve">
+    <value>Unbekannte Karte</value>
+  </data>
+  <data name="Slots_EditSaved" xml:space="preserve">
+    <value>Gespeicherte bearbeiten</value>
+  </data>
+  <data name="Slots_SaveCopy" xml:space="preserve">
+    <value>Kopie speichern</value>
+  </data>
+  <data name="Slots_UpdateSaved" xml:space="preserve">
+    <value>Gespeicherte aktualisieren</value>
+  </data>
+  <data name="Slots_Edit" xml:space="preserve">
+    <value>Bearbeiten</value>
+  </data>
+  <data name="Slots_UpdatedSaved" xml:space="preserve">
+    <value>Gespeicherte Karte aktualisiert: {0}</value>
+  </data>
+  <data name="Slots_SlotDump" xml:space="preserve">
+    <value>{0} (Slot {1})</value>
+  </data>
+  <data name="Slots_Compare" xml:space="preserve">
+    <value>Vergleichen</value>
+  </data>
+  <data name="Slots_Copy" xml:space="preserve">
+    <value>Kopie</value>
   </data>
 </root>

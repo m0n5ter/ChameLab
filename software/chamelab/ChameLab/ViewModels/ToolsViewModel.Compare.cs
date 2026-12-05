@@ -58,6 +58,17 @@ public sealed partial class ToolsViewModel
 
     public bool IsCompare => _tool == SniffTool.Compare;
 
+    /// <summary>Compare a saved card with a transient slot snapshot, without saving the snapshot.</summary>
+    public void OpenComparison(CardSave saved, CardSave slot)
+    {
+        CloseComparePicker();
+        _compareFiles.Clear();
+        _compareFiles.Add(slot);
+        CompareA = saved;
+        CompareB = slot;
+        Tool = SniffTool.Compare;
+    }
+
     /// <summary>Side A: a saved card or a card read from a dump file.</summary>
     public CardSave? CompareA
     {
@@ -118,6 +129,9 @@ public sealed partial class ToolsViewModel
             DumpField.Uid => "UID",
             DumpField.Sak => "SAK",
             DumpField.Atqa => "ATQA",
+            DumpField.UltralightVersion => Strings.Sniff_Version,
+            DumpField.UltralightSignature => Strings.Cards_Signature,
+            DumpField.UltralightCounters => Strings.Cards_Counters,
             _ => "ATS",
         }, f.A, f.B)).ToList() ?? (IReadOnlyList<CompareFieldRow>)Array.Empty<CompareFieldRow>();
 

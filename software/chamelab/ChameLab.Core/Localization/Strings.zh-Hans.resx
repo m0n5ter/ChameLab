@@ -2749,7 +2749,7 @@
     <value>选择 LED 颜色</value>
   </data>
   <data name="Slots_PutOneOfYourSavedCards" xml:space="preserve">
-    <value>将一张已保存的卡片放入此频率</value>
+    <value>将一张已保存的卡片放入此卡槽</value>
   </data>
   <data name="Slots_ReadTheCardFromTheSlot" xml:space="preserve">
     <value>从卡槽读取卡片并添加到已保存的卡片</value>
@@ -2766,8 +2766,8 @@
   <data name="Slots_RemoveCardFromSlot" xml:space="preserve">
     <value>从卡槽移除卡片</value>
   </data>
-  <data name="Slots_RemoveTheCardFromThisFrequency" xml:space="preserve">
-    <value>从此频率移除卡片</value>
+  <data name="Slots_RemoveTheCardFromThisSlot" xml:space="preserve">
+    <value>从此卡槽移除卡片</value>
   </data>
   <data name="Slots_ResetOnFieldOff" xml:space="preserve">
     <value>场关闭时重置</value>
@@ -5007,5 +5007,41 @@ B - 导入</value>
   </data>
   <data name="Setup_InvalidFolder" xml:space="preserve">
     <value>请选择 ChameLab 数据文件夹之外的可写安装文件夹。</value>
+  </data>
+  <data name="Slots_MatchFull" xml:space="preserve">
+    <value>完全匹配</value>
+  </data>
+  <data name="Slots_MatchDataChanged" xml:space="preserve">
+    <value>数据已更改</value>
+  </data>
+  <data name="Slots_MatchKeysChanged" xml:space="preserve">
+    <value>数据和密钥已更改</value>
+  </data>
+  <data name="Slots_MatchUnknown" xml:space="preserve">
+    <value>未知卡片</value>
+  </data>
+  <data name="Slots_EditSaved" xml:space="preserve">
+    <value>编辑已保存的卡片</value>
+  </data>
+  <data name="Slots_SaveCopy" xml:space="preserve">
+    <value>保存副本</value>
+  </data>
+  <data name="Slots_UpdateSaved" xml:space="preserve">
+    <value>更新已保存的卡片</value>
+  </data>
+  <data name="Slots_Edit" xml:space="preserve">
+    <value>编辑</value>
+  </data>
+  <data name="Slots_UpdatedSaved" xml:space="preserve">
+    <value>已更新保存的卡片：{0}</value>
+  </data>
+  <data name="Slots_SlotDump" xml:space="preserve">
+    <value>{0}（卡槽 {1}）</value>
+  </data>
+  <data name="Slots_Compare" xml:space="preserve">
+    <value>比较</value>
+  </data>
+  <data name="Slots_Copy" xml:space="preserve">
+    <value>副本</value>
   </data>
 </root>

@@ -16,6 +16,7 @@ namespace ChameLab.ViewModels;
 public sealed class MainViewModel : ViewModelBase
 {
     private readonly DeviceService _device;
+    private readonly CardLibrary _cards;
     private readonly ConnectViewModel _connect;
     private PageViewModelBase _currentPage;
     private DateTime _exitHintShownAt;
@@ -31,6 +32,7 @@ public sealed class MainViewModel : ViewModelBase
         FirmwareUpdateService firmware)
     {
         _device = device;
+        _cards = cards;
 
         Firmware = new FirmwareUpdateViewModel(device, firmware);
         _connect = new ConnectViewModel(device, AppServices.Sharing);
@@ -96,7 +98,8 @@ public sealed class MainViewModel : ViewModelBase
         ExportLegacyBackupCommand = ReactiveCommand.CreateFromTask(ExportLegacyBackupAsync);
         AppServices.LibraryStore.StateChanged += OnLibraryStateChanged;
 
-        Slots.OpenCardRequested += card => _ = OpenCardAsync(card.Id);
+        Slots.OpenCardRequested += card => _ = OpenSlotCardAsync(card);
+        Slots.CompareCardsRequested += (saved, slot) => _ = CompareSlotCardAsync(saved, slot);
         Chameleon.EditSlotRequested += async index =>
         {
             Slots.RequestOpenSlot(index);
@@ -500,6 +503,20 @@ public sealed class MainViewModel : ViewModelBase
     {
         await NavigateAsync(Cards);
         Cards.OpenCard(id);
+    }
+
+    private async Task OpenSlotCardAsync(CardSave card)
+    {
+        await NavigateAsync(Cards);
+        if (!ReferenceEquals(CurrentPage, Cards)) return;
+        if (await _cards.GetCardAsync(card.Id) is not null) Cards.OpenCard(card.Id);
+        else Cards.OpenUnsavedCard(card);
+    }
+
+    private async Task CompareSlotCardAsync(CardSave saved, CardSave slot)
+    {
+        await NavigateAsync(Tools);
+        if (ReferenceEquals(CurrentPage, Tools)) Tools.OpenComparison(saved, slot);
     }
 
     private async Task AddCardAsync()

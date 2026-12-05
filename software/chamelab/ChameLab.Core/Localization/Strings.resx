@@ -1081,7 +1081,7 @@
     <value>Pick the LED color</value>
   </data>
   <data name="Slots_PutOneOfYourSavedCards" xml:space="preserve">
-    <value>Put one of your saved cards into this frequency</value>
+    <value>Put one of your saved cards into this slot</value>
   </data>
   <data name="Slots_ReadTheCardFromTheSlot" xml:space="preserve">
     <value>Read the card from the slot and add it to Saved cards</value>
@@ -1089,8 +1089,8 @@
   <data name="Slots_RemoveCardFromSlot" xml:space="preserve">
     <value>Remove card from slot</value>
   </data>
-  <data name="Slots_RemoveTheCardFromThisFrequency" xml:space="preserve">
-    <value>Remove the card from this frequency</value>
+  <data name="Slots_RemoveTheCardFromThisSlot" xml:space="preserve">
+    <value>Remove the card from this slot</value>
   </data>
   <data name="Slots_ResetOnFieldOff" xml:space="preserve">
     <value>Reset on field off</value>
@@ -5024,5 +5024,41 @@ B - imported</value>
   </data>
   <data name="Setup_InvalidFolder" xml:space="preserve">
     <value>Choose a writable installation folder outside ChameLab’s data folder.</value>
+  </data>
+  <data name="Slots_MatchFull" xml:space="preserve">
+    <value>Full match</value>
+  </data>
+  <data name="Slots_MatchDataChanged" xml:space="preserve">
+    <value>Data changed</value>
+  </data>
+  <data name="Slots_MatchKeysChanged" xml:space="preserve">
+    <value>Data and keys changed</value>
+  </data>
+  <data name="Slots_MatchUnknown" xml:space="preserve">
+    <value>Unknown card</value>
+  </data>
+  <data name="Slots_EditSaved" xml:space="preserve">
+    <value>Edit saved</value>
+  </data>
+  <data name="Slots_SaveCopy" xml:space="preserve">
+    <value>Save copy</value>
+  </data>
+  <data name="Slots_UpdateSaved" xml:space="preserve">
+    <value>Update saved</value>
+  </data>
+  <data name="Slots_Edit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="Slots_UpdatedSaved" xml:space="preserve">
+    <value>Updated saved card: {0}</value>
+  </data>
+  <data name="Slots_SlotDump" xml:space="preserve">
+    <value>{0} (slot {1})</value>
+  </data>
+  <data name="Slots_Compare" xml:space="preserve">
+    <value>Compare</value>
+  </data>
+  <data name="Slots_Copy" xml:space="preserve">
+    <value>Copy</value>
   </data>
 </root>

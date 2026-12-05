@@ -140,6 +140,9 @@ public sealed class CardLibrary : IFolderLibrary
     public Task<CardSummary?> FindSlotFallbackMatchAsync(TagSenseType sense, TagSpecificType slotTag, string nick, CancellationToken ct = default) =>
         _store.FindSlotFallbackMatchAsync(sense, slotTag, nick, ct);
 
+    public Task<SlotCardMatch> FindSlotMatchAsync(CardSave card, string? preferredNick = null, CancellationToken ct = default) =>
+        _store.FindSlotCardMatchAsync(card, preferredNick, ct);
+
     public Task<CardSave?> FindScanMatchAsync(CardSave scanned, CancellationToken ct = default) =>
         _store.FindScanMatchAsync(scanned, ct);
 

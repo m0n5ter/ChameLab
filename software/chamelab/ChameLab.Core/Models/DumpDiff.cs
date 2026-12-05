@@ -26,7 +26,7 @@ public sealed record DumpBlockDiff(int Index, byte[]? A, byte[]? B)
 }
 
 /// <summary>The card fields outside the memory that are compared.</summary>
-public enum DumpField { Type, Uid, Sak, Atqa, Ats }
+public enum DumpField { Type, Uid, Sak, Atqa, Ats, UltralightVersion, UltralightSignature, UltralightCounters }
 
 /// <summary>A card field outside the memory that differs between the two cards, as shown.</summary>
 public sealed record DumpFieldDiff(DumpField Field, string A, string B);
@@ -69,6 +69,11 @@ public sealed class DumpComparison
         if (a.Sak != b.Sak) fields.Add(new DumpFieldDiff(DumpField.Sak, a.Sak.ToString("X2"), b.Sak.ToString("X2")));
         AddBytes(fields, DumpField.Atqa, a.Atqa, b.Atqa);
         AddBytes(fields, DumpField.Ats, a.Ats, b.Ats);
+        AddBytes(fields, DumpField.UltralightVersion, a.Extra.UltralightVersion, b.Extra.UltralightVersion);
+        AddBytes(fields, DumpField.UltralightSignature, a.Extra.UltralightSignature, b.Extra.UltralightSignature);
+        if (!a.Extra.UltralightCounters.SequenceEqual(b.Extra.UltralightCounters))
+            fields.Add(new DumpFieldDiff(DumpField.UltralightCounters,
+                string.Join(", ", a.Extra.UltralightCounters), string.Join(", ", b.Extra.UltralightCounters)));
         return new DumpComparison(blocks, fields);
     }
 

@@ -151,7 +151,7 @@ public sealed partial class LibraryStore
                         UPDATE cards
                         SET folder_id = @fid, folder_path = @fpath, position = @pos, name = @name, name_fold = @nfold,
                             color = @color, uid = @uid, uid_hex = @uhex, tag = @tag, slot_tag = @stag, sense = @sense,
-                            has_data = @hdata, content_hash = @hash
+                            has_data = @hdata, content_hash = @hash, identity_keys_hash = @khash
                         WHERE id = @id;
                         """,
                         [
@@ -162,6 +162,7 @@ public sealed partial class LibraryStore
                             SqliteParam.Int("@tag", row.Tag), SqliteParam.Int("@stag", row.SlotTag),
                             SqliteParam.Int("@sense", row.Sense), SqliteParam.Int("@hdata", row.HasData),
                             SqliteParam.Text("@hash", row.ContentHash), SqliteParam.Text("@id", row.Id),
+                            SqliteParam.Text("@khash", row.IdentityKeysHash),
                         ]));
                     updateStatements.Add(new("UPDATE card_payloads SET payload_json = @json WHERE card_id = @id;",
                         [SqliteParam.Text("@id", row.Id), SqliteParam.Text("@json", row.PayloadJson)]));

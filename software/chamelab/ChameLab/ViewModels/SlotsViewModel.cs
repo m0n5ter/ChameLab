@@ -117,7 +117,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         var slot = Slots.FirstOrDefault(s => s.Index == state.ActiveSlot);
         if (slot is null) return false;
         var editor = new SlotEditorViewModel(_device, _cards, slot.Info, OnSlotChanged, OpenCard, _dictionaries,
-            Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder);
+            Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder, CompareCards);
         _loadingEditor = editor;
         _captureTimer?.Stop();
         try
@@ -252,7 +252,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 ReportError(previous.WriteError ?? previous.Error ?? Strings.Device_Disconnected);
             if (version != _selectionVersion || !IsConnected || slot is null || !_capturePageActive) return;
             var editor = new SlotEditorViewModel(_device, _cards, slot.Info, OnSlotChanged, OpenCard, _dictionaries,
-                Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder);
+                Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder, CompareCards);
             Editor = editor;
             foreach (var item in Slots) item.IsActive = item.Index == slot.Index;
             this.RaisePropertyChanged(nameof(CountText));
@@ -450,6 +450,9 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     /// <summary>Asks for a saved card to be opened in the Cards page (MainViewModel goes there).</summary>
     public event Action<CardSave>? OpenCardRequested;
+    public event Action<CardSave, CardSave>? CompareCardsRequested;
+
+    private void CompareCards(CardSave saved, CardSave slot) => CompareCardsRequested?.Invoke(saved, slot);
 
     private void OpenCard(CardSave card) => _ = FlushThenAsync(() =>
     {

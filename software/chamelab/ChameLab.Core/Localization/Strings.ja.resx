@@ -2749,7 +2749,7 @@
     <value>LED の色を選ぶ</value>
   </data>
   <data name="Slots_PutOneOfYourSavedCards" xml:space="preserve">
-    <value>保存したカードをこの周波数に入れる</value>
+    <value>保存したカードをこのスロットに入れる</value>
   </data>
   <data name="Slots_ReadTheCardFromTheSlot" xml:space="preserve">
     <value>スロットからカードを読み取り、保存済みカードに追加</value>
@@ -2766,8 +2766,8 @@
   <data name="Slots_RemoveCardFromSlot" xml:space="preserve">
     <value>スロットからカードを削除</value>
   </data>
-  <data name="Slots_RemoveTheCardFromThisFrequency" xml:space="preserve">
-    <value>この周波数からカードを削除</value>
+  <data name="Slots_RemoveTheCardFromThisSlot" xml:space="preserve">
+    <value>このスロットからカードを削除</value>
   </data>
   <data name="Slots_ResetOnFieldOff" xml:space="preserve">
     <value>フィールドオフでリセット</value>
@@ -5007,5 +5007,41 @@ B - インポート</value>
   </data>
   <data name="Setup_InvalidFolder" xml:space="preserve">
     <value>ChameLabのデータフォルダー以外の、書き込み可能なインストール先を選択してください。</value>
+  </data>
+  <data name="Slots_MatchFull" xml:space="preserve">
+    <value>完全一致</value>
+  </data>
+  <data name="Slots_MatchDataChanged" xml:space="preserve">
+    <value>データが変更されています</value>
+  </data>
+  <data name="Slots_MatchKeysChanged" xml:space="preserve">
+    <value>データとキーが変更されています</value>
+  </data>
+  <data name="Slots_MatchUnknown" xml:space="preserve">
+    <value>不明なカード</value>
+  </data>
+  <data name="Slots_EditSaved" xml:space="preserve">
+    <value>保存済みカードを編集</value>
+  </data>
+  <data name="Slots_SaveCopy" xml:space="preserve">
+    <value>コピーを保存</value>
+  </data>
+  <data name="Slots_UpdateSaved" xml:space="preserve">
+    <value>保存済みカードを更新</value>
+  </data>
+  <data name="Slots_Edit" xml:space="preserve">
+    <value>編集</value>
+  </data>
+  <data name="Slots_UpdatedSaved" xml:space="preserve">
+    <value>保存済みカードを更新しました: {0}</value>
+  </data>
+  <data name="Slots_SlotDump" xml:space="preserve">
+    <value>{0} (スロット {1})</value>
+  </data>
+  <data name="Slots_Compare" xml:space="preserve">
+    <value>比較</value>
+  </data>
+  <data name="Slots_Copy" xml:space="preserve">
+    <value>コピー</value>
   </data>
 </root>

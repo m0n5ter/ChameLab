@@ -23,8 +23,8 @@ public enum SlotColorMode
 
 /// <summary>
 /// One frequency (HF or LF) of the slot editor. The card it holds is shown as the saved card
-/// whose full content matches it (the name picking among identical copies), or by name and type
-/// with an offer to save it. A card in the
+/// matched by full content, then UID/type/sector keys, then UID/type (the name breaks ties).
+/// A card in the
 /// slot is always emulated. Picking a saved card, clearing and LED color changes
 /// are captured by the slot editor's automatic writer.
 /// </summary>
@@ -47,12 +47,15 @@ public sealed class SlotSideViewModel : ViewModelBase
     private SlotColorMode _colorMode;
     private string _customColor;
     private CardItemViewModel? _match;
+    private SlotCardMatchKind _matchKind;
+    private int _matchVersion;
     // The color of the last matched card, kept for Card mode if the card goes away meanwhile.
     private string _cardColor = CardSave.DefaultColor;
 
     public SlotSideViewModel(
         TagSenseType sense, SlotInfo info, CardLibrary library, bool supportsColors, Action changed,
-        Action<SlotSideViewModel> pick, Func<SlotSideViewModel, Task> saveToLibrary, Action<CardSave> openCard)
+        Action<SlotSideViewModel> pick, Func<SlotSideViewModel, Task> saveToLibrary, Action<CardSave> openCard,
+        Func<SlotSideViewModel, Task>? updateSaved = null, Func<SlotSideViewModel, Task>? compare = null)
     {
         Sense = sense;
         SupportsColors = supportsColors;
@@ -71,7 +74,13 @@ public sealed class SlotSideViewModel : ViewModelBase
         PickCommand = ReactiveCommand.Create(() => pick(this));
         ClearCommand = ReactiveCommand.Create(Clear);
         SaveToLibraryCommand = ReactiveCommand.CreateFromTask(() => saveToLibrary(this));
-        OpenCardCommand = ReactiveCommand.Create(() => { if (_match is { } m) openCard(m.Card); });
+        OpenCardCommand = ReactiveCommand.Create(() =>
+        {
+            if (_match is { } m) openCard(m.Card);
+            else if (SlotCard is { } current) openCard(current.Clone());
+        });
+        UpdateSavedCommand = ReactiveCommand.CreateFromTask(() => updateSaved?.Invoke(this) ?? Task.CompletedTask);
+        CompareCommand = ReactiveCommand.CreateFromTask(() => compare?.Invoke(this) ?? Task.CompletedTask);
     }
 
     public TagSenseType Sense { get; }
@@ -102,6 +111,26 @@ public sealed class SlotSideViewModel : ViewModelBase
     /// <summary>The saved card the frequency holds (the picked one, or the one with the slot's type and UID).</summary>
     public CardItemViewModel? Match => _match;
     public bool HasMatch => _match is not null;
+    internal CardSave? SlotCard => _pending ?? (_cleared ? null : _savedCard);
+    public bool HasReadCard => HasCard && SlotCard is not null;
+    public SlotCardMatchKind MatchKind => _matchKind;
+    public bool IsFullMatch => _matchKind == SlotCardMatchKind.Full;
+    public bool IsDataChanged => _matchKind == SlotCardMatchKind.DataChanged;
+    public bool IsKeysChanged => _matchKind == SlotCardMatchKind.DataAndKeysChanged;
+    public bool IsUnknownCard => _matchKind == SlotCardMatchKind.Unknown;
+    public bool HasChangedMatch => HasReadCard && HasMatch
+        && _matchKind is SlotCardMatchKind.DataChanged or SlotCardMatchKind.DataAndKeysChanged;
+    public string MatchStatus => _matchKind switch
+    {
+        SlotCardMatchKind.Full => Strings.Slots_MatchFull,
+        SlotCardMatchKind.DataChanged => Strings.Slots_MatchDataChanged,
+        SlotCardMatchKind.DataAndKeysChanged => Strings.Slots_MatchKeysChanged,
+        _ => Strings.Slots_MatchUnknown,
+    };
+    public string EditLabel => Strings.Slots_Edit;
+    public string EditTip => HasMatch ? Strings.Slots_EditSaved : Strings.Slots_Edit;
+    public string SaveLabel => HasMatch ? Strings.Slots_Copy : Strings.Common_Save;
+    public string SaveTip => HasMatch ? Strings.Slots_SaveCopy : Strings.Common_Save;
 
     /// <summary>A card that is not in Saved cards: shown by name and type, with Save.</summary>
     public bool IsUnmatched => HasCard && _match is null;
@@ -142,18 +171,20 @@ public sealed class SlotSideViewModel : ViewModelBase
         if (uid.Length == 0)
         {
             _savedCard = null;
-            ApplyCardRead();
+            RunAsyncOrSyncInTests(ApplyCardReadAsync);
             return;
         }
         CardRead(new CardSave { Tag = type, Uid = uid.ToArray() });
     }
 
-    /// <summary>The full card the slot emulates was read from the device: the saved card is matched by its full content.</summary>
-    public void CardRead(CardSave card)
+    /// <summary>The full slot card was read; identify it in the saved library.</summary>
+    public void CardRead(CardSave card) => RunAsyncOrSyncInTests(() => CardReadAsync(card));
+
+    internal async Task CardReadAsync(CardSave card)
     {
         if (ChameleonClient.SlotTypeFor(card.Tag) != _savedType) return;
         _savedCard = card;
-        ApplyCardRead();
+        await ApplyCardReadAsync();
     }
 
     internal bool ApplyLiveSnapshot(SlotSideViewModel snapshot)
@@ -169,14 +200,16 @@ public sealed class SlotSideViewModel : ViewModelBase
         _savedMode = _colorMode = snapshot._savedMode;
         _savedCustom = _customColor = snapshot._savedCustom;
         _match = snapshot._match;
+        _matchKind = snapshot._matchKind;
+        _matchVersion++;
         _cardColor = snapshot._cardColor;
         RaiseAll();
         return true;
     }
 
-    private void ApplyCardRead()
+    private async Task ApplyCardReadAsync()
     {
-        FindMatch();
+        await FindMatchAsync();
         // Another card may have matched: an untouched color is read again against it.
         if (_pending is null && !_cleared && _colorMode == _savedMode && _customColor == _savedCustom)
             (_savedMode, _savedCustom) = (_colorMode, _customColor) = InferColor(_deviceColor);
@@ -226,28 +259,37 @@ public sealed class SlotSideViewModel : ViewModelBase
 
     private async Task FindMatchAsync()
     {
+        var version = ++_matchVersion;
         CardSave? match;
+        var kind = SlotCardMatchKind.Unknown;
         if (_pending is { } card)
+        {
             match = (_library.IsReady ? await _library.GetCardAsync(card.Id) : null) ?? card;
+            kind = SlotCardMatchKind.Full;
+        }
         else if (HasCard)
-            match = await FindHeldAsync();
+        {
+            if (_library.IsReady && _savedCard is { } held)
+            {
+                var result = await _library.FindSlotMatchAsync(held, _savedNick);
+                (match, kind) = (result.Card, result.Kind);
+            }
+            else match = await FindHeldAsync();
+        }
         else
             match = null;
+        if (version != _matchVersion) return;
+        _matchKind = kind;
         _match = match is null ? null : new CardItemViewModel(match);
         if (match is not null) _cardColor = match.Color;
-        this.RaisePropertyChanged(nameof(Match));
-        this.RaisePropertyChanged(nameof(HasMatch));
-        this.RaisePropertyChanged(nameof(CanUseCardColor));
+        RaiseCard();
         RaiseColor();
     }
 
-    // Matched by full card content via the library's hash dictionary, with the slot nick picking
-    // among identical copies. Until the slot is read, by type and name.
+    // Until the slot is read, show a tentative saved card by type and name.
     private async Task<CardSave?> FindHeldAsync()
     {
         if (!_library.IsReady) return null;
-        if (_savedCard is { } card)
-            return await _library.FindMatchAsync(card, preferredNick: _savedNick);
         if (_savedNick.Length == 0) return null;
         var summary = await _library.FindSlotFallbackMatchAsync(Sense, _savedType, _savedNick);
         return summary is null ? null : await _library.GetCardAsync(summary.Id);
@@ -396,6 +438,8 @@ public sealed class SlotSideViewModel : ViewModelBase
     public ICommand ClearCommand { get; }
     public ICommand SaveToLibraryCommand { get; }
     public ICommand OpenCardCommand { get; }
+    public ICommand UpdateSavedCommand { get; }
+    public ICommand CompareCommand { get; }
 
     private void RaiseCard()
     {
@@ -403,6 +447,9 @@ public sealed class SlotSideViewModel : ViewModelBase
                  {
                      nameof(Type), nameof(Nick), nameof(HasCard), nameof(IsEmpty), nameof(Match), nameof(HasMatch),
                      nameof(IsUnmatched), nameof(Name), nameof(TypeLabel), nameof(UnmatchedSummary), nameof(CanUseCardColor),
+                     nameof(HasReadCard), nameof(MatchKind), nameof(MatchStatus), nameof(HasChangedMatch),
+                     nameof(IsFullMatch), nameof(IsDataChanged), nameof(IsKeysChanged), nameof(IsUnknownCard),
+                     nameof(EditLabel), nameof(SaveLabel), nameof(EditTip), nameof(SaveTip),
                  })
             this.RaisePropertyChanged(name);
         _changed();

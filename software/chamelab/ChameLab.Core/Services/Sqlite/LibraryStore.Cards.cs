@@ -415,8 +415,8 @@ public sealed partial class LibraryStore
             {
                 new(
                     """
-                    INSERT INTO cards (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash)
-                    VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @uid, @uhex, @tag, @stag, @sense, @hdata, @hash)
+                    INSERT INTO cards (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash)
+                    VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @uid, @uhex, @tag, @stag, @sense, @hdata, @hash, @khash)
                     ON CONFLICT(id) DO UPDATE SET
                         folder_id = excluded.folder_id,
                         folder_path = excluded.folder_path,
@@ -429,7 +429,8 @@ public sealed partial class LibraryStore
                         slot_tag = excluded.slot_tag,
                         sense = excluded.sense,
                         has_data = excluded.has_data,
-                        content_hash = excluded.content_hash;
+                        content_hash = excluded.content_hash,
+                        identity_keys_hash = excluded.identity_keys_hash;
                     """,
                     [
                         SqliteParam.Text("@id", row.Id),
@@ -446,6 +447,7 @@ public sealed partial class LibraryStore
                         SqliteParam.Int("@sense", row.Sense),
                         SqliteParam.Int("@hdata", row.HasData),
                         SqliteParam.Text("@hash", row.ContentHash),
+                        SqliteParam.Text("@khash", row.IdentityKeysHash),
                     ]),
                 new(
                     """
@@ -604,6 +606,38 @@ public sealed partial class LibraryStore
             if (byNick is null && hasNick && ChameleonClient.SlotNickFor(candidate) == preferredNick) byNick = candidate;
         }
         return byName ?? byNick ?? first;
+    }
+
+    public async Task<SlotCardMatch> FindSlotCardMatchAsync(CardSave card, string? preferredNick = null,
+        CancellationToken ct = default)
+    {
+        if (await FindCardMatchAsync(card, preferredNick: preferredNick, ct: ct).ConfigureAwait(false) is { } full)
+            return new(full, SlotCardMatchKind.Full);
+        if (card.Uid.Length == 0) return new(null, SlotCardMatchKind.Unknown);
+
+        if (card.IdentityKeysHash() is { } hash
+            && await FindTierAsync("c.identity_keys_hash = @hash", [SqliteParam.Text("@hash", hash)]) is { } keys)
+            return new(keys, SlotCardMatchKind.DataChanged);
+        var identity = await FindTierAsync("c.slot_tag = @stag AND c.uid = @uid",
+            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(card.Tag)), SqliteParam.Blob("@uid", card.Uid)]);
+        return identity is null ? new(null, SlotCardMatchKind.Unknown) : new(identity, SlotCardMatchKind.DataAndKeysChanged);
+
+        async Task<CardSave?> FindTierAsync(string where, IReadOnlyList<SqliteParam> parameters)
+        {
+            var rows = await _conn.QueryAsync(
+                $"SELECT p.payload_json FROM cards c JOIN card_payloads p ON p.card_id = c.id WHERE {where} ORDER BY c.position, c.id;",
+                parameters, ct).ConfigureAwait(false);
+            CardSave? first = null;
+            foreach (var row in rows)
+            {
+                Interlocked.Increment(ref _payloadReadsCount);
+                var candidate = CardSave.FromJson(row.GetString(0));
+                first ??= candidate;
+                if (string.IsNullOrEmpty(preferredNick) || ChameleonClient.SlotNickFor(candidate) == preferredNick)
+                    return candidate;
+            }
+            return first;
+        }
     }
 
     public async Task<CardSummary?> FindSlotFallbackMatchAsync(

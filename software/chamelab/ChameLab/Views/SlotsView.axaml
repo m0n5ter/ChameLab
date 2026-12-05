@@ -11,6 +11,22 @@
 
   <!-- Laid out like the Cards page; the shared styles are under "Library pages" in ControlStyles. -->
   <UserControl.Styles>
+    <!-- The state keeps its icon when the action row runs out of room. -->
+    <Style Selector="c|ActionRow > StackPanel.slot-status.iconic > TextBlock">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="PathIcon.match-full">
+      <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+    </Style>
+    <Style Selector="PathIcon.match-data">
+      <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineWarning}" />
+    </Style>
+    <Style Selector="PathIcon.match-keys">
+      <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}" />
+    </Style>
+    <Style Selector="PathIcon.match-unknown">
+      <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+    </Style>
     <!-- The color the slot LED shows for a card. -->
     <Style Selector="Ellipse.led">
       <Setter Property="Width" Value="10" />
@@ -173,39 +189,72 @@
         </Button>
 
         <!-- A card that is not in Saved cards. -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding IsUnmatched}">
+        <Border Classes="cardrow" IsVisible="{Binding IsUnmatched}">
           <StackPanel VerticalAlignment="Center">
             <c:Marquee><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /></c:Marquee>
             <TextBlock Classes="caption" Text="{Binding UnmatchedSummary}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
-          <Button Grid.Column="1" VerticalAlignment="Center" Command="{Binding SaveToLibraryCommand}"
-                  ToolTip.Tip="{x:Static loc:Strings.Slots_ReadTheCardFromTheSlot}">
+        </Border>
+
+        <c:ActionRow KeepPrimaryLabel="True">
+          <StackPanel Classes="slot-status" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                      IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="-1"
+                      ToolTip.Tip="{Binding MatchStatus}" AutomationProperties.Name="{Binding MatchStatus}">
+            <Panel Width="18" Height="18">
+              <PathIcon Classes="match-full" Data="{StaticResource Icon.check}" IsVisible="{Binding IsFullMatch}" />
+              <PathIcon Classes="match-data" Data="{StaticResource Icon.edit}" IsVisible="{Binding IsDataChanged}" />
+              <PathIcon Classes="match-keys" Data="{StaticResource Icon.key}" IsVisible="{Binding IsKeysChanged}" />
+              <PathIcon Classes="match-unknown" Data="{StaticResource Icon.info}" IsVisible="{Binding IsUnknownCard}" />
+            </Panel>
+            <TextBlock Text="{Binding MatchStatus}" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
+          <Button Command="{Binding OpenCardCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="4"
+                  ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
             <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.save}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Save}" VerticalAlignment="Center" />
+              <PathIcon Data="{StaticResource Icon.edit}" />
+              <TextBlock Text="{Binding EditLabel}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-        </Grid>
-
-        <!-- No card: "Empty" on the line of the buttons. -->
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Command="{Binding PickCommand}" ToolTip.Tip="{x:Static loc:Strings.Slots_PutOneOfYourSavedCards}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.cards}" />
-                <TextBlock Text="{x:Static loc:Strings.Slots_Choose}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Classes="danger" Command="{Binding ClearCommand}" IsVisible="{Binding HasCard}"
-                    ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveTheCardFromThisFrequency}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.delete}" />
-                <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
-        </Grid>
+          <Button Command="{Binding SaveToLibraryCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="3"
+                  ToolTip.Tip="{Binding SaveTip}" AutomationProperties.Name="{Binding SaveTip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Panel Width="16" Height="16">
+                <PathIcon Data="{StaticResource Icon.copy}" IsVisible="{Binding HasMatch}" />
+                <PathIcon Data="{StaticResource Icon.save}" IsVisible="{Binding !HasMatch}" />
+              </Panel>
+              <TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding UpdateSavedCommand}" IsVisible="{Binding HasChangedMatch}" c:ActionRow.Priority="5"
+                  ToolTip.Tip="{x:Static loc:Strings.Slots_UpdateSaved}" AutomationProperties.Name="{x:Static loc:Strings.Slots_UpdateSaved}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.refresh}" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Update}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding CompareCommand}" IsVisible="{Binding HasChangedMatch}" c:ActionRow.Priority="2"
+                  ToolTip.Tip="{x:Static loc:Strings.Slots_Compare}" AutomationProperties.Name="{x:Static loc:Strings.Slots_Compare}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.compare}" />
+              <TextBlock Text="{x:Static loc:Strings.Slots_Compare}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding PickCommand}" c:ActionRow.Priority="1"
+                  ToolTip.Tip="{x:Static loc:Strings.Slots_PutOneOfYourSavedCards}" AutomationProperties.Name="{x:Static loc:Strings.Slots_Choose}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.cards}" />
+              <TextBlock Text="{x:Static loc:Strings.Slots_Choose}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="danger" Command="{Binding ClearCommand}" IsVisible="{Binding HasCard}" c:ActionRow.Priority="0"
+                  ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveTheCardFromThisSlot}" AutomationProperties.Name="{x:Static loc:Strings.Common_Clear}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.delete}" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </c:ActionRow>
 
         <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SlotLed}" />
 
@@ -465,25 +514,52 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="vm:LfSlotCardViewModel">
+                    <StackPanel Spacing="8">
                     <Border Classes="cardrow"><Border Classes="cardclip">
-                      <Grid ColumnDefinitions="8,*,Auto" ColumnSpacing="14">
+                      <Grid ColumnDefinitions="8,*" ColumnSpacing="14">
                         <Border Background="{Binding Item.ColorBrush}" />
                         <StackPanel Grid.Column="1" Margin="0,10">
                           <c:Marquee><TextBlock Text="{Binding Item.Name}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
                           <TextBlock Text="{Binding Item.Summary}" Classes="caption" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                          <Button Classes="icon small" Command="{Binding SaveCommand}" IsVisible="{Binding !HasMatch}"
-                                  b:ListReorder.IsAction="True" ToolTip.Tip="{x:Static loc:Strings.Slots_AddThisCardToSavedCards}" AutomationProperties.Name="{x:Static loc:Strings.Slots_SaveCard}">
-                            <PathIcon Data="{StaticResource Icon.save}" />
-                          </Button>
-                          <Button Classes="icon small danger" Command="{Binding RemoveCommand}" b:ListReorder.IsAction="True"
-                                  ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveCardFromSlot}" AutomationProperties.Name="{x:Static loc:Strings.Slots_RemoveCardFromSlot}">
-                            <PathIcon Data="{StaticResource Icon.delete}" />
-                          </Button>
-                        </StackPanel>
                       </Grid>
                     </Border></Border>
+                    <c:ActionRow KeepPrimaryLabel="True">
+                      <StackPanel Classes="slot-status" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                  IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="-2"
+                                  ToolTip.Tip="{Binding MatchStatus}" AutomationProperties.Name="{Binding MatchStatus}">
+                        <Panel Width="18" Height="18">
+                          <PathIcon Classes="match-full" Data="{StaticResource Icon.check}" IsVisible="{Binding HasMatch}" />
+                          <PathIcon Classes="match-unknown" Data="{StaticResource Icon.info}" IsVisible="{Binding !HasMatch}" />
+                        </Panel>
+                        <TextBlock Text="{Binding MatchStatus}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <Button Command="{Binding OpenCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="2" b:ListReorder.IsAction="True"
+                              ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{StaticResource Icon.edit}" />
+                          <TextBlock Text="{Binding EditLabel}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Command="{Binding SaveCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="1" b:ListReorder.IsAction="True"
+                              ToolTip.Tip="{Binding SaveTip}" AutomationProperties.Name="{Binding SaveTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <Panel Width="16" Height="16">
+                            <PathIcon Data="{StaticResource Icon.copy}" IsVisible="{Binding HasMatch}" />
+                            <PathIcon Data="{StaticResource Icon.save}" IsVisible="{Binding !HasMatch}" />
+                          </Panel>
+                          <TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                      <Button Classes="danger" Command="{Binding RemoveCommand}" c:ActionRow.Priority="-1" b:ListReorder.IsAction="True"
+                              ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveCardFromSlot}" AutomationProperties.Name="{x:Static loc:Strings.Slots_RemoveCardFromSlot}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{StaticResource Icon.delete}" />
+                          <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </c:ActionRow>
+                    </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>

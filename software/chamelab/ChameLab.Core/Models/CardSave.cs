@@ -112,6 +112,37 @@ public sealed class CardSave
         if (bytes.Length > 0) hash.AppendData(bytes);
     }
 
+    /// <summary>SHA-256 of slot type, UID and every sector's key A and key B.
+    /// Missing or unknown Classic keys cannot establish a key match.</summary>
+    public string? IdentityKeysHash()
+    {
+        if (Uid.Length == 0) return null;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> buf = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt16BigEndian(buf, (ushort)ChameleonClient.SlotTypeFor(Tag));
+        hash.AppendData(buf[..2]);
+        AppendBytes(hash, Uid, buf);
+        if (Tag.IsMifareClassic())
+        {
+            var sectors = Tag switch
+            {
+                TagSpecificType.MifareMini => 5,
+                TagSpecificType.Mifare2048 => 32,
+                TagSpecificType.Mifare4096 => 40,
+                _ => 16,
+            };
+            for (var sector = 0; sector < sectors; sector++)
+            {
+                var trailer = MifareClassic.SectorTrailerBlock(sector);
+                if (trailer >= Data.Count || Data[trailer].Length != 16
+                    || Extra.UnknownKeyA.Contains(sector) || Extra.UnknownKeyB.Contains(sector)) return null;
+                hash.AppendData(Data[trailer].AsSpan(0, 6));
+                hash.AppendData(Data[trailer].AsSpan(10, 6));
+            }
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     /// <summary>
     /// Full comparison of two cards' slot-comparable content (matching <see cref="ContentHash"/>).
     /// </summary>

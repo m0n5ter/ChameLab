@@ -4,7 +4,7 @@ namespace ChameLab.Services.Sqlite;
 
 internal static class LibraryDatabaseSchema
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public const string MigrationStateKey = "migration_state";
     public const string SchemaVersionKey = "schema_version";
@@ -83,7 +83,8 @@ internal static class LibraryDatabaseSchema
                 slot_tag INTEGER NOT NULL,
                 sense INTEGER NOT NULL CHECK (sense IN (0, 1, 2)),
                 has_data INTEGER NOT NULL CHECK (has_data IN (0, 1)),
-                content_hash TEXT NOT NULL
+                content_hash TEXT NOT NULL,
+                identity_keys_hash TEXT NULL
             );
             """));
 
@@ -196,6 +197,8 @@ internal static class LibraryDatabaseSchema
         new("CREATE INDEX IF NOT EXISTS ix_cards_uid ON cards(uid);"),
         new("CREATE INDEX IF NOT EXISTS ix_cards_uid_hex ON cards(uid_hex);"),
         new("CREATE INDEX IF NOT EXISTS ix_cards_content_hash ON cards(content_hash, position, id);"),
+        new("CREATE INDEX IF NOT EXISTS ix_cards_identity_keys_hash ON cards(identity_keys_hash, position, id);"),
+        new("CREATE INDEX IF NOT EXISTS ix_cards_slot_uid ON cards(slot_tag, uid, position, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_cards_name_fold ON cards(name_fold);"),
         new("CREATE INDEX IF NOT EXISTS ix_dictionaries_folder_pos ON dictionaries(folder_path, position, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_dictionaries_pos ON dictionaries(position, id);"),

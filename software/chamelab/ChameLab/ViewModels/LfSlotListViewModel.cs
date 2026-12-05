@@ -206,7 +206,7 @@ public sealed class LfSlotCardViewModel : ViewModelBase
         Card = card;
         _library = library;
         _item = new CardItemViewModel(card);
-        OpenCommand = ReactiveCommand.Create(() => { if (_match is { } match) open(match); });
+        OpenCommand = ReactiveCommand.Create(() => open(_match ?? Card.Clone()));
         RemoveCommand = ReactiveCommand.Create(() => remove(this));
         SaveCommand = AsyncCommand(async () =>
         {
@@ -224,6 +224,12 @@ public sealed class LfSlotCardViewModel : ViewModelBase
     public CardSave Card { get; }
     public CardItemViewModel Item => _item;
     public bool HasMatch => _match is not null;
+    public bool HasReadCard => Card.Uid.Length > 0;
+    public string MatchStatus => HasMatch ? Strings.Slots_MatchFull : Strings.Slots_MatchUnknown;
+    public string EditLabel => Strings.Slots_Edit;
+    public string EditTip => HasMatch ? Strings.Slots_EditSaved : Strings.Slots_Edit;
+    public string SaveLabel => HasMatch ? Strings.Slots_Copy : Strings.Common_Save;
+    public string SaveTip => HasMatch ? Strings.Slots_SaveCopy : Strings.Common_Save;
     public ICommand OpenCommand { get; }
     public ICommand RemoveCommand { get; }
     public ICommand SaveCommand { get; }
@@ -238,5 +244,10 @@ public sealed class LfSlotCardViewModel : ViewModelBase
         _item = new CardItemViewModel(_match ?? Card);
         this.RaisePropertyChanged(nameof(Item));
         this.RaisePropertyChanged(nameof(HasMatch));
+        this.RaisePropertyChanged(nameof(MatchStatus));
+        this.RaisePropertyChanged(nameof(EditLabel));
+        this.RaisePropertyChanged(nameof(SaveLabel));
+        this.RaisePropertyChanged(nameof(EditTip));
+        this.RaisePropertyChanged(nameof(SaveTip));
     }
 }

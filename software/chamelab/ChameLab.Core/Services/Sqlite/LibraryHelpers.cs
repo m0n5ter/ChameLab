@@ -137,7 +137,8 @@ internal static class LibraryHelpers
             Sense: (int)card.Sense,
             HasData: hasData,
             ContentHash: card.ContentHash(),
-            PayloadJson: payloadJson);
+            PayloadJson: payloadJson,
+            IdentityKeysHash: card.IdentityKeysHash());
     }
 
     public static string? CleanHexQuery(string? filter)

@@ -17,6 +17,61 @@ public class ActionRowTests
             new(Classes.Contains(ActionRow.IconicClass) ? 40 : 100, 40);
     }
 
+    private sealed class FixedLabel : TextBlock
+    {
+        protected override Size MeasureOverride(Size availableSize) => new(100, 20);
+    }
+
+    private sealed class LabeledButton : Button
+    {
+        public TextBlock Label { get; } = new FixedLabel();
+
+        public LabeledButton()
+        {
+            Content = new StackPanel
+            {
+                Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6,
+                Children = { new Border { Width = 16, Height = 16 }, Label },
+            };
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            Label.IsVisible = !Classes.Contains(ActionRow.IconicClass);
+            var content = (Control)Content!;
+            content.Measure(Size.Infinity);
+            return new Size(content.DesiredSize.Width + 24, 40);
+        }
+    }
+
+    [Fact]
+    public void PrimaryLabelUsesRemainingWidthAfterLowerPrioritiesCollapseAndRecoversWhenWidened()
+    {
+        var buttons = Enumerable.Range(0, 4).Select(_ => new LabeledButton()).ToArray();
+        var row = new ActionRow { Spacing = 8, KeepPrimaryLabel = true };
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            ActionRow.SetPriority(buttons[i], i);
+            row.Children.Add(buttons[i]);
+        }
+
+        row.Measure(new Size(430, 100));
+        Assert.All(buttons.Take(2), b => Assert.Contains(ActionRow.IconicClass, b.Classes));
+        Assert.All(buttons.Skip(2), b => Assert.DoesNotContain(ActionRow.IconicClass, b.Classes));
+
+        row.Measure(new Size(250, 100));
+        Assert.All(buttons.Take(3), b => Assert.Contains(ActionRow.IconicClass, b.Classes));
+        Assert.DoesNotContain(ActionRow.IconicClass, buttons[3].Classes);
+        Assert.Equal(60, buttons[3].Label.MaxWidth);
+        Assert.Equal(TextTrimming.CharacterEllipsis, buttons[3].Label.TextTrimming);
+        Assert.Equal(250, row.DesiredSize.Width);
+
+        row.Measure(new Size(700, 100));
+        Assert.All(buttons, b => Assert.DoesNotContain(ActionRow.IconicClass, b.Classes));
+        Assert.True(double.IsPositiveInfinity(buttons[3].Label.MaxWidth));
+        Assert.Equal(TextTrimming.None, buttons[3].Label.TextTrimming);
+    }
+
     [Fact]
     public void LabelsStayVisibleWhenTwoButtonsFitAndCollapseByPriorityWhenNeeded()
     {

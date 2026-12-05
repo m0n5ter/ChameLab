@@ -1078,7 +1078,7 @@
     <value>Выберите цвет светодиода</value>
   </data>
   <data name="Slots_PutOneOfYourSavedCards" xml:space="preserve">
-    <value>Поместить на эту частоту одну из сохранённых карт</value>
+    <value>Поместить в этот слот одну из сохранённых карт</value>
   </data>
   <data name="Slots_ReadTheCardFromTheSlot" xml:space="preserve">
     <value>Прочитать карту из слота и добавить в «Сохранённые карты»</value>
@@ -1086,8 +1086,8 @@
   <data name="Slots_RemoveCardFromSlot" xml:space="preserve">
     <value>Убрать карту из слота</value>
   </data>
-  <data name="Slots_RemoveTheCardFromThisFrequency" xml:space="preserve">
-    <value>Убрать карту с этой частоты</value>
+  <data name="Slots_RemoveTheCardFromThisSlot" xml:space="preserve">
+    <value>Убрать карту из этого слота</value>
   </data>
   <data name="Slots_ResetOnFieldOff" xml:space="preserve">
     <value>Сброс при пропадании поля</value>
@@ -5021,5 +5021,41 @@ B - импортируемый объект</value>
   </data>
   <data name="Setup_InvalidFolder" xml:space="preserve">
     <value>Выберите доступную для записи папку вне папки данных ChameLab.</value>
+  </data>
+  <data name="Slots_MatchFull" xml:space="preserve">
+    <value>Полное соответствие</value>
+  </data>
+  <data name="Slots_MatchDataChanged" xml:space="preserve">
+    <value>Данные изменены</value>
+  </data>
+  <data name="Slots_MatchKeysChanged" xml:space="preserve">
+    <value>Данные и ключи изменены</value>
+  </data>
+  <data name="Slots_MatchUnknown" xml:space="preserve">
+    <value>Неизвестная карта</value>
+  </data>
+  <data name="Slots_EditSaved" xml:space="preserve">
+    <value>Редактировать сохраненную</value>
+  </data>
+  <data name="Slots_SaveCopy" xml:space="preserve">
+    <value>Сохранить копию</value>
+  </data>
+  <data name="Slots_UpdateSaved" xml:space="preserve">
+    <value>Обновить сохраненную</value>
+  </data>
+  <data name="Slots_Edit" xml:space="preserve">
+    <value>Править</value>
+  </data>
+  <data name="Slots_UpdatedSaved" xml:space="preserve">
+    <value>Сохраненная карта обновлена: {0}</value>
+  </data>
+  <data name="Slots_SlotDump" xml:space="preserve">
+    <value>{0} (слот {1})</value>
+  </data>
+  <data name="Slots_Compare" xml:space="preserve">
+    <value>Сравнить</value>
+  </data>
+  <data name="Slots_Copy" xml:space="preserve">
+    <value>Копия</value>
   </data>
 </root>

@@ -113,7 +113,8 @@ public sealed record CardBulkInsertRow(
     int Sense,
     int HasData,
     string ContentHash,
-    string PayloadJson);
+    string PayloadJson,
+    string? IdentityKeysHash = null);
 
 public enum LibraryDatabaseErrorCode
 {

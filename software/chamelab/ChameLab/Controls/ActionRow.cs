@@ -25,6 +25,8 @@ public class ActionRow : Panel
         AvaloniaProperty.Register<ActionRow, double>(nameof(Spacing), 8);
     public static readonly StyledProperty<bool> WrapProperty =
         AvaloniaProperty.Register<ActionRow, bool>(nameof(Wrap));
+    public static readonly StyledProperty<bool> KeepPrimaryLabelProperty =
+        AvaloniaProperty.Register<ActionRow, bool>(nameof(KeepPrimaryLabel));
 
     /// <summary>Higher keeps its label longer when the row runs out of room.</summary>
     public static readonly AttachedProperty<int> PriorityProperty =
@@ -39,7 +41,7 @@ public class ActionRow : Panel
 
     static ActionRow()
     {
-        AffectsMeasure<ActionRow>(SpacingProperty, WrapProperty);
+        AffectsMeasure<ActionRow>(SpacingProperty, WrapProperty, KeepPrimaryLabelProperty);
         PriorityProperty.Changed.AddClassHandler<Control>((c, _) => (c.GetVisualParent() as ActionRow)?.InvalidateMeasure());
     }
 
@@ -50,6 +52,10 @@ public class ActionRow : Panel
     }
     /// <summary>Wrap only when even all icon buttons cannot fit on one line.</summary>
     public bool Wrap { get => GetValue(WrapProperty); set => SetValue(WrapProperty, value); }
+
+    /// <summary>Before hiding the highest-priority button's label, let it use the remaining
+    /// width with an ellipsis while the other actions stay as icons.</summary>
+    public bool KeepPrimaryLabel { get => GetValue(KeepPrimaryLabelProperty); set => SetValue(KeepPrimaryLabelProperty, value); }
 
     public static int GetPriority(Control control) => control.GetValue(PriorityProperty);
     public static void SetPriority(Control control, int value) => control.SetValue(PriorityProperty, value);
@@ -140,11 +146,46 @@ public class ActionRow : Panel
             order[i].Measure(Size.Infinity);
             height = Math.Max(height, order[i].DesiredSize.Height);
         }
+        if (KeepPrimaryLabel && order.Count > 0 && collapsed == order.Count && width < limit)
+        {
+            width = FitPrimaryLabel(order, width, limit);
+            height = Math.Max(height, order.Max(c => c.DesiredSize.Height));
+        }
         if (!Wrap && collapsed == order.Count && width > limit) width = Squeeze(width - limit);
         // The buttons' sizes may have changed while the row keeps its place, and Avalonia only
         // arranges a control again when its place changes or its arrange is invalid.
         InvalidateArrange();
         return new Size(Math.Min(width, limit), Wrap ? LayoutRows(limit, arrange: false) : height);
+    }
+
+    private double FitPrimaryLabel(List<Control> order, double width, double limit)
+    {
+        // CollapseOrder puts the highest priority last. Only buttons with the standard
+        // icon-and-label content can offer part of their label's width.
+        foreach (var child in order.AsEnumerable().Reverse())
+        {
+            if (child is not Button { Content: StackPanel content } button) continue;
+            var label = content.Children.OfType<TextBlock>().FirstOrDefault();
+            if (label is null) continue;
+            var iconicWidth = button.DesiredSize.Width;
+            SetIconic(button, false);
+            button.Measure(Size.Infinity);
+            var room = limit - (width - iconicWidth);
+            var labelRoom = room - (button.DesiredSize.Width - label.DesiredSize.Width);
+            if (label.IsVisible && labelRoom >= 24)
+            {
+                Hold(label.SetValue(TextBlock.MaxWidthProperty, Math.Min(label.MaxWidth, labelRoom), BindingPriority.Animation));
+                Hold(label.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis, BindingPriority.Animation));
+                InvalidateSubtree(button);
+                button.Measure(Size.Infinity);
+                return width - iconicWidth + button.DesiredSize.Width;
+            }
+            SetIconic(button, true);
+            button.Measure(Size.Infinity);
+            // Keep the priority order even if this label has too little room to be useful.
+            break;
+        }
+        return width;
     }
 
     /// <summary>A squeezable button's natural measures, all as laid out with its label hidden.</summary>

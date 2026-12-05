@@ -222,7 +222,7 @@ public sealed class SlotCardMatchingTests
     }
 
     [Fact]
-    public async Task OpeningSlotMarksCardUnmatchedWhenMemoryOrAnticollDiffersFromSavedCard()
+    public async Task OpeningSlotDistinguishesMissingKeysFromChangedAnticollisionData()
     {
         var library = new CardLibrary(new MemoryKeyValueStore());
         var uidOnly = new CardSave
@@ -258,11 +258,11 @@ public sealed class SlotCardMatchingTests
         };
         await editor.OnActivatedAsync();
 
-        Assert.Null(editor.Hf.Match);
-        Assert.True(editor.Hf.IsUnmatched);
-        Assert.Contains("12 34 56 78", editor.Hf.UnmatchedSummary);
+        Assert.Equal(uidOnly.Id, editor.Hf.Match?.Card.Id);
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, editor.Hf.MatchKind);
+        Assert.True(editor.Hf.HasChangedMatch);
 
-        // Even with a full dump, differing ATS/SAK/ATQA must not match.
+        // Different anticollision data prevents a full match, but all sector keys match.
         var fullDifferentAts = ClassicCard(name: "Office", fill: 0x55);
         fullDifferentAts.Ats = [0x05, 0x78];
         library.Update(new CardSave
@@ -277,8 +277,8 @@ public sealed class SlotCardMatchingTests
             Data = fullDifferentAts.Data,
         });
         editor.OnLibraryChanged();
-        Assert.Null(editor.Hf.Match);
-        Assert.True(editor.Hf.IsUnmatched);
+        Assert.Equal(uidOnly.Id, editor.Hf.Match?.Card.Id);
+        Assert.Equal(SlotCardMatchKind.DataChanged, editor.Hf.MatchKind);
     }
 
     [Theory]
@@ -342,7 +342,7 @@ public sealed class SlotCardMatchingTests
     }
 
     [Fact]
-    public async Task SavingUnmatchedSlotCardUsesLastSelectedFolderAndIndexedName()
+    public async Task SavingSlotCopyUsesLastSelectedFolderAndIndexedName()
     {
         var library = new CardLibrary(new MemoryKeyValueStore());
         library.AddFolder("Work/Doors");
@@ -364,7 +364,7 @@ public sealed class SlotCardMatchingTests
             PostToUi = a => a(),
         };
         await editor.OnActivatedAsync();
-        Assert.True(editor.Hf.IsUnmatched);
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, editor.Hf.MatchKind);
 
         await ((ReactiveUI.ReactiveCommand<ReactiveUI.Primitives.RxVoid, ReactiveUI.Primitives.RxVoid>)editor.Hf.SaveToLibraryCommand).Execute();
 
@@ -479,6 +479,150 @@ public sealed class SlotCardMatchingTests
         vm.Selected = new DictionaryItemViewModel(dictionaries.Dictionaries[^1]);
         vm.DuplicateCommand.Execute(null);
         Assert.Equal(["Keys", "Keys (2)", "Keys (3)"], dictionaries.Dictionaries.Select(d => d.Name));
+    }
+
+    [Theory]
+    [InlineData(TagSpecificType.MifareMini, 20, 4)]
+    [InlineData(TagSpecificType.Mifare1024, 64, 15)]
+    [InlineData(TagSpecificType.Mifare2048, 128, 31)]
+    [InlineData(TagSpecificType.Mifare4096, 256, 39)]
+    public void IdentityKeyHashIncludesAllSectorsButExcludesDataAndAccessBits(TagSpecificType tag, int blocks, int lastSector)
+    {
+        var card = ClassicCard();
+        card.Tag = tag;
+        card.Data = Enumerable.Range(0, blocks).Select(_ => new byte[16]).ToList();
+        var hash = card.IdentityKeysHash();
+        Assert.NotNull(hash);
+        card.Data[0][5] ^= 1;
+        var trailer = MifareClassic.SectorTrailerBlock(lastSector);
+        card.Data[trailer][6] ^= 1;
+        card.Sak ^= 1;
+        card.Name = "Renamed";
+        Assert.Equal(hash, card.IdentityKeysHash());
+        foreach (var keyOffset in new[] { 0, 10 })
+        {
+            var changed = card.Clone();
+            changed.Data[trailer][keyOffset] ^= 1;
+            Assert.NotEqual(hash, changed.IdentityKeysHash());
+        }
+        var unknown = card.Clone();
+        unknown.Extra.UnknownKeyA.Add(lastSector);
+        Assert.Null(unknown.IdentityKeysHash());
+        unknown.Extra.UnknownKeyA.Clear();
+        unknown.Extra.UnknownKeyB.Add(lastSector);
+        Assert.Null(unknown.IdentityKeysHash());
+        card.Data[trailer] = [];
+        Assert.Null(card.IdentityKeysHash());
+    }
+
+    [Fact]
+    public async Task SlotMatchPrioritizesFullThenKeysThenIdentityAndTracksUpdates()
+    {
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var slot = ClassicCard();
+        var identity = slot.Clone();
+        identity.Name = "Office";
+        identity.Data[3][0] ^= 1;
+        var keys = slot.Clone();
+        keys.Name = "Keys";
+        keys.Data[1][0] ^= 1;
+        var full = slot.Clone();
+        full.Name = "Full";
+        library.AddRange([identity, keys, full]);
+        var match = await library.FindSlotMatchAsync(slot, preferredNick: "Office");
+        Assert.Equal(full.Id, match.Card?.Id);
+        Assert.Equal(SlotCardMatchKind.Full, match.Kind);
+        library.Remove(full);
+        match = await library.FindSlotMatchAsync(slot, preferredNick: "Office");
+        Assert.Equal(keys.Id, match.Card?.Id);
+        Assert.Equal(SlotCardMatchKind.DataChanged, match.Kind);
+
+        // Updating and removing cards must also update the sector-key index.
+        var updated = keys.Clone();
+        updated.Id = keys.Id;
+        updated.Data[63][10] ^= 1;
+        library.Update(updated);
+        match = await library.FindSlotMatchAsync(slot, preferredNick: "Office");
+        Assert.Equal(identity.Id, match.Card?.Id);
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, match.Kind);
+        library.Remove(identity);
+        library.Remove(updated);
+        var wrongType = slot.Clone();
+        wrongType.Tag = TagSpecificType.Mifare2048;
+        library.Add(wrongType);
+        var unknown = await library.FindSlotMatchAsync(slot);
+        Assert.Null(unknown.Card);
+        Assert.Equal(SlotCardMatchKind.Unknown, unknown.Kind);
+    }
+
+    [Fact]
+    public async Task SlotActionsCompareWithoutSavingAndUpdatePreservesMetadata()
+    {
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        library.AddFolder("Work");
+        var saved = ClassicCard(name: "Saved", color: "#00FF00");
+        saved.Folder = "Work";
+        library.Add(saved);
+        var slot = saved.Clone();
+        slot.Name = "Slot name";
+        slot.Data[2][1] ^= 1;
+        var transport = new SlotCardTransport(slot);
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, new ChameleonClient(connection));
+        CardSave? opened = null, comparedSaved = null, comparedSlot = null;
+        var editor = new SlotEditorViewModel(device, library,
+            new SlotInfo { Index = 1, HfType = slot.Tag, HfNick = slot.Name }, () => { }, c => opened = c,
+            compareCards: (a, b) => { comparedSaved = a; comparedSlot = b; }) { PostToUi = a => a() };
+        await editor.OnActivatedAsync();
+        Assert.Equal(SlotCardMatchKind.DataChanged, editor.Hf.MatchKind);
+        editor.Hf.OpenCardCommand.Execute(null);
+        Assert.Equal(saved.Id, opened?.Id);
+        await ((ReactiveUI.ReactiveCommand<ReactiveUI.Primitives.RxVoid, ReactiveUI.Primitives.RxVoid>)editor.Hf.CompareCommand).Execute();
+        Assert.Equal(saved.Id, comparedSaved?.Id);
+        Assert.NotNull(comparedSlot);
+        Assert.True(CardSave.ContentEquals(slot, comparedSlot));
+        Assert.Single(library.Cards);
+        Assert.False(CardSave.ContentEquals(saved, comparedSlot));
+
+        var tools = new ToolsViewModel(device, new DictionaryLibrary(new MemoryKeyValueStore()), library);
+        tools.OpenComparison(comparedSaved!, comparedSlot);
+        Assert.True(tools.IsCompare);
+        Assert.True(tools.HasComparison);
+        Assert.Single(library.Cards);
+
+        await ((ReactiveUI.ReactiveCommand<ReactiveUI.Primitives.RxVoid, ReactiveUI.Primitives.RxVoid>)editor.Hf.UpdateSavedCommand).Execute();
+        var updated = Assert.Single(library.Cards);
+        Assert.Equal(saved.Id, updated.Id);
+        Assert.Equal(saved.Name, updated.Name);
+        Assert.Equal(saved.Folder, updated.Folder);
+        Assert.Equal(saved.Color, updated.Color);
+        Assert.True(CardSave.ContentEquals(slot, updated));
+        Assert.Equal(SlotCardMatchKind.Full, editor.Hf.MatchKind);
+        Assert.False(editor.Hf.HasChangedMatch);
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1WriteEmuBlockData);
+    }
+
+    [Fact]
+    public void UnknownSlotCardOpensAsUnsavedWithoutAddingToLibrary()
+    {
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        CardSave? opened = null;
+        var side = new SlotSideViewModel(TagSenseType.Hf,
+            new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024 }, library, false,
+            () => { }, _ => { }, _ => Task.CompletedTask, c => opened = c);
+        var card = ClassicCard();
+        side.CardRead(card);
+        Assert.Equal(SlotCardMatchKind.Unknown, side.MatchKind);
+        side.OpenCardCommand.Execute(null);
+        Assert.NotNull(opened);
+        var cards = new CardsViewModel(new DeviceService([]), library, new DictionaryLibrary(new MemoryKeyValueStore()));
+        cards.OpenUnsavedCard(opened);
+        Assert.True(cards.IsNewCardUnsaved);
+        Assert.NotNull(cards.Form);
+        Assert.True(CardSave.ContentEquals(card, cards.Form.Draft()));
+        Assert.Empty(library.Cards);
     }
 
     private sealed class SlotCardTransport(CardSave slotCard) : ITransport

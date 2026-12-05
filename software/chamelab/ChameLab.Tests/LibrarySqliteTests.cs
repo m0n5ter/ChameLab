@@ -239,6 +239,45 @@ public sealed class LibrarySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task VersionOneUpgradeBackfillsIdentityKeyHashWithoutReimportingLegacyData()
+    {
+        var kv = new MemoryKeyValueStore();
+        var card = new CardSave
+        {
+            Name = "Current saved card", Tag = TagSpecificType.Mifare4096, Uid = [1, 2, 3, 4],
+            Data = Enumerable.Range(0, 256).Select(i => Enumerable.Repeat((byte)i, 16).ToArray()).ToList(),
+        };
+        long revision;
+        await using (var seed = new LibraryStore(kv))
+        {
+            await seed.OpenAndMigrateAsync();
+            await seed.AddCardsAsync([card]);
+            revision = (await seed.GetSyncStateAsync()).LibraryRev;
+        }
+        // Reproduce the previous on-disk schema, with stale legacy data still present.
+        var conn = new NativeSqliteConnectionFactory().Create(kv);
+        await conn.OpenAsync("en-US");
+        await conn.ExecuteBatchAsync([
+            new("DROP INDEX ix_cards_identity_keys_hash;"),
+            new("ALTER TABLE cards DROP COLUMN identity_keys_hash;"),
+            new("UPDATE library_metadata SET value = '1' WHERE key = 'schema_version';"),
+        ]);
+        kv.Write("cards", "[]");
+        await using var upgraded = new LibraryStore(kv, conn);
+        await upgraded.OpenAndMigrateAsync();
+        Assert.True(upgraded.IsReady, upgraded.ErrorMessage);
+        Assert.Equal(revision, (await upgraded.GetSyncStateAsync()).LibraryRev);
+        Assert.Equal(card.Id, Assert.Single(await upgraded.GetAllCardsAsync()).Id);
+        var slot = card.Clone();
+        slot.Data[1][0] ^= 1;
+        var match = await upgraded.FindSlotCardMatchAsync(slot);
+        Assert.Equal(card.Id, match.Card?.Id);
+        Assert.Equal(SlotCardMatchKind.DataChanged, match.Kind);
+        var hashes = await conn.QueryAsync("SELECT identity_keys_hash FROM cards;");
+        Assert.Equal(card.IdentityKeysHash(), Assert.Single(hashes).GetString(0));
+    }
+
+    [Fact]
     public async Task DictionaryHexSearch_MatchesTwoCharPairsAndSubstringsAndFallsBackSafely()
     {
         var kv = new MemoryKeyValueStore();

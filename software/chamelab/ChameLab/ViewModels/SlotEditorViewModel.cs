@@ -29,6 +29,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private readonly int _slot;
     private readonly Action _onChanged;
     private readonly Func<string>? _saveFolder;
+    private readonly Action<CardSave, CardSave>? _compareCards;
     private readonly ChameleonClient? _client;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private CancellationTokenSource? _debounce;
@@ -148,7 +149,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     public SlotEditorViewModel(DeviceService device, CardLibrary library, SlotInfo info,
         Action onChanged, Action<CardSave> openCard, DictionaryLibrary? dictionaries = null,
-        bool hasOtherEnabledSlot = true, Func<string>? saveFolder = null)
+        bool hasOtherEnabledSlot = true, Func<string>? saveFolder = null, Action<CardSave, CardSave>? compareCards = null)
         : base(() => string.Format(Strings.Slots_SlotN, info.Index), "slots")
     {
         _device = device;
@@ -157,6 +158,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _slot = info.Index;
         _onChanged = onChanged;
         _saveFolder = saveFolder;
+        _compareCards = compareCards;
         var keyDictionaries = dictionaries ?? AppServices.Dictionaries;
         MfcCapture = new EmulatorCaptureViewModel(() => _device.Client, _slot, true, keyDictionaries);
         UlCapture = new EmulatorCaptureViewModel(() => _device.Client, _slot, false, keyDictionaries);
@@ -164,8 +166,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         UlCapture.PropertyChanged += OnCapturePropertyChanged;
 
         var colors = device.DeviceInfo?.SupportsSlotColors == true;
-        Hf = new SlotSideViewModel(TagSenseType.Hf, info, library, colors, OnHfChanged, OpenPicker, SaveToLibraryAsync, openCard);
-        Lf = new SlotSideViewModel(TagSenseType.Lf, info, library, colors, OnLfChanged, OpenPicker, SaveToLibraryAsync, openCard);
+        Hf = new SlotSideViewModel(TagSenseType.Hf, info, library, colors, OnHfChanged, OpenPicker, SaveToLibraryAsync, openCard,
+            UpdateSavedAsync, CompareAsync);
+        Lf = new SlotSideViewModel(TagSenseType.Lf, info, library, colors, OnLfChanged, OpenPicker, SaveToLibraryAsync, openCard,
+            UpdateSavedAsync, CompareAsync);
         Hf.Partner = Lf;
         Lf.Partner = Hf;
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
@@ -520,7 +524,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         CycleGapSeconds = _savedCycleGapSeconds;
     }
 
-    // The saved card is matched by the full card content the slot emulates, not just its name or UID.
+    // Read the entire card so identification can distinguish changed data from changed keys.
     private async Task LoadCardAsync(ChameleonClient client, SlotSideViewModel side)
     {
         var type = side.SavedType;
@@ -531,12 +535,14 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         CardSave card;
         try { card = await client.ReadActiveSlotCardAsync(info, side.Sense); }
         catch (Exception ex) when (ex is ChameleonException or NotSupportedException) { return; /* matched by name */ }
-        PostToUi(() =>
+        var matching = Task.CompletedTask;
+        await OnUiAsync(() =>
         {
-            side.CardRead(card);
+            matching = side.CardReadAsync(card);
             // The LF list was laid out before the UID was known; its saved first card has it now.
             if (side == Lf) LfCards.PrimaryUidRead(type, card.Uid);
         });
+        await matching;
     }
 
     private async Task LoadEmulatorAsync(ChameleonClient client)
@@ -769,16 +775,13 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         var client = _client;
         if (client is null || !ReferenceEquals(_device.Client, client) || side.SavedType == TagSpecificType.Undefined) return;
         var folder = _saveFolder?.Invoke();
-        var info = side.IsHf
-            ? new SlotInfo { Index = _slot, HfType = side.SavedType, HfNick = side.SavedNick, HfColor = side.SavedColor }
-            : new SlotInfo { Index = _slot, LfType = side.SavedType, LfNick = side.SavedNick, LfColor = side.SavedColor };
-        CardSave card = null!;
+        if (side.SlotCard is not { } content) return;
+        var card = content.Clone();
+        card.Name = await _library.FreeNameAsync(string.IsNullOrEmpty(card.Name) ? side.Name : card.Name);
+        card.Folder = string.IsNullOrEmpty(folder) ? string.Empty : _library.FindFolder(folder) ?? string.Empty;
         var nick = side.SavedNick;
         await client.WithSlotLockAsync(async () =>
         {
-            card = await client.ReadCardFromSlotAsync(info, side.Sense);
-            card.Name = _library.FreeName(card.Name);
-            card.Folder = string.IsNullOrEmpty(folder) ? string.Empty : _library.FindFolder(folder) ?? string.Empty;
             nick = ChameleonClient.SlotNickFor(card);
             if (nick != side.SavedNick)
             {
@@ -793,6 +796,31 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             side.Renamed(nick, card);
         });
         Notify(string.Format(Strings.Slots_SavedToCards, card.Name));
+    });
+
+    private Task UpdateSavedAsync(SlotSideViewModel side) => RunAsync(async () =>
+    {
+        if (!await FlushAsync() || !side.HasChangedMatch || side.Match is not { } match
+            || side.SlotCard is not { } content) return;
+        // Re-read metadata in case the saved card was renamed or refiled while the slot was open.
+        if (await _library.GetCardAsync(match.Card.Id) is not { } saved) return;
+        var updated = content.Clone();
+        updated.Id = saved.Id;
+        updated.Name = saved.Name;
+        updated.Folder = saved.Folder;
+        updated.Color = saved.Color;
+        await _library.UpdateAsync(updated);
+        PostToUi(side.OnLibraryChanged);
+        Notify(string.Format(Strings.Slots_UpdatedSaved, saved.Name));
+    });
+
+    private Task CompareAsync(SlotSideViewModel side) => RunAsync(async () =>
+    {
+        if (!await FlushAsync() || !side.HasChangedMatch || side.Match is not { } match
+            || side.SlotCard is not { } content) return;
+        var slot = content.Clone();
+        slot.Name = string.Format(Strings.Slots_SlotDump, side.Name, _slot);
+        PostToUi(() => _compareCards?.Invoke(match.Card, slot));
     });
 
     // ---- Choosing a saved card -----------------------------------------

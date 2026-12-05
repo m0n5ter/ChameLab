@@ -88,6 +88,21 @@ public sealed class DumpDiffTests
     }
 
     [Fact]
+    public void UltralightExtrasAreComparedWhenPagesAreIdentical()
+    {
+        var a = new CardSave { Tag = TagSpecificType.Ntag213, Data = [[1, 2, 3, 4]] };
+        var b = a.Clone();
+        b.Extra.UltralightVersion = [1, 2, 3, 4, 5, 6, 7, 8];
+        b.Extra.UltralightSignature = new byte[32];
+        b.Extra.UltralightCounters = [1, 2, 3];
+        var diff = DumpComparison.Compare(a, b);
+        Assert.False(diff.IsSame);
+        Assert.Equal(0, diff.DifferentBlocks);
+        Assert.Equal(new[] { DumpField.UltralightVersion, DumpField.UltralightSignature, DumpField.UltralightCounters },
+            diff.Fields.Select(f => f.Field));
+    }
+
+    [Fact]
     public void OnlySameKindOfMemory_IsCompared()
     {
         var classic = Classic1K();

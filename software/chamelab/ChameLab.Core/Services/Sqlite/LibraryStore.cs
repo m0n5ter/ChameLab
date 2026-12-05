@@ -109,6 +109,7 @@ public sealed partial class LibraryStore : IAsyncDisposable
     public async Task OpenAndMigrateAsync(CancellationToken ct = default)
     {
         await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
+        var preservingReadyDatabase = false;
         try
         {
             if (_state == LibraryStoreState.Ready) return;
@@ -129,6 +130,33 @@ public sealed partial class LibraryStore : IAsyncDisposable
             var meta = await ReadMetadataAsync(ct).ConfigureAwait(false);
             var migrationState = meta.GetValueOrDefault(LibraryDatabaseSchema.MigrationStateKey);
             var schemaVersion = meta.GetValueOrDefault(LibraryDatabaseSchema.SchemaVersionKey);
+            preservingReadyDatabase = migrationState == LibraryDatabaseSchema.StateReady;
+
+            if (migrationState == LibraryDatabaseSchema.StateReady && schemaVersion == "1")
+            {
+                // Upgrade the database in place; never reimport stale legacy JSON over saved cards.
+                var upgrade = new List<SqliteStatement>
+                {
+                    new("ALTER TABLE cards ADD COLUMN identity_keys_hash TEXT NULL;"),
+                };
+                var offset = 0;
+                while (true)
+                {
+                    var rows = await _conn.QueryAsync(
+                        "SELECT card_id, payload_json FROM card_payloads ORDER BY card_id LIMIT 100 OFFSET @offset;",
+                        [SqliteParam.Int("@offset", offset)], ct).ConfigureAwait(false);
+                    foreach (var row in rows)
+                        upgrade.Add(new("UPDATE cards SET identity_keys_hash = @hash WHERE id = @id;",
+                            [SqliteParam.Text("@hash", CardSave.FromJson(row.GetString(1)).IdentityKeysHash()),
+                             SqliteParam.Text("@id", row.GetString(0))]));
+                    if (rows.Count < 100) break;
+                    offset += rows.Count;
+                }
+                upgrade.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, '2');",
+                    [SqliteParam.Text("@k", LibraryDatabaseSchema.SchemaVersionKey)]));
+                await _conn.ExecuteBatchAsync(upgrade, transactional: true, ct).ConfigureAwait(false);
+                schemaVersion = "2";
+            }
 
             if (migrationState == LibraryDatabaseSchema.StateReady
                 && schemaVersion == LibraryDatabaseSchema.CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture))
@@ -183,13 +211,13 @@ public sealed partial class LibraryStore : IAsyncDisposable
         catch (LibraryDatabaseException ex)
         {
             RecordDiagnostic($"Library store error | stage={_state} code={ex.ErrorCode} sqlite={ex.SqliteErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "none"}");
-            await TryRecordMigrationErrorAsync(ex.ErrorCode.ToString()).ConfigureAwait(false);
+            if (!preservingReadyDatabase) await TryRecordMigrationErrorAsync(ex.ErrorCode.ToString()).ConfigureAwait(false);
             SetState(LibraryStoreState.Error, ex.ErrorCode, ex.Message);
         }
         catch (Exception ex)
         {
             RecordDiagnostic($"Library store error | stage={_state} type={ex.GetType().Name} hr=0x{ex.HResult:X8}");
-            await TryRecordMigrationErrorAsync(ex.GetType().Name).ConfigureAwait(false);
+            if (!preservingReadyDatabase) await TryRecordMigrationErrorAsync(ex.GetType().Name).ConfigureAwait(false);
             SetState(LibraryStoreState.Error, LibraryDatabaseErrorCode.DatabaseError, ex.Message);
         }
         finally
