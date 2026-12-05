@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware v2.4.39-cl: fix button UID copying while preserving the configured slot types: allow long presses when the short press is disabled, support PAC/IDTECK/Pyramid slots, use the copied HF UID instead of the old MIFARE block 0, save HF changes immediately (including shadow mode), restore LF playback after reader mode, and show one combined HF/LF result. Name copied cards "Cloned".
+
 ## [v1.13.70][2026-12-05] · firmware v2.4.38-cl
 ### Summary
  - ChameLab: **Chameleon dashboard** — compact battery status, quick HF/LF scanning, hold-to-edit slots, and collapsible device settings

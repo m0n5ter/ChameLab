@@ -44,6 +44,7 @@ NRF_LOG_MODULE_REGISTER();
 #include "settings.h"
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
+#include "nfc_14a_4.h"
 #include "rc522.h"
 #endif
 
@@ -229,15 +230,17 @@ static void timer_button_event_handle(void *arg) {
     // Check here if the current GPIO is at the pressed level
     if (nrf_gpio_pin_read(pin) == 1) {
         if (pin == BUTTON_1) {
-            // If button is disabled, we can't dispatch key event.
-            if (settings_get_button_press_config('b') != SettingsButtonDisable) {
+            // Short and long press bindings can be enabled independently.
+            if (settings_get_button_press_config('b') != SettingsButtonDisable ||
+                    settings_get_long_button_press_config('b') != SettingsButtonDisable) {
                 NRF_LOG_INFO("BUTTON_B_PRESS");
                 m_is_b_btn_press = true;
                 m_last_btn_press = app_timer_cnt_get();
             }
         }
         if (pin == BUTTON_2) {
-            if (settings_get_button_press_config('a') != SettingsButtonDisable) {
+            if (settings_get_button_press_config('a') != SettingsButtonDisable ||
+                    settings_get_long_button_press_config('a') != SettingsButtonDisable) {
                 NRF_LOG_INFO("BUTTON_A_PRESS");
                 m_is_a_btn_press = true;
                 m_last_btn_press = app_timer_cnt_get();
@@ -252,8 +255,8 @@ static void timer_button_event_handle(void *arg) {
         bool is_long_press = ticks > APP_TIMER_TICKS(settings_get_long_press_threshold());
 
         if (pin == BUTTON_1 && m_is_b_btn_press == true) {
-            // If button is disabled, we can't dispatch key event.
-            if (settings_get_button_press_config('b') != SettingsButtonDisable) {
+            if (settings_get_button_press_config('b') != SettingsButtonDisable ||
+                    settings_get_long_button_press_config('b') != SettingsButtonDisable) {
                 m_is_b_btn_release = true;
                 m_is_b_btn_press = false;
                 if (!is_long_press) {
@@ -265,7 +268,8 @@ static void timer_button_event_handle(void *arg) {
             }
         }
         if (pin == BUTTON_2 && m_is_a_btn_press == true) {
-            if (settings_get_button_press_config('a') != SettingsButtonDisable) {
+            if (settings_get_button_press_config('a') != SettingsButtonDisable ||
+                    settings_get_long_button_press_config('a') != SettingsButtonDisable) {
                 m_is_a_btn_release = true;
                 m_is_a_btn_press = false;
                 if (!is_long_press) {
@@ -781,94 +785,99 @@ static void offline_status_ok(void) {
     offline_status_blink_color(RGB_GREEN);
 }
 
-static void btn_fn_copy_lf(uint8_t slot, tag_specific_type_t type) {
+static void offline_copy_set_nick(uint8_t slot, tag_sense_type_t sense) {
+    const char *nick = "Cloned";
+    uint8_t nick_buffer[36] ALIGN_U32 = {0};
+    nick_buffer[0] = strlen(nick);
+    memcpy(nick_buffer + 1, nick, nick_buffer[0]);
+
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_nick(slot, sense, &map_info);
+    fds_write_sync(map_info.id, map_info.key, sizeof(nick_buffer), nick_buffer);
+}
+
+static bool btn_fn_copy_lf(uint8_t slot, tag_specific_type_t type) {
+    // Like stock firmware, copy only the LF type configured in this slot.
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
     if (buffer == NULL) {
-        // empty HF slot, nothing to do
-        return;
+        return false;
     }
-    size_t size = 0;
-    uint8_t id_buffer[16] = {0x00};
+    uint8_t id_buffer[16] = {0};
+    uint8_t *data = id_buffer;
     uint8_t status = STATUS_LF_TAG_NO_FOUND;
-    uint8_t *data = NULL;
+    size_t size = lf_tag_id_size(type);
     switch (type) {
-        case TAG_TYPE_HID_PROX:
-            status = scan_hidprox(id_buffer, 0);
-            size = LF_HIDPROX_TAG_ID_SIZE;
-            data = id_buffer;
-            break;
-        case TAG_TYPE_IOPROX:
-            status = scan_ioprox(id_buffer, 0);
-            size = LF_IOPROX_TAG_ID_SIZE;
-            data = id_buffer;
-            break;
         case TAG_TYPE_EM410X:
         case TAG_TYPE_EM410X_16:
         case TAG_TYPE_EM410X_32:
         case TAG_TYPE_EM410X_64:
-        case TAG_TYPE_EM410X_ELECTRA: {
+        case TAG_TYPE_EM410X_ELECTRA:
             status = scan_em410x(id_buffer);
             if (status == STATUS_LF_TAG_OK) {
-                tag_specific_type_t detected_type = (id_buffer[0] << 8) | id_buffer[1];
-                tag_specific_type_t new_type =
-                    detected_type == TAG_TYPE_EM410X_ELECTRA ? TAG_TYPE_EM410X_ELECTRA : TAG_TYPE_EM410X;
-
-                // If we read Electra but the slot was classic (or vice versa), switch slot type automatically.
+                tag_specific_type_t detected = (id_buffer[0] << 8) | id_buffer[1];
+                tag_specific_type_t new_type = detected == TAG_TYPE_EM410X_ELECTRA ?
+                                               TAG_TYPE_EM410X_ELECTRA : TAG_TYPE_EM410X;
                 if (new_type != type) {
                     tag_emulation_change_type(slot, new_type);
                     type = new_type;
                 }
-
-                size = (new_type == TAG_TYPE_EM410X_ELECTRA) ? LF_EM410X_ELECTRA_TAG_ID_SIZE : LF_EM410X_TAG_ID_SIZE;
-                data = id_buffer + 2;  // skip tag type
+                size = lf_tag_id_size(type);
+                data += 2;
             }
             break;
-        }
+        case TAG_TYPE_HID_PROX:
+            status = scan_hidprox(id_buffer, 0);
+            break;
+        case TAG_TYPE_IOPROX:
+            status = scan_ioprox(id_buffer, 0);
+            break;
         case TAG_TYPE_VIKING:
             status = scan_viking(id_buffer);
-            size = LF_VIKING_TAG_ID_SIZE;
-            data = id_buffer;
             break;
         case TAG_TYPE_JABLOTRON:
             status = scan_jablotron(id_buffer);
-            size = LF_JABLOTRON_TAG_ID_SIZE;
-            data = id_buffer;
+            break;
+        case TAG_TYPE_PAC:
+            status = scan_pac(id_buffer);
+            break;
+        case TAG_TYPE_IDTECK:
+            status = scan_idteck(id_buffer);
+            break;
+        case TAG_TYPE_FARPOINTE_PYRAMID:
+            status = scan_pyramid(id_buffer);
             break;
         default:
-            NRF_LOG_ERROR("Unsupported LF tag type")
-            offline_status_error();
+            NRF_LOG_ERROR("Unsupported LF tag type");
+            return false;
     }
-
-    if (status == STATUS_LF_TAG_OK) {
-        memset(buffer->buffer, 0, buffer->length);
-        memcpy(buffer->buffer, data, size);
-        tag_emulation_load_by_buffer(type, false);
-        tag_emulation_save();
-        NRF_LOG_INFO("Offline lf tag copied")
-
-        char *nick = "cloned";
-        uint8_t nick_buffer[36] ALIGN_U32 = {0};
-        nick_buffer[0] = strlen(nick);
-        memcpy(nick_buffer + 1, nick, nick_buffer[0]);
-
-        fds_slot_record_map_t map_info;
-        get_fds_map_by_slot_sense_type_for_nick(slot, TAG_SENSE_LF, &map_info);
-        fds_write_sync(map_info.id, map_info.key, sizeof(nick_buffer), nick_buffer);
-        offline_status_ok();
-    } else {
+    if (status != STATUS_LF_TAG_OK || size == 0) {
         NRF_LOG_INFO("No lf tag found");
-        offline_status_error();
+        return false;
     }
+    memset(buffer->buffer, 0, buffer->length);
+    memcpy(buffer->buffer, data, size);
+    tag_emulation_load_by_buffer(type, false);
+    offline_copy_set_nick(slot, TAG_SENSE_LF);
+    NRF_LOG_INFO("Offline lf tag copied");
+    return true;
 }
 
-static void btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
+static bool btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
     if (buffer == NULL) {
-        // empty HF slot, nothing to do
-        return;
+        return false;
+    }
+    pcd_14a_reader_reset();
+    pcd_14a_reader_antenna_on();
+    bsp_delay_ms(8);
+    picc_14a_tag_t tag = {0};
+    uint8_t status = pcd_14a_reader_scan_auto(&tag);
+    pcd_14a_reader_antenna_off();
+    if (status != STATUS_HF_TAG_OK) {
+        NRF_LOG_INFO("No HF tag found");
+        return false;
     }
 
-    uint8_t status = 0;
     nfc_tag_14a_coll_res_entity_t *antres = NULL;
     switch (type) {
         case TAG_TYPE_MIFARE_Mini:
@@ -876,6 +885,13 @@ static void btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
         case TAG_TYPE_MIFARE_2048:
         case TAG_TYPE_MIFARE_4096: {
             nfc_tag_mf1_information_t *p_info = (nfc_tag_mf1_information_t *)buffer->buffer;
+            // Otherwise a four-byte UID can still be taken from the old block 0.
+            p_info->config.use_mf1_coll_res = false;
+            // An explicit button copy must persist even in shadow write mode.
+            // The save callback turns SHADOW_REQ back into SHADOW before writing.
+            if (p_info->config.mode_block_write == NFC_TAG_MF1_WRITE_SHADOW) {
+                p_info->config.mode_block_write = NFC_TAG_MF1_WRITE_SHADOW_REQ;
+            }
             antres = &(p_info->res_coll);
             break;
         }
@@ -890,52 +906,34 @@ static void btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
         case TAG_TYPE_MF0UL11:
         case TAG_TYPE_MF0UL21: {
             nfc_tag_mf0_ntag_information_t *p_info = (nfc_tag_mf0_ntag_information_t *)buffer->buffer;
+            if (p_info->config.mode_block_write == NFC_TAG_MF0_NTAG_WRITE_SHADOW) {
+                p_info->config.mode_block_write = NFC_TAG_MF0_NTAG_WRITE_SHADOW_REQ;
+            }
             antres = &(p_info->res_coll);
             break;
         }
-        default:
-            NRF_LOG_ERROR("Unsupported HF tag type")
-            offline_status_error();
+        case TAG_TYPE_HF14A_4:
+            antres = &((nfc_tag_14a_4_information_t *)buffer->buffer)->res_coll;
             break;
+        case TAG_TYPE_SEOS:
+            antres = &((nfc_tag_seos_information_t *)buffer->buffer)->res_coll;
+            break;
+        default:
+            NRF_LOG_ERROR("Unsupported HF tag type");
+            return false;
     }
 
-    if (antres == NULL) {
-        return;
-    }
+    // Copy anti-collision data into the slot's existing emulator.
+    antres->size = tag.uid_len;
+    memcpy(antres->uid, tag.uid, tag.uid_len);
+    memcpy(antres->atqa, tag.atqa, 2);
+    antres->sak[0] = tag.sak;
+    antres->ats.length = tag.ats_len;
+    memcpy(antres->ats.data, tag.ats, tag.ats_len);
+    NRF_LOG_INFO("Offline HF uid copied");
 
-    pcd_14a_reader_antenna_on();
-    bsp_delay_ms(8);
-    // select a tag
-    picc_14a_tag_t tag;
-
-    status = pcd_14a_reader_scan_auto(&tag);
-    pcd_14a_reader_antenna_off();
-    if (status == STATUS_HF_TAG_OK) {
-        // copy uid
-        antres->size = tag.uid_len;
-        memcpy(antres->uid, tag.uid, tag.uid_len);
-        // copy atqa
-        memcpy(antres->atqa, tag.atqa, 2);
-        // copy sak
-        antres->sak[0] = tag.sak;
-        // copy ats
-        antres->ats.length = tag.ats_len;
-        memcpy(antres->ats.data, tag.ats, tag.ats_len);
-        NRF_LOG_INFO("Offline HF uid copied")
-
-        char *nick = "cloned";
-        uint8_t nick_buffer[36];
-        nick_buffer[0] = strlen(nick);
-        memcpy(nick_buffer + 1, nick, nick_buffer[0]);
-
-        fds_slot_record_map_t map_info;
-        get_fds_map_by_slot_sense_type_for_nick(slot, TAG_SENSE_HF, &map_info);
-        fds_write_sync(map_info.id, map_info.key, sizeof(nick_buffer), nick_buffer);
-        offline_status_ok();
-    } else {
-        NRF_LOG_INFO("No HF tag found");
-        offline_status_error();
-    }
+    offline_copy_set_nick(slot, TAG_SENSE_HF);
+    return true;
 }
 
 // fast detect a 14a tag uid to sim
@@ -946,20 +944,25 @@ static void btn_fn_copy_ic_uid(void) {
     tag_emulation_get_specific_types_by_slot(slot_now, &tag_types);
 
     bool is_in_reader_mode = get_device_mode() == DEVICE_MODE_READER;
-    // first, we need switch to reader mode.
     if (!is_in_reader_mode) {
-        // enter reader mode
         reader_mode_enter();
         bsp_delay_ms(8);
-        NRF_LOG_INFO("Start reader mode to offline copy.")
+        NRF_LOG_INFO("Start reader mode to offline copy.");
     }
 
     // Keep emulation stopped while the reader owns PWM0. tag_mode_enter()
     // releases the reader before restarting sensing after both copies finish.
-    btn_fn_copy_lf(slot_now, tag_types.tag_lf);
-    btn_fn_copy_hf(slot_now, tag_types.tag_hf);
+    bool copied_lf = btn_fn_copy_lf(slot_now, tag_types.tag_lf);
+    bsp_wdt_feed();
+    bool copied_hf = btn_fn_copy_hf(slot_now, tag_types.tag_hf);
 
-    // keep reader mode or exit reader mode.
+    if (copied_lf || copied_hf) {
+        // Persist both copies immediately, including HF-only slots.
+        tag_emulation_save();
+        offline_status_ok();
+    } else {
+        offline_status_error();
+    }
     if (!is_in_reader_mode) {
         tag_mode_enter();
     }
@@ -971,6 +974,8 @@ static void btn_fn_copy_ic_uid(void) {
  */
 static void run_button_function_by_settings(settings_button_function_t sbf) {
     switch (sbf) {
+        case SettingsButtonDisable:
+            break;
         case SettingsButtonCycleSlot:
             cycle_slot(false);
             break;

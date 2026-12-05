@@ -69,6 +69,14 @@ void tag_mode_enter(void) {
         bsp_delay_ms(60);
 #endif
 
+        // Stopping LF sensing clears its PWM sequence. Rebuild it from RAM,
+        // including unsaved changes, before a field can start playback again.
+        tag_slot_specific_type_t tag_types;
+        tag_emulation_get_specific_types_by_slot(tag_emulation_get_slot(), &tag_types);
+        if (tag_types.tag_lf != TAG_TYPE_UNDEFINED) {
+            tag_emulation_load_by_buffer(tag_types.tag_lf, false);
+        }
+
         // to run tag emulation
         tag_emulation_sense_run();
     }

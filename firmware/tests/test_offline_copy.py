@@ -13,8 +13,12 @@ def main():
     firmware = Path(__file__).resolve().parents[1]
     src = firmware / "application/src"
     source = (src / "app_main.c").read_text(encoding="utf-8")
-    handlers = "\n\n".join(function(source, signature) for signature in [
-        "static void btn_fn_copy_lf(", "static void btn_fn_copy_ic_uid("])
+    modes = (src / "rfid_main.c").read_text(encoding="utf-8")
+    handlers = function(modes, "void tag_mode_enter(") + "\n\n"
+    handlers += "\n\n".join(function(source, signature) for signature in [
+        "static void timer_button_event_handle(",
+        "static void offline_copy_set_nick(", "static bool btn_fn_copy_lf(",
+        "static void btn_fn_copy_ic_uid("])
     with tempfile.TemporaryDirectory(prefix="chamelab-offline-copy-") as directory:
         temp = Path(directory)
         generated = temp / "offline_copy_under_test.c"
@@ -28,8 +32,8 @@ def main():
         if "--check-regression" in sys.argv:
             # Reintroduce the old unconditional restart while PWM0 belongs to the reader.
             broken = handlers.replace(
-                "\n}\n\nstatic void btn_fn_copy_ic_uid(",
-                "\n    tag_emulation_sense_run();\n}\n\nstatic void btn_fn_copy_ic_uid(")
+                "    bool copied_hf = btn_fn_copy_hf(",
+                "    tag_emulation_sense_run();\n    bool copied_hf = btn_fn_copy_hf(")
             assert broken != handlers
             generated.write_text(broken, encoding="utf-8")
             subprocess.run(build, check=True)
