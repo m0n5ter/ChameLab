@@ -1,11 +1,10 @@
-using System.Reactive;
-using System.Reactive.Threading.Tasks;
 using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ChameLab.ViewModels;
 using ReactiveUI;
+using ReactiveUI.Primitives;
 using Xunit;
 
 namespace ChameLab.Tests;
@@ -126,7 +125,8 @@ public sealed class NavigationHistoryTests
     };
 
     private static Task NavigateAsync(MainViewModel main, PageViewModelBase page) =>
-        ((ReactiveCommand<PageViewModelBase, Unit>)main.NavigateCommand).Execute(page).ToTask();
+        System.Reactive.Threading.Tasks.TaskObservableExtensions.ToTask(
+            ((ReactiveCommand<PageViewModelBase, RxVoid>)main.NavigateCommand).Execute(page));
 
     private static MainViewModel CreateMain()
     {
