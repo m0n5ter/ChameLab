@@ -5059,4 +5059,7 @@ B - 가져온 항목</value>
   <data name="Slots_ChooseSavedCard" xml:space="preserve">
     <value>저장된 카드 선택</value>
   </data>
+  <data name="Slots_CurrentCardTip" xml:space="preserve">
+    <value>장치의 이 슬롯 사이클에서 현재 카드</value>
+  </data>
 </root>

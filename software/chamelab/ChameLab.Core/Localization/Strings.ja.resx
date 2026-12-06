@@ -5059,4 +5059,7 @@ B - インポート</value>
   <data name="Slots_ChooseSavedCard" xml:space="preserve">
     <value>保存済みカードを選択</value>
   </data>
+  <data name="Slots_CurrentCardTip" xml:space="preserve">
+    <value>デバイス上のこのスロットで現在のカード</value>
+  </data>
 </root>

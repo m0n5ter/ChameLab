@@ -232,6 +232,7 @@
 #define DATA_CMD_LF_SET_FREQ                    (5902)
 #define DATA_CMD_LF_GET_FREQ                    (5903)
 #define DATA_CMD_LF_GET_ALL_FREQS               (5904)
+#define DATA_CMD_LF_GET_CYCLE_POS               (5905)
 
 #define DATA_CMD_EM4X05_SCAN                    (3030)
 #define DATA_CMD_LF_EDGE_CAPTURE                (3033)

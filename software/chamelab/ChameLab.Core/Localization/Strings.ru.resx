@@ -5073,4 +5073,7 @@ B - импортируемый объект</value>
   <data name="Slots_ChooseSavedCard" xml:space="preserve">
     <value>Выбрать сохраненную карту</value>
   </data>
+  <data name="Slots_CurrentCardTip" xml:space="preserve">
+    <value>Текущая карта цикла в этом слоте на устройстве</value>
+  </data>
 </root>

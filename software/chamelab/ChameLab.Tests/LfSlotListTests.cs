@@ -464,4 +464,30 @@ public class LfSlotListTests
         Assert.Same(row, editor.LfCards.Cards[0]);
         Assert.Equal("Frunzya", editor.LfCards.Cards[0].Title);
     }
+
+    [Fact]
+    public void CurrentCycleCardMarksActiveCardOnlyWhenMultipleCardsExistWithoutChangingSelection()
+    {
+        var (list, _, _) = Create(held: true);
+        list.SetCurrentCycleIndex(0);
+        Assert.False(list.Cards[0].IsCurrentCycleCard);
+
+        list.Load(true, new LfCardCycle([Extra(2), Extra(3)]), currentIndex: 1);
+        Assert.Equal(3, list.Cards.Count);
+        Assert.Same(list.Cards[0], list.SelectedCard);
+        Assert.False(list.Cards[0].IsCurrentCycleCard);
+        Assert.True(list.Cards[1].IsCurrentCycleCard);
+        Assert.False(list.Cards[2].IsCurrentCycleCard);
+
+        list.SelectedCard = list.Cards[1];
+        list.SetCurrentCycleIndex(2);
+        Assert.Same(list.Cards[1], list.SelectedCard);
+        Assert.False(list.Cards[0].IsCurrentCycleCard);
+        Assert.False(list.Cards[1].IsCurrentCycleCard);
+        Assert.True(list.Cards[2].IsCurrentCycleCard);
+
+        list.Add(Card(4));
+        Assert.All(list.Cards, card => Assert.False(card.IsCurrentCycleCard));
+        Assert.Same(list.Cards[3], list.SelectedCard);
+    }
 }

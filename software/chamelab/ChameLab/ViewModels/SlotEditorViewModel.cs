@@ -73,9 +73,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private bool _savedSlotEnabled, _isSlotEnabled, _hadAnyCard, _hasOtherEnabledSlot;
     private SlotSideViewModel? _pickerSide;
-    private bool _supportsLfCycle, _supportsCycleMode, _supportsLfFrequency;
+    private bool _supportsLfCycle, _supportsCycleMode, _supportsLfFrequency, _supportsCyclePos;
     // The cycle the LF cards were loaded with while multi-LF is supported, else null.
     private LfCardCycle? _shownCycle;
+    private int? _shownCycleIndex;
     private bool _savedCycleWhilePresent;
     private int _savedCycleBursts = 1;
     private decimal _savedCycleGapSeconds;
@@ -130,6 +131,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _supportsLfCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
         _supportsCycleMode = capabilities.Contains((ushort)Command.LfSetCycleMode) && capabilities.Contains((ushort)Command.LfGetCycleMode);
         _supportsLfFrequency = capabilities.Contains((ushort)Command.LfSetFrequency) && capabilities.Contains((ushort)Command.LfGetFrequency);
+        _supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
         LfCards?.SetCapabilities(_supportsLfCycle, _supportsLfFrequency);
         this.RaisePropertyChanged(nameof(SupportsMultiLf));
         RaiseCycleShown();
@@ -447,13 +449,21 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     await LoadCardAsync(client, Lf);
                     var capabilities = await client.GetCapabilitiesAsync();
                     var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
+                    var supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
                     var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
                         ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+                    int? cyclePos = null;
+                    if (supportsCyclePos && cycle.Extras.Length > 0)
+                    {
+                        var pos = await client.GetLfCyclePositionAsync();
+                        cyclePos = pos.Count > 1 ? pos.Index : null;
+                    }
                     PostToUi(() =>
                     {
                         SetLfCapabilities(capabilities);
                         // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
-                        if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle);
+                        if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
+                        else SetCurrentCyclePosition(cyclePos);
                     });
                     await LoadEmulatorAsync(client);
                     if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
@@ -485,11 +495,14 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             _supportsLfCycle = snapshot._supportsLfCycle;
             _supportsCycleMode = snapshot._supportsCycleMode;
             _supportsLfFrequency = snapshot._supportsLfFrequency;
+            _supportsCyclePos = snapshot._supportsCyclePos;
             this.RaisePropertyChanged(nameof(SupportsMultiLf));
             var sameCycle = _shownCycle is null ? snapshot._shownCycle is null
                 : snapshot._shownCycle is { } cycle && _shownCycle.SameAs(cycle);
             if (lfChanged || capabilitiesChanged || !sameCycle)
-                LoadCycle(snapshot._shownCycle ?? new LfCardCycle([]));
+                LoadCycle(snapshot._shownCycle ?? new LfCardCycle([]), snapshot._shownCycleIndex);
+            else
+                SetCurrentCyclePosition(snapshot._shownCycleIndex);
             _savedEmulator = snapshot._savedEmulator;
             _savedKind = _fieldsKind = snapshot._savedKind;
             SetEmulator(_savedEmulator);
@@ -512,15 +525,48 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
     }
 
-    private void LoadCycle(LfCardCycle cycle)
+    private void LoadCycle(LfCardCycle cycle, int? cyclePos = null)
     {
         _shownCycle = _supportsLfCycle ? cycle : null;
-        LfCards.Load(_supportsLfCycle, cycle, _supportsLfFrequency);
+        _shownCycleIndex = _supportsLfCycle && cycle.Extras.Length > 0 ? cyclePos : null;
+        LfCards.Load(_supportsLfCycle, cycle, _supportsLfFrequency, _shownCycleIndex);
         _savedCycleWhilePresent = cycle.Mode == LfCycleMode.WhilePresent;
         _savedCycleBursts = cycle.Bursts;
         _savedCycleGapSeconds = cycle.GapSteps / 10m;
         RestoreCycleMode();
         RaiseCycleShown();
+    }
+
+    private void SetCurrentCyclePosition(int? cyclePos)
+    {
+        _shownCycleIndex = _supportsLfCycle && _shownCycle is { Extras.Length: > 0 } ? cyclePos : null;
+        LfCards.SetCurrentCycleIndex(_shownCycleIndex);
+    }
+
+    internal bool CanRefreshCyclePosition =>
+        _supportsCyclePos && SupportsMultiLf && _shownCycle is { Extras.Length: > 0 } && !LfCards.IsDirty;
+
+    internal async Task RefreshCyclePositionAsync(CancellationToken ct = default)
+    {
+        var client = _client;
+        if (client is null || !ReferenceEquals(_device.Client, client) || !CanRefreshCyclePosition) return;
+        int? cyclePos = null;
+        var updated = false;
+        await client.WithSlotLockAsync(async () =>
+        {
+            await client.Connection.TryRunWhenIdleAsync(async () =>
+            {
+                if (await client.GetActiveSlotAsync(ct) != _slot || _device.LiveState?.FieldActive == true) return;
+                var pos = await client.GetLfCyclePositionAsync(ct);
+                cyclePos = pos.Count > 1 ? pos.Index : null;
+                updated = true;
+            });
+        }, ct);
+        if (!updated) return;
+        PostToUi(() =>
+        {
+            if (!_closed && !LfCards.IsDirty) SetCurrentCyclePosition(cyclePos);
+        });
     }
 
     private void RestoreCycleMode()
@@ -701,6 +747,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             _applying = true;
             WriteError = null;
             ClearError();
+            int? writtenCyclePos = null;
             await client.WithSlotLockAsync(async () =>
             {
                 var previous = await client.GetActiveSlotAsync();
@@ -721,6 +768,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                                 : null));
                     if (hf.HasCard && (writeEnabled || hf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, enabled);
                     if (lf.HasCard && (writeEnabled || lf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, enabled);
+                    if (_supportsCyclePos && cycle is { Extras.Length: > 0 })
+                    {
+                        var pos = await client.GetLfCyclePositionAsync();
+                        writtenCyclePos = pos.Count > 1 ? pos.Index : null;
+                    }
                 }
                 finally
                 {
@@ -745,6 +797,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         _savedCycleBursts = cycle.Bursts;
                         _savedCycleGapSeconds = cycle.GapSteps / 10m;
                         Lf.SetSavedLfFrequency(cycle.EffectivePrimaryFrequencyHz);
+                        SetCurrentCyclePosition(writtenCyclePos);
                     }
                     _savedEmulator = emulator;
                     _savedKind = kind;

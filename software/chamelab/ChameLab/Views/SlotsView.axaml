@@ -22,7 +22,7 @@
       <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}" />
     </Style>
     <Style Selector="PathIcon.match-unknown">
-      <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+      <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}" />
     </Style>
     <!-- The color the slot LED shows for a card. -->
     <Style Selector="Ellipse.led">
@@ -197,10 +197,10 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SlotCardViewModel">
                 <Panel>
-                  <Border Classes="cardrow"><Border Classes="cardclip">
-                    <Grid ColumnDefinitions="8,*" ColumnSpacing="14">
+                  <Border Classes="cardrow"><Border Classes="cardclip" Padding="0">
+                    <Grid ColumnDefinitions="8,*,Auto">
                       <Border Grid.Column="0" Background="{Binding ColorBrush}" />
-                      <StackPanel Grid.Column="1" Margin="0,10" Spacing="0">
+                      <StackPanel Grid.Column="1" Margin="14,10" Spacing="0">
                         <c:Marquee><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
                         <c:Marquee>
                           <TextBlock Classes="caption" TextWrapping="NoWrap">
@@ -208,6 +208,10 @@
                           </TextBlock>
                         </c:Marquee>
                       </StackPanel>
+                      <Border Grid.Column="2" Width="8"
+                              Background="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}"
+                              IsVisible="{Binding IsCurrentCycleCard}"
+                              ToolTip.Tip="{x:Static loc:Strings.Slots_CurrentCardTip}" />
                     </Grid>
                   </Border></Border>
                   <Border Classes="dragframe" />
@@ -260,10 +264,10 @@
                 <Panel Width="18" Height="18" VerticalAlignment="Center" IsVisible="{Binding HasReadCard}"
                        c:ActionRow.Priority="10"
                        ToolTip.Tip="{Binding MatchStatus}" AutomationProperties.Name="{Binding MatchStatus}">
-                  <PathIcon Classes="match-full" Data="{StaticResource Icon.check}" IsVisible="{Binding IsFullMatch}" />
+                  <PathIcon Classes="match-full" Data="{StaticResource Icon.database}" IsVisible="{Binding IsFullMatch}" />
                   <PathIcon Classes="match-data" Data="{StaticResource Icon.compare}" IsVisible="{Binding IsDataChanged}" />
                   <PathIcon Classes="match-keys" Data="{StaticResource Icon.key}" IsVisible="{Binding IsKeysChanged}" />
-                  <PathIcon Classes="match-unknown" Data="{StaticResource Icon.info}" IsVisible="{Binding IsUnknownCard}" />
+                  <PathIcon Classes="match-unknown" Data="{StaticResource Icon.question}" IsVisible="{Binding IsUnknownCard}" />
                 </Panel>
                 <Button Command="{Binding OpenCommand}" IsVisible="{Binding HasReadCard}"
                         c:ActionRow.Priority="4" c:ActionRow.PushRight="True"

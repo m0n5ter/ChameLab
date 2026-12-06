@@ -5059,4 +5059,7 @@ B - importé</value>
   <data name="Slots_ChooseSavedCard" xml:space="preserve">
     <value>Choisir une carte enregistrée</value>
   </data>
+  <data name="Slots_CurrentCardTip" xml:space="preserve">
+    <value>Carte actuelle du cycle dans cet emplacement sur l'appareil</value>
+  </data>
 </root>

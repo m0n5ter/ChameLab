@@ -168,6 +168,7 @@ public enum Command : ushort
     LfSetFrequency = 5902,
     LfGetFrequency = 5903,
     LfGetAllFrequencies = 5904,
+    LfGetCyclePos = 5905,
     LfSetCycle = 5907,
     LfGetCycle = 5908,
     LfGetAllCycles = 5909,

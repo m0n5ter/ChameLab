@@ -1685,6 +1685,20 @@ static data_frame_tx_t *cmd_processor_lf_get_all_freqs(uint16_t cmd, uint16_t st
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
 }
 
+// Active slot LF cycle position: [index:1][count:1][emulating:1].
+static data_frame_tx_t *cmd_processor_lf_get_cycle_pos(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    tag_specific_type_t type;
+    uint16_t size;
+    if (length || !get_active_lf_type(&type, &size)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
+    uint8_t count = lf_cycle_has_list(buffer->buffer, buffer->length) ? buffer->buffer[LF_CYCLE_COUNT] : 1;
+    uint8_t index = 0;
+    bool emulating = false;
+    lf_tag_get_cycle_pos(tag_emulation_get_slot(), count, &index, &emulating);
+    uint8_t response[3] = { index, count, emulating ? 1 : 0 };
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
+}
+
 static data_frame_tx_t *cmd_processor_em410x_get_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     tag_specific_type_t tag_type;
     uint16_t id_size;
@@ -4033,6 +4047,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_LF_SET_FREQ,                    NULL,                      cmd_processor_lf_set_freq,                   NULL                   },
     {    DATA_CMD_LF_GET_FREQ,                    NULL,                      cmd_processor_lf_get_freq,                   NULL                   },
     {    DATA_CMD_LF_GET_ALL_FREQS,               NULL,                      cmd_processor_lf_get_all_freqs,              NULL                   },
+    {    DATA_CMD_LF_GET_CYCLE_POS,               NULL,                      cmd_processor_lf_get_cycle_pos,              NULL                   },
 
     {    DATA_CMD_SEOS_READ_EMU_DATA,             NULL,                      cmd_processor_seos_read_emu_data,            NULL                   },
     {    DATA_CMD_SEOS_WRITE_EMU_DATA,            NULL,                      cmd_processor_seos_write_emu_data,           NULL                   },

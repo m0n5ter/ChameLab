@@ -27,6 +27,7 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
     private readonly Func<string>? _saveFolder;
     private SavedEntry[] _saved = [];
     private SlotCardViewModel? _selectedCard;
+    private int? _currentCycleIndex;
     private bool _syncing, _moving, _supportsCycle, _supportsFrequency;
 
     public LfSlotListViewModel(SlotSideViewModel side, CardLibrary library, Action changed, Action<CardSave> openCard,
@@ -139,11 +140,12 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         foreach (var row in Cards) row.RaiseCanAdd();
     }
 
-    public void Load(bool supportsCycle, LfCardCycle cycle, bool supportsFrequency = false)
+    public void Load(bool supportsCycle, LfCardCycle cycle, bool supportsFrequency = false, int? currentIndex = null)
     {
         SetRevealCard(null);
         _supportsCycle = supportsCycle;
         _supportsFrequency = supportsFrequency;
+        _currentCycleIndex = currentIndex;
         Cards.Clear();
         _selectedCard = null;
         if (_side.HasCard)
@@ -161,9 +163,29 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
                 Uid = extra.Id.ToArray(),
                 Name = DefaultName(extra),
             }, extra.EffectiveFrequencyHz));
+        UpdateCurrentCycleCards();
         SelectedCard = Cards.FirstOrDefault();
         this.RaisePropertyChanged(nameof(ShowCount));
         MarkSaved();
+    }
+
+    public void SetCurrentCycleIndex(int? index)
+    {
+        if (_currentCycleIndex == index) return;
+        _currentCycleIndex = index;
+        UpdateCurrentCycleCards();
+    }
+
+    private void UpdateCurrentCycleCards()
+    {
+        var activeIndex = _currentCycleIndex is { } idx && Cards.Count > 1 && idx >= 0 && idx < Cards.Count
+            ? idx
+            : -1;
+        for (var i = 0; i < Cards.Count; i++)
+        {
+            if (Cards[i] is LfSlotCardViewModel card)
+                card.SetCurrentCycleCard(i == activeIndex);
+        }
     }
 
     /// <summary>The name of a cycled card that is not in the card library.</summary>
@@ -191,6 +213,8 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         if (!CanChoose(card, frequencyHz)) return;
         var row = Row(card, frequencyHz);
         Cards.Add(row);
+        _currentCycleIndex = null;
+        UpdateCurrentCycleCards();
         SelectedCard = row;
         SyncPrimary();
         SetRevealCard(row);
@@ -206,6 +230,8 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         var idx = Cards.IndexOf(card);
         if (idx < 0) return;
         Cards.RemoveAt(idx);
+        _currentCycleIndex = null;
+        UpdateCurrentCycleCards();
         if (ReferenceEquals(_revealCard, card)) SetRevealCard(null);
         if (ReferenceEquals(_selectedCard, card))
         {
@@ -235,6 +261,8 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         {
             _moving = false;
         }
+        _currentCycleIndex = null;
+        UpdateCurrentCycleCards();
         if (selected is not null && Cards.Contains(selected))
         {
             _selectedCard = null;
@@ -306,6 +334,7 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
                 }
             }
         }
+        UpdateCurrentCycleCards();
         Notify();
     }
 
@@ -355,10 +384,12 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
     public void Discard()
     {
         SetRevealCard(null);
+        _currentCycleIndex = null;
         Cards.Clear();
         _selectedCard = null;
         foreach (var entry in _saved) Cards.Add(Row(entry.Card, entry.FrequencyHz));
         SelectedCard = Cards.FirstOrDefault();
+        UpdateCurrentCycleCards();
         Notify();
     }
 
@@ -394,6 +425,7 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
     private int _frequencyHz;
     private bool _isCustomFrequency;
     private bool _supportsFrequency;
+    private bool _isCurrentCycleCard;
 
     public LfSlotCardViewModel(SlotCardSectionViewModel section, CardSave card, int frequencyHz, CardLibrary library,
         Action<CardSave> open, Action<LfSlotCardViewModel> remove, Action<LfSlotCardViewModel>? frequencyChanged = null,
@@ -524,6 +556,7 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
     public override IBrush ColorBrush => _item.ColorBrush;
     public override bool HasMatch => _match is not null;
     public override bool HasReadCard => Card.Uid.Length > 0;
+    public override bool IsCurrentCycleCard => _isCurrentCycleCard;
     public override string MatchStatus => HasMatch ? Strings.Slots_MatchFull : Strings.Slots_MatchUnknown;
     public override string EditLabel => Strings.Slots_Edit;
     public override string EditTip => HasMatch ? Strings.Slots_EditSaved : Strings.Slots_Edit;
@@ -532,6 +565,13 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
     public override ICommand OpenCommand { get; }
     public override ICommand RemoveCommand { get; }
     public override ICommand SaveCommand { get; }
+
+    internal void SetCurrentCycleCard(bool value)
+    {
+        if (_isCurrentCycleCard == value) return;
+        _isCurrentCycleCard = value;
+        this.RaisePropertyChanged(nameof(IsCurrentCycleCard));
+    }
 
     public void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
 

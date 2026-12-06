@@ -799,6 +799,40 @@
     "scopedSlot": false
   },
   {
+    "name": "hw slot cyclepos",
+    "description": "Read the current LF cycle card index in a slot",
+    "options": [
+      {
+        "names": [
+          "-s",
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "help": "Slot Index: [1, 2, 3, 4, 5, 6, 7, 8] Default: active slot",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw slot store",
     "description": "Store slots config & data to device flash",
     "options": [],

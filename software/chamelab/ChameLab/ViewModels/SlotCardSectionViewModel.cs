@@ -33,6 +33,7 @@ public abstract class SlotCardViewModel : ViewModelBase
     public virtual bool IsDataChanged => false;
     public virtual bool IsKeysChanged => false;
     public virtual bool IsUnknownCard => !HasMatch;
+    public virtual bool IsCurrentCycleCard => false;
 
     public abstract string EditLabel { get; }
     public abstract string EditTip { get; }

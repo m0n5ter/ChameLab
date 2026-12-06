@@ -5076,4 +5076,7 @@ B - imported</value>
   <data name="Slots_ChooseSavedCard" xml:space="preserve">
     <value>Choose saved card</value>
   </data>
+  <data name="Slots_CurrentCardTip" xml:space="preserve">
+    <value>Current card in this slot cycle on the device</value>
+  </data>
 </root>

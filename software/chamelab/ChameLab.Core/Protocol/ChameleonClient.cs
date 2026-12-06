@@ -43,6 +43,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public Task SetLfFrequenciesAsync(ReadOnlySpan<int> freqsHz, CancellationToken ct = default) =>
         conn.SendExpectAsync(Command.LfSetFrequency, Status.Success, LfCardCycle.EncodeFrequencies(freqsHz), ct: ct);
 
+    public async Task<LfCyclePosition> GetLfCyclePositionAsync(CancellationToken ct = default)
+    {
+        var frame = await conn.SendExpectAsync(Command.LfGetCyclePos, Status.Success, ct: ct);
+        return LfCyclePosition.Decode(frame.Data);
+    }
+
     public async Task<LfCardCycle> GetLfCycleAsync(CancellationToken ct = default)
     {
         var frame = await conn.SendExpectAsync(Command.LfGetCycle, Status.Success, ct: ct);

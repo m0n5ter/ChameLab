@@ -349,10 +349,16 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         if (!_capturePageActive || !IsConnected || IsBusy || IsAsking || _capturePoll is not null
             || _editor is not { IsBusy: false } editor || editor.HasPendingChanges || editor.HasActivity || editor.IsApplying) return;
         var capture = editor.ShowMfcSettings ? editor.MfcCapture : editor.ShowUlSettings ? editor.UlCapture : null;
-        if (capture?.RefreshCommand.CanExecute(null) != true) return;
+        var canRefreshCapture = capture?.RefreshCommand.CanExecute(null) == true;
+        var canRefreshCyclePos = editor.CanRefreshCyclePosition;
+        if (!canRefreshCapture && !canRefreshCyclePos) return;
         using var poll = new CancellationTokenSource();
         _capturePoll = poll;
-        try { await capture.RefreshAsync(poll.Token, activate: false); }
+        try
+        {
+            if (canRefreshCapture) await capture!.RefreshAsync(poll.Token, activate: false);
+            if (canRefreshCyclePos && !poll.IsCancellationRequested) await editor.RefreshCyclePositionAsync(poll.Token);
+        }
         finally { _capturePoll = null; }
     }
 
@@ -406,18 +412,27 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 }
                 if (_editor?.HasPendingChanges == true) return;
             }
-            if (reopen && _editor?.HasPendingChanges != true && _device.LiveState is { } live)
+            if (reopen && _editor?.HasPendingChanges != true)
             {
-                _selected = Slots.FirstOrDefault(s => s.Index == live.ActiveSlot);
-                this.RaisePropertyChanged(nameof(Selected));
+                if (_isSinglePane)
+                {
+                    if (_selected is not null || _editor is not null) SetSelected(null);
+                    return;
+                }
+                if (_device.LiveState is { } live)
+                {
+                    _selected = Slots.FirstOrDefault(s => s.Index == live.ActiveSlot);
+                    this.RaisePropertyChanged(nameof(Selected));
+                }
+                if (_capturePageActive && _selected is { } open)
+                {
+                    QueueEditor(open, auto: true);
+                    return;
+                }
             }
-            if (reopen && _capturePageActive && _editor?.HasPendingChanges != true && _selected is { } open) QueueEditor(open);
-            else
-            {
-                if (_editor is { } openEditor)
-                    openEditor.SetHasOtherEnabledSlot(Slots.Any(s => s.Index != openEditor.SlotIndex && s.IsEnabled));
-                OpenActiveIfIdle();
-            }
+            if (_editor is { } openEditor)
+                openEditor.SetHasOtherEnabledSlot(Slots.Any(s => s.Index != openEditor.SlotIndex && s.IsEnabled));
+            OpenActiveIfIdle();
         });
     }
 

@@ -5059,4 +5059,7 @@ B - 导入</value>
   <data name="Slots_ChooseSavedCard" xml:space="preserve">
     <value>选择已保存的卡片</value>
   </data>
+  <data name="Slots_CurrentCardTip" xml:space="preserve">
+    <value>设备上此卡槽循环中的当前卡片</value>
+  </data>
 </root>

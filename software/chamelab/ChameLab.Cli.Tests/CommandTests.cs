@@ -18,7 +18,7 @@ public class CommandTests
     {
         using var output = new StringWriter(); using var error = new StringWriter();
         await using var cli = new CliSession(output, error);
-        Assert.Equal(124, CommandCatalog.Commands.Count);
+        Assert.Equal(125, CommandCatalog.Commands.Count);
         Assert.Equal(CommandCatalog.Commands.Select(c => c.Name).Order(), cli.ImplementedCommands.Order());
         foreach (var command in CommandCatalog.Commands)
         {
@@ -425,6 +425,22 @@ public class CommandTests
 
         Assert.Equal(0, await cli.ExecuteAsync("hw slot lffreq -s 2 -i 1 --default"));
         Assert.Equal([134_830, 125_000], freqs);
+    }
+
+    [Fact]
+    public async Task SlotCyclePosCommandReadsCurrentIndexAndCount()
+    {
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, TextWriter.Null);
+        var device = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.GetActiveSlot) return ScriptedTransport.Reply(r, [0]);
+            if (r.Command == Command.LfGetCyclePos) return ScriptedTransport.Reply(r, [2, 4, 1]);
+            return ScriptedTransport.Reply(r);
+        });
+        await cli.AttachAsync(device);
+        Assert.Equal(0, await cli.ExecuteAsync("hw slot cyclepos -s 1"));
+        Assert.Contains("Card 2 / 4 (emulating)", output.ToString());
     }
 
 }

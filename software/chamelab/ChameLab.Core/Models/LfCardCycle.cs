@@ -200,3 +200,14 @@ public sealed record LfCardCycle(LfCycleCard[] Extras)
         EffectivePrimaryFrequencyHz == other.EffectivePrimaryFrequencyHz &&
         Extras.Length == other.Extras.Length && Extras.Zip(other.Extras).All(p => p.First.SameAs(p.Second));
 }
+
+/// <summary>Current 0-based card index and total card count of an LF slot on the device.</summary>
+public readonly record struct LfCyclePosition(int Index, int Count, bool IsEmulating)
+{
+    public static LfCyclePosition Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.Length != 3 || data[1] is < 1 or > LfCardCycle.MaxCards || data[0] >= data[1] || data[2] > 1)
+            throw new ArgumentException("Invalid LF cycle position response.");
+        return new(data[0], data[1], data[2] != 0);
+    }
+}

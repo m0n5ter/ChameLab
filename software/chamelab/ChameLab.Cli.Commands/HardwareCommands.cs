@@ -103,6 +103,11 @@ public sealed partial class CliSession
             for (var i = 0; i < freqs.Length; i++)
                 Print($"Card {i}: {LfFrequencies.FormatKHz(freqs[i])} ({freqs[i]} Hz)");
         }));
+        Add("hw slot cyclepos", async (a, ct) => await InSlot(a, ct, async () =>
+        {
+            var pos = await Client.GetLfCyclePositionAsync(ct);
+            Print($"Card {pos.Index} / {pos.Count}{(pos.IsEmulating ? " (emulating)" : string.Empty)}");
+        }));
         Add("hw slot openall", async (_, ct) =>
         {
             for (var slot = 1; slot <= 8; slot++)

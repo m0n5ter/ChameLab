@@ -128,6 +128,24 @@ static void lf_cycle_pos_get(uint8_t *slot, uint8_t *index) {
     *index = (v & LF_POS_INDEX_Msk) >> LF_POS_INDEX_Pos;
 }
 
+void lf_tag_get_cycle_pos(uint8_t slot, uint8_t count, uint8_t *index_out, bool *emulating_out) {
+    bool emulating = m_is_lf_emulating;
+    uint8_t index = 0;
+    if (count > 1) {
+        if (emulating) {
+            index = m_cycle_index < count ? m_cycle_index : 0;
+        } else {
+            uint8_t stored_slot = 0, stored_index = 0;
+            lf_cycle_pos_get(&stored_slot, &stored_index);
+            if (stored_slot == slot && stored_index < count) {
+                index = stored_index;
+            }
+        }
+    }
+    *index_out = index;
+    *emulating_out = emulating;
+}
+
 static void lf_cycle_pos_set(uint8_t slot, uint8_t index) {
     sd_power_gpregret_clr(0, LF_POS_SLOT_Msk | LF_POS_INDEX_Msk);
     sd_power_gpregret_set(0, (((uint32_t)slot << LF_POS_SLOT_Pos) & LF_POS_SLOT_Msk) |
