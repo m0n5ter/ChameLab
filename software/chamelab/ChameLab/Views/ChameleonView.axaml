@@ -9,7 +9,7 @@
              x:DataType="vm:ChameleonViewModel">
 
   <UserControl.Styles>
-    <Style Selector="Expander.card:not(:expanded) /template/ ToggleButton#headerButton">
+    <Style Selector="Expander.card /template/ ToggleButton#headerButton">
       <Setter Property="Padding" Value="14" />
     </Style>
     <Style Selector="Viewbox.slotbadge">
