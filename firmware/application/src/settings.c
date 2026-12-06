@@ -4,6 +4,7 @@
 #include "settings.h"
 #include "fds_ids.h"
 #include "fds_util.h"
+#include "mati_lf_test.h"
 
 #define NRF_LOG_MODULE_NAME settings
 #include "nrf_log.h"
@@ -113,6 +114,15 @@ void settings_migrate(void) {
 }
 
 void settings_load_config(void) {
+    if (MATI_LF_TEST) {
+        settings_init_config();
+        config.animation_config = SettingsAnimationModeNone;
+        config.button_a_long_press = SettingsButtonCycleSlot;
+        config.button_b_long_press = SettingsButtonCycleSlotDec;
+        m_ble_pairing_enable_first_load_value = false;
+        update_config_crc();
+        return;
+    }
     uint16_t length = sizeof(config);
     bool ret = fds_read_sync(FDS_SETTINGS_FILE_ID, FDS_SETTINGS_RECORD_KEY, &length, (uint8_t *)&config);
     if (ret) {
@@ -140,6 +150,7 @@ void settings_load_config(void) {
 }
 
 uint8_t settings_save_config(void) {
+    if (MATI_LF_TEST) return STATUS_SUCCESS;
     // We are saving the configuration, we need to calculate the crc code of the current configuration to judge whether the following data is updated
     if (config_did_change()) {    // Before saving, make sure that the configuration has changed
         NRF_LOG_INFO("Save config start.");

@@ -42,6 +42,7 @@ NRF_LOG_MODULE_REGISTER();
 #include "usb_main.h"
 #include "rgb_marquee.h"
 #include "tag_persistence.h"
+#include "mati_lf_test.h"
 #include "settings.h"
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
@@ -1117,6 +1118,16 @@ static void run_button_function_by_settings(settings_button_function_t sbf) {
 /**@brief button press event process
  */
 static void button_press_process(void) {
+    if (MATI_LF_TEST && (m_is_a_btn_release || m_is_b_btn_release)) {
+        // A/B always step through all eight frequency profiles. Long press
+        // also changes one slot; stored clone/battery/field actions are ignored.
+        if (m_is_a_btn_release) cycle_slot(false);
+        if (m_is_b_btn_release) cycle_slot(true);
+        m_is_a_btn_release = m_is_b_btn_release = false;
+        g_usb_led_marquee_enable = false;
+        sleep_timer_start(settings_get_sleep_timeout());
+        return;
+    }
     // Make sure that one of the AB buttons has a click event
     if (m_is_b_btn_release || m_is_a_btn_release) {
         if (battery_status_display_cancel_on_button()) {

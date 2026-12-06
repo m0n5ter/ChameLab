@@ -4,6 +4,8 @@
 #include "fds_ids.h"
 #include "fds_util.h"
 #include "lf_tag_em.h"
+#include "mati_lf_test.h"
+#include "nrf_soc.h"
 #include "nfc_14a.h"
 #include "nfc_mf0_ntag.h"
 #include "nfc_mf1.h"
@@ -324,6 +326,10 @@ static void delete_data_by_tag_type(uint8_t slot, tag_sense_type_t sense_type) {
  * Start the analog card, please call tag_emulation_sense_run function, otherwise you will not sensor the field event
  */
 void tag_emulation_load_data(void) {
+    if (MATI_LF_TEST) {
+        lf_tag_data_loadcb(TAG_TYPE_EM410X, &m_tag_data_lf);
+        return;
+    }
     uint8_t slot = tag_emulation_get_slot();
     load_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
     load_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
@@ -333,6 +339,7 @@ void tag_emulation_load_data(void) {
  *Save the emulated card configuration data. At the right time, this function should be called for data preservation of data
  */
 void tag_emulation_save_data(void) {
+    if (MATI_LF_TEST) return;
     uint8_t slot = tag_emulation_get_slot();
     save_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
     save_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
@@ -519,6 +526,20 @@ static void tag_emulation_migrate_slot_config(void) {
  * Load the emulated card configuration data, note that loading is just a card slot configuration
  */
 static void tag_emulation_load_config(void) {
+    if (MATI_LF_TEST) {
+        // RAM-only configuration. Ignore disabled/empty/HF slots and all
+        // stored card lists without migrating or replacing their records.
+        memset(&slotConfig, 0, sizeof(slotConfig));
+        slotConfig.version = TAG_SLOT_CONFIG_CURRENT_VERSION;
+        uint32_t retained = 0;
+        sd_power_gpregret_get(0, &retained);
+        slotConfig.active_slot = (retained & MATI_LF_TEST_SLOT_MASK) >> 1;
+        for (uint8_t i = 0; i < TAG_MAX_SLOT_NUM; i++) {
+            slotConfig.slots[i].enabled_lf = true;
+            slotConfig.slots[i].tag_lf = TAG_TYPE_EM410X;
+        }
+        return;
+    }
     uint16_t length = sizeof(slotConfig);
     // Read the card slot configuration data
     bool ret = fds_read_sync(FDS_EMULATION_CONFIG_FILE_ID, FDS_EMULATION_CONFIG_RECORD_KEY, &length, (uint8_t *)&slotConfig);
@@ -538,6 +559,7 @@ static void tag_emulation_load_config(void) {
  * Save the emulated card configuration data
  */
 static void tag_emulation_save_config(void) {
+    if (MATI_LF_TEST) return;
     // We are configured the card slot configuration, and we need to calculate the current card slot configuration CRC code to judge whether the data below is updated
     uint16_t new_calc_crc;
     calc_14a_crc_lut((uint8_t *)&slotConfig, sizeof(slotConfig), (uint8_t *)&new_calc_crc);
@@ -598,6 +620,12 @@ uint8_t tag_emulation_get_slot(void) {
  * Set the currently activated card slot index
  */
 void tag_emulation_set_slot(uint8_t index) {
+    if (MATI_LF_TEST) {
+        // Preserve the selected frequency over LF wake-up resets, using
+        // the same retained slot bits as normal LF cycling. No flash write.
+        sd_power_gpregret_clr(0, MATI_LF_TEST_SLOT_MASK);
+        sd_power_gpregret_set(0, ((uint32_t)index << 1) & MATI_LF_TEST_SLOT_MASK);
+    }
     slotConfig.active_slot = index;  // Re -set to the new switched card slot
     rgb_marquee_reset();             // force animation color refresh according to new slot
 }
@@ -749,6 +777,7 @@ void tag_emulation_change_type(uint8_t slot, tag_specific_type_t tag_type) {
  * Defaults to a dual-frequency card in slot 1, a hf M1 card in slot 2, and a lf em410x card in slot 3.
  */
 void tag_emulation_factory_init(void) {
+    if (MATI_LF_TEST) return;
     fds_slot_record_map_t map_info;
 
     // Initialized a dual -frequency card in the card slot, if there is no historical record, it is a new state of factory.

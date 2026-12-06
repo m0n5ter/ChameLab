@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware 2.4.43-cl.dev.1 (VK_Mati test): hardcode EM410x RF/64 ID `2100A925AE` in all eight LF-only slots with nominal timing frequencies 120, 122, 124, 125, 126, 128, 130 and 134.83 kHz. Ignore stored card/settings data, force A/B slot stepping and tag mode, and block persistent edits while testing.
+
 ## [v1.13.73][2026-12-06] · firmware v2.4.43-cl
 ### Summary
  - ChameLab: **Operating mode settings** - readable controls on narrow screens and clearer descriptions in all 10 languages

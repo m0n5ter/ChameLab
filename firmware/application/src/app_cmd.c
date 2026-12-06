@@ -1,4 +1,5 @@
 #include "device_state.h"
+#include "mati_lf_test.h"
 #include "fds_util.h"
 #include "bsp_time.h"
 #include "bsp_delay.h"
@@ -41,6 +42,45 @@ extern void nfc_tag_14a_set_sniff_passive(bool passive);
 #include "nrf_log_default_backends.h"
 NRF_LOG_MODULE_REGISTER();
 
+// This branch is a fixed LF experiment. Only read-only status, slot
+// selection, transport events and DFU are exposed; settings/cards cannot
+// change the waveform or overwrite the user's persistent records.
+static bool mati_command_allowed(uint16_t cmd) {
+    switch (cmd) {
+        case DATA_CMD_GET_APP_VERSION:
+        case DATA_CMD_CHANGE_DEVICE_MODE:
+        case DATA_CMD_GET_DEVICE_MODE:
+        case DATA_CMD_SET_ACTIVE_SLOT:
+        case DATA_CMD_GET_SLOT_TAG_NICK:
+        case DATA_CMD_GET_ALL_SLOT_NICKS:
+        case DATA_CMD_ENTER_BOOTLOADER:
+        case DATA_CMD_GET_DEVICE_CHIP_ID:
+        case DATA_CMD_GET_DEVICE_ADDRESS:
+        case DATA_CMD_GET_ANIMATION_MODE:
+        case DATA_CMD_GET_GIT_VERSION:
+        case DATA_CMD_GET_ACTIVE_SLOT:
+        case DATA_CMD_GET_SLOT_INFO:
+        case DATA_CMD_GET_ENABLED_SLOTS:
+        case DATA_CMD_GET_BATTERY_INFO:
+        case DATA_CMD_GET_BATTERY_INFO_EX:
+        case DATA_CMD_GET_BUTTON_PRESS_CONFIG:
+        case DATA_CMD_GET_LONG_BUTTON_PRESS_CONFIG:
+        case DATA_CMD_GET_BLE_PAIRING_KEY:
+        case DATA_CMD_GET_DEVICE_MODEL:
+        case DATA_CMD_GET_DEVICE_SETTINGS:
+        case DATA_CMD_GET_DEVICE_CAPABILITIES:
+        case DATA_CMD_GET_BLE_PAIRING_ENABLE:
+        case DATA_CMD_GET_SLEEP_TIMEOUT:
+        case DATA_CMD_GET_LONG_PRESS_THRESHOLD:
+        case DATA_CMD_GET_ALL_SLOT_COLORS:
+        case DATA_CMD_DEVICE_STATE:
+        case DATA_CMD_EM410X_GET_EMU_ID:
+            return true;
+        default:
+            return false;
+    }
+}
+
 
 static void change_slot_auto(uint8_t slot_new) {
     uint8_t slot_now = tag_emulation_get_slot();
@@ -76,6 +116,10 @@ static data_frame_tx_t *cmd_processor_change_device_mode(uint16_t cmd, uint16_t 
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
 
+    if (MATI_LF_TEST) {
+        tag_mode_enter();
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
     if (data[0] == 1) {
 #if defined(PROJECT_CHAMELEON_ULTRA)
         reader_mode_enter();
@@ -2183,6 +2227,10 @@ static data_frame_tx_t *cmd_processor_get_slot_tag_nick(uint16_t cmd, uint16_t s
     if (slot >= TAG_MAX_SLOT_NUM || (sense_type != TAG_SENSE_HF && sense_type != TAG_SENSE_LF)) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
+    if (MATI_LF_TEST) {
+        const char *nick = sense_type == TAG_SENSE_LF ? mati_lf_test_slot_name(slot) : "";
+        return data_frame_make(cmd, STATUS_SUCCESS, strlen(nick), (uint8_t *)nick);
+    }
     get_fds_map_by_slot_sense_type_for_nick(slot, sense_type, &map_info);
     uint16_t buffer_length = sizeof(buffer);
     bool ret = fds_read_sync(map_info.id, map_info.key, &buffer_length, buffer);
@@ -2195,6 +2243,17 @@ static data_frame_tx_t *cmd_processor_get_slot_tag_nick(uint16_t cmd, uint16_t s
 static data_frame_tx_t *cmd_processor_get_all_slot_nicks(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     uint8_t response_buffer[TAG_MAX_SLOT_NUM * 2 * 37]; // Max possible size: 8 slots * 2 sense types * (1 byte length + 36 bytes nick)
     uint16_t response_length = 0;
+    if (MATI_LF_TEST) {
+        for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+            const char *nick = mati_lf_test_slot_name(slot);
+            uint8_t size = strlen(nick);
+            response_buffer[response_length++] = 0; // no HF card
+            response_buffer[response_length++] = size;
+            memcpy(response_buffer + response_length, nick, size);
+            response_length += size;
+        }
+        return data_frame_make(cmd, STATUS_SUCCESS, response_length, response_buffer);
+    }
 
     for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
         uint8_t hf_buffer[36];
@@ -3945,11 +4004,13 @@ data_frame_tx_t *cmd_processor_get_device_capabilities(uint16_t cmd, uint16_t st
     uint16_t commands[count];
     memset(commands, 0, count * sizeof(uint16_t));
 
+    size_t supported = 0;
     for (size_t i = 0; i < count; i++) {
-        commands[i] = U16HTONS(m_data_cmd_map[i].cmd);
+        if (!MATI_LF_TEST || mati_command_allowed(m_data_cmd_map[i].cmd))
+            commands[supported++] = U16HTONS(m_data_cmd_map[i].cmd);
     }
 
-    return data_frame_make(cmd, STATUS_SUCCESS, count * sizeof(uint16_t), (uint8_t *)commands);
+    return data_frame_make(cmd, STATUS_SUCCESS, supported * sizeof(uint16_t), (uint8_t *)commands);
 }
 
 /**
@@ -4022,6 +4083,10 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
 }
 
 void on_data_frame_received(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (MATI_LF_TEST && !mati_command_allowed(cmd)) {
+        auto_response_data(data_frame_make(cmd, STATUS_NOT_IMPLEMENTED, 0, NULL));
+        return;
+    }
     data_frame_tx_t *response = NULL;
     bool is_cmd_support = false;
     for (int i = 0; i < ARRAY_SIZE(m_data_cmd_map); i++) {

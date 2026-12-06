@@ -337,6 +337,10 @@ const nrf_pwm_sequence_t *em410x_modulator(em410x_codec *d, uint8_t *buf) {
     return em410x_modulator_with_top(buf, 64);
 };
 
+const nrf_pwm_sequence_t *em410x_modulator_with_period(uint8_t *uid, uint16_t bit_ticks) {
+    return em410x_modulator_with_top(uid, bit_ticks);
+}
+
 static const nrf_pwm_sequence_t *em410x_32_modulator(em410x_codec *d, uint8_t *buf) {
     return em410x_modulator_with_top(buf, 32);
 }

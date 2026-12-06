@@ -1,4 +1,5 @@
 #include "lf_tag_em.h"
+#include "mati_lf_test.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -40,6 +41,7 @@ static volatile bool m_is_lf_emulating = false;
 static bool m_lpcomp_enabled = false;
 // Cache tag type
 static tag_specific_type_t m_tag_type = TAG_TYPE_UNDEFINED;
+static uint8_t m_mati_id[LF_EM410X_TAG_ID_SIZE] = MATI_LF_TEST_ID;
 
 static void lpcomp_enable_safe(void) {
     if (!m_lpcomp_enabled) {
@@ -58,6 +60,11 @@ static void lpcomp_disable_safe(void) {
 // The pwm to broadcast modulated card id
 const nrfx_pwm_t m_broadcast = NRFX_PWM_INSTANCE(0);
 const nrf_pwm_sequence_t *m_pwm_seq = NULL;
+
+static void mati_load_waveform(void) {
+    m_tag_type = TAG_TYPE_EM410X;
+    m_pwm_seq = em410x_modulator_with_period(m_mati_id, mati_lf_test_bit_ticks(tag_emulation_get_slot()));
+}
 
 typedef struct {
     tag_specific_type_t type;
@@ -339,7 +346,8 @@ static void pwm_init(void) {
     // absolute timing. PSK1 protocols need finer resolution for the 16us
     // subcarrier period, so pwm_init uses 1MHz base with counter_top=16.
     // See tag_base_type.h IS_PSK1_TYPE for the list of qualifying types.
-    cfg.base_clock = IS_PSK1_TYPE(m_tag_type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
+    cfg.base_clock = MATI_LF_TEST ? NRF_PWM_CLK_16MHz :
+                     IS_PSK1_TYPE(m_tag_type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
     cfg.count_mode = NRF_PWM_MODE_UP;
     cfg.load_mode = NRF_PWM_LOAD_WAVE_FORM;
     cfg.step_mode = NRF_PWM_STEP_AUTO;
@@ -349,6 +357,7 @@ static void pwm_init(void) {
 }
 
 static void lf_sense_enable(void) {
+    if (MATI_LF_TEST) mati_load_waveform();
     if (!m_gap_timer_created) {
         APP_ERROR_CHECK(app_timer_create(&m_cycle_gap_timer, APP_TIMER_MODE_SINGLE_SHOT, cycle_gap_tick));
         m_gap_timer_created = true;
@@ -431,6 +440,13 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
     m_cycle_bursts = 1;
     m_cycle_gap_steps = 0;
     m_cycle_record = NULL;
+    if (MATI_LF_TEST) {
+        if (buffer->length < sizeof(m_mati_id)) return 0;
+        memset(buffer->buffer, 0, buffer->length);
+        memcpy(buffer->buffer, m_mati_id, sizeof(m_mati_id));
+        mati_load_waveform();
+        return sizeof(m_mati_id);
+    }
     // ensure buffer size is large enough for specific tag type,
     // so that tag data (e.g., card numbers) can be converted to corresponding pwm sequence here.
     const lf_tag_protocol_t *p = lf_protocol(type);
