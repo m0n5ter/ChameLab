@@ -25,6 +25,8 @@
 // the previous format: v4 lists are read in full and upgraded to v5 on save.
 
 void lf_tag_125khz_sense_switch(bool enable);
+// Reload the active slot's LF profile record after it is updated over the protocol.
+void lf_tag_profile_set_changed(uint8_t slot);
 int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer);
 int lf_tag_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer);
 bool lf_tag_em410x_data_factory(uint8_t slot, tag_specific_type_t tag_type);

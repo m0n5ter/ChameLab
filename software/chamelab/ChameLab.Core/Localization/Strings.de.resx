@@ -5044,4 +5044,40 @@ B - importiert</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>Kopie</value>
   </data>
+  <data name="Cards_LfEmulationProfile" xml:space="preserve">
+    <value>LF-Zeitprofil</value>
+  </data>
+  <data name="Cards_LfProfileStandard" xml:space="preserve">
+    <value>Standard</value>
+  </data>
+  <data name="Cards_LfProfile120KHz" xml:space="preserve">
+    <value>120-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile122KHz" xml:space="preserve">
+    <value>122-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile124KHz" xml:space="preserve">
+    <value>124-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile125KHz" xml:space="preserve">
+    <value>125-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile126KHz" xml:space="preserve">
+    <value>126-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile128KHz" xml:space="preserve">
+    <value>128-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile130KHz" xml:space="preserve">
+    <value>130-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfile134_83KHz" xml:space="preserve">
+    <value>134,83-kHz-Profil</value>
+  </data>
+  <data name="Cards_LfProfileNotApplied" xml:space="preserve">
+    <value>Dieses LF-Protokoll unterstützt noch keine benutzerdefinierten Zeitprofile. Das gewählte Profil wird gespeichert, aber nicht angewendet.</value>
+  </data>
+  <data name="Cards_LfProfileCapabilityHint" xml:space="preserve">
+    <value>Diese Einstellung wird mit der Karte gespeichert. Sie wirkt sich nur dann auf die Emulation aus, wenn sowohl Protokoll als auch Firmware sie unterstützen.</value>
+  </data>
 </root>

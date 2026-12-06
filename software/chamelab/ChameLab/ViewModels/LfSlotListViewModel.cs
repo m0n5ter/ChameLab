@@ -22,6 +22,7 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     private readonly Action<CardSave> _openCard;
     private readonly Func<string>? _saveFolder;
     private CardSave[] _saved = [];
+    private LfProfileSet _profiles = LfProfileSet.Empty;
     private bool _syncing, _supportsCycle;
 
     public LfSlotListViewModel(SlotSideViewModel side, CardLibrary library, Action changed, Action<CardSave> openCard,
@@ -57,20 +58,41 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     public string ChooseLabel => HasCards ? Strings.Slots_Add : Strings.Slots_Choose;
     public string CountLabel => $"{Cards.Count} / 8";
     public bool CanAdd => !HasCards || (_supportsCycle && Cards.Count < 8 && CanCycle(Cards[0].Card));
-    public bool IsDirty => !Cards.Select(c => Key(c.Card)).SequenceEqual(_saved.Select(Key));
+    public bool IsDirty => !Cards.Select(c => SavedKey(c.Card)).SequenceEqual(_saved.Select(SavedKey));
+    public bool IsCardListDirty => !Cards.Select(c => Key(c.Card)).SequenceEqual(_saved.Select(Key));
     private static string Key(CardSave card) => Key(card.Tag, card.Uid);
     private static string Key(TagSpecificType tag, byte[] uid) => $"{(int)ChameleonClient.SlotTypeFor(tag)}:{Convert.ToHexString(uid)}";
 
-    public void Load(bool supportsCycle, LfCardCycle cycle)
+    public void Load(bool supportsCycle, LfCardCycle cycle, LfProfileSet? profiles = null)
     {
         RevealCard = null;
         _supportsCycle = supportsCycle;
+        _profiles = profiles ?? LfProfileSet.Empty;
         Cards.Clear();
-        if (_side.HasCard) Cards.Add(Row(_side.CurrentCard()));
+        if (_side.HasCard) Cards.Add(Row(WithStoredProfile(_side.CurrentCard())));
         foreach (var extra in cycle.Extras)
-            Cards.Add(Row(new CardSave { Tag = extra.Type, Uid = extra.Id.ToArray(), Name = DefaultName(extra) }));
+            Cards.Add(Row(new CardSave
+            {
+                Tag = extra.Type, Uid = extra.Id.ToArray(), Name = DefaultName(extra),
+                LfEmulationProfile = ProfileFor(extra.Type, extra.Id),
+            }));
         MarkSaved();
     }
+
+    private CardSave WithStoredProfile(CardSave card)
+    {
+        card = card.Clone();
+        var type = ChameleonClient.SlotTypeFor(card.Tag);
+        var match = _profiles.Cards.FirstOrDefault(c => c.Type == type && c.Id.AsSpan().SequenceEqual(card.Uid));
+        card.LfEmulationProfile = match?.Profile ?? LfEmulationProfile.Standard;
+        return card;
+    }
+
+    private LfEmulationProfile ProfileFor(TagSpecificType type, byte[] id) =>
+        _profiles.Cards.FirstOrDefault(c => c.Type == type && c.Id.AsSpan().SequenceEqual(id))?.Profile
+        ?? LfEmulationProfile.Standard;
+
+    private static string SavedKey(CardSave card) => $"{Key(card)}:{(byte)card.LfEmulationProfile}";
 
     /// <summary>The name of a cycled card that is not in the card library.</summary>
     public static string DefaultName(LfCycleCard card) => $"{card.Type.DisplayName()} {Convert.ToHexString(card.Id)}";
@@ -78,7 +100,8 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     // Cards of any emulated LF type can be mixed in one cycle.
     private static bool CanCycle(CardSave card) => CanCycle(card.Tag, card.Uid);
     private static bool CanCycle(TagSpecificType tag, byte[] uid) => new LfCycleCard(ChameleonClient.SlotTypeFor(tag), uid.ToArray()).IsValid;
-    private static LfCycleCard ToCycleCard(CardSave card) => new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray());
+    private static LfCycleCard ToCycleCard(CardSave card) =>
+        new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray()) { Profile = card.LfEmulationProfile };
 
     public bool CanChoose(CardSave card) => CanChoose(card.Sense, card.Tag, card.Uid);
 
@@ -186,9 +209,11 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
         return cycle;
     }
 
+    public LfProfileSet GetProfileSet() => LfProfileSet.FromCards(Cards.Select(c => c.Card));
+
     private void Notify()
     {
-        foreach (var name in new[] { nameof(HasCards), nameof(ChooseLabel), nameof(CountLabel), nameof(CanAdd), nameof(IsDirty), nameof(CanReorder) })
+        foreach (var name in new[] { nameof(HasCards), nameof(ChooseLabel), nameof(CountLabel), nameof(CanAdd), nameof(IsDirty), nameof(IsCardListDirty), nameof(CanReorder) })
             this.RaisePropertyChanged(name);
         _changed();
     }

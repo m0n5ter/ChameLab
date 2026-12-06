@@ -5044,4 +5044,40 @@ B - 가져온 항목</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>사본</value>
   </data>
+  <data name="Cards_LfEmulationProfile" xml:space="preserve">
+    <value>LF 타이밍 프로필</value>
+  </data>
+  <data name="Cards_LfProfileStandard" xml:space="preserve">
+    <value>기본 / 표준</value>
+  </data>
+  <data name="Cards_LfProfile120KHz" xml:space="preserve">
+    <value>120 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile122KHz" xml:space="preserve">
+    <value>122 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile124KHz" xml:space="preserve">
+    <value>124 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile125KHz" xml:space="preserve">
+    <value>125 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile126KHz" xml:space="preserve">
+    <value>126 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile128KHz" xml:space="preserve">
+    <value>128 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile130KHz" xml:space="preserve">
+    <value>130 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfile134_83KHz" xml:space="preserve">
+    <value>134.83 kHz 프로필</value>
+  </data>
+  <data name="Cards_LfProfileNotApplied" xml:space="preserve">
+    <value>이 LF 프로토콜은 아직 사용자 지정 타이밍을 지원하지 않습니다. 선택한 프로필은 저장되지만 적용되지는 않습니다.</value>
+  </data>
+  <data name="Cards_LfProfileCapabilityHint" xml:space="preserve">
+    <value>이 설정은 카드와 함께 저장됩니다. 프로토콜과 펌웨어가 모두 지원하는 경우에만 에뮬레이션에 적용됩니다.</value>
+  </data>
 </root>

@@ -5044,4 +5044,40 @@ B - importato</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>Copia</value>
   </data>
+  <data name="Cards_LfEmulationProfile" xml:space="preserve">
+    <value>Profilo temporale LF</value>
+  </data>
+  <data name="Cards_LfProfileStandard" xml:space="preserve">
+    <value>Predefinito / standard</value>
+  </data>
+  <data name="Cards_LfProfile120KHz" xml:space="preserve">
+    <value>Profilo 120 kHz</value>
+  </data>
+  <data name="Cards_LfProfile122KHz" xml:space="preserve">
+    <value>Profilo 122 kHz</value>
+  </data>
+  <data name="Cards_LfProfile124KHz" xml:space="preserve">
+    <value>Profilo 124 kHz</value>
+  </data>
+  <data name="Cards_LfProfile125KHz" xml:space="preserve">
+    <value>Profilo 125 kHz</value>
+  </data>
+  <data name="Cards_LfProfile126KHz" xml:space="preserve">
+    <value>Profilo 126 kHz</value>
+  </data>
+  <data name="Cards_LfProfile128KHz" xml:space="preserve">
+    <value>Profilo 128 kHz</value>
+  </data>
+  <data name="Cards_LfProfile130KHz" xml:space="preserve">
+    <value>Profilo 130 kHz</value>
+  </data>
+  <data name="Cards_LfProfile134_83KHz" xml:space="preserve">
+    <value>Profilo 134,83 kHz</value>
+  </data>
+  <data name="Cards_LfProfileNotApplied" xml:space="preserve">
+    <value>Questo protocollo LF non supporta ancora la temporizzazione personalizzata. Il profilo selezionato verrà salvato ma non applicato.</value>
+  </data>
+  <data name="Cards_LfProfileCapabilityHint" xml:space="preserve">
+    <value>Questa impostazione viene salvata con la scheda. Influisce sull’emulazione solo se è supportata sia dal protocollo sia dal firmware.</value>
+  </data>
 </root>

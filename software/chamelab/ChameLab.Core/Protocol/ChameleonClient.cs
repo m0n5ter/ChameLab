@@ -66,6 +66,40 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             await conn.SendExpectAsync(Command.LfSetCycleMode, Status.Success, mode, ct: ct);
     }
 
+    /// <summary>Reads the active slot's profiles; null means firmware without profile-set support.</summary>
+    public async Task<LfProfileSet?> GetLfProfileSetAsync(CancellationToken ct = default)
+    {
+        if (!(await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfGetProfileSet)) return null;
+        var frame = await conn.SendExpectAsync(Command.LfGetProfileSet, Status.Success, ct: ct);
+        return LfProfileSet.Decode(frame.Data);
+    }
+
+    /// <summary>Reads all eight slots' profile sets without changing the active slot.</summary>
+    public async Task<LfProfileSet[]?> GetAllLfProfileSetsAsync(CancellationToken ct = default)
+    {
+        if (!(await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfGetAllProfileSets)) return null;
+        var frame = await conn.SendExpectAsync(Command.LfGetAllProfileSets, Status.Success, ct: ct);
+        return LfProfileSet.DecodeAll(frame.Data);
+    }
+
+    /// <summary>
+    /// Stores one slot's exact ordered card/profile set. Slot numbers are 1..8. Firmware rejects
+    /// a set that does not match the slot's current main ID and LF cycle list. False means this
+    /// firmware does not support profile storage, and no unsupported command was sent.
+    /// </summary>
+    public async Task<bool> SetLfProfileSetAsync(int slot1Based, LfProfileSet profiles,
+        CancellationToken ct = default)
+    {
+        if (slot1Based is < 1 or > 8) throw new ArgumentOutOfRangeException(nameof(slot1Based));
+        var encoded = profiles.Encode();
+        if (!(await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfSetProfileSet)) return false;
+        var payload = new byte[1 + encoded.Length];
+        payload[0] = (byte)(slot1Based - 1);
+        encoded.CopyTo(payload, 1);
+        await conn.SendExpectAsync(Command.LfSetProfileSet, Status.Success, payload, ct: ct);
+        return true;
+    }
+
     /// <summary>
     /// Runs a slot transaction exclusively on the connection, including against state reads and
     /// console commands. Reentrant in the owning async flow; one connection gate avoids lock inversion.
@@ -1832,6 +1866,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         if (sense == TagSenseType.Lf)
         {
             await SetLfEmulatorIdAsync(tag, card.Uid, ct);
+            await SetLfProfileSetAsync(slot1Based, LfProfileSet.FromCard(card), ct);
         }
         else
         {
@@ -2123,12 +2158,16 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var lf = await Side(TagSenseType.Lf);
         var emulator = await ReadEmulatorSettingsAsync(slot, ct);
         LfCardCycle? cycle = null;
+        LfProfileSet? profiles = null;
+        var capabilities = await GetCapabilitiesAsync(ct);
         if (LfCycleCard.CanCycle(slot.LfType) &&
-            (await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfGetAllCycles))
+            capabilities.Contains((ushort)Command.LfGetAllCycles))
         {
             cycle = (await GetAllLfCyclesAsync(ct))[slot.Index - 1];
         }
-        return new SlotContent(slot.Index, hf, lf, emulator, cycle);
+        if (capabilities.Contains((ushort)Command.LfGetAllProfileSets))
+            profiles = (await GetAllLfProfileSetsAsync(ct))?[slot.Index - 1];
+        return new SlotContent(slot.Index, hf, lf, emulator, cycle, profiles);
     }
 
     /// <summary>
@@ -2170,6 +2209,11 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             await SetActiveSlotAsync(slot1Based, ct);
             await SetLfCycleAsync(cycle, ct);
         }
+        if (content.Lf is { } lfSide)
+            await SetLfProfileSetAsync(slot1Based,
+                content.LfProfiles ?? LfProfileSet.FromMainAndCycle(lfSide.Card, content.LfCycle), ct);
+        else
+            await SetLfProfileSetAsync(slot1Based, LfProfileSet.Empty, ct);
         await SaveSlotConfigAsync(ct);
     }
 

@@ -5,12 +5,15 @@
 
 #include "app_timer.h"
 #include "bsp_delay.h"
+#include "fds_ids.h"
 #include "fds_util.h"
 #include "nrf_gpio.h"
 #include "nrf_soc.h"
 #include "nrfx_lpcomp.h"
 #include "nrfx_pwm.h"
 #include "protocols/em410x.h"
+#include "lf_emulation_timing.h"
+#include "lf_profile_record.h"
 #include "protocols/hidprox.h"
 #include "protocols/idteck.h"
 #include "protocols/ioprox.h"
@@ -58,6 +61,8 @@ static void lpcomp_disable_safe(void) {
 // The pwm to broadcast modulated card id
 const nrfx_pwm_t m_broadcast = NRFX_PWM_INSTANCE(0);
 const nrf_pwm_sequence_t *m_pwm_seq = NULL;
+static nrf_pwm_clk_t m_selected_pwm_base_clock = NRF_PWM_CLK_125kHz;
+static bool m_pwm_initialized = false;
 
 typedef struct {
     tag_specific_type_t type;
@@ -92,7 +97,9 @@ uint16_t lf_tag_id_size(tag_specific_type_t type) {
 
 // The loaded LF buffer while it holds a cycle; the interrupts read the cards from it.
 static const uint8_t *m_cycle_record = NULL;
+static const uint8_t *m_main_card_data = NULL;
 static uint8_t m_cycle_count = 1, m_cycle_index = 0;
+static uint8_t m_card_profiles[LF_CYCLE_MAX] = {0};
 // While-present mode: m_cycle_bursts bursts per card, m_cycle_gap_steps x 100 ms of silence
 // between cards. False: the next card on each field appearance.
 static bool m_cycle_while_present = false;
@@ -145,12 +152,54 @@ static tag_specific_type_t lf_cycle_entry_type(const uint8_t *data, uint8_t inde
  * only while PWM is stopped (EasyDMA no longer reads the previous card's waveform).
  */
 static void cycle_select(uint8_t index) {
+    if (index >= m_cycle_count || index >= LF_CYCLE_MAX || (index > 0 && m_cycle_record == NULL))
+        index = 0;
     tag_specific_type_t type = index == 0 ? m_tag_type : lf_cycle_entry_type(m_cycle_record, index);
-    const uint8_t *data = index == 0 ? m_cycle_record : m_cycle_record + LF_CYCLE_EXTRAS + (index - 1) * LF_CYCLE_ENTRY_SIZE + 2;
+    const uint8_t *data = index == 0 ? m_main_card_data : m_cycle_record + LF_CYCLE_EXTRAS + (index - 1) * LF_CYCLE_ENTRY_SIZE + 2;
     m_cycle_index = index;
-    m_pwm_seq = lf_protocol(type)->proto->modulator(NULL, (uint8_t *)data);
-    // PSK1 cards need the 1 MHz base clock, the others 125 kHz (see pwm_init).
-    m_broadcast.p_registers->PRESCALER = IS_PSK1_TYPE(type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
+    uint16_t counter_top = lf_emulation_profile_counter_top(type, m_card_profiles[index]);
+    if (counter_top) {
+        // This is the normal EM410X encoder with a different PWM bit period; the UID and
+        // 64-bit framing remain unchanged. Other LF protocols always use their standard path.
+        m_pwm_seq = em410x_modulator_with_period((uint8_t *)data, counter_top);
+        m_selected_pwm_base_clock = NRF_PWM_CLK_16MHz;
+    } else {
+        m_pwm_seq = lf_protocol(type)->proto->modulator(NULL, (uint8_t *)data);
+        m_selected_pwm_base_clock = IS_PSK1_TYPE(type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
+    }
+    // Selection happens after EVT_STOPPED when cycling. During initial load the peripheral
+    // is not initialized yet, so pwm_init consumes m_selected_pwm_base_clock instead.
+    if (m_pwm_initialized) m_broadcast.p_registers->PRESCALER = m_selected_pwm_base_clock;
+}
+
+static void lf_profiles_load(tag_specific_type_t type, const uint8_t *main_data, uint16_t id_size) {
+    lf_profile_card_t current[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    lf_profile_card_t resolved[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    memset(m_card_profiles, LF_PROFILE_STANDARD, sizeof(m_card_profiles));
+
+    current[0].type = type;
+    memcpy(current[0].id, main_data, id_size);
+    uint8_t count = 1;
+    if (m_cycle_count > 1 && m_cycle_record) {
+        for (uint8_t i = 1; i < m_cycle_count; i++) {
+            const uint8_t *entry = m_cycle_record + LF_CYCLE_EXTRAS + (i - 1) * LF_CYCLE_ENTRY_SIZE;
+            current[i].type = (tag_specific_type_t)(((uint16_t)entry[0] << 8) | entry[1]);
+            memcpy(current[i].id, entry + 2, LF_MAX_TAG_ID_SIZE);
+        }
+        count = m_cycle_count;
+    }
+
+    uint32_t record_words[LF_PROFILE_RECORD_MAX_SIZE / 4] = {0};
+    uint16_t record_length = sizeof(record_words);
+    uint8_t slot = tag_emulation_get_slot();
+    if (fds_read_sync(FDS_SLOT_LF_PROFILE_FILE_ID_BASE + slot, FDS_SLOT_LF_PROFILE_RECORD_KEY,
+                      &record_length, (uint8_t *)record_words)) {
+        // The resolver validates version, CRC, exact card count, order, protocol and full ID.
+        // Any absent, corrupt or stale record leaves every card on Standard.
+        lf_profile_record_resolve((const uint8_t *)record_words, record_length,
+                                  current, count, resolved);
+        for (uint8_t i = 0; i < count; i++) m_card_profiles[i] = resolved[i].profile;
+    }
 }
 
 static void cycle_gap_stop(void) {
@@ -339,13 +388,14 @@ static void pwm_init(void) {
     // absolute timing. PSK1 protocols need finer resolution for the 16us
     // subcarrier period, so pwm_init uses 1MHz base with counter_top=16.
     // See tag_base_type.h IS_PSK1_TYPE for the list of qualifying types.
-    cfg.base_clock = IS_PSK1_TYPE(m_tag_type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
+    cfg.base_clock = m_selected_pwm_base_clock;
     cfg.count_mode = NRF_PWM_MODE_UP;
     cfg.load_mode = NRF_PWM_LOAD_WAVE_FORM;
     cfg.step_mode = NRF_PWM_STEP_AUTO;
 
     nrfx_err_t err_code = nrfx_pwm_init(&m_broadcast, &cfg, pwm_handler);
     APP_ERROR_CHECK(err_code);
+    m_pwm_initialized = true;
 }
 
 static void lf_sense_enable(void) {
@@ -385,6 +435,7 @@ static void lf_sense_disable(void) {
     cycle_gap_stop();
     m_is_lf_emulating = false;
     nrfx_pwm_uninit(&m_broadcast);
+    m_pwm_initialized = false;
     NRF_LPCOMP->INTENCLR = LPCOMP_INTENCLR_UP_Msk;
     lpcomp_enable_safe();
     nrfx_lpcomp_uninit();
@@ -420,17 +471,19 @@ void lf_tag_125khz_sense_switch(bool enable) {
     }
 }
 
+void lf_tag_profile_set_changed(uint8_t slot) {
+    if (slot != tag_emulation_get_slot()) return;
+    tag_slot_specific_type_t active_types;
+    tag_emulation_get_specific_types_by_slot(slot, &active_types);
+    if (active_types.tag_lf == TAG_TYPE_UNDEFINED || active_types.tag_lf != m_tag_type) return;
+    tag_emulation_load_by_buffer(m_tag_type, false);
+}
+
 /** @brief lf card data loader
  * @param type     Refined tag type
  * @param buffer   Data buffer
  */
 int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
-    m_cycle_count = 1;
-    m_cycle_index = m_cycle_elapsed = 0;
-    m_cycle_while_present = false;
-    m_cycle_bursts = 1;
-    m_cycle_gap_steps = 0;
-    m_cycle_record = NULL;
     // ensure buffer size is large enough for specific tag type,
     // so that tag data (e.g., card numbers) can be converted to corresponding pwm sequence here.
     const lf_tag_protocol_t *p = lf_protocol(type);
@@ -438,8 +491,18 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
         NRF_LOG_ERROR("no valid data exists in buffer for tag type: %d.", type);
         return 0;
     }
+    // The EM410X modulator writes to a shared waveform buffer. Stop LF PWM before rebuilding it;
+    // HF sensing is left alone. Restore LF sensing after the new card and profile are ready.
+    bool restart_sense = m_lf_sense_state == LF_SENSE_STATE_ENABLE;
+    if (restart_sense) lf_tag_125khz_sense_switch(false);
+    m_cycle_count = 1;
+    m_cycle_index = m_cycle_elapsed = 0;
+    m_cycle_while_present = false;
+    m_cycle_bursts = 1;
+    m_cycle_gap_steps = 0;
+    m_cycle_record = NULL;
     m_tag_type = type;
-    m_pwm_seq = p->proto->modulator(NULL, buffer->buffer);
+    m_main_card_data = buffer->buffer;
     if (lf_cycle_valid(buffer->buffer, buffer->length)) {
         // The other cards are modulated when their turn comes (cycle_select): a waveform can
         // take kilobytes, too much to keep one per card.
@@ -450,10 +513,13 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
         m_cycle_bursts = settings.bursts;
         m_cycle_gap_steps = settings.silence;
         NRF_LOG_INFO("load lf data of type %d with %d cards finish.", type, m_cycle_count);
-        return LF_CYCLE_SIZE;
+    } else {
+        NRF_LOG_INFO("load lf data of type %d finish.", type);
     }
-    NRF_LOG_INFO("load lf data of type %d finish.", type);
-    return p->id_size;
+    lf_profiles_load(type, buffer->buffer, p->id_size);
+    cycle_select(0);
+    if (restart_sense) lf_tag_125khz_sense_switch(true);
+    return m_cycle_count > 1 ? LF_CYCLE_SIZE : p->id_size;
 }
 
 /** @brief LF card data save callback

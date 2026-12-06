@@ -39,6 +39,8 @@ public sealed class CardSave
     public string Name { get; set; } = string.Empty;
     public TagSpecificType Tag { get; set; } = TagSpecificType.Undefined;
     public byte[] Uid { get; set; } = Array.Empty<byte>();
+    /// <summary>Optional experimental LF timing profile, stored independently of protocol support.</summary>
+    public LfEmulationProfile LfEmulationProfile { get; set; } = global::ChameLab.Models.LfEmulationProfile.Standard;
     public byte Sak { get; set; }
     public byte[] Atqa { get; set; } = Array.Empty<byte>();
     public byte[] Ats { get; set; } = Array.Empty<byte>();
@@ -68,6 +70,7 @@ public sealed class CardSave
     /// <summary>
     /// SHA-256 hex digest of the card's slot-comparable content (slot-normalized tag type, UID/ID,
     /// SAK, ATQA, ATS, memory blocks/pages, and Ultralight version/signature/counters).
+    /// A non-standard LF timing profile is also part of the content, whether or not its protocol can apply it.
     /// Excludes local metadata (<see cref="Id"/>, <see cref="Name"/>, <see cref="Color"/>,
     /// <see cref="Folder"/>) and recovery annotations (<see cref="CardSaveExtra.UnknownKeyA"/>,
     /// <see cref="CardSaveExtra.UnknownKeyB"/>) and inspection results (<see cref="CardSaveExtra.MifareInfo"/>).
@@ -98,6 +101,13 @@ public sealed class CardSave
         {
             BinaryPrimitives.WriteInt32BigEndian(buf, counter);
             hash.AppendData(buf);
+        }
+        var profile = ValidLfEmulationProfile(this.LfEmulationProfile);
+        if (profile.IsCustom())
+        {
+            buf[0] = 0x4C;
+            buf[1] = (byte)profile;
+            hash.AppendData(buf[..2]);
         }
 
         Span<byte> digest = stackalloc byte[32];
@@ -150,6 +160,7 @@ public sealed class CardSave
     {
         if (ReferenceEquals(a, b)) return true;
         if (ChameleonClient.SlotTypeFor(a.Tag) != ChameleonClient.SlotTypeFor(b.Tag)) return false;
+        if (ValidLfEmulationProfile(a.LfEmulationProfile) != ValidLfEmulationProfile(b.LfEmulationProfile)) return false;
         if (a.Sak != b.Sak) return false;
         if (!a.Uid.AsSpan().SequenceEqual(b.Uid)) return false;
         if (!a.Atqa.AsSpan().SequenceEqual(b.Atqa)) return false;
@@ -179,6 +190,9 @@ public sealed class CardSave
             ["color"] = Color,
             ["data"] = new JsonArray(Data.Select(d => (JsonNode)ToArray(d)).ToArray()),
         };
+
+        var profile = ValidLfEmulationProfile(this.LfEmulationProfile);
+        if (profile.IsCustom()) o["lfEmulationProfile"] = profile.ToString();
 
         var extra = new JsonObject();
         if (Extra.MifareInfo is { } info) extra["mifareInfo"] = info.ToJson();
@@ -210,6 +224,7 @@ public sealed class CardSave
             Color = NormalizeColor((string?)o["color"]),
             Folder = NormalizeFolder((string?)o["folder"]),
         };
+        card.LfEmulationProfile = ParseLfEmulationProfile(o["lfEmulationProfile"]);
         // Older versions saved the ATQA of cards entered by hand high byte first.
         card.Atqa = CardTags.FixSwappedAtqa(card.Tag, card.Atqa);
 
@@ -227,6 +242,24 @@ public sealed class CardSave
             card.Extra.UnknownKeyB = FromSectors(extra["unknownKeyB"]);
         }
         return card;
+    }
+
+    private static LfEmulationProfile ValidLfEmulationProfile(LfEmulationProfile profile) =>
+        profile.IsValid() ? profile : global::ChameLab.Models.LfEmulationProfile.Standard;
+
+    private static LfEmulationProfile ParseLfEmulationProfile(JsonNode? node)
+    {
+        if (node is not JsonValue value)
+            return global::ChameLab.Models.LfEmulationProfile.Standard;
+
+        if (value.TryGetValue<string>(out var name)
+            && Enum.TryParse<LfEmulationProfile>(name, ignoreCase: true, out var named)
+            && named.IsValid())
+            return named;
+        if (value.TryGetValue<int>(out var number)
+            && Enum.IsDefined(typeof(LfEmulationProfile), number))
+            return (LfEmulationProfile)number;
+        return global::ChameLab.Models.LfEmulationProfile.Standard;
     }
 
     public static CardSave FromJson(string json) =>

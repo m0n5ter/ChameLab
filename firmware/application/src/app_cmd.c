@@ -13,6 +13,9 @@
 #include "app_status.h"
 #include "battery_health.h"
 #include "tag_persistence.h"
+#include "rfid/nfctag/lf/lf_profile_record.h"
+#include "rfid/nfctag/lf/lf_tag_em.h"
+#include "fds_ids.h"
 #include "nrf_pwr_mgmt.h"
 #include "settings.h"
 #include "delayed_reset.h"
@@ -1419,6 +1422,134 @@ static data_frame_tx_t *cmd_processor_em410x_set_emu_id(uint16_t cmd, uint16_t s
 // data bytes (its emulator data, zero-padded). How the cards are sent (next card per field
 // appearance, or in turn while the field is present) is set separately (5910) and kept here.
 #define LF_CYCLE_PAYLOAD_MAX (1 + (LF_CYCLE_MAX - 1) * LF_CYCLE_ENTRY_SIZE)
+
+// Build one slot's exact ordered LF identities from its main card and its legacy v4/v5 cycle
+// record. A missing/corrupt LF dump keeps the configured type but yields a zero ID; it can only
+// resolve to Standard because the identity will not match a valid saved profile set.
+static bool lf_profile_cards_for_slot(uint8_t slot, lf_profile_card_t *cards, uint8_t *count_out) {
+    *count_out = 0;
+    if (slot >= TAG_MAX_SLOT_NUM) return false;
+    tag_slot_specific_type_t tag_types;
+    tag_emulation_get_specific_types_by_slot(slot, &tag_types);
+    uint16_t id_size = lf_tag_id_size(tag_types.tag_lf);
+    if (id_size == 0) return true;
+
+    const uint8_t *record = NULL;
+    uint16_t record_length = 0;
+    uint32_t record_words[(LF_CYCLE_SIZE + 3) / 4] = {0};
+    if (slot == tag_emulation_get_slot()) {
+        tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_types.tag_lf);
+        record = buffer->buffer;
+        record_length = buffer->length;
+    } else {
+        fds_slot_record_map_t map_info;
+        get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
+        uint16_t length = sizeof(record_words);
+        if (fds_read_sync(map_info.id, map_info.key, &length, (uint8_t *)record_words)) {
+            record = (const uint8_t *)record_words;
+            record_length = length;
+        } else {
+            record = (const uint8_t *)record_words;
+            record_length = 0;
+        }
+    }
+
+    memset(cards, 0, LF_PROFILE_RECORD_MAX_CARDS * sizeof(cards[0]));
+    cards[0].type = tag_types.tag_lf;
+    if (record && record_length >= id_size) memcpy(cards[0].id, record, id_size);
+    *count_out = 1;
+    if (record && lf_cycle_valid(record, record_length)) {
+        uint8_t extras = record[LF_CYCLE_COUNT] - 1;
+        for (uint8_t i = 0; i < extras; i++) {
+            const uint8_t *entry = record + LF_CYCLE_EXTRAS + i * LF_CYCLE_ENTRY_SIZE;
+            cards[i + 1].type = (tag_specific_type_t)(((uint16_t)entry[0] << 8) | entry[1]);
+            memcpy(cards[i + 1].id, entry + 2, LF_MAX_TAG_ID_SIZE);
+        }
+        *count_out = extras + 1;
+    }
+    return true;
+}
+
+static bool lf_profile_record_reconcile_for_slot(uint8_t slot, const lf_profile_card_t *current,
+                                                  uint8_t current_count) {
+    uint32_t stored_words[LF_PROFILE_RECORD_MAX_SIZE / 4] = {0};
+    uint8_t *stored = (uint8_t *)stored_words;
+    uint16_t stored_length = LF_PROFILE_RECORD_MAX_SIZE;
+    fds_read_sync(FDS_SLOT_LF_PROFILE_FILE_ID_BASE + slot, FDS_SLOT_LF_PROFILE_RECORD_KEY,
+                  &stored_length, stored);
+    lf_profile_card_t reconciled[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    lf_profile_record_reconcile(stored, stored_length, current, current_count, reconciled);
+    uint32_t encoded_words[LF_PROFILE_RECORD_MAX_SIZE / 4] = {0};
+    uint8_t *encoded = (uint8_t *)encoded_words;
+    uint16_t encoded_length = 0;
+    if (!lf_profile_record_encode(encoded, LF_PROFILE_RECORD_MAX_SIZE, reconciled, current_count, &encoded_length))
+        return false;
+    return fds_write_sync(FDS_SLOT_LF_PROFILE_FILE_ID_BASE + slot, FDS_SLOT_LF_PROFILE_RECORD_KEY,
+                          encoded_length, encoded);
+}
+
+static bool lf_profile_record_for_slot(uint8_t slot, uint8_t *out) {
+    lf_profile_card_t current[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    uint8_t current_count = 0;
+    if (!lf_profile_cards_for_slot(slot, current, &current_count)) return false;
+    uint32_t stored_words[LF_PROFILE_RECORD_MAX_SIZE / 4] = {0};
+    uint8_t *stored = (uint8_t *)stored_words;
+    uint16_t stored_length = LF_PROFILE_RECORD_MAX_SIZE;
+    fds_read_sync(FDS_SLOT_LF_PROFILE_FILE_ID_BASE + slot, FDS_SLOT_LF_PROFILE_RECORD_KEY,
+                  &stored_length, stored);
+    lf_profile_card_t resolved[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    bool exact = lf_profile_record_resolve(stored, stored_length, current, current_count, resolved);
+    if (!exact) {
+        for (uint8_t i = 0; i < current_count; i++) {
+            resolved[i] = current[i];
+            resolved[i].profile = LF_PROFILE_STANDARD;
+        }
+    }
+    uint16_t encoded_length = 0;
+    return lf_profile_record_encode(out, LF_PROFILE_RECORD_MAX_SIZE, resolved, current_count,
+                                    &encoded_length);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_profile_set(uint16_t cmd, uint16_t status,
+                                                          uint16_t length, uint8_t *data) {
+    lf_profile_card_t requested[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    uint8_t requested_count = 0;
+    if (length != 1 + LF_PROFILE_RECORD_MAX_SIZE || data[0] >= TAG_MAX_SLOT_NUM ||
+        !lf_profile_record_decode(data + 1, LF_PROFILE_RECORD_MAX_SIZE, requested, &requested_count))
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    lf_profile_card_t current[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    uint8_t current_count = 0;
+    if (!lf_profile_cards_for_slot(slot, current, &current_count) ||
+        !lf_profile_record_matches(requested, requested_count, current, current_count))
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint32_t record_words[LF_PROFILE_RECORD_MAX_SIZE / 4] = {0};
+    memcpy(record_words, data + 1, LF_PROFILE_RECORD_MAX_SIZE);
+    if (!fds_write_sync(FDS_SLOT_LF_PROFILE_FILE_ID_BASE + slot, FDS_SLOT_LF_PROFILE_RECORD_KEY,
+                        LF_PROFILE_RECORD_MAX_SIZE, record_words))
+        return data_frame_make(cmd, STATUS_FLASH_WRITE_FAIL, 0, NULL);
+    lf_tag_profile_set_changed(slot);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_lf_get_profile_set(uint16_t cmd, uint16_t status,
+                                                          uint16_t length, uint8_t *data) {
+    if (length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t response[LF_PROFILE_RECORD_MAX_SIZE] = {0};
+    lf_profile_record_for_slot(tag_emulation_get_slot(), response);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
+}
+
+static data_frame_tx_t *cmd_processor_lf_get_all_profile_sets(uint16_t cmd, uint16_t status,
+                                                               uint16_t length, uint8_t *data) {
+    if (length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    static uint8_t response[TAG_MAX_SLOT_NUM * LF_PROFILE_RECORD_MAX_SIZE];
+    memset(response, 0, sizeof(response));
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++)
+        lf_profile_record_for_slot(slot, response + slot * LF_PROFILE_RECORD_MAX_SIZE);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
+}
+
 static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     tag_specific_type_t type;
     uint16_t size;
@@ -1445,6 +1576,17 @@ static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status
         lf_cycle_store_settings(buffer->buffer, settings);
         memcpy(buffer->buffer + LF_CYCLE_EXTRAS, data + 1, length - 1);
     }
+    // Keep profile values attached to their identities through list reorder/add/remove.
+    // The FDS profile record stores the old ordered identities, so it remains useful even
+    // when the main card upload cleared the legacy v4/v5 cycle record first.
+    uint8_t slot = tag_emulation_get_slot();
+    lf_profile_card_t current[LF_PROFILE_RECORD_MAX_CARDS] = {0};
+    uint8_t current_count = 0;
+    // Keep 5907's established success behavior even if auxiliary profile storage is full or the
+    // old list contains duplicate identities. In that case the next profile read safely yields
+    // Standard for the mismatched list.
+    if (lf_profile_cards_for_slot(slot, current, &current_count))
+        lf_profile_record_reconcile_for_slot(slot, current, current_count);
     tag_emulation_load_by_buffer(type, false);
     if (sensing) tag_emulation_sense_run();
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
@@ -3904,6 +4046,9 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_LF_SET_CYCLE,                   NULL,                      cmd_processor_lf_set_cycle,                  NULL                   },
     {    DATA_CMD_LF_GET_CYCLE,                   NULL,                      cmd_processor_lf_get_cycle,                  NULL                   },
     {    DATA_CMD_LF_GET_ALL_CYCLES,              NULL,                      cmd_processor_lf_get_all_cycles,             NULL                   },
+    {    DATA_CMD_LF_SET_PROFILE_SET,              NULL,                      cmd_processor_lf_set_profile_set,             NULL                   },
+    {    DATA_CMD_LF_GET_PROFILE_SET,              NULL,                      cmd_processor_lf_get_profile_set,             NULL                   },
+    {    DATA_CMD_LF_GET_ALL_PROFILE_SETS,         NULL,                      cmd_processor_lf_get_all_profile_sets,        NULL                   },
     {    DATA_CMD_LF_SET_CYCLE_MODE,              NULL,                      cmd_processor_lf_set_cycle_mode,             NULL                   },
     {    DATA_CMD_LF_GET_CYCLE_MODE,              NULL,                      cmd_processor_lf_get_cycle_mode,             NULL                   },
     {    DATA_CMD_LF_GET_ALL_CYCLE_MODES,         NULL,                      cmd_processor_lf_get_all_cycle_modes,        NULL                   },

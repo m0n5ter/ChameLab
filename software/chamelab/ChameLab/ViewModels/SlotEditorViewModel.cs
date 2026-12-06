@@ -73,9 +73,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private bool _savedSlotEnabled, _isSlotEnabled, _hadAnyCard, _hasOtherEnabledSlot;
     private SlotSideViewModel? _pickerSide;
-    private bool _supportsLfCycle, _supportsCycleMode;
+    private bool _supportsLfCycle, _supportsCycleMode, _supportsLfProfiles;
     // The cycle the LF cards were loaded with while multi-LF is supported, else null.
     private LfCardCycle? _shownCycle;
+    private LfProfileSet? _shownProfiles;
     private bool _savedCycleWhilePresent;
     private int _savedCycleBursts = 1;
     private decimal _savedCycleGapSeconds;
@@ -122,12 +123,15 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool IsCycleModeDirty => CycleWhilePresent != _savedCycleWhilePresent ||
                                      (CycleWhilePresent && (CycleBursts != _savedCycleBursts || CycleGapSeconds != _savedCycleGapSeconds));
 
-    private bool IsCycleDirty => SupportsMultiLf && (LfCards.IsDirty || (ShowLfCycle && IsCycleModeDirty));
+    private bool IsCycleDirty => SupportsMultiLf &&
+        (LfCards.IsCardListDirty || (_supportsLfProfiles && LfCards.IsDirty) || (ShowLfCycle && IsCycleModeDirty));
 
     internal void SetLfCapabilities(IReadOnlyList<ushort> capabilities)
     {
         _supportsLfCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
         _supportsCycleMode = capabilities.Contains((ushort)Command.LfSetCycleMode) && capabilities.Contains((ushort)Command.LfGetCycleMode);
+        _supportsLfProfiles = capabilities.Contains((ushort)Command.LfSetProfileSet) &&
+                              capabilities.Contains((ushort)Command.LfGetProfileSet);
         this.RaisePropertyChanged(nameof(SupportsMultiLf));
         RaiseCycleShown();
         RaiseDirty();
@@ -444,11 +448,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
                     var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
                         ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+                    var profiles = capabilities.Contains((ushort)Command.LfGetProfileSet)
+                        ? await client.GetLfProfileSetAsync() : null;
                     PostToUi(() =>
                     {
                         SetLfCapabilities(capabilities);
                         // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
-                        if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle);
+                        var sameCycle = _shownCycle is not null && _shownCycle.SameAs(cycle);
+                        var sameProfiles = _shownProfiles is null ? profiles is null
+                            : profiles is not null && _shownProfiles.SameAs(profiles);
+                        if (!sameCycle || !sameProfiles) LoadCycle(cycle, profiles);
                     });
                     await LoadEmulatorAsync(client);
                     if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
@@ -476,14 +485,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         {
             Hf.ApplyLiveSnapshot(snapshot.Hf);
             var lfChanged = Lf.ApplyLiveSnapshot(snapshot.Lf);
-            var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle;
+            var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle ||
+                                      _supportsLfProfiles != snapshot._supportsLfProfiles;
             _supportsLfCycle = snapshot._supportsLfCycle;
             _supportsCycleMode = snapshot._supportsCycleMode;
+            _supportsLfProfiles = snapshot._supportsLfProfiles;
             this.RaisePropertyChanged(nameof(SupportsMultiLf));
             var sameCycle = _shownCycle is null ? snapshot._shownCycle is null
                 : snapshot._shownCycle is { } cycle && _shownCycle.SameAs(cycle);
-            if (lfChanged || capabilitiesChanged || !sameCycle)
-                LoadCycle(snapshot._shownCycle ?? new LfCardCycle([]));
+            var sameProfiles = _shownProfiles is null ? snapshot._shownProfiles is null
+                : snapshot._shownProfiles is { } profiles && _shownProfiles.SameAs(profiles);
+            if (lfChanged || capabilitiesChanged || !sameCycle || !sameProfiles)
+                LoadCycle(snapshot._shownCycle ?? new LfCardCycle([]), snapshot._shownProfiles);
             _savedEmulator = snapshot._savedEmulator;
             _savedKind = _fieldsKind = snapshot._savedKind;
             SetEmulator(_savedEmulator);
@@ -506,10 +519,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
     }
 
-    private void LoadCycle(LfCardCycle cycle)
+    private void LoadCycle(LfCardCycle cycle, LfProfileSet? profiles = null)
     {
         _shownCycle = _supportsLfCycle ? cycle : null;
-        LfCards.Load(_supportsLfCycle, cycle);
+        _shownProfiles = profiles;
+        LfCards.Load(_supportsLfCycle, cycle, profiles);
         _savedCycleWhilePresent = cycle.Mode == LfCycleMode.WhilePresent;
         _savedCycleBursts = cycle.Bursts;
         _savedCycleGapSeconds = cycle.GapSteps / 10m;
@@ -689,8 +703,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var writeEmulator = IsEmulatorDirty || hf.ReplacesCard;
             var writeEnabled = IsSlotEnabled != _savedSlotEnabled;
             var enabled = IsSlotEnabled;
-            var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || lf.ReplacesCard)
+            var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (LfCards.IsCardListDirty || (ShowLfCycle && IsCycleModeDirty) || lf.ReplacesCard)
                 ? EditedCycle() : null;
+            var profiles = _supportsLfProfiles && (LfCards.IsDirty || lf.ReplacesCard)
+                ? LfCards.GetProfileSet() : null;
             var lfCards = LfCards.Cards.Select(c => c.Card.Clone()).ToArray();
             _applying = true;
             WriteError = null;
@@ -704,6 +720,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     await Hf.WriteSnapshotAsync(hf, client, _slot);
                     await Lf.WriteSnapshotAsync(lf, client, _slot);
                     if (cycle is not null) await client.SetLfCycleAsync(cycle);
+                    if (profiles is not null) await client.SetLfProfileSetAsync(_slot, profiles);
                     if (writeEmulator && kind != EmulatorKind.None)
                         await client.ApplyEmulatorSettingsAsync(new SlotEmulatorSettings(
                             kind == EmulatorKind.Mfc
@@ -730,7 +747,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 {
                     Hf.AcknowledgeWrite(hf);
                     Lf.AcknowledgeWrite(lf);
-                    if (cycle is not null || lf.ReplacesCard) LfCards.AcknowledgeWrite(lfCards);
+                    if (cycle is not null || profiles is not null || lf.ReplacesCard) LfCards.AcknowledgeWrite(lfCards);
                     _savedSlotEnabled = enabled;
                     if (cycle is not null)
                     {
@@ -739,6 +756,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         _savedCycleBursts = cycle.Bursts;
                         _savedCycleGapSeconds = cycle.GapSteps / 10m;
                     }
+                    if (profiles is not null) _shownProfiles = profiles;
                     _savedEmulator = emulator;
                     _savedKind = kind;
                     UpdateSavedCollection(kind, emulator);

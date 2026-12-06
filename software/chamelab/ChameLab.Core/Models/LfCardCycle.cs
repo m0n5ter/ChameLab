@@ -7,6 +7,9 @@ namespace ChameLab.Models;
 /// <summary>A card the LF side cycles through: an emulated LF slot type and its emulator data.</summary>
 public sealed record LfCycleCard(TagSpecificType Type, byte[] Id)
 {
+    /// <summary>Stored separately from the legacy cycle wire/FDS record.</summary>
+    public LfEmulationProfile Profile { get; init; } = LfEmulationProfile.Standard;
+
     /// <summary>Slot types whose card can cycle with others: every emulated LF type.</summary>
     public static bool CanCycle(TagSpecificType slotType) =>
         ChameleonClient.SlotTypeFor(slotType) == slotType && slotType.LfIdLength() > 0;

@@ -5044,4 +5044,40 @@ B - 导入</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>副本</value>
   </data>
+  <data name="Cards_LfEmulationProfile" xml:space="preserve">
+    <value>LF 时序配置</value>
+  </data>
+  <data name="Cards_LfProfileStandard" xml:space="preserve">
+    <value>默认 / 标准</value>
+  </data>
+  <data name="Cards_LfProfile120KHz" xml:space="preserve">
+    <value>120 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile122KHz" xml:space="preserve">
+    <value>122 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile124KHz" xml:space="preserve">
+    <value>124 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile125KHz" xml:space="preserve">
+    <value>125 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile126KHz" xml:space="preserve">
+    <value>126 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile128KHz" xml:space="preserve">
+    <value>128 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile130KHz" xml:space="preserve">
+    <value>130 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfile134_83KHz" xml:space="preserve">
+    <value>134.83 kHz 配置</value>
+  </data>
+  <data name="Cards_LfProfileNotApplied" xml:space="preserve">
+    <value>此 LF 协议尚不支持自定义时序。所选配置会被保存，但不会应用。</value>
+  </data>
+  <data name="Cards_LfProfileCapabilityHint" xml:space="preserve">
+    <value>此设置会与卡片一起保存。只有协议和固件均支持时，才会影响模拟。</value>
+  </data>
 </root>

@@ -8,6 +8,7 @@ using ChameLab.Models;
 using ChameLab.Protocol;
 using ReactiveUI;
 using ChameLab.Localization;
+using LfProfile = ChameLab.Models.LfEmulationProfile;
 
 namespace ChameLab.ViewModels;
 
@@ -23,6 +24,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     private string _baseline = string.Empty;
     private string _name;
     private string _color;
+    private LfEmulationProfile _lfEmulationProfile;
     private TagSpecificType _tag;
     private string _uid;
     private string _sak;
@@ -63,6 +65,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         _name = source.Name;
         _color = source.Color;
         _tag = source.Tag == TagSpecificType.Undefined ? TagSpecificType.Mifare1024 : source.Tag;
+        _lfEmulationProfile = source.LfEmulationProfile.IsValid() ? source.LfEmulationProfile : LfProfile.Standard;
         _uid = Hex.Spaced(source.Uid);
         _sak = source.Sak.ToString("X2");
         _atqa = Hex.Spaced(SwapAtqa(source.Atqa));
@@ -88,6 +91,24 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     public bool IsTypeRestricted { get; }
 
     public bool CanChangeTag => TagChoices.Count > 1;
+
+    public static IReadOnlyList<LfEmulationProfile> LfEmulationProfileChoices { get; } =
+        Enum.GetValues<LfProfile>();
+
+    public bool ShowLfEmulationProfile => _tag.SenseType() == TagSenseType.Lf;
+
+    public bool ProtocolHasVerifiedLfTiming => _tag.HasVerifiedCustomLfTiming();
+
+    public LfEmulationProfile LfEmulationProfile
+    {
+        get => _lfEmulationProfile;
+        set
+        {
+            if (!value.IsValid()) value = LfProfile.Standard;
+            this.RaiseAndSetIfChanged(ref _lfEmulationProfile, value);
+            Touch();
+        }
+    }
 
     /// <summary>Preset accents (ChameleonUltraGUI color picker defaults).</summary>
     public static IReadOnlyList<string> Palette => SlotColors.Palette;
@@ -126,6 +147,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         // Named explicitly: inside SetTag the caller name would announce "SetTag" instead of Tag.
         this.RaiseAndSetIfChanged(ref _tag, value, nameof(Tag));
         this.RaisePropertyChanged(nameof(IsHf));
+        this.RaisePropertyChanged(nameof(ShowLfEmulationProfile));
+        this.RaisePropertyChanged(nameof(ProtocolHasVerifiedLfTiming));
         this.RaisePropertyChanged(nameof(UidLabel));
         this.RaisePropertyChanged(nameof(UidHint));
         this.RaisePropertyChanged(nameof(UidLengths));
@@ -910,6 +933,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(Ats));
         // The new identity and memory come as read: no SAK / ATQA or size adapting.
         SetTag(card.Tag == TagSpecificType.Undefined ? TagSpecificType.Mifare1024 : card.Tag);
+        LfEmulationProfile = card.LfEmulationProfile;
         Name = keepName;
         Color = keepColor;
         _stash = null;
@@ -932,7 +956,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
         var sb = new StringBuilder();
         sb.Append(_name).Append('|').Append(CardSave.NormalizeColor(_color)).Append('|').Append((int)_tag)
-          .Append('|').Append(N(_uid));
+          .Append('|').Append(N(_uid)).Append('|').Append((int)_lfEmulationProfile);
         if (IsHf) sb.Append('|').Append(N(_sak)).Append('|').Append(N(_atqa)).Append('|').Append(N(_ats));
         foreach (var row in _data) sb.Append('|').Append(Convert.ToHexString(row));
         sb.Append('|').Append(_mifareInfo?.ToJson().ToJsonString());
@@ -948,6 +972,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         var card = _source.Clone();
         card.Id = _source.Id;
         card.Tag = _tag;
+        card.LfEmulationProfile = _lfEmulationProfile;
         card.Uid = uid;
         card.Sak = sak;
         card.Atqa = atqa;
@@ -988,6 +1013,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         card.Name = Name.Trim();
         card.Color = CardSave.NormalizeColor(Color);
         card.Tag = _tag;
+        card.LfEmulationProfile = _lfEmulationProfile;
         card.Uid = uid;
         card.Sak = sak;
         card.Atqa = atqa;

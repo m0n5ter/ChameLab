@@ -1166,6 +1166,26 @@
                     </ComboBox.ItemTemplate>
                   </ComboBox>
                 </StackPanel>
+                <StackPanel Spacing="4" c:FlowGrid.ItemWidth="230"
+                            IsVisible="{Binding Form?.ShowLfEmulationProfile, TargetNullValue=False}">
+                  <TextBlock Text="{x:Static loc:Strings.Cards_LfEmulationProfile}" Classes="caption" />
+                  <ComboBox DataContext="{Binding Form}" x:DataType="vm:CardEditorViewModel"
+                            ItemsSource="{x:Static vm:CardEditorViewModel.LfEmulationProfileChoices}"
+                            SelectedItem="{Binding LfEmulationProfile}"
+                            HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}"
+                                   TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="{x:Static loc:Strings.Cards_LfProfileCapabilityHint}"
+                             Classes="caption" TextWrapping="Wrap" />
+                  <TextBlock Text="{x:Static loc:Strings.Cards_LfProfileNotApplied}"
+                             IsVisible="{Binding Form?.ProtocolHasVerifiedLfTiming, Converter={x:Static conv:InverseBoolConverter.Instance}, TargetNullValue=False}"
+                             Classes="caption" TextWrapping="Wrap" />
+                </StackPanel>
                 <StackPanel Spacing="4">
                   <TextBlock Text="{Binding Form?.UidLabel}" Classes="caption" />
                   <!-- The dice fills in a random UID / ID valid for the type. -->

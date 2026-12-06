@@ -5058,4 +5058,40 @@ B - импортируемый объект</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>Копия</value>
   </data>
+  <data name="Cards_LfEmulationProfile" xml:space="preserve">
+    <value>Профиль времени LF</value>
+  </data>
+  <data name="Cards_LfProfileStandard" xml:space="preserve">
+    <value>По умолчанию / стандартный</value>
+  </data>
+  <data name="Cards_LfProfile120KHz" xml:space="preserve">
+    <value>Профиль 120 кГц</value>
+  </data>
+  <data name="Cards_LfProfile122KHz" xml:space="preserve">
+    <value>Профиль 122 кГц</value>
+  </data>
+  <data name="Cards_LfProfile124KHz" xml:space="preserve">
+    <value>Профиль 124 кГц</value>
+  </data>
+  <data name="Cards_LfProfile125KHz" xml:space="preserve">
+    <value>Профиль 125 кГц</value>
+  </data>
+  <data name="Cards_LfProfile126KHz" xml:space="preserve">
+    <value>Профиль 126 кГц</value>
+  </data>
+  <data name="Cards_LfProfile128KHz" xml:space="preserve">
+    <value>Профиль 128 кГц</value>
+  </data>
+  <data name="Cards_LfProfile130KHz" xml:space="preserve">
+    <value>Профиль 130 кГц</value>
+  </data>
+  <data name="Cards_LfProfile134_83KHz" xml:space="preserve">
+    <value>Профиль 134,83 кГц</value>
+  </data>
+  <data name="Cards_LfProfileNotApplied" xml:space="preserve">
+    <value>Этот протокол LF пока не поддерживает пользовательский тайминг. Выбранный профиль сохранится, но не будет применён.</value>
+  </data>
+  <data name="Cards_LfProfileCapabilityHint" xml:space="preserve">
+    <value>Эта настройка сохраняется вместе с картой. Она влияет на эмуляцию, только если поддерживается и протоколом, и прошивкой.</value>
+  </data>
 </root>

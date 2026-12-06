@@ -213,6 +213,10 @@
 #define DATA_CMD_LF_SET_CYCLE_MODE              (5910)
 #define DATA_CMD_LF_GET_CYCLE_MODE              (5911)
 #define DATA_CMD_LF_GET_ALL_CYCLE_MODES         (5912)
+// Profile extensions use a locally unused range; 5902 is intentionally not reused.
+#define DATA_CMD_LF_SET_PROFILE_SET             (5920)
+#define DATA_CMD_LF_GET_PROFILE_SET             (5921)
+#define DATA_CMD_LF_GET_ALL_PROFILE_SETS        (5922)
 #define DATA_CMD_HIDPROX_SET_EMU_ID             (5002)
 #define DATA_CMD_HIDPROX_GET_EMU_ID             (5003)
 #define DATA_CMD_VIKING_SET_EMU_ID              (5004)

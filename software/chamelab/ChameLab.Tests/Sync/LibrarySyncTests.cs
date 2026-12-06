@@ -79,6 +79,32 @@ public class LibrarySyncTests
     }
 
     [Fact]
+    public void CustomProfileOnUnsupportedLfProtocolSurvivesLibrarySynchronization()
+    {
+        var a = new Device("A");
+        var b = new Device("B");
+        var card = new CardSave
+        {
+            Id = "electra-card",
+            Name = "Electra",
+            Tag = TagSpecificType.Em410xElectra,
+            Uid = new byte[13],
+            LfEmulationProfile = LfEmulationProfile.KHz134_83,
+        };
+
+        a.Cards.Add(card);
+        b.Receive(a);
+        Assert.Equal(LfEmulationProfile.KHz134_83, Assert.Single(b.Cards.Cards).LfEmulationProfile);
+
+        var updated = b.Cards.Cards.Single().Clone();
+        updated.Id = card.Id;
+        updated.LfEmulationProfile = LfEmulationProfile.KHz120;
+        b.Cards.Update(updated);
+        a.Receive(b);
+        Assert.Equal(LfEmulationProfile.KHz120, Assert.Single(a.Cards.Cards).LfEmulationProfile);
+    }
+
+    [Fact]
     public void FolderRenameAndFilingElsewhereBothHold()
     {
         var a = new Device("A");

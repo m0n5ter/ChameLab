@@ -5044,4 +5044,40 @@ B - インポート</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>コピー</value>
   </data>
+  <data name="Cards_LfEmulationProfile" xml:space="preserve">
+    <value>LFタイミングプロファイル</value>
+  </data>
+  <data name="Cards_LfProfileStandard" xml:space="preserve">
+    <value>標準</value>
+  </data>
+  <data name="Cards_LfProfile120KHz" xml:space="preserve">
+    <value>120 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile122KHz" xml:space="preserve">
+    <value>122 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile124KHz" xml:space="preserve">
+    <value>124 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile125KHz" xml:space="preserve">
+    <value>125 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile126KHz" xml:space="preserve">
+    <value>126 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile128KHz" xml:space="preserve">
+    <value>128 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile130KHz" xml:space="preserve">
+    <value>130 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfile134_83KHz" xml:space="preserve">
+    <value>134.83 kHz プロファイル</value>
+  </data>
+  <data name="Cards_LfProfileNotApplied" xml:space="preserve">
+    <value>この LF プロトコルはカスタムタイミングに未対応です。選択したプロファイルは保存されますが適用されません。</value>
+  </data>
+  <data name="Cards_LfProfileCapabilityHint" xml:space="preserve">
+    <value>この設定はカードと一緒に保存されます。プロトコルとファームウェアの両方が対応している場合にのみエミュレーションに反映されます。</value>
+  </data>
 </root>
