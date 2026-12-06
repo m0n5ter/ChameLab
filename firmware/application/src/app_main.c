@@ -596,7 +596,9 @@ static void cycle_slot(bool dec) {
         slot_new = tag_emulation_slot_find_next(slot_now);
     }
     // Update status only if the new card slot switch is valid
-    tag_emulation_change_slot(slot_new, true); // Tell the analog card module that we need to switch card slots
+    // The reader owns PWM0 until tag_mode_enter() releases it. Match command-driven
+    // slot changes: load the new slot without starting emulation in reader mode.
+    tag_emulation_change_slot(slot_new, get_device_mode() != DEVICE_MODE_READER);
     // Turn off the LEDs in case we were showing the battery status
     rgb_marquee_stop();
     uint32_t *led_pins = hw_get_led_array();

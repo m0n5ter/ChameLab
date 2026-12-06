@@ -27,6 +27,7 @@
 #define LF_HIDPROX_TAG_ID_SIZE 13
 #define LF_VIKING_TAG_ID_SIZE 4
 #define LF_JABLOTRON_TAG_ID_SIZE 5
+#define RGB_LIST_NUM 8
 
 typedef struct { uint8_t *buffer; uint16_t length; } tag_data_buffer_t;
 typedef struct { uint16_t id, key; } fds_slot_record_map_t;
@@ -57,6 +58,9 @@ static bool reader_owns_pwm, sensing, card_present, hf_present;
 static bool sequence_ready, m_is_field_on;
 static unsigned lf_scans, hf_scans, restarts, saves, successes, errors;
 static tag_specific_type_t detected_type;
+static bool g_is_tag_emulating;
+static uint8_t selected_slot;
+static uint32_t led_pins[RGB_LIST_NUM];
 
 static uint8_t tag_emulation_get_slot(void) { return 0; }
 static void device_state_slot_changed(uint8_t slot) { assert(slot == 0); }
@@ -90,6 +94,16 @@ static void pcd_14a_reader_antenna_off(void) { }
 static void nrf_gpio_cfg_output(uint32_t pin) { (void)pin; }
 static void nrf_gpio_pin_set(uint32_t pin) { (void)pin; }
 static void nrf_gpio_pin_clear(uint32_t pin) { (void)pin; }
+static uint32_t *hw_get_led_array(void) { return led_pins; }
+static void rgb_marquee_stop(void) { }
+static uint8_t tag_emulation_slot_find_prev(uint8_t slot) { assert(slot == 0); return 7; }
+static uint8_t tag_emulation_slot_find_next(uint8_t slot) { assert(slot == 0); return 1; }
+static void tag_emulation_save_data(void) { saves++; }
+static void tag_emulation_set_slot(uint8_t slot) { selected_slot = slot; }
+static void tag_emulation_load_data(void) { sequence_ready = true; }
+static void apply_slot_change(uint8_t before, uint8_t after) {
+    assert(before == 0 && after == selected_slot);
+}
 static void bsp_delay_ms(uint16_t ms) { (void)ms; }
 static void bsp_wdt_feed(void) { assert(reader_owns_pwm && !sensing); }
 static void offline_status_ok(void) { successes++; }
@@ -175,6 +189,23 @@ static bool btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
 
 #include "offline_copy_under_test.c"
 
+static void check_slot_cycle(bool start_in_reader, bool dec) {
+    types.tag_lf = TAG_TYPE_EM410X;
+    mode = start_in_reader ? DEVICE_MODE_READER : DEVICE_MODE_TAG;
+    reader_owns_pwm = start_in_reader;
+    sensing = !start_in_reader;
+    sequence_ready = !start_in_reader;
+    saves = restarts = 0;
+    selected_slot = 0;
+
+    cycle_slot(dec);
+
+    assert(selected_slot == (dec ? 7 : 1));
+    assert(mode == (start_in_reader ? DEVICE_MODE_READER : DEVICE_MODE_TAG));
+    assert(reader_owns_pwm == start_in_reader && sensing == !start_in_reader);
+    assert(saves == 1 && restarts == (start_in_reader ? 0U : 1U));
+}
+
 static void check_long_press(nrf_drv_gpiote_pin_t pin, bool short_enabled, bool long_enabled) {
     m_is_a_btn_press = m_is_b_btn_press = false;
     m_is_a_btn_release = m_is_b_btn_release = m_is_btn_long_press = false;
@@ -227,6 +258,11 @@ static void check_copy(bool start_in_reader, bool present, bool hf, tag_specific
 }
 
 int main(void) {
+    for (unsigned reader = 0; reader < 2; reader++) {
+        check_slot_cycle(reader, false);
+        check_slot_cycle(reader, true);
+    }
+    puts("Slot buttons preserve reader ownership of PWM0 in both directions.");
     for (unsigned button = BUTTON_1; button <= BUTTON_2; button++) {
         for (unsigned short_enabled = 0; short_enabled < 2; short_enabled++) {
             for (unsigned long_enabled = 0; long_enabled < 2; long_enabled++) {

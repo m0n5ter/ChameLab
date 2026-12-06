@@ -1,4 +1,4 @@
-"""Check offline copying's radio ownership using the production button handlers.
+"""Check radio ownership when copying or cycling slots with production button handlers.
 
 Usage: python3 firmware/tests/test_offline_copy.py [--check-regression] (requires gcc).
 """
@@ -15,8 +15,11 @@ def main():
     src = firmware / "application/src"
     source = (src / "app_main.c").read_text(encoding="utf-8")
     modes = (src / "rfid_main.c").read_text(encoding="utf-8")
+    slots = (src / "rfid/nfctag/tag_emulation.c").read_text(encoding="utf-8")
     handlers = function(modes, "void tag_mode_enter(") + "\n\n"
+    handlers += function(slots, "void tag_emulation_change_slot(") + "\n\n"
     handlers += "\n\n".join(function(source, signature) for signature in [
+        "static void cycle_slot(",
         "static void timer_button_event_handle(",
         "static void offline_copy_set_nick(", "static bool btn_fn_copy_lf(",
         "static void btn_fn_copy_ic_uid("])
@@ -44,6 +47,15 @@ def main():
             failed = subprocess.run([str(binary)], capture_output=True)
             assert failed.returncode != 0 and b"tag_emulation_sense_run" in failed.stderr, failed.stderr
             print("Regression control: restarting emulation before reader shutdown fails.")
+            broken = handlers.replace(
+                "tag_emulation_change_slot(slot_new, get_device_mode() != DEVICE_MODE_READER);",
+                "tag_emulation_change_slot(slot_new, true);")
+            assert broken != handlers
+            generated.write_text(broken, encoding="utf-8")
+            subprocess.run(build, check=True)
+            failed = subprocess.run([str(binary)], capture_output=True)
+            assert failed.returncode != 0 and b"tag_emulation_sense_run" in failed.stderr, failed.stderr
+            print("Regression control: cycling slots must not start emulation in reader mode.")
 
 
 if __name__ == "__main__":
