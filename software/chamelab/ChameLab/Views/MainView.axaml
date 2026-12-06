@@ -428,13 +428,7 @@
           <c:DialogHeader Title="{Binding InstallTitle}" Icon="{StaticResource Icon.import}" />
           <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="10">
-              <StackPanel Spacing="10" IsVisible="{Binding IsConfirming}">
-                <TextBlock TextWrapping="Wrap" Text="{Binding InstallHint}" />
-                <Border Classes="inset" Padding="14,10"
-                        IsVisible="{Binding InstallNotes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                  <c:MarkdownView Markdown="{Binding InstallNotes}" TextElement.FontSize="12" />
-                </Border>
-              </StackPanel>
+              <TextBlock TextWrapping="Wrap" Text="{Binding InstallHint}" IsVisible="{Binding IsConfirming}" />
               <StackPanel Spacing="10" IsVisible="{Binding IsInstalling}">
                 <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" />
                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress}"

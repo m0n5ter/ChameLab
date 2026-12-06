@@ -3,6 +3,7 @@
              xmlns:loc="using:ChameLab.Localization"
              xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              xmlns:vm="using:ChameLab.ViewModels"
+             xmlns:b="using:ChameLab.Behaviors"
              xmlns:conv="using:ChameLab.Converters"
              xmlns:c="using:ChameLab.Controls"
              x:Class="ChameLab.Views.ChameleonView"
@@ -47,6 +48,11 @@
     </Style>
     <Style Selector=":is(Control).setting.stacked > NumericUpDown.control, :is(Control).setting.stacked > TextBox.control">
       <Setter Property="Width" Value="116" />
+    </Style>
+    <!-- Cascadia Mono sits ~1 px higher in its line box than the caption labels beside it. -->
+    <Style Selector="Grid.deviceinfo TextBlock.mono">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,1,0,-1" />
     </Style>
   </UserControl.Styles>
 
@@ -256,33 +262,57 @@
             </StackPanel>
           </Expander.Header>
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+            <Grid Classes="deviceinfo" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="6">
               <TextBlock Text="{x:Static loc:Strings.Chameleon_ChipIdHeader}" Classes="caption" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Info?.ChipId, TargetNullValue='-'}" Classes="mono" />
+              <TextBlock Grid.Column="1" Text="{Binding Info?.ChipId, TargetNullValue='-'}" Classes="mono" />
               <TextBlock Grid.Row="1" Text="{x:Static loc:Strings.Chameleon_BleAddressHeader}" Classes="caption" VerticalAlignment="Center" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Info?.Address, TargetNullValue='-'}" Classes="mono" />
-              <TextBlock Grid.Row="2" Text="{x:Static loc:Strings.Chameleon_FirmwareHeader}" Classes="caption" VerticalAlignment="Top" Margin="0,2,0,0" />
-              <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Info?.Address, TargetNullValue='-'}" Classes="mono" />
+              <TextBlock Grid.Row="2" Text="{x:Static loc:Strings.Chameleon_FirmwareHeader}" Classes="caption" VerticalAlignment="Center" />
+              <WrapPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Firmware.CurrentVersion}" Classes="mono" />
-                <TextBlock Text="{Binding Firmware.CheckMessage}" Classes="caption" TextWrapping="Wrap" />
-              </StackPanel>
-              <Button Grid.Row="2" Grid.Column="2" Classes="icon" Command="{Binding Firmware.CheckCommand}"
-                      VerticalAlignment="Center" ToolTip.Tip="{x:Static loc:Strings.Common_CheckGitHubForANewerRelease}">
-                <PathIcon Data="{StaticResource Icon.refresh}" />
-              </Button>
+                <PathIcon Data="{StaticResource Icon.upload}" Width="12" Height="12"
+                          Margin="3,0"
+                          VerticalAlignment="Center" IsVisible="{Binding Firmware.IsUpdateAvailable}"
+                          b:Pulse.IsActive="{Binding Firmware.IsUpdateAvailable}"
+                          Foreground="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+                <TextBlock Text="{Binding Firmware.Latest?.Version}" Classes="mono success"
+                           IsVisible="{Binding Firmware.IsUpdateAvailable}" />
+              </WrapPanel>
             </Grid>
             <Separator Margin="0,4" Opacity="0.6" />
-            <WrapPanel ItemSpacing="8" LineSpacing="8">
-              <Button Classes="accent" Command="{Binding Firmware.InstallLatestCommand}"
-                      IsVisible="{Binding Firmware.CanInstallLatest}">
-                <TextBlock Text="{Binding Firmware.Latest?.Version, StringFormat={x:Static loc:Strings.Chameleon_FirmwareUpdateTo}}" />
+            <c:ActionRow KeepPrimaryLabel="True">
+              <Button Command="{Binding Firmware.CheckCommand}"
+                      c:ActionRow.Priority="0"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_CheckGitHubForANewerRelease}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Settings_CheckForUpdates}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.refresh}" />
+                  <TextBlock Text="{x:Static loc:Strings.Settings_CheckForUpdates}" VerticalAlignment="Center" />
+                </StackPanel>
               </Button>
-              <Button Content="{x:Static loc:Strings.Chameleon_ReleaseNotes}" Command="{Binding Firmware.OpenReleaseCommand}"
-                      IsVisible="{Binding Firmware.IsUpdateAvailable}" />
-              <Button Content="{x:Static loc:Strings.Chameleon_InstallFromFile}" Command="{Binding Firmware.InstallFromFileCommand}"
+              <Button Command="{Binding Firmware.InstallFromFileCommand}"
                       IsVisible="{Binding Firmware.CanInstall}"
-                      ToolTip.Tip="{x:Static loc:Strings.Chameleon_InstallADFUPackageUltraDfu}" />
-            </WrapPanel>
+                      c:ActionRow.Priority="1"
+                      ToolTip.Tip="{x:Static loc:Strings.Chameleon_InstallADFUPackageUltraDfu}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Chameleon_InstallFromFile}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.import}" />
+                  <TextBlock Text="{x:Static loc:Strings.Chameleon_InstallFromFile}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes.accent="{Binding Firmware.CanInstallLatest}"
+                      Command="{Binding Firmware.InstallLatestCommand}"
+                      IsVisible="{Binding Firmware.CanInstall}"
+                      IsEnabled="{Binding Firmware.CanInstallLatest}"
+                      c:ActionRow.Priority="2"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Update}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_Update}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.upload}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Update}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
           </StackPanel>
         </Expander>
 

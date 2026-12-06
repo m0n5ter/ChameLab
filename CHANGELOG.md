@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: refine the Chameleon device info and firmware update section - align monospace values, replace status captions with a pulsing update arrow and target version, move actions into a single `ActionRow` (Check, Install from file, Update), and keep the firmware install confirmation dialog as plain text without release notes or SHA hashes.
 
 ## [v1.13.73][2026-12-06] · firmware v2.4.43-cl
 ### Summary

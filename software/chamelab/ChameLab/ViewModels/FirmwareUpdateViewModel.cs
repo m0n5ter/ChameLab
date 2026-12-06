@@ -52,7 +52,6 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         ConfirmCommand = ReactiveCommand.CreateFromTask(InstallAsync);
         RetryCommand = ReactiveCommand.CreateFromTask(InstallAsync);
         CloseCommand = ReactiveCommand.Create(Close);
-        OpenReleaseCommand = ReactiveCommand.CreateFromTask(OpenReleaseAsync);
         PickBootloaderCommand = ReactiveCommand.CreateFromTask(PickBootloaderAsync);
     }
 
@@ -62,7 +61,6 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     public ICommand ConfirmCommand { get; }
     public ICommand RetryCommand { get; }
     public ICommand CloseCommand { get; }
-    public ICommand OpenReleaseCommand { get; }
     public ICommand PickBootloaderCommand { get; }
 
     /// <summary>
@@ -149,9 +147,6 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     public string KeepConnectedHint => _overBle
         ? Strings.Firmware_KeepClose
         : Strings.Firmware_DontUnplug;
-
-    /// <summary>Release notes of the version about to be installed, as Markdown (empty for a file).</summary>
-    public string InstallNotes => _pendingRelease?.Notes.Trim() ?? string.Empty;
 
     public string StepText
     {
@@ -338,7 +333,6 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     private void SetTransport()
     {
         _overBle = _device.Candidate?.Kind == TransportKind.Ble;
-        this.RaisePropertyChanged(nameof(InstallNotes));
         this.RaisePropertyChanged(nameof(InstallHint));
         this.RaisePropertyChanged(nameof(KeepConnectedHint));
     }
@@ -354,12 +348,5 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     {
         if (IsInstalling) return;
         Dialog = FirmwareDialog.None;
-    }
-
-    private async Task OpenReleaseAsync()
-    {
-        var url = _latest?.PageUrl ?? $"https://github.com/{FirmwareUpdateService.Repository}/releases";
-        if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)
-            await launcher.LaunchUriAsync(new Uri(url));
     }
 }
