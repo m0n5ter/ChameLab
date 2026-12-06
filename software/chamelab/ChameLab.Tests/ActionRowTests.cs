@@ -33,6 +33,8 @@ public class ActionRowTests
                 Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6,
                 Children = { new Border { Width = 16, Height = 16 }, Label },
             };
+            Template = new FuncControlTemplate<Button>((button, _) => new CenteringHost((Control)button.Content!));
+            ApplyTemplate();
         }
 
         protected override Size MeasureOverride(Size availableSize)

@@ -18,7 +18,7 @@ public class ConsoleTests
     {
         Assert.Contains("hw", ToolsViewModel.HintFor("").Words);
         Assert.Contains("hf", ToolsViewModel.HintFor("").Words);
-        Assert.Subset(new HashSet<string> { "slot", "settings", "share" }, ToolsViewModel.HintFor("hw s").Words.ToHashSet());
+        Assert.Subset(ToolsViewModel.HintFor("hw s").Words.ToHashSet(), new HashSet<string> { "slot", "settings", "share", "state" });
         Assert.Contains("nested", ToolsViewModel.HintFor("hf mf ").Words);
         // A whole word typed: what follows it.
         Assert.Contains("list", ToolsViewModel.HintFor("hw slot").Words);
