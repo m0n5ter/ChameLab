@@ -8,7 +8,17 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
- - ChameLab: refine the Chameleon device info and firmware update section - align monospace values, replace status captions with a pulsing update arrow and target version, move actions into a single `ActionRow` (Check, Install from file, Update), and keep the firmware install confirmation dialog as plain text without release notes or SHA hashes.
+
+## [v1.13.74][2026-12-06] · firmware v2.4.44-cl
+### Summary
+ - Firmware v2.4.44-cl: **Per-card LF frequency and active cycle position** - configure 100-160 kHz LF carrier frequencies per card and query the active LF card index
+ - ChameLab: **Unified slot editor and live cycle marker** - manage per-card LF frequencies, duplicate LF cards, database/question match icons, and active cycle indicator
+ - ChameLab: **Chameleon update UI and narrow navigation** - compact firmware update controls and open the slot list first on narrow screens
+
+### Details
+ - Firmware v2.4.44-cl: extend LF cycle storage to v6 (`lf_cycle_record`) with 100-160 kHz per-card carrier frequencies, 16 MHz PWM scaling, commands `5902-5904` (set/get/get-all slot LF frequencies), and command `5905` (`DATA_CMD_LF_GET_CYCLE_POS`) reporting `[index, count, emulating]`; add CLI commands `hw slot lffreq` and `hw slot cyclepos`.
+ - ChameLab: unify HF and LF slot card lists with per-card LF carrier frequency selection (presets and custom kHz), duplicate LF card entries in a slot, marquee subtitle showing non-standard frequencies in bold, double-click editing, and an accent right-edge marker for the active cycle card updated live without changing selection.
+ - ChameLab: show match state icons cleanly (green database for full match, red question mark for unknown cards), keep Add/ActionRow buttons responsive without overflow, open the slot list before a slot editor on narrow screens, and refine the Chameleon device info and firmware update section - align monospace values, replace status captions with a pulsing update arrow and target version, move actions into a single `ActionRow` (Check, Install from file, Update), and keep the firmware install confirmation dialog as plain text without release notes or SHA hashes.
 
 ## [v1.13.73][2026-12-06] · firmware v2.4.43-cl
 ### Summary
