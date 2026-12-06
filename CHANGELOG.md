@@ -9,7 +9,13 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - Firmware: fix a reset when cycling slots with buttons A/B in reader mode after scanning a card.
+## [v1.13.72][2026-12-06] · firmware v2.4.43-cl
+### Summary
+ - ChameLab: **Automatic device settings** - save edits automatically and refine the Chameleon settings layout
+ - Firmware v2.4.43-cl: **Stable slot cycling** - prevent a reset when switching slots with buttons A/B in reader mode after scanning
+
+### Details
+ - Firmware v2.4.43-cl: fix a reset when cycling slots with buttons A/B in reader mode after scanning a card.
  - ChameLab: use 14 px padding in device information and settings headers on the Chameleon page, both collapsed and expanded.
  - ChameLab: device settings save automatically after a 500 ms debounce, with pending edits applied when leaving the page. The section has an explanatory subtitle, operating mode uses the same icon/title/description row as other settings, and separators group mode, general behavior, buttons, and Bluetooth. Save/Discard buttons are removed.
 
