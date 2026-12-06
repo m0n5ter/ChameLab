@@ -637,10 +637,10 @@
     <value>PIN по умолчанию - 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>Устройство представляется считывателям картой из активного слота.</value>
+    <value>Эмулирует карту из активного слота.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>Устройство сканирует внешние карты и метки.</value>
+    <value>Сканирует внешние карты и метки.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>У этой модели нет датчика заряда.</value>

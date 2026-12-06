@@ -640,10 +640,10 @@
     <value>The default PIN is 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>The device presents the active slot to readers as a card.</value>
+    <value>Emulates the card in the active slot.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>The device scans external cards and tags.</value>
+    <value>Scans external cards and tags.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>This model has no battery gauge.</value>

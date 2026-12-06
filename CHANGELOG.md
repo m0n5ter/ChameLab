@@ -9,6 +9,14 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.13.73][2026-12-06] · firmware v2.4.43-cl
+### Summary
+ - ChameLab: **Operating mode settings** - readable controls on narrow screens and clearer descriptions in all 10 languages
+
+### Details
+ - ChameLab: shorten operating mode descriptions in all 10 languages.
+ - ChameLab: make the operating mode setting follow the same responsive layout as other device settings, stacking its choices when space is limited.
+
 ## [v1.13.72][2026-12-06] · firmware v2.4.43-cl
 ### Summary
  - ChameLab: **Automatic device settings** - save edits automatically and refine the Chameleon settings layout

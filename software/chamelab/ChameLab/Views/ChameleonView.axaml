@@ -312,8 +312,8 @@
                   <TextBlock Classes="caption" IsVisible="{Binding ReaderMode}"
                              Text="{x:Static loc:Strings.Chameleon_TheDeviceScansExternalCardsAnd}" />
                 </StackPanel>
-                <Border Classes="segmented compact" VerticalAlignment="Center">
-                  <UniformGrid Rows="1">
+                <Border Classes="segmented compact control">
+                  <c:FitGrid Columns="2">
                     <RadioButton Classes="segment" GroupName="DeviceMode"
                                  IsChecked="{Binding ReaderMode, Converter={x:Static conv:InverseBoolConverter.Instance}}">
                       <StackPanel Orientation="Horizontal" Spacing="6">
@@ -327,7 +327,7 @@
                         <TextBlock Text="{x:Static loc:Strings.Chameleon_Reader}" FontWeight="SemiBold" VerticalAlignment="Center" />
                       </StackPanel>
                     </RadioButton>
-                  </UniformGrid>
+                  </c:FitGrid>
                 </Border>
               </c:SettingRow>
               <Separator Opacity="0.6" />

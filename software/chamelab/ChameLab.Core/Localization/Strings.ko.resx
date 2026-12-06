@@ -1180,10 +1180,10 @@
     <value>기본 PIN은 123456입니다.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>장치가 활성 슬롯을 카드로서 리더기에 제시합니다.</value>
+    <value>활성 슬롯의 카드를 에뮬레이션합니다.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>장치가 외부 카드와 태그를 스캔합니다.</value>
+    <value>외부 카드와 태그를 스캔합니다.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>이 모델에는 배터리 게이지가 없습니다.</value>

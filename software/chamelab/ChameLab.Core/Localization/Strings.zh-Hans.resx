@@ -1180,10 +1180,10 @@
     <value>默认 PIN 为 123456。</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>设备将活动卡槽作为卡片呈现给读卡器。</value>
+    <value>模拟当前卡槽中的卡片。</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>设备扫描外部卡片和标签。</value>
+    <value>扫描外部卡片和标签。</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>此型号没有电量计。</value>

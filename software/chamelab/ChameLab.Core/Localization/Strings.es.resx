@@ -1180,10 +1180,10 @@
     <value>El PIN predeterminado es 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>El dispositivo presenta la ranura activa a los lectores como una tarjeta.</value>
+    <value>Emula la tarjeta de la ranura activa.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>El dispositivo escanea tarjetas y etiquetas externas.</value>
+    <value>Escanea tarjetas y etiquetas externas.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>Este modelo no tiene indicador de batería.</value>

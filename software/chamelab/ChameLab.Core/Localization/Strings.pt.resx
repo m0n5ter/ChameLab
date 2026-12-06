@@ -1180,10 +1180,10 @@
     <value>O PIN padrão é 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>O dispositivo apresenta o slot ativo aos leitores como um cartão.</value>
+    <value>Emula o cartão do slot ativo.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>O dispositivo lê cartões e tags externos.</value>
+    <value>Lê cartões e tags externos.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>Este modelo não tem medidor de bateria.</value>

@@ -1180,10 +1180,10 @@
     <value>既定の PIN は 123456 です。</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>デバイスはアクティブなスロットをカードとしてリーダーに提示します。</value>
+    <value>アクティブスロットのカードをエミュレートします。</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>デバイスは外部のカードやタグをスキャンします。</value>
+    <value>外部のカードやタグをスキャンします。</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>このモデルにはバッテリー残量計がありません。</value>

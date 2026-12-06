@@ -1180,10 +1180,10 @@
     <value>Die Standard-PIN ist 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>Das Gerät präsentiert den aktiven Slot Lesegeräten als Karte.</value>
+    <value>Emuliert die Karte im aktiven Slot.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>Das Gerät scannt externe Karten und Tags.</value>
+    <value>Scannt externe Karten und Tags.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>Dieses Modell hat keine Akkuanzeige.</value>

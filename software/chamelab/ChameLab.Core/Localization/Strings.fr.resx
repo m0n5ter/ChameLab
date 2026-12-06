@@ -1180,10 +1180,10 @@
     <value>Le code PIN par défaut est 123456.</value>
   </data>
   <data name="Chameleon_TheDevicePresentsTheActiveSlot" xml:space="preserve">
-    <value>L'appareil présente l'emplacement actif aux lecteurs comme une carte.</value>
+    <value>Émule la carte de l'emplacement actif.</value>
   </data>
   <data name="Chameleon_TheDeviceScansExternalCardsAnd" xml:space="preserve">
-    <value>L'appareil scanne des cartes et tags externes.</value>
+    <value>Scanne les cartes et tags externes.</value>
   </data>
   <data name="Chameleon_ThisModelHasNoBatteryGauge" xml:space="preserve">
     <value>Ce modèle n'a pas de jauge de batterie.</value>
