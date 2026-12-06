@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: make standard text values tap-to-copy, recover captured MIFARE keys independently per card and sector with pending states and cancellation, and add a Clear action that wipes captured data and restarts collection. Enabling MIFARE collection switches the device to emulator mode and keeps the edited slot active.
+
 ## [v1.13.74][2026-12-06] · firmware v2.4.44-cl
 ### Summary
  - Firmware v2.4.44-cl: **Per-card LF frequency and active cycle position** - configure 100-160 kHz LF carrier frequencies per card and query the active LF card index

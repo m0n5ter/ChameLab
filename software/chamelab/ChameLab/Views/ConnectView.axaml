@@ -233,7 +233,7 @@
           <StackPanel Spacing="4" IsVisible="{Binding ShareCode, Converter={x:Static ObjectConverters.IsNotNull}}">
             <TextBlock Text="{x:Static loc:Strings.Share_CodeLabel}" Classes="overline" HorizontalAlignment="Center" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
-              <SelectableTextBlock Text="{Binding ShareCode}" Classes="mono" FontSize="28" FontWeight="SemiBold"
+              <c:CopyableTextBlock Text="{Binding ShareCode}" Classes="mono" FontSize="28" FontWeight="SemiBold"
                                    VerticalAlignment="Center" />
               <Button Classes="icon small" VerticalAlignment="Center" b:CopyToClipboard.Text="{Binding ShareCode}">
                 <PathIcon Data="{StaticResource Icon.copy}" />

@@ -459,7 +459,7 @@
           </StackPanel>
           <TextBlock Classes="caption" TextWrapping="Wrap"
                      Text="{x:Static loc:Strings.Settings_CrossPlatformClientForTheChameleon}" />
-          <SelectableTextBlock Classes="caption" TextWrapping="Wrap" FontSize="11" Opacity="0.8"
+          <c:CopyableTextBlock Classes="caption" TextWrapping="Wrap" FontSize="11" Opacity="0.8"
                                Text="{x:Static vm:SettingsViewModel.TrademarkNotice}" />
         </StackPanel>
       </Border>

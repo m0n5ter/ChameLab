@@ -140,6 +140,9 @@
     <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidDanger}" />
     <Setter Property="Foreground" Value="White" />
   </Style>
+  <Style Selector="Button.danger.solid:disabled /template/ ContentPresenter">
+    <Setter Property="Foreground" Value="White" />
+  </Style>
 
   <!-- Every text button the same height, with or without an icon or accent, so swapping one for another
        (Dump / Stop dump) doesn't shift the layout. Declared after accent / danger so it wins. Tiles,

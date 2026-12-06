@@ -605,23 +605,23 @@
                 <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                       IsVisible="{Binding T55xxUid, Converter={x:Static ObjectConverters.IsNotNull}}">
                   <TextBlock Text="{x:Static loc:Strings.Tools_T55xxUid}" Classes="caption" VerticalAlignment="Center" />
-                  <SelectableTextBlock Grid.Column="1" Text="{Binding T55xxUid}" FontFamily="{x:Static c:AppFonts.Mono}" TextWrapping="Wrap" />
+                  <c:CopyableTextBlock Grid.Column="1" Text="{Binding T55xxUid}" FontFamily="{x:Static c:AppFonts.Mono}" TextWrapping="Wrap" />
                 </Grid>
                 <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                       IsVisible="{Binding T55xxFoundKey, Converter={x:Static ObjectConverters.IsNotNull}}">
                   <TextBlock Text="{x:Static loc:Strings.Tools_T55xxFound}" Classes="caption" VerticalAlignment="Center" />
-                  <SelectableTextBlock Grid.Column="1" Text="{Binding T55xxFoundKey}" FontFamily="{x:Static c:AppFonts.Mono}"
+                  <c:CopyableTextBlock Grid.Column="1" Text="{Binding T55xxFoundKey}" FontFamily="{x:Static c:AppFonts.Mono}"
                                        FontWeight="SemiBold" TextWrapping="Wrap"
                                        Classes.danger="{Binding T55xxNoMatch}" Classes.success="{Binding !T55xxNoMatch}" />
                 </Grid>
                 <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                       IsVisible="{Binding T55xxSetKey, Converter={x:Static ObjectConverters.IsNotNull}}">
                   <TextBlock Text="{x:Static loc:Strings.Tools_T55xxNew}" Classes="caption" VerticalAlignment="Center" />
-                  <SelectableTextBlock Grid.Column="1" Text="{Binding T55xxSetKey}" FontFamily="{x:Static c:AppFonts.Mono}"
+                  <c:CopyableTextBlock Grid.Column="1" Text="{Binding T55xxSetKey}" FontFamily="{x:Static c:AppFonts.Mono}"
                                        FontWeight="SemiBold" TextWrapping="Wrap"
                                        Classes.danger="{Binding T55xxNoMatch}" Classes.success="{Binding !T55xxNoMatch}" />
                 </Grid>
-                <SelectableTextBlock Text="{Binding T55xxResult}" TextWrapping="Wrap" Margin="0,2,0,0"
+                <c:CopyableTextBlock Text="{Binding T55xxResult}" TextWrapping="Wrap" Margin="0,2,0,0"
                                      IsVisible="{Binding T55xxResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </StackPanel>
             </StackPanel>
@@ -658,21 +658,21 @@
                     <TextBlock Text="{x:Static loc:Strings.Tools_Gen4Read}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <SelectableTextBlock VerticalAlignment="Center" Classes="caption mono"
+                <c:CopyableTextBlock VerticalAlignment="Center" Classes="caption mono"
                                      IsVisible="{Binding Gen4HasVersion}"
                                      Text="{Binding Gen4Version, StringFormat={x:Static loc:Strings.Tools_Gen4VersionFormat}}" />
               </WrapPanel>
-              <SelectableTextBlock TextWrapping="Wrap"
+              <c:CopyableTextBlock TextWrapping="Wrap"
                                    Text="{Binding Gen4Status}"
                                    Classes.danger="{Binding Gen4Failed}"
                                    Classes.success="{Binding !Gen4Failed}">
-                <SelectableTextBlock.IsVisible>
+                <c:CopyableTextBlock.IsVisible>
                   <MultiBinding Converter="{x:Static BoolConverters.And}">
                     <Binding Path="Gen4HasStatus" />
                     <Binding Path="!Gen4HasConfig" />
                   </MultiBinding>
-                </SelectableTextBlock.IsVisible>
-              </SelectableTextBlock>
+                </c:CopyableTextBlock.IsVisible>
+              </c:CopyableTextBlock>
             </StackPanel>
           </Border>
 
@@ -913,7 +913,7 @@
                 <Binding Path="Gen4HasConfig" />
               </MultiBinding>
             </Border.IsVisible>
-            <SelectableTextBlock TextWrapping="Wrap"
+            <c:CopyableTextBlock TextWrapping="Wrap"
                                  Text="{Binding Gen4Status}"
                                  Classes.danger="{Binding Gen4Failed}"
                                  Classes.success="{Binding !Gen4Failed}" />
@@ -934,7 +934,7 @@
                 <TextBlock Grid.Row="2" Classes="caption" Text="{x:Static loc:Strings.Tools_Session}" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding HfSessionText}" TextWrapping="Wrap" />
                 <TextBlock Grid.Row="3" Classes="caption" Text="AIDs" IsVisible="{Binding HfHasAids}" />
-                <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HfAidsText}" TextWrapping="Wrap"
+                <c:CopyableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding HfAidsText}" TextWrapping="Wrap"
                                      IsVisible="{Binding HfHasAids}" />
               </Grid>
             </StackPanel>
@@ -973,7 +973,7 @@
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                       <ScrollViewer Margin="20,0,0,0" HorizontalScrollBarVisibility="Auto"
                                     VerticalScrollBarVisibility="Disabled">
-                        <SelectableTextBlock Classes="mono" FontSize="12" Text="{Binding Exchanges}" TextWrapping="NoWrap" />
+                        <c:CopyableTextBlock Classes="mono" FontSize="12" Text="{Binding Exchanges}" TextWrapping="NoWrap" />
                       </ScrollViewer>
                       <TextBlock Classes="caption" Text="{Binding Hint}" TextWrapping="Wrap"
                                  IsVisible="{Binding !CanRecover}" />
@@ -981,7 +981,7 @@
                       <StackPanel Orientation="Horizontal" Spacing="10"
                                   IsVisible="{Binding Key, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <Border Classes="keybadge" VerticalAlignment="Center">
-                          <SelectableTextBlock Classes="mono" FontSize="15" FontWeight="SemiBold" Text="{Binding Key}"
+                          <c:CopyableTextBlock Classes="mono" FontSize="15" FontWeight="SemiBold" Text="{Binding Key}"
                                                VerticalAlignment="Center" />
                         </Border>
                         <TextBlock Classes="caption" VerticalAlignment="Center"
@@ -1088,10 +1088,10 @@
                   <Grid ColumnDefinitions="56,16,*" RowDefinitions="Auto,Auto" Margin="0,2">
                     <TextBlock Grid.RowSpan="2" Text="{Binding Label}" Classes="caption" />
                     <TextBlock Grid.Column="1" Text="A" Classes="caption" VerticalAlignment="Center" />
-                    <SelectableTextBlock Grid.Column="2" Text="{Binding A}" FontFamily="{x:Static c:AppFonts.Mono}"
+                    <c:CopyableTextBlock Grid.Column="2" Text="{Binding A}" FontFamily="{x:Static c:AppFonts.Mono}"
                                          TextWrapping="Wrap" />
                     <TextBlock Grid.Row="1" Grid.Column="1" Text="B" Classes="caption" VerticalAlignment="Center" />
-                    <SelectableTextBlock Grid.Row="1" Grid.Column="2" Text="{Binding B}"
+                    <c:CopyableTextBlock Grid.Row="1" Grid.Column="2" Text="{Binding B}"
                                          FontFamily="{x:Static c:AppFonts.Mono}" TextWrapping="Wrap" />
                   </Grid>
                 </DataTemplate>

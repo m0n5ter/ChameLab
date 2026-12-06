@@ -31,6 +31,7 @@ public class EmulatorCaptureTests
         var capture = isMifare ? editor.MfcCapture : editor.UlCapture;
         capture.CollectionEnabled = true;
         await capture.RefreshAsync();
+        await WaitForKeysAsync(capture);
         Assert.True(capture.HasKeys);
         var keys = capture.KeysText;
 
@@ -181,6 +182,14 @@ public class EmulatorCaptureTests
         Assert.Equal(3, engine.Requests.Count);
     }
 
+    private static Task WaitForKeysAsync(EmulatorCaptureViewModel capture) => WaitForAsync(() => capture.HasKeys);
+
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!condition()) await Task.Delay(10, timeout.Token);
+    }
+
     private static (SlotsViewModel Page, SlotEditorViewModel Editor) CreatePollingPage(ChameleonClient client, bool isMifare)
     {
         var (page, editor, _) = CreatePollingPageWithLibraries(client, isMifare);
@@ -253,6 +262,33 @@ public class EmulatorCaptureTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyMifareCollectionSwitchesToEmulatorAndKeepsSlotActive(bool isMifare)
+    {
+        var transport = new CaptureTransport { ActiveSlot = 1 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var (_, editor) = CreatePollingPage(new ChameleonClient(connection), isMifare);
+        if (isMifare) editor.MfcDetection = true; else editor.UlDetection = true;
+
+        Assert.True(await editor.FlushAsync());
+        if (isMifare)
+        {
+            var request = Assert.Single(transport.Requests, r => r.Command == Command.ChangeDeviceMode);
+            Assert.Equal((byte)DeviceMode.Tag, request.Data[0]);
+            Assert.Equal(DeviceMode.Tag, transport.Mode);
+            Assert.Equal(2, transport.ActiveSlot);
+        }
+        else
+        {
+            Assert.DoesNotContain(transport.Requests, r => r.Command == Command.ChangeDeviceMode);
+            Assert.Equal(DeviceMode.Reader, transport.Mode);
+            Assert.Equal(1, transport.ActiveSlot);
+        }
+    }
+
+    [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -294,6 +330,7 @@ public class EmulatorCaptureTests
         if (isMifare) editor.MfcDetection = true; else editor.UlDetection = true;
         Assert.True(await editor.FlushAsync());
         await capture.RefreshAsync();
+        await WaitForKeysAsync(capture);
         Assert.True(capture.HasKeys);
         if (isMifare) editor.MfcDetection = false; else editor.UlDetection = false;
         transport.SaveSucceeds = succeeds;
@@ -388,10 +425,15 @@ public class EmulatorCaptureTests
         await vm.RefreshAsync();
         Assert.Equal(1, vm.Count);
         Assert.False(vm.HasKeys);
-        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1GetDetectionLog);
+        Assert.Single(transport.Requests, r => r.Command == Command.Mf1GetDetectionLog);
+        var pending = Assert.Single(vm.KeyRows);
+        Assert.True(pending.IsRecovering);
+        Assert.Equal("", pending.Key);
         Assert.Equal(0, dictionaries.KnownKeys.CardCount);
         transport.Count = 2;
         await vm.RefreshAsync();
+        await WaitForKeysAsync(vm);
+        await WaitForAsync(() => dictionaries.KnownKeys.CardCount > 0);
         Assert.True(vm.HasKeys);
         Assert.Equal("000000000000\n", vm.KeysText);
         var row = Assert.Single(vm.KeyRows);
@@ -514,6 +556,97 @@ public class EmulatorCaptureTests
         Assert.Contains(transport.Requests, r => r.Command == (isMifare ? Command.Mf1SetWriteMode : Command.Mf0NtagSetWriteMode));
     }
 
+    [Fact]
+    public async Task NewNonceRestartsOnlyItsCardAndSectorAndKeepsOtherKeysVisible()
+    {
+        DetectionLog Log(byte uid, int block, byte nonce) => new(block, MfKeyType.A, false,
+            [uid, 2, 3, 4], [nonce, 2, 3, 4], [5, 6, 7, nonce], [8, 9, 10, nonce]);
+        var transport = new CaptureTransport
+        {
+            Logs = [Log(2, 8, 1), Log(2, 8, 2), Log(1, 4, 1), Log(1, 4, 2)],
+            Count = 4,
+        };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var engine = new SectorEngine();
+        var capture = new EmulatorCaptureViewModel(() => new ChameleonClient(connection), 1, true,
+            new DictionaryLibrary(new MemoryKeyValueStore()), engine);
+        await capture.RefreshAsync();
+        await WaitForAsync(() => capture.KeyRows.Count(r => r.Key.Length > 0) == 2);
+        Assert.Equal(new[] { "01020304  1A ", "02020304  2A " }, capture.KeyRows.Select(r => r.Prefix));
+        var otherKey = capture.KeyRows[1].Key;
+
+        engine.DelayBlock = 4;
+        transport.Logs = [.. transport.Logs, Log(1, 4, 3)];
+        transport.Count = 5;
+        await capture.RefreshAsync();
+        Assert.True(capture.KeyRows[0].IsRecovering);
+        Assert.Equal("AABBCCDDEE04", capture.KeyRows[0].Key);
+        Assert.False(capture.KeyRows[1].IsRecovering);
+        Assert.Equal(otherKey, capture.KeyRows[1].Key);
+        var obsolete = Assert.Single(engine.Pending);
+
+        engine.DelayBlock = null;
+        transport.Logs = [.. transport.Logs, Log(1, 4, 4)];
+        transport.Count = 6;
+        await capture.RefreshAsync();
+        await WaitForAsync(() => obsolete.Task.IsCanceled);
+        await WaitForAsync(() => capture.KeyRows.All(r => !r.IsRecovering));
+        Assert.Equal(otherKey, capture.KeyRows[1].Key);
+        Assert.False(capture.KeyRows[1].IsRecovering);
+        Assert.Equal(new[] { "01020304  1A ", "02020304  2A " }, capture.KeyRows.Select(r => r.Prefix));
+    }
+
+    [Fact]
+    public async Task ClearCommandStopsRecoveryClearsDeviceAndRestartsCollection()
+    {
+        var transport = new CaptureTransport { Count = 2 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var engine = new DelayedEngine();
+        var capture = new EmulatorCaptureViewModel(() => new ChameleonClient(connection), 1, true,
+            new DictionaryLibrary(new MemoryKeyValueStore()), engine) { CollectionEnabled = true };
+        Assert.False(capture.ClearCommand.CanExecute(null));
+        var refresh = capture.RefreshAsync();
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(capture.ClearCommand.CanExecute(null));
+
+        capture.ClearCommand.Execute(null);
+        Assert.Equal(0, capture.Count);
+        Assert.False(capture.ClearCommand.CanExecute(null));
+        Assert.Empty(capture.KeyRows);
+        var commands = transport.Requests.Where(r => r.Command == Command.Mf1SetDetectionEnable).ToArray();
+        Assert.Equal(2, commands.Length);
+        Assert.Equal(0, commands[0].Data[0]);
+        Assert.Equal(1, commands[1].Data[0]);
+        var mode = Assert.Single(transport.Requests, r => r.Command == Command.ChangeDeviceMode);
+        Assert.Equal((byte)DeviceMode.Tag, mode.Data[0]);
+        Assert.Equal(DeviceMode.Tag, transport.Mode);
+
+        engine.Result.SetResult([0x112233445566]);
+        await refresh;
+        Assert.Empty(capture.KeyRows);
+    }
+
+    private sealed class SectorEngine : IKeyRecoveryEngine
+    {
+        public int? DelayBlock { get; set; }
+        public List<TaskCompletionSource<IReadOnlyList<ulong>>> Pending { get; } = [];
+
+        public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
+        {
+            var block = request.Logs[0].Block;
+            if (DelayBlock == block)
+            {
+                var pending = new TaskCompletionSource<IReadOnlyList<ulong>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                Pending.Add(pending);
+                ct.Register(() => pending.TrySetCanceled(ct));
+                return pending.Task;
+            }
+            return Task.FromResult<IReadOnlyList<ulong>>([0xAABBCCDDEE00UL + (ulong)block]);
+        }
+    }
+
     private sealed class CountingEngine : IKeyRecoveryEngine
     {
         private readonly ManagedKeyRecoveryEngine _inner = new();
@@ -552,9 +685,11 @@ public class EmulatorCaptureTests
         private readonly FrameParser _parser = new();
         public List<ChameleonFrame> Requests { get; } = [];
         public int Count { get; set; }
+        public IReadOnlyList<DetectionLog>? Logs { get; set; }
         public byte NonceBlock { get; set; } = 3;
         public bool SaveSucceeds { get; set; } = true;
         public byte ActiveSlot { get; set; } = 2;
+        public DeviceMode Mode { get; set; } = DeviceMode.Reader;
         public bool DetectionEnabled { get; init; } = true;
         public byte[]? PasswordBatch { get; init; }
         public TransportKind Kind => TransportKind.Tcp;
@@ -567,9 +702,11 @@ public class EmulatorCaptureTests
             {
                 Requests.Add(request);
                 if (request.Command == Command.SetActiveSlot) ActiveSlot = request.Data[0];
+                if (request.Command == Command.ChangeDeviceMode) Mode = (DeviceMode)request.Data[0];
                 byte[] payload = request.Command switch
                 {
                     Command.GetActiveSlot => [ActiveSlot],
+                    Command.GetDeviceMode => [(byte)Mode],
                     Command.Hf14aGetAntiCollData => [4, 0x12, 0x34, 0x56, 0x78, 4, 0, 8, 0],
                     Command.Mf1GetEmulatorConfig => [(byte)(DetectionEnabled ? 1 : 0), 0, 0, 0, 0],
                     Command.Mf1GetPrngType => [(byte)MifareClassicPrngType.Weak, 1, 2, 3, 4],
@@ -586,7 +723,19 @@ public class EmulatorCaptureTests
                     payload = new byte[4];
                     BinaryPrimitives.WriteUInt32BigEndian(payload, (uint)Count);
                 }
-                if (request.Command == Command.Mf1GetDetectionLog) payload[0] = payload[18] = NonceBlock;
+                if (request.Command == Command.Mf1GetDetectionLog)
+                {
+                    if (Logs is { } logs)
+                    {
+                        var index = (int)BinaryPrimitives.ReadUInt32BigEndian(request.Data);
+                        payload = EncodeLogs(logs.Skip(index).Take(2));
+                    }
+                    else
+                    {
+                        payload[0] = payload[18] = NonceBlock;
+                        if (Count == 1) payload = payload[..18];
+                    }
+                }
                 var status = request.Command == Command.SlotDataConfigSave && !SaveSucceeds ? Status.ParErr : Status.Success;
                 _replies.Writer.TryWrite(FrameCodec.Encode(request.Command, payload, (ushort)status));
             }
@@ -599,5 +748,20 @@ public class EmulatorCaptureTests
             return reply.Length;
         }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+        private static byte[] EncodeLogs(IEnumerable<DetectionLog> logs)
+        {
+            var result = new List<byte>();
+            foreach (var log in logs)
+            {
+                result.Add((byte)log.Block);
+                result.Add((byte)((log.KeyType == MfKeyType.B ? 1 : 0) | (log.IsNested ? 2 : 0)));
+                result.AddRange(log.Uid);
+                result.AddRange(log.Nt);
+                result.AddRange(log.Nr);
+                result.AddRange(log.Ar);
+            }
+            return result.ToArray();
+        }
     }
 }

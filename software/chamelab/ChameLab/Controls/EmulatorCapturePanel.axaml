@@ -18,6 +18,13 @@
                    FontFamily="{x:Static c:AppFonts.Mono}" TextAlignment="Center" VerticalAlignment="Center" />
       </Border>
       <c:ActionRow Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button Classes="danger solid" Command="{Binding ClearCommand}" c:ActionRow.Priority="1"
+                IsVisible="{Binding HasCapturedValues}" ToolTip.Tip="{x:Static loc:Strings.Common_Clear}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource Icon.delete}" />
+            <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <DropDownButton IsVisible="{Binding HasKeys}" c:ActionRow.Priority="2" ToolTip.Tip="{x:Static loc:Strings.Cards_SaveKeys}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{StaticResource Icon.key}" />
@@ -65,15 +72,20 @@
         </DropDownButton>
       </c:ActionRow>
     </Grid>
-    <ItemsControl ItemsSource="{Binding KeyRows}" IsVisible="{Binding HasKeys}">
+    <ItemsControl ItemsSource="{Binding KeyRows}" IsVisible="{Binding HasKeyRows}">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:EmulatorCaptureKey">
-          <SelectableTextBlock FontFamily="{x:Static c:AppFonts.Mono}">
-            <SelectableTextBlock.Inlines>
-              <Run Text="{Binding Prefix}" />
-              <Run Text="{Binding Key}" Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
-            </SelectableTextBlock.Inlines>
-          </SelectableTextBlock>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <c:CopyableTextBlock FontFamily="{x:Static c:AppFonts.Mono}" CopyText="{Binding CopyText}">
+              <c:CopyableTextBlock.Inlines>
+                <Run Text="{Binding Prefix}" />
+                <Run Text="{Binding Key}" Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+              </c:CopyableTextBlock.Inlines>
+            </c:CopyableTextBlock>
+            <PathIcon Data="{StaticResource Icon.sync}" Width="13" Height="13" VerticalAlignment="Center"
+                      Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineWarning}"
+                      IsVisible="{Binding IsRecovering}" ToolTip.Tip="{x:Static loc:Strings.Common_Pending}" />
+          </StackPanel>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>

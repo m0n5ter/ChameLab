@@ -14,9 +14,10 @@ using ReactiveUI;
 
 namespace ChameLab.ViewModels;
 
-public sealed record EmulatorCaptureKey(string Prefix, string Key)
+public sealed record EmulatorCaptureKey(string Prefix, string Key, bool IsRecovering = false)
 {
     public string Text => Prefix + Key;
+    public string? CopyText => Key.Length > 0 ? Text : null;
 }
 
 /// <summary>Reads an emulator's collection without changing or clearing it, and saves recovered keys.</summary>
@@ -26,9 +27,20 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     private readonly int _slot;
     private readonly DictionaryLibrary _dictionaries;
     private readonly IKeyRecoveryEngine _engine;
+    private readonly Dictionary<CaptureGroupId, CaptureGroup> _groups = [];
     private IReadOnlyList<byte[]> _keys = [];
     private int _collectionVersion;
     private string? _lastNonces;
+
+    private readonly record struct CaptureGroupId(string Uid, int Sector, MfKeyType KeyType);
+
+    private sealed class CaptureGroup
+    {
+        public required string Fingerprint { get; init; }
+        public required CancellationTokenSource Cancellation { get; init; }
+        public IReadOnlyList<EmulatorCaptureKey> Rows { get; set; } = [];
+        public bool IsRecovering { get; set; }
+    }
 
     public EmulatorCaptureViewModel(Func<ChameleonClient?> client, int slot, bool isMifare,
         DictionaryLibrary dictionaries, IKeyRecoveryEngine? engine = null) : base(() => Strings.Cards_SaveKeys, "key")
@@ -44,6 +56,9 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
                 (busy, refreshing, enabled) => !busy && !refreshing && enabled));
         SaveToNewDictionaryCommand = AsyncCommand(SaveToNewDictionaryAsync);
         SaveToFileCommand = ReactiveCommand.CreateFromTask(SaveToFileAsync, idle);
+        ClearCommand = AsyncCommand(ClearCollectionAsync,
+            this.WhenAnyValue(x => x.IsBusy, x => x.IsRefreshing, x => x.CollectionEnabled, x => x.Count,
+                (busy, refreshing, enabled, count) => !busy && !refreshing && enabled && count > 0));
     }
 
     public bool IsMifare { get; }
@@ -53,14 +68,17 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     public bool CollectionEnabled { get; internal set => this.RaiseAndSetIfChanged(ref field, value); }
     public bool CanUseFiles => StorageService.IsAvailable;
     public int? Count { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    public bool HasCapturedValues => Count > 0;
     public string CountLabel => IsMifare ? Strings.Slots_NonceCount : Strings.Slots_PasswordCount;
     public string CountValue => Count?.ToString() ?? "-";
     public bool HasKeys => _keys.Count > 0;
+    public bool HasKeyRows => KeyRows.Count > 0;
     public string? KeysText => HasKeys ? string.Concat(_keys.Select(k => Convert.ToHexString(k) + "\n")) : null;
     public IReadOnlyList<EmulatorCaptureKey> KeyRows { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = [];
-    public string? Results => HasKeys ? string.Join('\n', KeyRows.Select(r => r.Text)) : null;
+    public string? Results => HasKeys ? string.Join('\n', KeyRows.Where(r => r.Key.Length > 0).Select(r => r.Text)) : null;
     public string? ResultNote { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public ICommand RefreshCommand { get; }
+    public ICommand ClearCommand { get; }
     public ICommand SaveToNewDictionaryCommand { get; }
     public ICommand SaveToFileCommand { get; }
     public ObservableCollection<KeysTargetViewModel> KeysTargets { get; } = [];
@@ -100,7 +118,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
             if (IsMifare)
             {
                 var count = await client.GetMf1DetectionCountAsync(ct);
-                var logs = count >= 2 ? await client.GetAllMf1DetectionLogsAsync(ct) : null;
+                var logs = count >= 1 ? await client.GetAllMf1DetectionLogsAsync(ct) : null;
                 return (Count: logs?.Count ?? count, Passwords: (IReadOnlyList<byte[]>?)null, Nonces: logs);
             }
             var passwords = await client.GetAllMf0DetectionPasswordsAsync(ct);
@@ -109,6 +127,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
         }, ct);
         ct.ThrowIfCancellationRequested();
         if (version != _collectionVersion || captured.Count < 0) return;
+        if (IsMifare && captured.Count < Count) ResetGroups();
         SetCount(captured.Count);
         if (captured.Passwords is { } values)
         {
@@ -116,45 +135,133 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
             if (keys.Select(Convert.ToHexString).SequenceEqual(_keys.Select(Convert.ToHexString))) return;
             SetKeys(keys);
         }
-        else if (captured.Nonces is { Count: >= 2 } logs)
+        else if (captured.Nonces is { Count: >= 1 } logs)
         {
-            var fingerprint = string.Join('|', logs.Select(l =>
-                $"{l.Block}:{l.KeyType}:{l.IsNested}:{Convert.ToHexString(l.Uid)}:{Convert.ToHexString(l.Nt)}:{Convert.ToHexString(l.Nr)}:{Convert.ToHexString(l.Ar)}"));
-            if (fingerprint == _lastNonces) return;
-            var found = await RecoverKeysAsync(logs, _engine, ct);
-            ct.ThrowIfCancellationRequested();
-            if (version != _collectionVersion) return;
-            var keys = found.Select(f => Convert.FromHexString(f.Key.ToString("X12")))
-                .DistinctBy(Convert.ToHexString).ToArray();
-            SetKeys(keys, found.Select(f => new EmulatorCaptureKey(
-                $"{Convert.ToHexString(f.Log.Uid)} {MifareClassic.SectorOfBlock(f.Log.Block),2}{(f.Log.KeyType == MfKeyType.A ? 'A' : 'B')} ",
-                f.Key.ToString("X12"))).ToArray());
-            ResultNote = keys.Length == 0 ? Strings.Tools_NoUniqueKey : null;
-            try
-            {
-                if (_dictionaries.IsReady)
-                {
-                    foreach (var item in found)
-                        await _dictionaries.KnownKeys.RememberPositionAsync(item.Log.Uid,
-                            MifareClassic.SectorOfBlock(item.Log.Block), item.Log.KeyType,
-                            Convert.FromHexString(item.Key.ToString("X12")));
-                }
-                _lastNonces = fingerprint;
-            }
-            catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message)); }
+            UpdateGroups(logs);
         }
         else
         {
-            _lastNonces = null;
+            ResetGroups();
             SetKeys([]);
         }
     }
+
+    private void UpdateGroups(IReadOnlyList<DetectionLog> logs)
+    {
+        var fingerprint = NonceFingerprint(logs);
+        if (fingerprint == _lastNonces) return;
+        _lastNonces = fingerprint;
+        foreach (var group in logs.Where(l => !l.IsNested)
+                     .GroupBy(l => new CaptureGroupId(l.UidHex, MifareClassic.SectorOfBlock(l.Block), l.KeyType)))
+        {
+            var id = group.Key;
+            var records = group.ToArray();
+            var groupFingerprint = NonceFingerprint(records);
+            if (_groups.TryGetValue(id, out var previous) && previous.Fingerprint == groupFingerprint) continue;
+            previous?.Cancellation.Cancel();
+            var prefix = Prefix(id);
+            var next = new CaptureGroup
+            {
+                Fingerprint = groupFingerprint,
+                Cancellation = new CancellationTokenSource(),
+                IsRecovering = true,
+                Rows = previous?.Rows.Select(r => r with { IsRecovering = true }).ToArray()
+                    ?? [new EmulatorCaptureKey(prefix, "", true)],
+            };
+            if (next.Rows.Count == 0) next.Rows = [new EmulatorCaptureKey(prefix, "", true)];
+            _groups[id] = next;
+            if (records.DistinctBy(l => (l.Block, l.NtHex, l.NrHex, l.ArHex)).Count() >= 2)
+                _ = RecoverGroupAsync(id, next, records);
+        }
+        RebuildKeyRows();
+    }
+
+    private async Task RecoverGroupAsync(CaptureGroupId id, CaptureGroup group, IReadOnlyList<DetectionLog> logs)
+    {
+        try
+        {
+            var found = await RecoverKeysAsync(logs, _engine, group.Cancellation.Token);
+            if (!IsCurrent(id, group)) return;
+            group.IsRecovering = false;
+            group.Rows = found.OrderBy(f => f.Key).Select(f => new EmulatorCaptureKey(
+                Prefix(id), f.Key.ToString("X12"))).ToArray();
+            RebuildKeyRows();
+            if (!_dictionaries.IsReady) return;
+            foreach (var item in found)
+            {
+                if (!IsCurrent(id, group)) return;
+                await _dictionaries.KnownKeys.RememberPositionAsync(item.Log.Uid, id.Sector, id.KeyType,
+                    Convert.FromHexString(item.Key.ToString("X12")));
+            }
+        }
+        catch (OperationCanceledException) when (group.Cancellation.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!IsCurrent(id, group)) return;
+            group.IsRecovering = false;
+            group.Rows = group.Rows.Select(r => r with { IsRecovering = false }).ToArray();
+            RebuildKeyRows();
+            ReportError(ex.Message);
+        }
+    }
+
+    private bool IsCurrent(CaptureGroupId id, CaptureGroup group) =>
+        _groups.TryGetValue(id, out var current) && ReferenceEquals(current, group);
+
+    private static string Prefix(CaptureGroupId id) =>
+        $"{id.Uid} {id.Sector,2}{(id.KeyType == MfKeyType.A ? 'A' : 'B')} ";
+
+    private static string NonceFingerprint(IEnumerable<DetectionLog> logs) => string.Join('|', logs.Select(l =>
+        $"{l.Block}:{l.KeyType}:{l.IsNested}:{Convert.ToHexString(l.Uid)}:{Convert.ToHexString(l.Nt)}:{Convert.ToHexString(l.Nr)}:{Convert.ToHexString(l.Ar)}"));
+
+    private void RebuildKeyRows()
+    {
+        var rows = _groups.OrderBy(g => g.Key.Uid, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.Sector).ThenBy(g => g.Key.KeyType)
+            .SelectMany(g => g.Value.Rows).ToArray();
+        SetKeys(rows.Where(r => r.Key.Length == 12).Select(r => Convert.FromHexString(r.Key))
+            .DistinctBy(Convert.ToHexString).ToArray(), rows);
+        ResultNote = rows.Length > 0 && !HasKeys && _groups.Values.All(g => !g.IsRecovering)
+            ? Strings.Tools_NoUniqueKey : null;
+    }
+
+    private void ResetGroups()
+    {
+        foreach (var group in _groups.Values) group.Cancellation.Cancel();
+        _groups.Clear();
+        _lastNonces = null;
+    }
+
+    private Task ClearCollectionAsync() => RunAwakeAsync(async () =>
+    {
+        var client = _client() ?? throw new InvalidOperationException(Strings.Common_ConnectFirst);
+        var enabled = CollectionEnabled;
+        Clear();
+        await client.WithSlotLockAsync(async () =>
+        {
+            await client.SetActiveSlotAsync(_slot);
+            if (IsMifare)
+            {
+                await client.SetMf1DetectionEnableAsync(false);
+                if (enabled)
+                {
+                    await client.SetMf1DetectionEnableAsync(true);
+                    await client.SetDeviceModeAsync(DeviceMode.Tag);
+                }
+            }
+            else
+            {
+                await client.SetMf0DetectionEnableAsync(false);
+                if (enabled) await client.SetMf0DetectionEnableAsync(true);
+            }
+        });
+    });
 
     /// <summary>Forget the collection after saving with detection disabled, including pending results.</summary>
     public void Clear()
     {
         _collectionVersion++;
-        _lastNonces = null;
+        ResetGroups();
         SetCount(0);
         SetKeys([]);
         ClearMessages();
@@ -167,6 +274,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     private void SetCount(int count)
     {
         Count = count;
+        this.RaisePropertyChanged(nameof(HasCapturedValues));
         this.RaisePropertyChanged(nameof(CountValue));
     }
 
@@ -176,6 +284,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
         KeyRows = rows ?? keys.Select(k => new EmulatorCaptureKey("", Convert.ToHexString(k))).ToArray();
         ResultNote = null;
         this.RaisePropertyChanged(nameof(HasKeys));
+        this.RaisePropertyChanged(nameof(HasKeyRows));
         this.RaisePropertyChanged(nameof(KeysText));
         this.RaisePropertyChanged(nameof(Results));
     }

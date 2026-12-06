@@ -437,7 +437,7 @@
               </StackPanel>
               <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" IsVisible="{Binding IsDone}" />
               <StackPanel Spacing="10" IsVisible="{Binding IsFailed}">
-                <SelectableTextBlock Classes="danger" Text="{Binding Error}" TextWrapping="Wrap" />
+                <c:CopyableTextBlock Classes="danger" Text="{Binding Error}" TextWrapping="Wrap" />
                 <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding CanRetry}"
                         Text="{x:Static loc:Strings.Main_IfTheDeviceStaysInIts}" />
               </StackPanel>
@@ -533,7 +533,7 @@
                       AutomationProperties.Name="{x:Static loc:Strings.Share_CodeLabel}" />
               <TextBlock TextWrapping="Wrap" FontSize="14" Text="{Binding JoinStatus}"
                       IsVisible="{Binding JoinStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <SelectableTextBlock Text="{Binding JoinDigits}" Classes="verificationcode"
+              <c:CopyableTextBlock Text="{Binding JoinDigits}" Classes="verificationcode"
                       IsVisible="{Binding JoinDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
           </ScrollViewer>
@@ -602,7 +602,7 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
                         IsVisible="{Binding !IsInviteLoading}">
-                  <SelectableTextBlock Text="{Binding InviteCode}" VerticalAlignment="Center" FontSize="22"
+                  <c:CopyableTextBlock Text="{Binding InviteCode}" VerticalAlignment="Center" FontSize="22"
                           FontWeight="SemiBold" Classes="mono" IsVisible="{Binding ShowInviteCode}" />
                   <Button Classes="icon" b:CopyToClipboard.Text="{Binding InviteCopyText}"
                           AutomationProperties.Name="{x:Static loc:Strings.Hex_Copy}">
@@ -611,7 +611,7 @@
                 </StackPanel>
               </Panel>
               <TextBlock TextWrapping="Wrap" Text="{Binding InviteStatus}" FontSize="14" />
-              <SelectableTextBlock Text="{Binding InviteDigits}" Classes="verificationcode"
+              <c:CopyableTextBlock Text="{Binding InviteDigits}" Classes="verificationcode"
                       IsVisible="{Binding InviteDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
           </ScrollViewer>
@@ -1030,7 +1030,7 @@
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
                           <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center"
                                   TextTrimming="CharacterEllipsis" />
-                          <SelectableTextBlock Grid.Column="1" Classes="mono caption" Text="{Binding KeyHex}"
+                          <c:CopyableTextBlock Grid.Column="1" Classes="mono caption" Text="{Binding KeyHex}"
                                   VerticalAlignment="Center" />
                           <Button Grid.Column="2" Classes="icon" VerticalAlignment="Center"
                                   b:CopyToClipboard.Text="{Binding KeyHex}">

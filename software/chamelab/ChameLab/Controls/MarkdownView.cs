@@ -177,7 +177,7 @@ public partial class MarkdownView : StackPanel
         {
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
-            Content = new SelectableTextBlock { Text = code, FontFamily = AppFonts.Mono },
+            Content = new CopyableTextBlock { Text = code, FontFamily = AppFonts.Mono },
         },
     };
 

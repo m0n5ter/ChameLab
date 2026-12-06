@@ -778,7 +778,7 @@
                 </WrapPanel>
                 <TextBlock Classes="caption" TextWrapping="Wrap" FontWeight="SemiBold" Text="{Binding ReceiveStatus}"
                            IsVisible="{Binding ReceiveStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <SelectableTextBlock Text="{Binding ReceiveDigits}" Classes="verificationcode"
+                <c:CopyableTextBlock Text="{Binding ReceiveDigits}" Classes="verificationcode"
                                      IsVisible="{Binding ReceiveDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </StackPanel>
 
@@ -936,18 +936,18 @@
                   <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                         IsVisible="{Binding WriteT55xxUid, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <TextBlock Text="{x:Static loc:Strings.Tools_T55xxUid}" Classes="caption" VerticalAlignment="Center" />
-                    <SelectableTextBlock Grid.Column="1" Text="{Binding WriteT55xxUid}" FontFamily="{x:Static c:AppFonts.Mono}" TextWrapping="Wrap" />
+                    <c:CopyableTextBlock Grid.Column="1" Text="{Binding WriteT55xxUid}" FontFamily="{x:Static c:AppFonts.Mono}" TextWrapping="Wrap" />
                   </Grid>
                   <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                         IsVisible="{Binding WriteT55xxFoundKey, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <TextBlock Text="{x:Static loc:Strings.Tools_T55xxFound}" Classes="caption" VerticalAlignment="Center" />
-                    <SelectableTextBlock Grid.Column="1" Text="{Binding WriteT55xxFoundKey}" FontFamily="{x:Static c:AppFonts.Mono}"
+                    <c:CopyableTextBlock Grid.Column="1" Text="{Binding WriteT55xxFoundKey}" FontFamily="{x:Static c:AppFonts.Mono}"
                                          FontWeight="SemiBold" TextWrapping="Wrap" />
                   </Grid>
                   <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
                         IsVisible="{Binding WriteT55xxSetKey, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <TextBlock Text="{x:Static loc:Strings.Tools_T55xxNew}" Classes="caption" VerticalAlignment="Center" />
-                    <SelectableTextBlock Grid.Column="1" Text="{Binding WriteT55xxSetKey}" FontFamily="{x:Static c:AppFonts.Mono}"
+                    <c:CopyableTextBlock Grid.Column="1" Text="{Binding WriteT55xxSetKey}" FontFamily="{x:Static c:AppFonts.Mono}"
                                          FontWeight="SemiBold" TextWrapping="Wrap"
                                          Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
                   </Grid>
@@ -1862,7 +1862,7 @@
               </Panel>
               <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
                       IsVisible="{Binding SendQr, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <SelectableTextBlock Text="{Binding SendCode}" VerticalAlignment="Center" FontSize="22"
+                <c:CopyableTextBlock Text="{Binding SendCode}" VerticalAlignment="Center" FontSize="22"
                         FontWeight="SemiBold" Classes="mono"
                         IsVisible="{Binding SendCode, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 <Button Classes="icon" b:CopyToClipboard.Text="{Binding SendCopyText}"
@@ -1871,7 +1871,7 @@
                 </Button>
               </StackPanel>
               <TextBlock Text="{Binding SendStatus}" TextWrapping="Wrap" />
-              <SelectableTextBlock Text="{Binding SendDigits}" Classes="verificationcode"
+              <c:CopyableTextBlock Text="{Binding SendDigits}" Classes="verificationcode"
                       IsVisible="{Binding SendDigits, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
           </ScrollViewer>

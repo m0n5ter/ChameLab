@@ -739,6 +739,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var kind = ShownKind;
             var emulator = CurrentEmulator;
             var writeEmulator = IsEmulatorDirty || hf.ReplacesCard;
+            var switchToCapture = writeEmulator && kind == EmulatorKind.Mfc && emulator.MfcDetection;
+            var captureModeActivated = false;
             var writeEnabled = IsSlotEnabled != _savedSlotEnabled;
             var enabled = IsSlotEnabled;
             var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || lf.ReplacesCard)
@@ -766,6 +768,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                             kind == EmulatorKind.Ul
                                 ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
                                 : null));
+                    if (switchToCapture)
+                    {
+                        await client.SetDeviceModeAsync(DeviceMode.Tag);
+                        captureModeActivated = true;
+                    }
                     if (hf.HasCard && (writeEnabled || hf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, enabled);
                     if (lf.HasCard && (writeEnabled || lf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, enabled);
                     if (_supportsCyclePos && cycle is { Extras.Length: > 0 })
@@ -776,7 +783,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 }
                 finally
                 {
-                    if (previous != _slot && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
+                    if (!captureModeActivated && previous != _slot && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
                 }
                 await client.SaveSlotConfigAsync();
             });
