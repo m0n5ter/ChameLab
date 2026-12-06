@@ -165,6 +165,9 @@ public enum Command : ushort
     // ChameLab-specific, numbered away from upstream's commands
     PyramidSetEmuId = 5900,
     PyramidGetEmuId = 5901,
+    LfSetFrequency = 5902,
+    LfGetFrequency = 5903,
+    LfGetAllFrequencies = 5904,
     LfSetCycle = 5907,
     LfGetCycle = 5908,
     LfGetAllCycles = 5909,

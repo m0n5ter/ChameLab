@@ -1,28 +1,33 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Avalonia.Media;
+using ChameLab.Behaviors;
+using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ReactiveUI;
-using ChameLab.Behaviors;
-using ChameLab.Localization;
 
 namespace ChameLab.ViewModels;
 
 /// <summary>The ordered LF identities. The first row is the firmware's primary card.</summary>
-public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
+public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderableList, IDoubleClickList
 {
+    public sealed record SavedEntry(CardSave Card, int FrequencyHz);
+
     private readonly SlotSideViewModel _side;
     private readonly CardLibrary _library;
     private readonly Action _changed;
     private readonly Action<CardSave> _openCard;
     private readonly Func<string>? _saveFolder;
-    private CardSave[] _saved = [];
-    private bool _syncing, _supportsCycle;
+    private SavedEntry[] _saved = [];
+    private SlotCardViewModel? _selectedCard;
+    private bool _syncing, _moving, _supportsCycle, _supportsFrequency;
 
     public LfSlotListViewModel(SlotSideViewModel side, CardLibrary library, Action changed, Action<CardSave> openCard,
         Func<string>? saveFolder = null)
@@ -32,43 +37,132 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
         _changed = changed;
         _openCard = openCard;
         _saveFolder = saveFolder;
+        AddCommand = side.PickCommand;
         Load(false, new LfCardCycle([]));
     }
 
-    public ObservableCollection<LfSlotCardViewModel> Cards { get; } = new();
+    public override string Label => _side.Label;
+    public override bool IsHf => false;
+    public override bool IsLf => true;
+    public override string Band => _side.Band;
+    public override bool ShowCount => _supportsCycle;
+    public override ObservableCollection<SlotCardViewModel> Cards { get; } = new();
 
-    public LfSlotCardViewModel? RevealCard
+    private SlotCardViewModel? _revealCard;
+    public override SlotCardViewModel? RevealCard => _revealCard;
+
+    private void SetRevealCard(SlotCardViewModel? value)
     {
-        get;
-        private set => this.RaiseAndSetIfChanged(ref field, value);
+        if (ReferenceEquals(_revealCard, value)) return;
+        _revealCard = value;
+        this.RaisePropertyChanged(nameof(RevealCard));
     }
 
-    public bool CanReorder => Cards.Count > 1;
+    public override bool CanReorder => Cards.Count > 1;
     public IList ReorderItems => Cards;
-    public string ReorderKey(object item) => Key(((LfSlotCardViewModel)item).Card);
-    public void OpenItem(object item) => ((LfSlotCardViewModel)item).OpenCommand.Execute(null);
+
+    public string ReorderKey(object item)
+    {
+        var row = (LfSlotCardViewModel)item;
+        var key = Key(row.Card, row.FrequencyHz);
+        var occurrence = Cards.OfType<LfSlotCardViewModel>()
+            .TakeWhile(c => !ReferenceEquals(c, row))
+            .Count(c => Key(c.Card, c.FrequencyHz) == key);
+        return $"{key}#{occurrence}";
+    }
+
+    public void OpenItem(object item)
+    {
+        if (item is SlotCardViewModel card) SelectedCard = card;
+    }
+
+    public void DoubleClickItem(object item)
+    {
+        if (item is SlotCardViewModel { HasReadCard: true } card && card.OpenCommand.CanExecute(null))
+            card.OpenCommand.Execute(null);
+    }
+
     public void MoveItem(int from, int to)
     {
-        if (from >= 0 && from < Cards.Count && to >= 0 && to < Cards.Count) Move(Cards[from], to - from);
+        if (from >= 0 && from < Cards.Count && to >= 0 && to < Cards.Count)
+            Move((LfSlotCardViewModel)Cards[from], to - from);
     }
-    public void CommitOrder() { /* Changes already notify the slot's automatic writer. */ }
-    public LfSlotCardViewModel? SelectedCard { get => null; set { if (value is not null) OpenItem(value); } }
-    public bool HasCards => Cards.Count > 0;
-    public string ChooseLabel => HasCards ? Strings.Slots_Add : Strings.Slots_Choose;
-    public string CountLabel => $"{Cards.Count} / 8";
-    public bool CanAdd => !HasCards || (_supportsCycle && Cards.Count < 8 && CanCycle(Cards[0].Card));
-    public bool IsDirty => !Cards.Select(c => Key(c.Card)).SequenceEqual(_saved.Select(Key));
-    private static string Key(CardSave card) => Key(card.Tag, card.Uid);
-    private static string Key(TagSpecificType tag, byte[] uid) => $"{(int)ChameleonClient.SlotTypeFor(tag)}:{Convert.ToHexString(uid)}";
 
-    public void Load(bool supportsCycle, LfCardCycle cycle)
+    public void CommitOrder() { /* Changes already notify the slot's automatic writer. */ }
+
+    public override SlotCardViewModel? SelectedCard
     {
-        RevealCard = null;
+        get => _selectedCard;
+        set
+        {
+            if (_moving) return;
+            if (value is null && HasCards)
+            {
+                if (_selectedCard is not null && Cards.Contains(_selectedCard)) return;
+                value = Cards[0];
+            }
+            if (ReferenceEquals(_selectedCard, value)) return;
+            _selectedCard = value;
+            this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(HasSelectedCard));
+        }
+    }
+
+    public string ChooseLabel => HasCards ? Strings.Slots_Add : Strings.Slots_Choose;
+    public override string CountLabel => $"{Cards.Count} / 8";
+    public override bool CanAdd => !HasCards || (_supportsCycle && Cards.Count < 8 && CanCycle(RowAt(0).Card, RowAt(0).FrequencyHz));
+    public override ICommand AddCommand { get; }
+
+    public bool IsDirty => !Cards.OfType<LfSlotCardViewModel>()
+        .Select(c => Key(c.Card, c.FrequencyHz))
+        .SequenceEqual(_saved.Select(s => Key(s.Card, s.FrequencyHz)));
+
+    private LfSlotCardViewModel RowAt(int index) => (LfSlotCardViewModel)Cards[index];
+
+    private static string CardKey(CardSave card) =>
+        $"{(int)ChameleonClient.SlotTypeFor(card.Tag)}:{Convert.ToHexString(card.Uid)}";
+
+    private static string Key(CardSave card, int freqHz) => Key(card.Tag, card.Uid, freqHz);
+
+    private static string Key(TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
+        $"{(int)ChameleonClient.SlotTypeFor(tag)}:{Convert.ToHexString(uid)}:{LfFrequencies.Normalize(freqHz)}";
+
+    public void SetCapabilities(bool supportsCycle, bool supportsFrequency)
+    {
+        if (_supportsCycle == supportsCycle && _supportsFrequency == supportsFrequency) return;
         _supportsCycle = supportsCycle;
+        _supportsFrequency = supportsFrequency;
+        foreach (var row in Cards.OfType<LfSlotCardViewModel>())
+            row.SetSupportsFrequency(supportsFrequency);
+        this.RaisePropertyChanged(nameof(ShowCount));
+        this.RaisePropertyChanged(nameof(CanAdd));
+        foreach (var row in Cards) row.RaiseCanAdd();
+    }
+
+    public void Load(bool supportsCycle, LfCardCycle cycle, bool supportsFrequency = false)
+    {
+        SetRevealCard(null);
+        _supportsCycle = supportsCycle;
+        _supportsFrequency = supportsFrequency;
         Cards.Clear();
-        if (_side.HasCard) Cards.Add(Row(_side.CurrentCard()));
+        _selectedCard = null;
+        if (_side.HasCard)
+        {
+            var primary = _side.CurrentCard();
+            var primaryFreq = supportsFrequency && cycle.EffectivePrimaryFrequencyHz != LfFrequencies.DefaultHz
+                ? cycle.EffectivePrimaryFrequencyHz
+                : _side.SavedLfFrequencyHz;
+            Cards.Add(Row(primary, primaryFreq));
+        }
         foreach (var extra in cycle.Extras)
-            Cards.Add(Row(new CardSave { Tag = extra.Type, Uid = extra.Id.ToArray(), Name = DefaultName(extra) }));
+            Cards.Add(Row(new CardSave
+            {
+                Tag = extra.Type,
+                Uid = extra.Id.ToArray(),
+                Name = DefaultName(extra),
+            }, extra.EffectiveFrequencyHz));
+        SelectedCard = Cards.FirstOrDefault();
+        this.RaisePropertyChanged(nameof(ShowCount));
         MarkSaved();
     }
 
@@ -76,31 +170,54 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     public static string DefaultName(LfCycleCard card) => $"{card.Type.DisplayName()} {Convert.ToHexString(card.Id)}";
 
     // Cards of any emulated LF type can be mixed in one cycle.
-    private static bool CanCycle(CardSave card) => CanCycle(card.Tag, card.Uid);
-    private static bool CanCycle(TagSpecificType tag, byte[] uid) => new LfCycleCard(ChameleonClient.SlotTypeFor(tag), uid.ToArray()).IsValid;
-    private static LfCycleCard ToCycleCard(CardSave card) => new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray());
+    private static bool CanCycle(CardSave card, int freqHz = LfFrequencies.DefaultHz) => CanCycle(card.Tag, card.Uid, freqHz);
+    private static bool CanCycle(TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
+        new LfCycleCard(ChameleonClient.SlotTypeFor(tag), uid.ToArray(), freqHz).IsValid;
 
-    public bool CanChoose(CardSave card) => CanChoose(card.Sense, card.Tag, card.Uid);
+    private static LfCycleCard ToCycleCard(CardSave card, int freqHz) =>
+        new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray(), LfFrequencies.Normalize(freqHz));
+
+    public bool CanChoose(CardSave card, int frequencyHz = LfFrequencies.DefaultHz) =>
+        CanChoose(card.Sense, card.Tag, card.Uid, frequencyHz);
 
     public bool CanChoose(CardSummary card) => CanChoose(card.Sense, card.Tag, card.Uid);
 
-    private bool CanChoose(TagSenseType sense, TagSpecificType tag, byte[] uid) => CanAdd && sense == TagSenseType.Lf &&
-        (!HasCards || CanCycle(tag, uid)) && Cards.All(row => Key(row.Card) != Key(tag, uid));
+    private bool CanChoose(TagSenseType sense, TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
+        CanAdd && sense == TagSenseType.Lf &&
+        (!HasCards || CanCycle(tag, uid, freqHz));
 
-    public void Add(CardSave card)
+    public void Add(CardSave card, int frequencyHz = LfFrequencies.DefaultHz)
     {
-        if (!CanChoose(card)) return;
-        var row = Row(card);
+        if (!CanChoose(card, frequencyHz)) return;
+        var row = Row(card, frequencyHz);
         Cards.Add(row);
+        SelectedCard = row;
         SyncPrimary();
-        RevealCard = row;
+        SetRevealCard(row);
+    }
+
+    public void Remove(SlotCardViewModel card)
+    {
+        if (card is LfSlotCardViewModel lfCard) Remove(lfCard);
     }
 
     public void Remove(LfSlotCardViewModel card)
     {
-        if (!Cards.Remove(card)) return;
-        if (ReferenceEquals(RevealCard, card)) RevealCard = null;
+        var idx = Cards.IndexOf(card);
+        if (idx < 0) return;
+        Cards.RemoveAt(idx);
+        if (ReferenceEquals(_revealCard, card)) SetRevealCard(null);
+        if (ReferenceEquals(_selectedCard, card))
+        {
+            _selectedCard = null;
+            SelectedCard = Cards.Count > 0 ? Cards[Math.Min(idx, Cards.Count - 1)] : null;
+        }
         SyncPrimary();
+    }
+
+    public void Move(SlotCardViewModel card, int delta)
+    {
+        if (card is LfSlotCardViewModel lfCard) Move(lfCard, delta);
     }
 
     public void Move(LfSlotCardViewModel card, int delta)
@@ -108,11 +225,31 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
         var index = Cards.IndexOf(card);
         var target = index + delta;
         if (index < 0 || target < 0 || target >= Cards.Count) return;
-        Cards.Move(index, target);
+        var selected = _selectedCard;
+        _moving = true;
+        try
+        {
+            Cards.Move(index, target);
+        }
+        finally
+        {
+            _moving = false;
+        }
+        if (selected is not null && Cards.Contains(selected))
+        {
+            _selectedCard = null;
+            SelectedCard = selected;
+        }
         SyncPrimary();
     }
 
-    private LfSlotCardViewModel Row(CardSave card) => new(card, _library, _openCard, Remove, _saveFolder);
+    private LfSlotCardViewModel Row(CardSave card, int frequencyHz = LfFrequencies.DefaultHz) =>
+        new(this, card, frequencyHz, _library, _openCard, Remove, OnCardFrequencyChanged, _supportsFrequency, _saveFolder);
+
+    private void OnCardFrequencyChanged(LfSlotCardViewModel row)
+    {
+        Notify();
+    }
 
     private void SyncPrimary()
     {
@@ -123,10 +260,10 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
         try
         {
             if (!HasCards) _side.ClearCommand.Execute(null);
-            else if (Key(Cards[0].Card) != Key(_side.CurrentCard()))
+            else if (CardKey(RowAt(0).Card) != CardKey(_side.CurrentCard()))
             {
-                if (_saved.Length > 0 && Key(Cards[0].Card) == Key(_saved[0])) _side.Discard();
-                else _side.Pick(Cards[0].Card);
+                if (_saved.Length > 0 && CardKey(RowAt(0).Card) == CardKey(_saved[0].Card)) _side.Discard();
+                else _side.Pick(RowAt(0).Card);
                 // Reordering changes the primary identity, while the slot keeps its LED setting.
                 if (hadCard) { _side.ColorMode = mode; _side.CustomColor = color; }
             }
@@ -138,15 +275,43 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     public void RefreshPrimary()
     {
         if (_syncing) return;
-        if (!_side.HasCard) Cards.Clear();
-        else if (Cards.Count == 0) Cards.Add(Row(_side.CurrentCard()));
-        else Cards[0] = Row(_side.CurrentCard());
+        if (!_side.HasCard)
+        {
+            Cards.Clear();
+            SelectedCard = null;
+        }
+        else if (Cards.Count == 0)
+        {
+            var row = Row(_side.CurrentCard(), _side.SavedLfFrequencyHz);
+            Cards.Add(row);
+            SelectedCard = row;
+        }
+        else
+        {
+            var existing = RowAt(0);
+            var updated = _side.CurrentCard();
+            if (CardKey(existing.Card) == CardKey(updated))
+            {
+                existing.SyncFromPrimary(updated);
+            }
+            else
+            {
+                var wasSelected = ReferenceEquals(_selectedCard, existing);
+                var row = Row(updated, _side.SavedLfFrequencyHz);
+                Cards[0] = row;
+                if (wasSelected)
+                {
+                    _selectedCard = null;
+                    SelectedCard = row;
+                }
+            }
+        }
         Notify();
     }
 
     public void OnLibraryChanged()
     {
-        foreach (var row in Cards) row.Refresh();
+        foreach (var row in Cards.OfType<LfSlotCardViewModel>()) row.Refresh();
     }
 
     /// <summary>
@@ -155,17 +320,33 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     /// </summary>
     public void PrimaryUidRead(TagSpecificType type, byte[] uid)
     {
-        if (_saved.Length == 0 || ChameleonClient.SlotTypeFor(_saved[0].Tag) != type) return;
-        _saved[0] = new CardSave { Tag = _saved[0].Tag, Name = _saved[0].Name, Uid = uid.ToArray() };
+        if (_saved.Length == 0 || ChameleonClient.SlotTypeFor(_saved[0].Card.Tag) != type) return;
+        _saved[0] = _saved[0] with
+        {
+            Card = new CardSave
+            {
+                Tag = _saved[0].Card.Tag,
+                Name = _saved[0].Card.Name,
+                Uid = uid.ToArray(),
+            },
+        };
         Notify();
     }
 
+    internal SavedEntry[] CaptureSnapshot() =>
+        Cards.OfType<LfSlotCardViewModel>().Select(c =>
+        {
+            var copy = c.Card.Clone();
+            copy.Id = c.Card.Id;
+            return new SavedEntry(copy, c.FrequencyHz);
+        }).ToArray();
+
     public void MarkSaved()
     {
-        AcknowledgeWrite(Cards.Select(c => c.Card.Clone()).ToArray());
+        AcknowledgeWrite(CaptureSnapshot());
     }
 
-    internal void AcknowledgeWrite(CardSave[] cards)
+    internal void AcknowledgeWrite(SavedEntry[] cards)
     {
         _saved = cards;
         Notify();
@@ -173,15 +354,22 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
 
     public void Discard()
     {
-        RevealCard = null;
+        SetRevealCard(null);
         Cards.Clear();
-        foreach (var card in _saved) Cards.Add(Row(card));
+        _selectedCard = null;
+        foreach (var entry in _saved) Cards.Add(Row(entry.Card, entry.FrequencyHz));
+        SelectedCard = Cards.FirstOrDefault();
         Notify();
     }
 
     public LfCardCycle Cycle()
     {
-        var cycle = new LfCardCycle(Cards.Skip(1).Select(c => ToCycleCard(c.Card)).ToArray());
+        var rows = Cards.OfType<LfSlotCardViewModel>().ToList();
+        var primaryFreq = rows.Count > 0 ? rows[0].FrequencyHz : LfFrequencies.DefaultHz;
+        var cycle = new LfCardCycle(rows.Skip(1).Select(c => ToCycleCard(c.Card, c.FrequencyHz)).ToArray())
+        {
+            PrimaryFrequencyHz = primaryFreq,
+        };
         cycle.Encode(); // Validate before any slot writes.
         return cycle;
     }
@@ -190,22 +378,36 @@ public sealed class LfSlotListViewModel : ViewModelBase, IReorderableList
     {
         foreach (var name in new[] { nameof(HasCards), nameof(ChooseLabel), nameof(CountLabel), nameof(CanAdd), nameof(IsDirty), nameof(CanReorder) })
             this.RaisePropertyChanged(name);
+        foreach (var row in Cards) row.RaiseCanAdd();
         _changed();
     }
 }
 
-public sealed class LfSlotCardViewModel : ViewModelBase
+public sealed class LfSlotCardViewModel : SlotCardViewModel
 {
+    private static readonly LfFrequencyPreset CustomFrequencyOption = new(0, Strings.Cards_FrequencyCustom);
+
     private readonly CardLibrary _library;
+    private readonly Action<LfSlotCardViewModel>? _frequencyChanged;
     private CardSave? _match;
     private CardItemViewModel _item;
+    private int _frequencyHz;
+    private bool _isCustomFrequency;
+    private bool _supportsFrequency;
 
-    public LfSlotCardViewModel(CardSave card, CardLibrary library, Action<CardSave> open,
-        Action<LfSlotCardViewModel> remove, Func<string>? saveFolder = null)
+    public LfSlotCardViewModel(SlotCardSectionViewModel section, CardSave card, int frequencyHz, CardLibrary library,
+        Action<CardSave> open, Action<LfSlotCardViewModel> remove, Action<LfSlotCardViewModel>? frequencyChanged = null,
+        bool supportsFrequency = false, Func<string>? saveFolder = null)
+        : base(section)
     {
-        Card = card;
+        Card = card.Clone();
+        Card.Id = card.Id;
+        _frequencyHz = LfFrequencies.Normalize(frequencyHz);
+        _isCustomFrequency = LfFrequencies.FindPreset(_frequencyHz) is null;
+        _supportsFrequency = supportsFrequency;
         _library = library;
-        _item = new CardItemViewModel(card);
+        _frequencyChanged = frequencyChanged;
+        _item = new CardItemViewModel(Card);
         OpenCommand = ReactiveCommand.Create(() => open(_match ?? Card.Clone()));
         RemoveCommand = ReactiveCommand.Create(() => remove(this));
         SaveCommand = AsyncCommand(async () =>
@@ -222,32 +424,146 @@ public sealed class LfSlotCardViewModel : ViewModelBase
     }
 
     public CardSave Card { get; }
+    public int FrequencyHz => _frequencyHz;
+
+    public override bool SupportsFrequency => _supportsFrequency;
+
+    internal void SetSupportsFrequency(bool value)
+    {
+        if (_supportsFrequency == value) return;
+        _supportsFrequency = value;
+        this.RaisePropertyChanged(nameof(SupportsFrequency));
+        this.RaisePropertyChanged(nameof(FrequencyPrefix));
+        this.RaisePropertyChanged(nameof(FrequencyPrefixSeparator));
+        this.RaisePropertyChanged(nameof(Subtitle));
+    }
+
+    public override IReadOnlyList<LfFrequencyPreset> FrequencyOptions { get; } =
+        [.. LfFrequencies.Presets, CustomFrequencyOption];
+
+    public override LfFrequencyPreset? SelectedFrequencyOption
+    {
+        get => _isCustomFrequency
+            ? CustomFrequencyOption
+            : (LfFrequencies.FindPreset(_frequencyHz) ?? CustomFrequencyOption);
+        set
+        {
+            if (value is null) return;
+            if (value.FrequencyHz == 0)
+            {
+                if (_isCustomFrequency) return;
+                _isCustomFrequency = true;
+                this.RaisePropertyChanged();
+                this.RaisePropertyChanged(nameof(IsCustomFrequency));
+                return;
+            }
+            _isCustomFrequency = false;
+            SetFrequencyHz(value.FrequencyHz);
+        }
+    }
+
+    public override bool IsCustomFrequency => _isCustomFrequency || LfFrequencies.FindPreset(_frequencyHz) is null;
+
+    public override decimal FrequencyKHz
+    {
+        get => _frequencyHz / 1000m;
+        set
+        {
+            var hz = (int)Math.Round(Math.Clamp(value, LfFrequencies.MinHz / 1000m, LfFrequencies.MaxHz / 1000m) * 1000m);
+            if (hz == _frequencyHz && _isCustomFrequency) return;
+            _isCustomFrequency = true;
+            SetFrequencyHz(hz);
+        }
+    }
+
+    public void SetFrequencyHz(int hz)
+    {
+        var clamped = Math.Clamp(hz, LfFrequencies.MinHz, LfFrequencies.MaxHz);
+        var changed = _frequencyHz != clamped;
+        _frequencyHz = clamped;
+        this.RaisePropertyChanged(nameof(FrequencyHz));
+        this.RaisePropertyChanged(nameof(SelectedFrequencyOption));
+        this.RaisePropertyChanged(nameof(IsCustomFrequency));
+        this.RaisePropertyChanged(nameof(FrequencyKHz));
+        if (changed)
+        {
+            this.RaisePropertyChanged(nameof(FrequencyPrefix));
+            this.RaisePropertyChanged(nameof(FrequencyPrefixSeparator));
+            this.RaisePropertyChanged(nameof(Subtitle));
+            _frequencyChanged?.Invoke(this);
+        }
+    }
+
     public CardItemViewModel Item => _item;
-    public bool HasMatch => _match is not null;
-    public bool HasReadCard => Card.Uid.Length > 0;
-    public string MatchStatus => HasMatch ? Strings.Slots_MatchFull : Strings.Slots_MatchUnknown;
-    public string EditLabel => Strings.Slots_Edit;
-    public string EditTip => HasMatch ? Strings.Slots_EditSaved : Strings.Slots_Edit;
-    public string SaveLabel => HasMatch ? Strings.Slots_Copy : Strings.Common_Save;
-    public string SaveTip => HasMatch ? Strings.Slots_SaveCopy : Strings.Common_Save;
-    public ICommand OpenCommand { get; }
-    public ICommand RemoveCommand { get; }
-    public ICommand SaveCommand { get; }
+
+    public override string Title => _match is not null
+        ? _item.Name
+        : (!string.IsNullOrWhiteSpace(Card.Name) ? Card.Name : Card.Tag.DisplayName());
+
+    private bool HasCustomSlotFrequency => SupportsFrequency && _frequencyHz != LfFrequencies.DefaultHz;
+
+    public override string FrequencyPrefix => HasCustomSlotFrequency
+        ? LfFrequencies.FormatKHz(_frequencyHz)
+        : string.Empty;
+
+    public override string FrequencyPrefixSeparator => HasCustomSlotFrequency
+        ? " · "
+        : string.Empty;
+
+    public override string Subtitle
+    {
+        get
+        {
+            var type = _item.TypeLabel;
+            return HasReadCard
+                ? $"{type} · {_item.UidLabel} {_item.UidHex}"
+                : type;
+        }
+    }
+
+    public override IBrush ColorBrush => _item.ColorBrush;
+    public override bool HasMatch => _match is not null;
+    public override bool HasReadCard => Card.Uid.Length > 0;
+    public override string MatchStatus => HasMatch ? Strings.Slots_MatchFull : Strings.Slots_MatchUnknown;
+    public override string EditLabel => Strings.Slots_Edit;
+    public override string EditTip => HasMatch ? Strings.Slots_EditSaved : Strings.Slots_Edit;
+    public override string SaveLabel => HasMatch ? Strings.Slots_Copy : Strings.Common_Save;
+    public override string SaveTip => HasMatch ? Strings.Slots_SaveCopy : Strings.Common_Save;
+    public override ICommand OpenCommand { get; }
+    public override ICommand RemoveCommand { get; }
+    public override ICommand SaveCommand { get; }
 
     public void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
+
+    internal void SyncFromPrimary(CardSave updated)
+    {
+        var changed = !Card.Uid.AsSpan().SequenceEqual(updated.Uid)
+            || (!HasMatch && (Card.Id != updated.Id || Card.Name != updated.Name));
+        if (!changed) return;
+        Card.Uid = updated.Uid.ToArray();
+        if (!HasMatch)
+        {
+            Card.Id = updated.Id;
+            Card.Name = updated.Name;
+            Card.Color = updated.Color;
+        }
+        Refresh();
+    }
 
     public async Task RefreshAsync()
     {
         _match = _library.IsReady
             ? await _library.FindMatchAsync(Card, preferredId: Card.Id, preferredName: Card.Name)
             : null;
+        if (_match is not null) Card.Id = _match.Id;
         _item = new CardItemViewModel(_match ?? Card);
-        this.RaisePropertyChanged(nameof(Item));
-        this.RaisePropertyChanged(nameof(HasMatch));
-        this.RaisePropertyChanged(nameof(MatchStatus));
-        this.RaisePropertyChanged(nameof(EditLabel));
-        this.RaisePropertyChanged(nameof(SaveLabel));
-        this.RaisePropertyChanged(nameof(EditTip));
-        this.RaisePropertyChanged(nameof(SaveTip));
+        foreach (var name in new[]
+                 {
+                     nameof(Item), nameof(Title), nameof(FrequencyPrefix), nameof(FrequencyPrefixSeparator),
+                     nameof(Subtitle), nameof(ColorBrush), nameof(HasMatch),
+                     nameof(MatchStatus), nameof(IsFullMatch), nameof(IsUnknownCard),
+                     nameof(EditLabel), nameof(SaveLabel), nameof(EditTip), nameof(SaveTip),
+                 })
+            this.RaisePropertyChanged(name);
     }
 }

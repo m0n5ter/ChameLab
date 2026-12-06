@@ -5044,4 +5044,19 @@ B - 导入</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>副本</value>
   </data>
+  <data name="Cards_Frequency" xml:space="preserve">
+    <value>载波频率</value>
+  </data>
+  <data name="Cards_FrequencyCustom" xml:space="preserve">
+    <value>自定义...</value>
+  </data>
+  <data name="Cards_FrequencyKHz" xml:space="preserve">
+    <value>频率 (kHz)</value>
+  </data>
+  <data name="Cards_FrequencyHint" xml:space="preserve">
+    <value>默认为 125 kHz。仅在使用其他频率的读卡器（例如 134.2 或 134.83 kHz）时更改。</value>
+  </data>
+  <data name="Slots_ChooseSavedCard" xml:space="preserve">
+    <value>选择已保存的卡片</value>
+  </data>
 </root>

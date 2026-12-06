@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="using:ChameLab.Localization"
+             xmlns:m="using:ChameLab.Models"
              xmlns:vm="using:ChameLab.ViewModels"
              xmlns:b="using:ChameLab.Behaviors"
              xmlns:c="using:ChameLab.Controls"
@@ -65,15 +66,6 @@
   </UserControl.Styles>
 
   <UserControl.Resources>
-    <DataTemplate x:Key="SlotStatus" x:DataType="vm:SlotSideViewModel">
-      <Panel Width="18" Height="18" IsVisible="{Binding HasReadCard}"
-             ToolTip.Tip="{Binding MatchStatus}" AutomationProperties.Name="{Binding MatchStatus}">
-        <PathIcon Classes="match-full" Data="{StaticResource Icon.check}" IsVisible="{Binding IsFullMatch}" />
-        <PathIcon Classes="match-data" Data="{StaticResource Icon.compare}" IsVisible="{Binding IsDataChanged}" />
-        <PathIcon Classes="match-keys" Data="{StaticResource Icon.key}" IsVisible="{Binding IsKeysChanged}" />
-        <PathIcon Classes="match-unknown" Data="{StaticResource Icon.info}" IsVisible="{Binding IsUnknownCard}" />
-      </Panel>
-    </DataTemplate>
     <!-- A slot: its number, then the HF card above the LF card (name, type below), a line between them.
          An LF side that cycles through several cards lists all their names on its line.
          The list rows and the editor header. An empty frequency keeps its two lines, hidden, so every
@@ -165,96 +157,164 @@
 
     </DataTemplate>
 
-    <!-- One frequency of the slot: its card, choose / clear, and the LED color. -->
-    <DataTemplate x:Key="SlotSide" x:DataType="vm:SlotSideViewModel">
+    <!-- One band (HF or LF) of the slot: card list on top, selected card editor & actions below. -->
+    <DataTemplate x:Key="SlotCardSection" x:DataType="vm:SlotCardSectionViewModel">
       <StackPanel Spacing="12">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Border Classes="chip" Classes.hf="{Binding IsHf}" Classes.lf="{Binding IsLf}">
             <TextBlock Text="{Binding Label}" />
           </Border>
           <TextBlock Grid.Column="1" Text="{Binding Band}" Classes="caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Text="{Binding CountLabel}" Classes="caption" VerticalAlignment="Center"
+                     IsVisible="{Binding ShowCount}" />
         </Grid>
 
-        <!-- The card's state is shown in its tile; editing is an action below it. -->
-        <Border Classes="cardrow" IsVisible="{Binding HasMatch}">
-          <Border Classes="cardclip">
-            <Grid ColumnDefinitions="8,*,Auto" ColumnSpacing="14">
-              <Border Grid.Column="0" Background="{Binding Match.ColorBrush}" />
-              <StackPanel Grid.Column="1" Margin="0,10" Spacing="0"
-                          DataContext="{Binding Match}" x:DataType="vm:CardItemViewModel">
-                <c:Marquee><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
-                <TextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="NoWrap"
-                           TextTrimming="CharacterEllipsis" />
-              </StackPanel>
-              <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource SlotStatus}"
-                              VerticalAlignment="Center" />
-            </Grid>
-          </Border>
-        </Border>
-
-        <!-- A card that is not in Saved cards. -->
-        <Border Classes="cardrow" IsVisible="{Binding IsUnmatched}" Padding="12">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-            <StackPanel VerticalAlignment="Center">
-              <c:Marquee><TextBlock Text="{Binding Name}" FontWeight="SemiBold" /></c:Marquee>
-              <TextBlock Classes="caption" Text="{Binding UnmatchedSummary}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource SlotStatus}"
-                            VerticalAlignment="Center" />
-          </Grid>
-        </Border>
-
-        <c:ActionRow KeepPrimaryLabel="True" RightAlignButtons="True">
-          <TextBlock Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
-          <Button Command="{Binding OpenCardCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="4"
-                  ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.edit}" />
-              <TextBlock Text="{Binding EditLabel}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Command="{Binding SaveToLibraryCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="3"
-                  ToolTip.Tip="{Binding SaveTip}" AutomationProperties.Name="{Binding SaveTip}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Panel Width="16" Height="16">
-                <PathIcon Data="{StaticResource Icon.copy}" IsVisible="{Binding HasMatch}" />
-                <PathIcon Data="{StaticResource Icon.save}" IsVisible="{Binding !HasMatch}" />
-              </Panel>
-              <TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Command="{Binding UpdateSavedCommand}" IsVisible="{Binding HasChangedMatch}" c:ActionRow.Priority="5"
-                  ToolTip.Tip="{x:Static loc:Strings.Slots_UpdateSaved}" AutomationProperties.Name="{x:Static loc:Strings.Slots_UpdateSaved}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.refresh}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Update}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Command="{Binding CompareCommand}" IsVisible="{Binding HasChangedMatch}" c:ActionRow.Priority="2"
-                  ToolTip.Tip="{x:Static loc:Strings.Slots_Compare}" AutomationProperties.Name="{x:Static loc:Strings.Slots_Compare}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.compare}" />
-              <TextBlock Text="{x:Static loc:Strings.Slots_Compare}" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-          <Button Command="{Binding PickCommand}" c:ActionRow.Priority="6"
-                  ToolTip.Tip="{x:Static loc:Strings.Slots_PutOneOfYourSavedCards}" AutomationProperties.Name="{x:Static loc:Strings.Slots_Choose}">
+        <!-- Empty state: Choose saved card button right inside the empty card area. -->
+        <Border Classes="inset" Padding="14,18" IsVisible="{Binding !HasCards}">
+          <Button Classes="accent" Command="{Binding AddCommand}" IsEnabled="{Binding CanAdd}"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  ToolTip.Tip="{x:Static loc:Strings.Slots_PutOneOfYourSavedCards}"
+                  AutomationProperties.Name="{x:Static loc:Strings.Slots_ChooseSavedCard}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource Icon.cards}" />
-              <TextBlock Text="{x:Static loc:Strings.Slots_Choose}" VerticalAlignment="Center" />
+              <TextBlock Text="{x:Static loc:Strings.Slots_ChooseSavedCard}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <Button Classes="danger" Command="{Binding ClearCommand}" IsVisible="{Binding HasCard}" c:ActionRow.Priority="0"
-                  ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveTheCardFromThisSlot}" AutomationProperties.Name="{x:Static loc:Strings.Common_Clear}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource Icon.delete}" />
-              <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
+        </Border>
+
+        <!-- Non-empty state: card list on top, selected card editing area below. -->
+        <StackPanel Spacing="10" IsVisible="{Binding HasCards}">
+          <ListBox Classes="cards"
+                   ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}"
+                   b:BringIntoViewOnShow.Item="{Binding RevealCard}"
+                   Loaded="OnSlotCardListLoaded" DoubleTapped="OnSlotCardDoubleTapped"
+                   Background="Transparent" BorderThickness="0"
+                   ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SlotCardViewModel">
+                <Panel>
+                  <Border Classes="cardrow"><Border Classes="cardclip">
+                    <Grid ColumnDefinitions="8,*" ColumnSpacing="14">
+                      <Border Grid.Column="0" Background="{Binding ColorBrush}" />
+                      <StackPanel Grid.Column="1" Margin="0,10" Spacing="0">
+                        <c:Marquee><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
+                        <c:Marquee>
+                          <TextBlock Classes="caption" TextWrapping="NoWrap">
+                            <Run Text="{Binding FrequencyPrefix}" FontWeight="Bold" /><Run Text="{Binding FrequencyPrefixSeparator}" /><Run Text="{Binding Subtitle}" />
+                          </TextBlock>
+                        </c:Marquee>
+                      </StackPanel>
+                    </Grid>
+                  </Border></Border>
+                  <Border Classes="dragframe" />
+                </Panel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Text="{x:Static loc:Strings.Slots_DragCardsToChangeTheOrder}"
+                     Classes="caption" TextWrapping="Wrap" IsVisible="{Binding CanReorder}" />
+
+          <!-- Selected card editing area -->
+          <Border Classes="inset" Padding="12" IsVisible="{Binding HasSelectedCard}">
+            <StackPanel Spacing="10" DataContext="{Binding SelectedCard}" x:DataType="vm:SlotCardViewModel">
+              <!-- LF carrier frequency presets + custom kHz editor -->
+              <StackPanel Spacing="6" IsVisible="{Binding SupportsFrequency}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Text="{x:Static loc:Strings.Cards_Frequency}" Classes="caption" />
+                    <ComboBox ItemsSource="{Binding FrequencyOptions}"
+                              SelectedItem="{Binding SelectedFrequencyOption}"
+                              HorizontalAlignment="Stretch">
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="m:LfFrequencyPreset">
+                          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                      </ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding IsCustomFrequency}">
+                    <TextBlock Text="{x:Static loc:Strings.Cards_FrequencyKHz}" Classes="caption" />
+                    <NumericUpDown Classes="stepper" MinWidth="115" Minimum="100" Maximum="160" Increment="0.1"
+                                   FormatString="0.###" Value="{Binding FrequencyKHz}" />
+                  </StackPanel>
+                </Grid>
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="{x:Static loc:Strings.Cards_FrequencyHint}" />
+              </StackPanel>
+
+              <!-- Selected card actions: Add pinned left; Edit, Save / Copy, (Update, Compare), Delete pinned right -->
+              <c:ActionRow RightAlignButtons="True" MinHeight="40">
+                <Button Classes="accent" Command="{Binding AddCommand}" IsVisible="{Binding CanAdd}" c:ActionRow.Priority="6"
+                        ToolTip.Tip="{x:Static loc:Strings.Slots_PutOneOfYourSavedCards}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Slots_Add}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.add}" />
+                    <TextBlock Text="{x:Static loc:Strings.Slots_Add}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Panel Width="18" Height="18" VerticalAlignment="Center" IsVisible="{Binding HasReadCard}"
+                       c:ActionRow.Priority="10"
+                       ToolTip.Tip="{Binding MatchStatus}" AutomationProperties.Name="{Binding MatchStatus}">
+                  <PathIcon Classes="match-full" Data="{StaticResource Icon.check}" IsVisible="{Binding IsFullMatch}" />
+                  <PathIcon Classes="match-data" Data="{StaticResource Icon.compare}" IsVisible="{Binding IsDataChanged}" />
+                  <PathIcon Classes="match-keys" Data="{StaticResource Icon.key}" IsVisible="{Binding IsKeysChanged}" />
+                  <PathIcon Classes="match-unknown" Data="{StaticResource Icon.info}" IsVisible="{Binding IsUnknownCard}" />
+                </Panel>
+                <Button Command="{Binding OpenCommand}" IsVisible="{Binding HasReadCard}"
+                        c:ActionRow.Priority="4" c:ActionRow.PushRight="True"
+                        ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.edit}" />
+                    <TextBlock Text="{Binding EditLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding SaveCommand}" IsVisible="{Binding HasReadCard}"
+                        c:ActionRow.Priority="3" c:ActionRow.PushRight="True"
+                        ToolTip.Tip="{Binding SaveTip}" AutomationProperties.Name="{Binding SaveTip}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Panel Width="16" Height="16">
+                      <PathIcon Data="{StaticResource Icon.copy}" IsVisible="{Binding HasMatch}" />
+                      <PathIcon Data="{StaticResource Icon.save}" IsVisible="{Binding !HasMatch}" />
+                    </Panel>
+                    <TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding UpdateCommand}" IsVisible="{Binding HasChangedMatch}"
+                        c:ActionRow.Priority="5" c:ActionRow.PushRight="True"
+                        ToolTip.Tip="{x:Static loc:Strings.Slots_UpdateSaved}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Slots_UpdateSaved}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.refresh}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Update}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding CompareCommand}" IsVisible="{Binding HasChangedMatch}"
+                        c:ActionRow.Priority="2" c:ActionRow.PushRight="True"
+                        ToolTip.Tip="{x:Static loc:Strings.Slots_Compare}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Slots_Compare}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.compare}" />
+                    <TextBlock Text="{x:Static loc:Strings.Slots_Compare}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="danger" Command="{Binding RemoveCommand}"
+                        c:ActionRow.Priority="0" c:ActionRow.PushRight="True"
+                        ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveCardFromSlot}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Common_Delete}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.delete}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Delete}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
             </StackPanel>
-          </Button>
-        </c:ActionRow>
-
-        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource SlotLed}" />
-
+          </Border>
+        </StackPanel>
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
@@ -387,7 +447,7 @@
           <!-- ===================== HF (with the emulator settings of its card) ===================== -->
           <Border Classes="card">
             <StackPanel Spacing="14">
-              <ContentControl Content="{Binding Hf}" ContentTemplate="{StaticResource SlotSide}" />
+              <ContentControl Content="{Binding HfCards}" ContentTemplate="{StaticResource SlotCardSection}" />
 
               <!-- MIFARE Classic emulator settings -->
               <Expander HorizontalAlignment="Stretch" IsVisible="{Binding ShowMfcSettings}"
@@ -487,88 +547,16 @@
                     </Border>
                 </StackPanel>
               </Expander>
+
+              <ContentControl Content="{Binding Hf}" ContentTemplate="{StaticResource SlotLed}"
+                              IsVisible="{Binding Hf.HasCard}" />
             </StackPanel>
           </Border>
 
           <!-- ===================== LF ===================== -->
           <Border Classes="card">
-            <StackPanel>
-              <ContentControl Content="{Binding Lf}" ContentTemplate="{StaticResource SlotSide}"
-                              IsVisible="{Binding !SupportsMultiLf}" />
-              <StackPanel Spacing="12" IsVisible="{Binding SupportsMultiLf}">
-              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                <Border Classes="chip lf"><TextBlock Text="LF" /></Border>
-                <TextBlock Grid.Column="1" Text="{x:Static loc:Strings.Common_125KHz}" Classes="caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding LfCards.CountLabel}" Classes="caption" VerticalAlignment="Center" />
-              </Grid>
-              <ListBox Classes="cards" DataContext="{Binding LfCards}" x:DataType="vm:LfSlotListViewModel"
-                       ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}"
-                       b:BringIntoViewOnShow.Item="{Binding RevealCard}"
-                       Loaded="OnLfCardListLoaded" Background="Transparent" BorderThickness="0"
-                       ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ItemsPanel>
-                  <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:LfSlotCardViewModel">
-                    <StackPanel Spacing="8">
-                    <Border Classes="cardrow"><Border Classes="cardclip">
-                      <Grid ColumnDefinitions="8,*,Auto" ColumnSpacing="14">
-                        <Border Background="{Binding Item.ColorBrush}" />
-                        <StackPanel Grid.Column="1" Margin="0,10">
-                          <c:Marquee><TextBlock Text="{Binding Item.Name}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
-                          <TextBlock Text="{Binding Item.Summary}" Classes="caption" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <Panel Grid.Column="2" Width="18" Height="18" VerticalAlignment="Center"
-                               IsVisible="{Binding HasReadCard}" ToolTip.Tip="{Binding MatchStatus}"
-                               AutomationProperties.Name="{Binding MatchStatus}">
-                          <PathIcon Classes="match-full" Data="{StaticResource Icon.check}" IsVisible="{Binding HasMatch}" />
-                          <PathIcon Classes="match-unknown" Data="{StaticResource Icon.info}" IsVisible="{Binding !HasMatch}" />
-                        </Panel>
-                      </Grid>
-                    </Border></Border>
-                    <c:ActionRow KeepPrimaryLabel="True" RightAlignButtons="True">
-                      <Button Command="{Binding OpenCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="2" b:ListReorder.IsAction="True"
-                              ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <PathIcon Data="{StaticResource Icon.edit}" />
-                          <TextBlock Text="{Binding EditLabel}" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                      <Button Command="{Binding SaveCommand}" IsVisible="{Binding HasReadCard}" c:ActionRow.Priority="1" b:ListReorder.IsAction="True"
-                              ToolTip.Tip="{Binding SaveTip}" AutomationProperties.Name="{Binding SaveTip}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <Panel Width="16" Height="16">
-                            <PathIcon Data="{StaticResource Icon.copy}" IsVisible="{Binding HasMatch}" />
-                            <PathIcon Data="{StaticResource Icon.save}" IsVisible="{Binding !HasMatch}" />
-                          </Panel>
-                          <TextBlock Text="{Binding SaveLabel}" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                      <Button Classes="danger" Command="{Binding RemoveCommand}" c:ActionRow.Priority="-1" b:ListReorder.IsAction="True"
-                              ToolTip.Tip="{x:Static loc:Strings.Slots_RemoveCardFromSlot}" AutomationProperties.Name="{x:Static loc:Strings.Slots_RemoveCardFromSlot}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                          <PathIcon Data="{StaticResource Icon.delete}" />
-                          <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
-                        </StackPanel>
-                      </Button>
-                    </c:ActionRow>
-                    </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock Text="{x:Static loc:Strings.Common_Empty}" Classes="caption" IsVisible="{Binding !LfCards.HasCards}" VerticalAlignment="Center" />
-                <TextBlock Text="{x:Static loc:Strings.Slots_DragCardsToChangeTheOrder}"
-                           Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding LfCards.CanReorder}" />
-                <Button Grid.Column="1" Command="{Binding Lf.PickCommand}" IsEnabled="{Binding LfCards.CanAdd}"
-                        Classes.accent="{Binding LfCards.HasCards}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource Icon.cards}" />
-                    <TextBlock Text="{Binding LfCards.ChooseLabel}" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-              </Grid>
+            <StackPanel Spacing="12">
+              <ContentControl Content="{Binding LfCards}" ContentTemplate="{StaticResource SlotCardSection}" />
               <!-- How the cards are switched; its description and timing indented under it -->
               <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowLfCycle}">
                 <Panel IsVisible="False" />
@@ -609,8 +597,8 @@
                                  FormatString="0.0" Value="{Binding CycleGapSeconds}" />
                 </c:SettingRow>
               </StackPanel>
-              <ContentControl Content="{Binding Lf}" ContentTemplate="{StaticResource SlotLed}" />
-              </StackPanel>
+              <ContentControl Content="{Binding Lf}" ContentTemplate="{StaticResource SlotLed}"
+                              IsVisible="{Binding Lf.HasCard}" />
             </StackPanel>
           </Border>
         </StackPanel>

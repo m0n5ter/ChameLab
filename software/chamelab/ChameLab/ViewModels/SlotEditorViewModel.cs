@@ -73,13 +73,14 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private bool _savedSlotEnabled, _isSlotEnabled, _hadAnyCard, _hasOtherEnabledSlot;
     private SlotSideViewModel? _pickerSide;
-    private bool _supportsLfCycle, _supportsCycleMode;
+    private bool _supportsLfCycle, _supportsCycleMode, _supportsLfFrequency;
     // The cycle the LF cards were loaded with while multi-LF is supported, else null.
     private LfCardCycle? _shownCycle;
     private bool _savedCycleWhilePresent;
     private int _savedCycleBursts = 1;
     private decimal _savedCycleGapSeconds;
 
+    public HfSlotListViewModel HfCards { get; }
     public LfSlotListViewModel LfCards { get; }
     public bool SupportsMultiLf => _supportsLfCycle;
 
@@ -128,6 +129,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         _supportsLfCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
         _supportsCycleMode = capabilities.Contains((ushort)Command.LfSetCycleMode) && capabilities.Contains((ushort)Command.LfGetCycleMode);
+        _supportsLfFrequency = capabilities.Contains((ushort)Command.LfSetFrequency) && capabilities.Contains((ushort)Command.LfGetFrequency);
+        LfCards?.SetCapabilities(_supportsLfCycle, _supportsLfFrequency);
         this.RaisePropertyChanged(nameof(SupportsMultiLf));
         RaiseCycleShown();
         RaiseDirty();
@@ -172,6 +175,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             UpdateSavedAsync, CompareAsync);
         Hf.Partner = Lf;
         Lf.Partner = Hf;
+        HfCards = new HfSlotListViewModel(Hf);
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
         _hasOtherEnabledSlot = hasOtherEnabledSlot;
         _savedSlotEnabled = _isSlotEnabled = (info.HfType != TagSpecificType.Undefined && info.HfEnabled)
@@ -327,8 +331,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void OnHfChanged()
     {
-        if (_refreshingLive || Lf is null || LfCards is null) return;
+        if (_refreshingLive || Lf is null || LfCards is null || HfCards is null) return;
         Lf.RaiseLed();
+        HfCards.Sync();
         UpdateSlotEnabledForCardChange();
         // Another kind of card starts from the firmware's defaults; the saved kind gets the slot's settings back.
         var kind = TypeKind;
@@ -476,9 +481,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         {
             Hf.ApplyLiveSnapshot(snapshot.Hf);
             var lfChanged = Lf.ApplyLiveSnapshot(snapshot.Lf);
-            var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle;
+            var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle || _supportsLfFrequency != snapshot._supportsLfFrequency;
             _supportsLfCycle = snapshot._supportsLfCycle;
             _supportsCycleMode = snapshot._supportsCycleMode;
+            _supportsLfFrequency = snapshot._supportsLfFrequency;
             this.RaisePropertyChanged(nameof(SupportsMultiLf));
             var sameCycle = _shownCycle is null ? snapshot._shownCycle is null
                 : snapshot._shownCycle is { } cycle && _shownCycle.SameAs(cycle);
@@ -509,7 +515,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private void LoadCycle(LfCardCycle cycle)
     {
         _shownCycle = _supportsLfCycle ? cycle : null;
-        LfCards.Load(_supportsLfCycle, cycle);
+        LfCards.Load(_supportsLfCycle, cycle, _supportsLfFrequency);
         _savedCycleWhilePresent = cycle.Mode == LfCycleMode.WhilePresent;
         _savedCycleBursts = cycle.Bursts;
         _savedCycleGapSeconds = cycle.GapSteps / 10m;
@@ -691,7 +697,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var enabled = IsSlotEnabled;
             var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || lf.ReplacesCard)
                 ? EditedCycle() : null;
-            var lfCards = LfCards.Cards.Select(c => c.Card.Clone()).ToArray();
+            var lfCards = LfCards.CaptureSnapshot();
             _applying = true;
             WriteError = null;
             ClearError();
@@ -738,6 +744,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         _savedCycleWhilePresent = cycle.Mode == LfCycleMode.WhilePresent;
                         _savedCycleBursts = cycle.Bursts;
                         _savedCycleGapSeconds = cycle.GapSteps / 10m;
+                        Lf.SetSavedLfFrequency(cycle.EffectivePrimaryFrequencyHz);
                     }
                     _savedEmulator = emulator;
                     _savedKind = kind;
@@ -872,13 +879,14 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     internal void PickSavedCard(SlotSideViewModel side, CardSave card)
     {
-        if (side == Lf && SupportsMultiLf) LfCards.Add(card);
+        if (side == Lf) LfCards.Add(card);
         else side.Pick(card);
     }
 
     private void OpenPicker(SlotSideViewModel side)
     {
-        if (side == Lf && SupportsMultiLf && !LfCards.CanAdd) return;
+        if (side == Lf && !LfCards.CanAdd) return;
+        if (side == Hf && !HfCards.CanAdd) return;
         _pickerSide = side;
         PickerCards = new ObservableCollection<CardItemViewModel>();
         this.RaisePropertyChanged(nameof(PickerTitle));
@@ -903,7 +911,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         var summaries = await _library.GetSummariesBySenseAsync(side.Sense);
         if (!ReferenceEquals(_pickerSide, side)) return;
         foreach (var s in summaries)
-            if (side != Lf || !SupportsMultiLf || LfCards.CanChoose(s))
+            if (side != Lf || LfCards.CanChoose(s))
                 PickerCards.Add(new CardItemViewModel(s));
     }
 }

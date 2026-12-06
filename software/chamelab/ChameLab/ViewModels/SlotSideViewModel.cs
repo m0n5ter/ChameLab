@@ -38,6 +38,7 @@ public sealed class SlotSideViewModel : ViewModelBase
     private string _savedNick;
     // Null until the slot card is read from the device (or when it can't be): matched by type and name until then.
     private CardSave? _savedCard;
+    private int _savedFrequencyHz;
     private string? _deviceColor;
     private SlotColorMode _savedMode;
     private string _savedCustom;
@@ -65,6 +66,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         var hf = sense == TagSenseType.Hf;
         _savedType = hf ? info.HfType : info.LfType;
         _savedNick = hf ? info.HfNick : info.LfNick;
+        _savedFrequencyHz = hf ? LfFrequencies.DefaultHz : LfFrequencies.Normalize(info.LfFrequencyHz);
         FindMatch();
 
         _deviceColor = (hf ? info.HfColor : info.LfColor) is { } c ? SlotColors.SnapToPalette(c) : null;
@@ -88,6 +90,8 @@ public sealed class SlotSideViewModel : ViewModelBase
     public bool IsLf => Sense == TagSenseType.Lf;
     public string Label => IsHf ? "HF" : "LF";
     public string Band => IsHf ? Strings.Cards_1356MHz : Strings.Common_125KHz;
+
+    internal int SavedLfFrequencyHz => IsHf || _cleared ? LfFrequencies.DefaultHz : _savedFrequencyHz;
 
     /// <summary>The firmware takes per-card LED colors (ChameLab firmware).</summary>
     public bool SupportsColors { get; }
@@ -151,8 +155,11 @@ public sealed class SlotSideViewModel : ViewModelBase
     /// <summary>The LF identity being edited, including an identity absent from the library.</summary>
     public CardSave CurrentCard() => _pending ?? new CardSave
     {
-        Tag = Type, Name = Name, Uid = _savedCard?.Uid.ToArray() ?? [],
-        Color = EffectiveColor ?? CardSave.DefaultColor,
+        Id = _match?.Card.Id ?? Guid.NewGuid().ToString(),
+        Tag = Type,
+        Name = _match?.Card.Name ?? Name,
+        Uid = _savedCard?.Uid.ToArray() ?? [],
+        Color = _match?.Card.Color ?? EffectiveColor ?? CardSave.DefaultColor,
     };
 
     /// <summary>Saving the card to the library named it; the slot now carries that name and content.</summary>
@@ -174,7 +181,11 @@ public sealed class SlotSideViewModel : ViewModelBase
             RunAsyncOrSyncInTests(ApplyCardReadAsync);
             return;
         }
-        CardRead(new CardSave { Tag = type, Uid = uid.ToArray() });
+        CardRead(new CardSave
+        {
+            Tag = type,
+            Uid = uid.ToArray(),
+        });
     }
 
     /// <summary>The full slot card was read; identify it in the saved library.</summary>
@@ -192,10 +203,12 @@ public sealed class SlotSideViewModel : ViewModelBase
         var sameCard = _savedCard is null ? snapshot._savedCard is null
             : snapshot._savedCard is { } card && CardSave.ContentEquals(_savedCard, card);
         if (_savedType == snapshot._savedType && _savedNick == snapshot._savedNick
+            && _savedFrequencyHz == snapshot._savedFrequencyHz
             && _deviceColor == snapshot._deviceColor && sameCard) return false;
         _savedType = snapshot._savedType;
         _savedNick = snapshot._savedNick;
         _savedCard = snapshot._savedCard;
+        _savedFrequencyHz = snapshot._savedFrequencyHz;
         _deviceColor = snapshot._deviceColor;
         _savedMode = _colorMode = snapshot._savedMode;
         _savedCustom = _customColor = snapshot._savedCustom;
@@ -406,6 +419,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         else if (state.Cleared) _savedCard = null;
         _savedType = state.Type;
         _savedNick = state.Nick;
+        if (IsLf && (state.Cleared || state.Card is not null)) _savedFrequencyHz = LfFrequencies.DefaultHz;
         _savedMode = state.HasCard ? state.Mode : SlotColorMode.Default;
         _savedCustom = state.Custom;
         _deviceColor = state.Color;
@@ -418,6 +432,15 @@ public sealed class SlotSideViewModel : ViewModelBase
         RaiseAll();
     }
 
+    internal void SetSavedLfFrequency(int freqHz)
+    {
+        if (!IsLf) return;
+        freqHz = LfFrequencies.Normalize(freqHz);
+        if (_savedFrequencyHz == freqHz) return;
+        _savedFrequencyHz = freqHz;
+        this.RaisePropertyChanged(nameof(Band));
+    }
+
     /// <summary>The edits are on the device now.</summary>
     public void MarkSaved()
     {
@@ -426,6 +449,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         else if (_cleared) _savedCard = null;
         _savedType = Type;
         _savedNick = Nick;
+        if (IsLf && (_cleared || _pending is not null)) _savedFrequencyHz = LfFrequencies.DefaultHz;
         _savedMode = IsEmpty ? SlotColorMode.Default : _colorMode;
         _savedCustom = _customColor;
         _pending = null;
@@ -445,7 +469,7 @@ public sealed class SlotSideViewModel : ViewModelBase
     {
         foreach (var name in new[]
                  {
-                     nameof(Type), nameof(Nick), nameof(HasCard), nameof(IsEmpty), nameof(Match), nameof(HasMatch),
+                     nameof(Type), nameof(Nick), nameof(Band), nameof(HasCard), nameof(IsEmpty), nameof(Match), nameof(HasMatch),
                      nameof(IsUnmatched), nameof(Name), nameof(TypeLabel), nameof(UnmatchedSummary), nameof(CanUseCardColor),
                      nameof(HasReadCard), nameof(MatchKind), nameof(MatchStatus), nameof(HasChangedMatch),
                      nameof(IsFullMatch), nameof(IsDataChanged), nameof(IsKeysChanged), nameof(IsUnknownCard),

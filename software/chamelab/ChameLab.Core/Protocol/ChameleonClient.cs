@@ -28,13 +28,37 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return DeviceState.Decode(frame.Data);
     }
 
+    public async Task<int[]> GetLfFrequenciesAsync(CancellationToken ct = default)
+    {
+        var frame = await conn.SendExpectAsync(Command.LfGetFrequency, Status.Success, ct: ct);
+        return LfCardCycle.DecodeFrequencies(frame.Data);
+    }
+
+    public async Task<int[]?[]> GetAllLfFrequenciesAsync(CancellationToken ct = default)
+    {
+        var frame = await conn.SendExpectAsync(Command.LfGetAllFrequencies, Status.Success, ct: ct);
+        return LfCardCycle.DecodeAllFrequencies(frame.Data);
+    }
+
+    public Task SetLfFrequenciesAsync(ReadOnlySpan<int> freqsHz, CancellationToken ct = default) =>
+        conn.SendExpectAsync(Command.LfSetFrequency, Status.Success, LfCardCycle.EncodeFrequencies(freqsHz), ct: ct);
+
     public async Task<LfCardCycle> GetLfCycleAsync(CancellationToken ct = default)
     {
         var frame = await conn.SendExpectAsync(Command.LfGetCycle, Status.Success, ct: ct);
         var cycle = LfCardCycle.Decode(frame.Data);
-        if (!(await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfGetCycleMode)) return cycle;
-        var mode = await conn.SendExpectAsync(Command.LfGetCycleMode, Status.Success, ct: ct);
-        return cycle.WithMode(mode.Data);
+        var caps = await GetCapabilitiesAsync(ct);
+        if (caps.Contains((ushort)Command.LfGetCycleMode))
+        {
+            var mode = await conn.SendExpectAsync(Command.LfGetCycleMode, Status.Success, ct: ct);
+            cycle = cycle.WithMode(mode.Data);
+        }
+        if (caps.Contains((ushort)Command.LfGetFrequency))
+        {
+            var freqs = await GetLfFrequenciesAsync(ct);
+            cycle = cycle.WithFrequencies(freqs);
+        }
+        return cycle;
     }
 
     /// <summary>
@@ -45,25 +69,42 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     {
         var frame = await conn.SendExpectAsync(Command.LfGetAllCycles, Status.Success, ct: ct);
         var cycles = LfCardCycle.DecodeAll(frame.Data);
-        if (!(await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfGetAllCycleModes)) return cycles;
-        var modes = (await conn.SendExpectAsync(Command.LfGetAllCycleModes, Status.Success, ct: ct)).Data;
-        if (modes.Length != cycles.Length * LfCardCycle.ModeSize)
-            throw new ArgumentException("Invalid LF card cycle modes response.");
-        for (var i = 0; i < cycles.Length; i++)
-            cycles[i] = cycles[i]?.WithMode(modes.AsSpan(i * LfCardCycle.ModeSize, LfCardCycle.ModeSize));
+        var caps = await GetCapabilitiesAsync(ct);
+        if (caps.Contains((ushort)Command.LfGetAllCycleModes))
+        {
+            var modes = (await conn.SendExpectAsync(Command.LfGetAllCycleModes, Status.Success, ct: ct)).Data;
+            if (modes.Length != cycles.Length * LfCardCycle.ModeSize)
+                throw new ArgumentException("Invalid LF card cycle modes response.");
+            for (var i = 0; i < cycles.Length; i++)
+                cycles[i] = cycles[i]?.WithMode(modes.AsSpan(i * LfCardCycle.ModeSize, LfCardCycle.ModeSize));
+        }
+        if (caps.Contains((ushort)Command.LfGetAllFrequencies))
+        {
+            var freqs = await GetAllLfFrequenciesAsync(ct);
+            if (freqs.Length != cycles.Length)
+                throw new ArgumentException("Invalid LF card frequencies response.");
+            for (var i = 0; i < cycles.Length; i++)
+                if (freqs[i] is { } slotFreqs)
+                    cycles[i] = cycles[i]?.WithFrequencies(slotFreqs);
+        }
         return cycles;
     }
 
     /// <summary>
     /// Sets the active slot's extra LF cards and, where the firmware has modes and there is a list
     /// to switch, how they are switched. Firmware without modes switches on each field appearance.
+    /// Also applies per-card LF frequencies where the firmware supports them.
     /// </summary>
     public async Task SetLfCycleAsync(LfCardCycle cycle, CancellationToken ct = default)
     {
         var mode = cycle.EncodeMode(); // Validate before any slot writes.
+        var freqs = LfCardCycle.EncodeFrequencies(cycle.AllFrequenciesHz);
         await conn.SendExpectAsync(Command.LfSetCycle, Status.Success, cycle.Encode(), ct: ct);
-        if (cycle.Extras.Length > 0 && (await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfSetCycleMode))
+        var caps = await GetCapabilitiesAsync(ct);
+        if (cycle.Extras.Length > 0 && caps.Contains((ushort)Command.LfSetCycleMode))
             await conn.SendExpectAsync(Command.LfSetCycleMode, Status.Success, mode, ct: ct);
+        if (caps.Contains((ushort)Command.LfSetFrequency))
+            await conn.SendExpectAsync(Command.LfSetFrequency, Status.Success, freqs, ct: ct);
     }
 
     /// <summary>
@@ -262,9 +303,24 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public async Task ReadLfCyclesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
     {
         var lf = slots.Where(s => LfCycleCard.CanCycle(s.LfType)).ToList();
-        if (lf.Count == 0 || !(await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfGetAllCycles)) return;
-        var all = await GetAllLfCyclesAsync(ct);
-        foreach (var slot in lf) slot.LfCycle = all[slot.Index - 1];
+        if (lf.Count == 0) return;
+        var caps = await GetCapabilitiesAsync(ct);
+        if (caps.Contains((ushort)Command.LfGetAllCycles))
+        {
+            var all = await GetAllLfCyclesAsync(ct);
+            foreach (var slot in lf)
+            {
+                slot.LfCycle = all[slot.Index - 1];
+                slot.LfFrequencyHz = slot.LfCycle?.EffectivePrimaryFrequencyHz ?? LfFrequencies.DefaultHz;
+            }
+            return;
+        }
+        if (caps.Contains((ushort)Command.LfGetAllFrequencies))
+        {
+            var freqs = await GetAllLfFrequenciesAsync(ct);
+            foreach (var slot in lf)
+                slot.LfFrequencyHz = freqs[slot.Index - 1] is { Length: > 0 } f ? f[0] : LfFrequencies.DefaultHz;
+        }
     }
 
     private static void ParseNicks(byte[] data, List<SlotInfo> slots)

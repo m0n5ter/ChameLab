@@ -66,6 +66,12 @@ public interface IDropOutList
     void DropOut(object item, object target);
 }
 
+/// <summary>A list whose items also handle a double-click without losing single-click selection.</summary>
+public interface IDoubleClickList
+{
+    void DoubleClickItem(object item);
+}
+
 /// <summary>
 /// Opening and dragging items into place in a <see cref="ListBox"/> that sits in its own
 /// <see cref="ScrollViewer"/>. A mouse press opens its item on release, so the press can still
@@ -110,6 +116,7 @@ public sealed class ListReorder
 
     private object? _pressedItem;
     private IPointer? _pressPointer;
+    private bool _doubleClick;
 
     private object? _dragItem;
     private IPointer? _dragPointer;
@@ -169,6 +176,7 @@ public sealed class ListReorder
         EndDrag();
         _pressedItem = null;
         _pressPointer = null;
+        _doubleClick = false;
         if (!e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed) return;
         if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { DataContext: { } item })
             return;
@@ -177,6 +185,7 @@ public sealed class ListReorder
         {
             _pressedItem = item;
             _pressPointer = e.Pointer;
+            _doubleClick = e.ClickCount >= 2;
             e.Handled = true;
         }
         if (!CanDrag) return;
@@ -216,12 +225,15 @@ public sealed class ListReorder
     {
         // A press that was not dragged opens the item, if released over it.
         var open = !_dragging && e.Pointer == _pressPointer ? _pressedItem : null;
+        var doubleClick = _doubleClick;
         _pressedItem = null;
         _pressPointer = null;
+        _doubleClick = false;
         if (open is not null && Model is { } model && ItemAt(e.GetPosition(_list)) == open)
         {
             e.Handled = true;
             model.OpenItem(open);
+            if (doubleClick && model is IDoubleClickList dbl) dbl.DoubleClickItem(open);
         }
 
         if (e.Pointer != _dragPointer) return;

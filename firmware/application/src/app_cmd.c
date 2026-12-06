@@ -1434,16 +1434,24 @@ static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
     bool sensing = get_device_mode() != DEVICE_MODE_READER;
     if (sensing) tag_emulation_sense_end();
-    // Changing the cards keeps the mode, so clients that only know the list don't reset it.
+    // Changing the cards keeps the mode and the slot card's frequency, so clients that only know the list don't reset them.
     lf_cycle_settings_t settings = lf_cycle_settings(buffer->buffer, buffer->length);
+    uint32_t primary_freq = lf_cycle_freq(buffer->buffer, buffer->length, 0);
     memset(buffer->buffer + size, 0, buffer->length - size);
-    // Only a real cycle (two cards or more) gets a record; a single card is just its own card.
+    // Only a real cycle (two cards or more), or a single card with a custom frequency, needs a metadata record.
     if (data[0]) {
+        bool has_custom = primary_freq != LF_FREQ_DEFAULT_HZ;
         buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
-        buffer->buffer[LF_CYCLE_VERSION] = 5;
+        buffer->buffer[LF_CYCLE_VERSION] = has_custom ? 6 : 5;
         buffer->buffer[LF_CYCLE_COUNT] = data[0] + 1;
         lf_cycle_store_settings(buffer->buffer, settings);
         memcpy(buffer->buffer + LF_CYCLE_EXTRAS, data + 1, length - 1);
+        if (has_custom) lf_cycle_store_freq(buffer->buffer, 0, primary_freq);
+    } else if (primary_freq != LF_FREQ_DEFAULT_HZ) {
+        buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
+        buffer->buffer[LF_CYCLE_VERSION] = 6;
+        buffer->buffer[LF_CYCLE_COUNT] = 1;
+        lf_cycle_store_freq(buffer->buffer, 0, primary_freq);
     }
     tag_emulation_load_by_buffer(type, false);
     if (sensing) tag_emulation_sense_run();
@@ -1453,7 +1461,7 @@ static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status
 // Writes a record's cycle in the wire payload format; returns its length.
 static uint16_t lf_cycle_payload(const uint8_t *record, uint16_t record_length, uint8_t *out) {
     out[0] = 0;
-    if (!lf_cycle_valid(record, record_length)) return 1;
+    if (!lf_cycle_has_list(record, record_length)) return 1;
     out[0] = record[LF_CYCLE_COUNT] - 1;
     memcpy(out + 1, record + LF_CYCLE_EXTRAS, out[0] * LF_CYCLE_ENTRY_SIZE);
     return 1 + out[0] * LF_CYCLE_ENTRY_SIZE;
@@ -1518,7 +1526,7 @@ static data_frame_tx_t *cmd_processor_lf_set_cycle_mode(uint16_t cmd, uint16_t s
     if (!get_active_lf_type(&type, &size) || length != 3) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     lf_cycle_settings_t settings = {data[0], data[1], data[2]};
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
-    if (!lf_cycle_settings_valid(settings) || !lf_cycle_valid(buffer->buffer, buffer->length))
+    if (!lf_cycle_settings_valid(settings) || !lf_cycle_has_list(buffer->buffer, buffer->length))
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     bool sensing = get_device_mode() != DEVICE_MODE_READER;
     if (sensing) tag_emulation_sense_end();
@@ -1572,6 +1580,107 @@ static data_frame_tx_t *cmd_processor_lf_get_all_cycle_modes(uint16_t cmd, uint1
             if (!fds_read_sync(map_info.id, map_info.key, &record_length, (uint8_t *)record_words)) record_length = 0;
         }
         lf_cycle_mode_payload(record, record_length, response + slot * 3);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
+}
+
+// Per-card LF carrier frequency in Hz (0 = default 125 kHz; allowed 100000..160000).
+// Payload: [count:1][freq_hz:be32 * count] where count is 1..slot_card_count.
+static data_frame_tx_t *cmd_processor_lf_set_freq(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    tag_specific_type_t type;
+    uint16_t size;
+    if (!get_active_lf_type(&type, &size) || length < 1) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
+    uint8_t current_count = lf_cycle_has_list(buffer->buffer, buffer->length) ? buffer->buffer[LF_CYCLE_COUNT] : 1;
+    uint8_t count = data[0];
+    if (count < 1 || count > current_count || length != 1 + count * LF_CYCLE_FREQ_SIZE) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint32_t freqs[LF_CYCLE_MAX];
+    for (uint8_t i = 0; i < current_count; i++) {
+        freqs[i] = lf_cycle_freq(buffer->buffer, buffer->length, i);
+    }
+    for (uint8_t i = 0; i < count; i++) {
+        uint32_t f = bytes_to_num(data + 1 + i * LF_CYCLE_FREQ_SIZE, LF_CYCLE_FREQ_SIZE);
+        if (!lf_freq_valid(f)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        freqs[i] = lf_freq_normalize(f);
+    }
+    bool any_custom = false;
+    for (uint8_t i = 0; i < current_count; i++) {
+        if (freqs[i] != LF_FREQ_DEFAULT_HZ) {
+            any_custom = true;
+            break;
+        }
+    }
+    bool sensing = get_device_mode() != DEVICE_MODE_READER;
+    if (sensing) tag_emulation_sense_end();
+    if (current_count == 1) {
+        memset(buffer->buffer + size, 0, buffer->length - size);
+        if (any_custom) {
+            buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
+            buffer->buffer[LF_CYCLE_VERSION] = 6;
+            buffer->buffer[LF_CYCLE_COUNT] = 1;
+            lf_cycle_store_freq(buffer->buffer, 0, freqs[0]);
+        }
+    } else {
+        lf_cycle_prepare_save(buffer->buffer, buffer->length);
+        buffer->buffer[LF_CYCLE_VERSION] = any_custom ? 6 : 5;
+        memset(buffer->buffer + LF_CYCLE_FREQS, 0, LF_CYCLE_MAX * LF_CYCLE_FREQ_SIZE);
+        if (any_custom) {
+            for (uint8_t i = 0; i < current_count; i++) {
+                lf_cycle_store_freq(buffer->buffer, i, freqs[i]);
+            }
+        }
+    }
+    tag_emulation_load_by_buffer(type, false);
+    if (sensing) tag_emulation_sense_run();
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_lf_get_freq(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    tag_specific_type_t type;
+    uint16_t size;
+    if (length || !get_active_lf_type(&type, &size)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
+    uint8_t count = lf_cycle_has_list(buffer->buffer, buffer->length) ? buffer->buffer[LF_CYCLE_COUNT] : 1;
+    uint8_t response[LF_CYCLE_MAX * LF_CYCLE_FREQ_SIZE];
+    for (uint8_t i = 0; i < count; i++) {
+        num_to_bytes(lf_cycle_freq(buffer->buffer, buffer->length, i), LF_CYCLE_FREQ_SIZE, response + i * LF_CYCLE_FREQ_SIZE);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, count * LF_CYCLE_FREQ_SIZE, response);
+}
+
+// Per-slot LF frequencies without switching the active slot.
+// Fixed 33 bytes per slot: [count:1][freq_hz:be32 * 8] (count=0 if slot has no emulated LF card).
+#define LF_ALL_FREQS_ENTRY_SIZE (1 + LF_CYCLE_MAX * LF_CYCLE_FREQ_SIZE)
+static data_frame_tx_t *cmd_processor_lf_get_all_freqs(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    static uint8_t response[TAG_MAX_SLOT_NUM * LF_ALL_FREQS_ENTRY_SIZE];
+    memset(response, 0, sizeof(response));
+    uint8_t active = tag_emulation_get_slot();
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+        tag_slot_specific_type_t tag_types;
+        tag_emulation_get_specific_types_by_slot(slot, &tag_types);
+        if (lf_tag_id_size(tag_types.tag_lf) == 0) continue;
+        uint32_t record_words[(LF_CYCLE_SIZE + 3) / 4] = {0};
+        const uint8_t *record = (const uint8_t *)record_words;
+        uint16_t record_length = 0;
+        if (slot == active) {
+            tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_types.tag_lf);
+            record = buffer->buffer;
+            record_length = buffer->length;
+        } else {
+            fds_slot_record_map_t map_info;
+            get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
+            record_length = sizeof(record_words);
+            if (!fds_read_sync(map_info.id, map_info.key, &record_length, (uint8_t *)record_words)) record_length = 0;
+        }
+        uint8_t *entry = response + slot * LF_ALL_FREQS_ENTRY_SIZE;
+        uint8_t count = lf_cycle_has_list(record, record_length) ? record[LF_CYCLE_COUNT] : 1;
+        entry[0] = count;
+        for (uint8_t i = 0; i < count; i++) {
+            num_to_bytes(lf_cycle_freq(record, record_length, i), LF_CYCLE_FREQ_SIZE, entry + 1 + i * LF_CYCLE_FREQ_SIZE);
+        }
     }
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
 }
@@ -3921,6 +4030,9 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_IDTECK_GET_EMU_ID,              NULL,                      cmd_processor_idteck_get_emu_id,             NULL                   },
     {    DATA_CMD_PYRAMID_SET_EMU_ID,             NULL,                      cmd_processor_pyramid_set_emu_id,            NULL                   },
     {    DATA_CMD_PYRAMID_GET_EMU_ID,             NULL,                      cmd_processor_pyramid_get_emu_id,            NULL                   },
+    {    DATA_CMD_LF_SET_FREQ,                    NULL,                      cmd_processor_lf_set_freq,                   NULL                   },
+    {    DATA_CMD_LF_GET_FREQ,                    NULL,                      cmd_processor_lf_get_freq,                   NULL                   },
+    {    DATA_CMD_LF_GET_ALL_FREQS,               NULL,                      cmd_processor_lf_get_all_freqs,              NULL                   },
 
     {    DATA_CMD_SEOS_READ_EMU_DATA,             NULL,                      cmd_processor_seos_read_emu_data,            NULL                   },
     {    DATA_CMD_SEOS_WRITE_EMU_DATA,            NULL,                      cmd_processor_seos_write_emu_data,           NULL                   },
@@ -4007,6 +4119,7 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
         case DATA_CMD_EM410X_SET_EMU_ID:
         case DATA_CMD_LF_SET_CYCLE:
         case DATA_CMD_LF_SET_CYCLE_MODE:
+        case DATA_CMD_LF_SET_FREQ:
         case DATA_CMD_HIDPROX_SET_EMU_ID:
         case DATA_CMD_VIKING_SET_EMU_ID:
         case DATA_CMD_PAC_SET_EMU_ID:

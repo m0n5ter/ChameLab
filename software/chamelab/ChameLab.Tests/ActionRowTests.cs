@@ -222,4 +222,34 @@ public class ActionRowTests
         Assert.Null(icon.RenderTransform);
         Assert.Equal(default, icon.Margin);
     }
+
+    [Fact]
+    public void PushRightSplitsLeadingButtonLeftAndOthersRightAndCollapsesAllWhenNarrow()
+    {
+        var add = new ActionButton();
+        var edit = new ActionButton();
+        var del = new ActionButton();
+        ActionRow.SetPriority(add, 6);
+        ActionRow.SetPriority(edit, 4);
+        ActionRow.SetPriority(del, 0);
+        ActionRow.SetPushRight(edit, true);
+        ActionRow.SetPushRight(del, true);
+
+        var row = new ActionRow { Spacing = 8, RightAlignButtons = true, Children = { add, edit, del } };
+
+        // Plenty of width: add stays at X = 0, edit and del align to the right edge of 400.
+        row.Measure(new Size(400, 100));
+        row.Arrange(new Rect(0, 0, 400, 40));
+        Assert.Equal(0, add.Bounds.X, 6);
+        Assert.Equal(400 - 100, del.Bounds.X, 6);
+        Assert.Equal(400 - 100 - 8 - 100, edit.Bounds.X, 6);
+        Assert.All(row.Children, c => Assert.DoesNotContain(ActionRow.IconicClass, c.Classes));
+
+        // Narrow width: add collapses to iconic alongside the rest and never exceeds 150.
+        row.Measure(new Size(150, 100));
+        row.Arrange(new Rect(0, 0, 150, 40));
+        Assert.All(row.Children, c => Assert.Contains(ActionRow.IconicClass, c.Classes));
+        Assert.Equal(150 - 40, del.Bounds.X, 6);
+        Assert.True(del.Bounds.Right <= 150.001);
+    }
 }

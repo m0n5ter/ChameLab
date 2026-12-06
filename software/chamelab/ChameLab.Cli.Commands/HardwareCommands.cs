@@ -88,6 +88,21 @@ public sealed partial class CliSession
             var s = (await Client.GetAllSlotsAsync(ct)).Single(s => s.Index == slot);
             Print((sense == TagSenseType.Hf ? s.HfColor : s.LfColor) ?? "default");
         });
+        Add("hw slot lffreq", async (a, ct) => await InSlot(a, ct, async () =>
+        {
+            var index = a.Int("index", 0);
+            if (a.Flag("default") || a.Has("freq"))
+            {
+                var targetHz = a.Flag("default") ? LfFrequencies.DefaultHz : ParseLfFreqHz(a.Text("freq"));
+                var current = await Client.GetLfFrequenciesAsync(ct);
+                if (index >= current.Length) throw new ArgumentException($"LF card index {index} out of range (slot has {current.Length}).");
+                current[index] = targetHz;
+                await Client.SetLfFrequenciesAsync(current, ct);
+            }
+            var freqs = await Client.GetLfFrequenciesAsync(ct);
+            for (var i = 0; i < freqs.Length; i++)
+                Print($"Card {i}: {LfFrequencies.FormatKHz(freqs[i])} ({freqs[i]} Hz)");
+        }));
         Add("hw slot openall", async (_, ct) =>
         {
             for (var slot = 1; slot <= 8; slot++)
@@ -135,6 +150,17 @@ public sealed partial class CliSession
                 Print($"{b}: {await Client.GetButtonConfigAsync(b, a.Flag("long"), ct)}");
             }
         });
+    }
+
+    private static int ParseLfFreqHz(string raw)
+    {
+        var text = raw.Trim().Replace(',', '.');
+        if (!decimal.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var val))
+            throw new ArgumentException($"Invalid LF frequency '{raw}'.");
+        var hz = val <= 1000m ? (int)Math.Round(val * 1000m) : (int)Math.Round(val);
+        if (!LfFrequencies.IsValid(hz))
+            throw new ArgumentException($"LF frequency must be between {LfFrequencies.MinHz / 1000} and {LfFrequencies.MaxHz / 1000} kHz.");
+        return hz;
     }
 
     private async Task InSlot(CliArguments a, CancellationToken ct, Func<Task> work)

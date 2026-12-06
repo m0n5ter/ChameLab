@@ -5044,4 +5044,19 @@ B - importado</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>Cópia</value>
   </data>
+  <data name="Cards_Frequency" xml:space="preserve">
+    <value>Frequência portadora</value>
+  </data>
+  <data name="Cards_FrequencyCustom" xml:space="preserve">
+    <value>Personalizada...</value>
+  </data>
+  <data name="Cards_FrequencyKHz" xml:space="preserve">
+    <value>Frequência (kHz)</value>
+  </data>
+  <data name="Cards_FrequencyHint" xml:space="preserve">
+    <value>O padrão é 125 kHz. Altere apenas para leitores com outra portadora (ex.: 134,2 ou 134,83 kHz).</value>
+  </data>
+  <data name="Slots_ChooseSavedCard" xml:space="preserve">
+    <value>Escolher cartão salvo</value>
+  </data>
 </root>

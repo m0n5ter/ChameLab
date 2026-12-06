@@ -182,6 +182,63 @@ public class LfCardCycleProtocolTests
     public void DecodeAllRejectsBadLength() =>
         Assert.Throws<ArgumentException>(() => LfCardCycle.DecodeAll(new byte[LfCardCycle.AllCyclesEntrySize + 1]));
 
+    [Fact]
+    public async Task WritesAndReadsPerCardFrequenciesWhereSupported()
+    {
+        var transport = new CycleTransport { SupportsModes = true, SupportsFrequencies = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        var cycle = new LfCardCycle([
+            new LfCycleCard(TagSpecificType.Em410x, Convert.FromHexString("0001020304"), 134_200),
+            new LfCycleCard(TagSpecificType.HidProx, new byte[13], 128_000),
+        ])
+        {
+            PrimaryFrequencyHz = 134_830,
+            Mode = LfCycleMode.WhilePresent,
+            Bursts = 2,
+        };
+
+        await client.SetLfCycleAsync(cycle);
+        var loaded = await client.GetLfCycleAsync();
+        Assert.True(cycle.SameAs(loaded));
+        Assert.Equal(134_830, loaded.EffectivePrimaryFrequencyHz);
+        Assert.Equal([134_830, 134_200, 128_000], loaded.AllFrequenciesHz);
+    }
+
+    [Fact]
+    public async Task SetAndGetLfFrequenciesRoundTripsAndReadLfCyclesReadsSlotFrequency()
+    {
+        var allCycles = new byte[8 * LfCardCycle.AllCyclesEntrySize];
+        allCycles[0] = (byte)((ushort)TagSpecificType.Em410x >> 8);
+        allCycles[1] = (byte)TagSpecificType.Em410x;
+        var transport = new CycleTransport
+        {
+            SupportsFrequencies = true,
+            AllCycles = allCycles,
+        };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        await client.SetLfFrequenciesAsync([134_830]);
+        Assert.Equal(new[] { 134_830 }, await client.GetLfFrequenciesAsync());
+
+        var allFreqs = await client.GetAllLfFrequenciesAsync();
+        Assert.Equal(134_830, allFreqs[0]![0]);
+
+        var slots = Enumerable.Range(1, 8).Select(i => new SlotInfo
+        {
+            Index = i,
+            LfType = i == 1 ? TagSpecificType.Em410x : TagSpecificType.Undefined,
+            LfEnabled = i == 1,
+        }).ToList();
+        await client.ReadLfCyclesAsync(slots);
+        Assert.Equal(134_830, slots[0].LfFrequencyHz);
+        Assert.Equal(134_830, slots[0].LfCycle!.EffectivePrimaryFrequencyHz);
+    }
+
     private sealed class CycleTransport : ITransport
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();
@@ -190,8 +247,10 @@ public class LfCardCycleProtocolTests
         public byte[] Cycle { get; private set; } = [0];
         public byte[]? AllCycles { get; init; }
         public bool SupportsModes { get; init; }
+        public bool SupportsFrequencies { get; init; }
         public byte[]? AllModes { get; init; }
         public byte[] Mode { get; private set; } = [0, 1, 0];
+        public int[] Frequencies { get; private set; } = [LfFrequencies.DefaultHz];
         private byte _active;
         public TransportKind Kind => TransportKind.Tcp;
         public string DisplayName => "Cycle test device";
@@ -202,15 +261,34 @@ public class LfCardCycleProtocolTests
             foreach (var request in _parser.Push(data))
             {
                 Requests.Add(request);
-                if (request.Command == Command.Em410xSetEmuId) { Cycle = [0]; Mode = [0, 1, 0]; }
+                if (request.Command == Command.Em410xSetEmuId)
+                {
+                    Cycle = [0];
+                    Mode = [0, 1, 0];
+                    Frequencies = [LfFrequencies.DefaultHz];
+                }
                 if (request.Command == Command.LfSetCycleMode) Mode = request.Data.ToArray();
-                if (request.Command == Command.LfSetCycle) Cycle = request.Data.ToArray();
+                if (request.Command == Command.LfSetCycle)
+                {
+                    Cycle = request.Data.ToArray();
+                    var count = 1 + (Cycle.Length > 0 ? Cycle[0] : 0);
+                    var next = new int[count];
+                    Array.Fill(next, LfFrequencies.DefaultHz);
+                    if (Frequencies.Length > 0) next[0] = Frequencies[0];
+                    Frequencies = next;
+                }
+                if (request.Command == Command.LfSetFrequency && request.Data.Length >= 1)
+                {
+                    Frequencies = LfCardCycle.DecodeFrequencies(request.Data.AsSpan(1));
+                }
                 if (request.Command == Command.SetActiveSlot) _active = request.Data[0];
                 byte[] payload = request.Command switch
                 {
                     Command.LfGetCycle => Cycle,
                     Command.GetActiveSlot => [_active],
                     Command.LfGetCycleMode => Mode,
+                    Command.LfGetFrequency => LfCardCycle.EncodeFrequencies(Frequencies).AsSpan(1).ToArray(),
+                    Command.LfGetAllFrequencies => AllFrequenciesResponse(),
                     Command.LfGetAllCycles when AllCycles is not null => AllCycles,
                     Command.LfGetAllCycleModes when AllModes is not null => AllModes,
                     Command.GetDeviceCapabilities => Capabilities(),
@@ -221,11 +299,18 @@ public class LfCardCycleProtocolTests
             }
             return Task.CompletedTask;
         }
+        private byte[] AllFrequenciesResponse()
+        {
+            var data = new byte[8 * LfCardCycle.AllFrequenciesEntrySize];
+            LfCardCycle.EncodeFrequencies(Frequencies).CopyTo(data, _active * LfCardCycle.AllFrequenciesEntrySize);
+            return data;
+        }
         private byte[] Capabilities()
         {
             List<byte> list = [0x17, 0x13, 0x17, 0x14];
             if (AllCycles is not null) list.AddRange([0x17, 0x15]);
             if (SupportsModes) list.AddRange([0x17, 0x16, 0x17, 0x17, 0x17, 0x18]);
+            if (SupportsFrequencies) list.AddRange([0x17, 0x0E, 0x17, 0x0F, 0x17, 0x10]);
             return list.ToArray();
         }
         public async Task<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)

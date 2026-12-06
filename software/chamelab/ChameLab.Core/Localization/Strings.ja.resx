@@ -5044,4 +5044,19 @@ B - インポート</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>コピー</value>
   </data>
+  <data name="Cards_Frequency" xml:space="preserve">
+    <value>搬送波周波数</value>
+  </data>
+  <data name="Cards_FrequencyCustom" xml:space="preserve">
+    <value>カスタム...</value>
+  </data>
+  <data name="Cards_FrequencyKHz" xml:space="preserve">
+    <value>周波数 (kHz)</value>
+  </data>
+  <data name="Cards_FrequencyHint" xml:space="preserve">
+    <value>既定値は 125 kHz です。別の周波数 (例: 134.2 や 134.83 kHz) を使うリーダーの場合のみ変更してください。</value>
+  </data>
+  <data name="Slots_ChooseSavedCard" xml:space="preserve">
+    <value>保存済みカードを選択</value>
+  </data>
 </root>

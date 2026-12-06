@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
@@ -13,10 +14,22 @@ public partial class SlotsView : UserControl
 {
     private readonly ConditionalWeakTable<ListBox, ListReorder> _lfReorders = new();
 
-    private void OnLfCardListLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void OnSlotCardListLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is ListBox list && list.FindAncestorOfType<ScrollViewer>() is { } scroll)
+        if (sender is ListBox { DataContext: IReorderableList } list && list.FindAncestorOfType<ScrollViewer>() is { } scroll)
             _lfReorders.GetValue(list, key => new ListReorder(key, scroll));
+    }
+
+    private void OnSlotCardDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not ListBox list) return;
+        if (list.DataContext is IDoubleClickList && e.Pointer.Type != PointerType.Touch) return;
+        if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext
+            is SlotCardViewModel { HasReadCard: true } card && card.OpenCommand.CanExecute(null))
+        {
+            card.OpenCommand.Execute(null);
+            e.Handled = true;
+        }
     }
     public SlotsView()
     {

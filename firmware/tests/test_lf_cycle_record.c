@@ -128,7 +128,7 @@ static void test_invalid_records_are_rejected(void) {
     uint8_t record[LF_CYCLE_SIZE];
     for (uint8_t version = 4; version <= 5; version++) {
         make_record(record, version, 8);
-        for (uint16_t length = 0; length < LF_CYCLE_SIZE; length++)
+        for (uint16_t length = 0; length < LF_CYCLE_SIZE_V5; length++)
             assert_rejected_without_changes(record, length);
         record[16] = 0;
         assert_rejected_without_changes(record, sizeof(record));
@@ -148,11 +148,48 @@ static void test_invalid_records_are_rejected(void) {
     }
     make_record(record, 5, 2);
     for (unsigned version = 0; version <= 255; version++) {
-        if (version == 4 || version == 5) continue;
+        if (version == 4 || version == 5 || version == 6) continue;
         record[17] = (uint8_t)version;
         assert_rejected_without_changes(record, sizeof(record));
     }
     assert(!lf_cycle_valid(NULL, 0));
+}
+
+static void test_v6_frequencies(void) {
+    uint8_t record[LF_CYCLE_SIZE];
+    make_record(record, 6, 1);
+    assert(lf_cycle_valid(record, sizeof(record)));
+    assert(!lf_cycle_has_list(record, sizeof(record)));
+    assert(lf_cycle_freq(record, sizeof(record), 0) == LF_FREQ_DEFAULT_HZ);
+    assert(!lf_cycle_has_custom_freqs(record, sizeof(record)));
+
+    lf_cycle_store_freq(record, 0, 134830);
+    assert(lf_cycle_valid(record, sizeof(record)));
+    assert(lf_cycle_has_custom_freqs(record, sizeof(record)));
+    assert(lf_cycle_freq(record, sizeof(record), 0) == 134830);
+    assert(lf_cycle_freq(record, sizeof(record), 1) == LF_FREQ_DEFAULT_HZ);
+
+    // Out-of-range frequency in v6 fails validation; length < LF_CYCLE_SIZE fails v6.
+    assert(!lf_cycle_valid(record, LF_CYCLE_SIZE_V5));
+    lf_cycle_store_freq(record, 0, 50000);
+    assert(!lf_cycle_valid(record, sizeof(record)));
+
+    // Multi-card v6 cycle keeps per-card frequencies and settings.
+    make_record(record, 6, 3);
+    record[LF_CYCLE_MODE] = LF_CYCLE_MODE_WHILE_PRESENT;
+    record[LF_CYCLE_BURSTS] = 2;
+    record[LF_CYCLE_SILENCE] = 5;
+    lf_cycle_store_freq(record, 0, 125000);
+    lf_cycle_store_freq(record, 1, 134200);
+    lf_cycle_store_freq(record, 2, 128000);
+    assert(lf_cycle_valid(record, sizeof(record)));
+    assert(lf_cycle_has_list(record, sizeof(record)));
+    assert(lf_cycle_has_custom_freqs(record, sizeof(record)));
+    assert(lf_cycle_freq(record, sizeof(record), 0) == 125000);
+    assert(lf_cycle_freq(record, sizeof(record), 1) == 134200);
+    assert(lf_cycle_freq(record, sizeof(record), 2) == 128000);
+    lf_cycle_settings_t s = lf_cycle_settings(record, sizeof(record));
+    assert(s.mode == LF_CYCLE_MODE_WHILE_PRESENT && s.bursts == 2 && s.silence == 5);
 }
 
 int main(void) {
@@ -161,6 +198,7 @@ int main(void) {
     test_out_of_range_v4_timings_fall_back();
     test_v5_settings();
     test_invalid_records_are_rejected();
-    puts("LF cycle records: migration, save/reload, settings, current records and invalid data passed");
+    test_v6_frequencies();
+    puts("LF cycle records: migration, save/reload, settings, frequencies, current records and invalid data passed");
     return 0;
 }

@@ -34,6 +34,10 @@ public class ActionRow : Panel
     public static readonly AttachedProperty<int> PriorityProperty =
         AvaloniaProperty.RegisterAttached<ActionRow, Control, int>("Priority");
 
+    /// <summary>Marks buttons pushed to the right edge when <see cref="RightAlignButtons"/> is set, leaving preceding buttons on the left.</summary>
+    public static readonly AttachedProperty<bool> PushRightProperty =
+        AvaloniaProperty.RegisterAttached<ActionRow, Control, bool>("PushRight");
+
     public const string IconicClass = "iconic";
 
     /// <summary>The least a squeezed row leaves between buttons and on either side of an icon.</summary>
@@ -46,6 +50,7 @@ public class ActionRow : Panel
         AffectsMeasure<ActionRow>(SpacingProperty, WrapProperty, KeepPrimaryLabelProperty);
         AffectsArrange<ActionRow>(RightAlignButtonsProperty);
         PriorityProperty.Changed.AddClassHandler<Control>((c, _) => (c.GetVisualParent() as ActionRow)?.InvalidateMeasure());
+        PushRightProperty.Changed.AddClassHandler<Control>((c, _) => (c.GetVisualParent() as ActionRow)?.InvalidateArrange());
     }
 
     public double Spacing
@@ -66,6 +71,8 @@ public class ActionRow : Panel
 
     public static int GetPriority(Control control) => control.GetValue(PriorityProperty);
     public static void SetPriority(Control control, int value) => control.SetValue(PriorityProperty, value);
+    public static bool GetPushRight(Control control) => control.GetValue(PushRightProperty);
+    public static void SetPushRight(Control control, bool value) => control.SetValue(PushRightProperty, value);
 
     /// <summary>The row's width with every label hidden, as of the last measure.</summary>
     public double IconicWidth { get; private set; }
@@ -330,10 +337,11 @@ public class ActionRow : Panel
         var spare = RightAlignButtons
             ? Math.Max(0, finalSize.Width - visible.Sum(c => c.DesiredSize.Width) - Math.Max(0, visible.Count - 1) * _gap)
             : 0;
+        var hasExplicitPush = visible.Any(GetPushRight);
         var x = 0.0;
         foreach (var child in visible)
         {
-            if (child is Button)
+            if (hasExplicitPush ? GetPushRight(child) : child is Button)
             {
                 x += spare;
                 spare = 0;

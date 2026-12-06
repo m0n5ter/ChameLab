@@ -18,7 +18,7 @@ public class CommandTests
     {
         using var output = new StringWriter(); using var error = new StringWriter();
         await using var cli = new CliSession(output, error);
-        Assert.Equal(123, CommandCatalog.Commands.Count);
+        Assert.Equal(124, CommandCatalog.Commands.Count);
         Assert.Equal(CommandCatalog.Commands.Select(c => c.Name).Order(), cli.ImplementedCommands.Order());
         foreach (var command in CommandCatalog.Commands)
         {
@@ -398,6 +398,33 @@ public class CommandTests
         Assert.Contains("READ block 1", text);
         Assert.Contains("12222222222000000000000000000000", text);
         Assert.Contains("FFFFFFFFFFFF (mfkey64)", text);
+    }
+
+    [Fact]
+    public async Task SlotLfFreqCommandParsesKHzAndHzAndRestoresSlot()
+    {
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, TextWriter.Null);
+        var freqs = new[] { 125_000, 134_200 };
+        var device = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.GetActiveSlot) return ScriptedTransport.Reply(r, [0]);
+            if (r.Command == Command.LfGetFrequency)
+                return ScriptedTransport.Reply(r, LfCardCycle.EncodeFrequencies(freqs).AsSpan(1).ToArray());
+            if (r.Command == Command.LfSetFrequency)
+            {
+                freqs = LfCardCycle.DecodeFrequencies(r.Data.AsSpan(1));
+                return ScriptedTransport.Reply(r);
+            }
+            return ScriptedTransport.Reply(r);
+        });
+        await cli.AttachAsync(device);
+        Assert.Equal(0, await cli.ExecuteAsync("hw slot lffreq -s 2 --freq 134.83"));
+        Assert.Equal([134_830, 134_200], freqs);
+        Assert.Contains("134.83 kHz", output.ToString());
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw slot lffreq -s 2 -i 1 --default"));
+        Assert.Equal([134_830, 125_000], freqs);
     }
 
 }

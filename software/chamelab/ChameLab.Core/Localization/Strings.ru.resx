@@ -5058,4 +5058,19 @@ B - импортируемый объект</value>
   <data name="Slots_Copy" xml:space="preserve">
     <value>Копия</value>
   </data>
+  <data name="Cards_Frequency" xml:space="preserve">
+    <value>Частота несущей</value>
+  </data>
+  <data name="Cards_FrequencyCustom" xml:space="preserve">
+    <value>Другая...</value>
+  </data>
+  <data name="Cards_FrequencyKHz" xml:space="preserve">
+    <value>Частота (кГц)</value>
+  </data>
+  <data name="Cards_FrequencyHint" xml:space="preserve">
+    <value>По умолчанию 125 кГц. Меняйте только для считывателей на другой частоте (например, 134,2 или 134,83 кГц).</value>
+  </data>
+  <data name="Slots_ChooseSavedCard" xml:space="preserve">
+    <value>Выбрать сохраненную карту</value>
+  </data>
 </root>

@@ -68,6 +68,7 @@ public sealed class SlotInfo
     public string? LfColor { get; set; }
     /// <summary>The LF cards the LF card cycles through after its own (filled by ReadLfCyclesAsync).</summary>
     public LfCardCycle? LfCycle { get; set; }
+    public int LfFrequencyHz { get; set; } = LfFrequencies.DefaultHz;
     public LfCycleCard[] LfCycleCards => LfCycle?.Extras ?? [];
     public bool IsActive { get; set; }
 }

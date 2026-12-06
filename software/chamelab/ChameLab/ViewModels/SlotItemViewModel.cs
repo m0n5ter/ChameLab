@@ -73,7 +73,11 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
 
     /// <summary>Type of each card, under its name in the slot tile; a dash (hidden) when the frequency is empty.</summary>
     public string HfTypeLabel => HasHf ? _info.HfType.DisplayName() : "-";
-    public string LfTypeLabel => HasLf ? _info.LfType.DisplayName() : "-";
+    public string LfTypeLabel => HasLf
+        ? (_info.LfFrequencyHz != LfFrequencies.DefaultHz
+            ? $"{_info.LfType.DisplayName()} · {LfFrequencies.FormatKHz(_info.LfFrequencyHz)}"
+            : _info.LfType.DisplayName())
+        : "-";
 
     public string Summary => IsEmpty
         ? Strings.Slots_EmptySlot

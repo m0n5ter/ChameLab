@@ -140,17 +140,53 @@ static tag_specific_type_t lf_cycle_entry_type(const uint8_t *data, uint8_t inde
 }
 
 /**
- * @brief Makes card `index` of the cycle the one to send: builds its waveform and sets its PWM base clock.
+ * @brief Scales a freshly modulated nominal-125kHz PWM waveform in-place to the
+ * 16 MHz PWM base clock and `freq_hz` carrier frequency using a phase-error
+ * accumulator so bit-boundary drift stays under 1 tick across the entire frame.
+ */
+static void lf_pwm_scale_sequence(tag_specific_type_t type, const nrf_pwm_sequence_t *seq, uint32_t freq_hz) {
+    if (seq == NULL || seq->values.p_wave_form == NULL || seq->length < 4) return;
+    freq_hz = lf_freq_normalize(freq_hz);
+    uint64_t num_per_tick = IS_PSK1_TYPE(type) ? 2000000ULL : 16000000ULL;
+    nrf_pwm_values_wave_form_t *vals = (nrf_pwm_values_wave_form_t *)seq->values.p_wave_form;
+    size_t count = seq->length / 4;
+    uint64_t acc = freq_hz / 2;
+    for (size_t i = 0; i < count; i++) {
+        uint16_t old_top = vals[i].counter_top;
+        if (old_top == 0) continue;
+        uint16_t ch0 = vals[i].channel_0;
+        uint16_t pol = ch0 & (1U << 15);
+        uint16_t cmp = ch0 & 0x7FFFU;
+
+        uint64_t total = acc + (uint64_t)old_top * num_per_tick;
+        uint16_t new_top = (uint16_t)(total / freq_hz);
+        acc = total % freq_hz;
+
+        uint16_t new_cmp;
+        if (cmp == 0) {
+            new_cmp = 0;
+        } else if (cmp > old_top) {
+            new_cmp = new_top + 1;
+        } else {
+            new_cmp = (uint16_t)(((uint32_t)cmp * new_top + old_top / 2) / old_top);
+        }
+        vals[i].counter_top = new_top;
+        vals[i].channel_0 = pol | new_cmp;
+    }
+}
+
+/**
+ * @brief Makes card `index` of the cycle the one to send: builds its waveform and scales it to its frequency.
  * Waveforms are built in their protocol's buffer, shared by the cards of that protocol, so call
  * only while PWM is stopped (EasyDMA no longer reads the previous card's waveform).
  */
 static void cycle_select(uint8_t index) {
     tag_specific_type_t type = index == 0 ? m_tag_type : lf_cycle_entry_type(m_cycle_record, index);
     const uint8_t *data = index == 0 ? m_cycle_record : m_cycle_record + LF_CYCLE_EXTRAS + (index - 1) * LF_CYCLE_ENTRY_SIZE + 2;
+    uint32_t freq_hz = lf_cycle_freq(m_cycle_record, LF_CYCLE_SIZE, index);
     m_cycle_index = index;
     m_pwm_seq = lf_protocol(type)->proto->modulator(NULL, (uint8_t *)data);
-    // PSK1 cards need the 1 MHz base clock, the others 125 kHz (see pwm_init).
-    m_broadcast.p_registers->PRESCALER = IS_PSK1_TYPE(type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
+    lf_pwm_scale_sequence(type, m_pwm_seq, freq_hz);
 }
 
 static void cycle_gap_stop(void) {
@@ -333,13 +369,10 @@ static void pwm_init(void) {
         cfg.output_pins[i] = NRFX_PWM_PIN_NOT_USED;
     }
     cfg.irq_priority = APP_IRQ_PRIORITY_LOW;
-    // Base clock depends on the currently-loaded tag type. Legacy ASK/FSK
-    // protocols (EM410x, HID, ioProx, Viking, PAC) use 125kHz base so that
-    // their hardcoded counter_top values (8-64 range) produce the correct
-    // absolute timing. PSK1 protocols need finer resolution for the 16us
-    // subcarrier period, so pwm_init uses 1MHz base with counter_top=16.
-    // See tag_base_type.h IS_PSK1_TYPE for the list of qualifying types.
-    cfg.base_clock = IS_PSK1_TYPE(m_tag_type) ? NRF_PWM_CLK_1MHz : NRF_PWM_CLK_125kHz;
+    // All LF protocols scale onto the 16 MHz PWM base clock so any carrier
+    // frequency (default 125 kHz or custom per-card frequencies) works uniformly
+    // without changing PRESCALER between cards in a mixed cycle.
+    cfg.base_clock = NRF_PWM_CLK_16MHz;
     cfg.count_mode = NRF_PWM_MODE_UP;
     cfg.load_mode = NRF_PWM_LOAD_WAVE_FORM;
     cfg.step_mode = NRF_PWM_STEP_AUTO;
@@ -440,7 +473,8 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
     }
     m_tag_type = type;
     m_pwm_seq = p->proto->modulator(NULL, buffer->buffer);
-    if (lf_cycle_valid(buffer->buffer, buffer->length)) {
+    lf_pwm_scale_sequence(type, m_pwm_seq, lf_cycle_freq(buffer->buffer, buffer->length, 0));
+    if (lf_cycle_has_list(buffer->buffer, buffer->length)) {
         // The other cards are modulated when their turn comes (cycle_select): a waveform can
         // take kilobytes, too much to keep one per card.
         m_cycle_record = buffer->buffer;
@@ -450,6 +484,10 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
         m_cycle_bursts = settings.bursts;
         m_cycle_gap_steps = settings.silence;
         NRF_LOG_INFO("load lf data of type %d with %d cards finish.", type, m_cycle_count);
+        return lf_cycle_has_custom_freqs(buffer->buffer, buffer->length) ? LF_CYCLE_SIZE : LF_CYCLE_SIZE_V5;
+    }
+    if (lf_cycle_valid(buffer->buffer, buffer->length) && lf_cycle_has_custom_freqs(buffer->buffer, buffer->length)) {
+        NRF_LOG_INFO("load lf data of type %d at %lu Hz finish.", type, (unsigned long)lf_cycle_freq(buffer->buffer, buffer->length, 0));
         return LF_CYCLE_SIZE;
     }
     NRF_LOG_INFO("load lf data of type %d finish.", type);
@@ -464,7 +502,15 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
 int lf_tag_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
     // Make sure to load this tag before allowing saving
     if (m_tag_type != type) return 0;
-    if (lf_cycle_prepare_save(buffer->buffer, buffer->length)) return LF_CYCLE_SIZE;
+    if (lf_cycle_prepare_save(buffer->buffer, buffer->length)) {
+        if (buffer->buffer[LF_CYCLE_VERSION] == 6) {
+            if (buffer->buffer[LF_CYCLE_COUNT] == 1 && !lf_cycle_has_custom_freqs(buffer->buffer, buffer->length)) {
+                return lf_tag_id_size(type);
+            }
+            return LF_CYCLE_SIZE;
+        }
+        return LF_CYCLE_SIZE_V5;
+    }
     return lf_tag_id_size(type);
 }
 

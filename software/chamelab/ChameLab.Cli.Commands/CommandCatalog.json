@@ -703,6 +703,102 @@
     "scopedSlot": false
   },
   {
+    "name": "hw slot lffreq",
+    "description": "Get or set the LF carrier frequency (kHz or Hz) of a slot's LF cards",
+    "options": [
+      {
+        "names": [
+          "-s",
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "help": "Slot Index: [1, 2, 3, 4, 5, 6, 7, 8] Default: active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "-f",
+          "--freq"
+        ],
+        "dest": "freq",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Carrier frequency in kHz (100-160, e.g. 134.83) or Hz (100000-160000)",
+        "const": null
+      },
+      {
+        "names": [
+          "-i",
+          "--index"
+        ],
+        "dest": "index",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": 0,
+        "choices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "help": "0-based LF card index in slot cycle (default 0)",
+        "const": null
+      },
+      {
+        "names": [
+          "-d",
+          "--default"
+        ],
+        "dest": "default",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Reset to default 125 kHz",
+        "const": true
+      }
+    ],
+    "groups": [
+      {
+        "required": false,
+        "members": [
+          1,
+          3
+        ]
+      }
+    ],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw slot store",
     "description": "Store slots config & data to device flash",
     "options": [],

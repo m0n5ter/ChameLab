@@ -229,6 +229,9 @@
 // ChameLab-specific, numbered away from upstream's commands
 #define DATA_CMD_PYRAMID_SET_EMU_ID             (5900)
 #define DATA_CMD_PYRAMID_GET_EMU_ID             (5901)
+#define DATA_CMD_LF_SET_FREQ                    (5902)
+#define DATA_CMD_LF_GET_FREQ                    (5903)
+#define DATA_CMD_LF_GET_ALL_FREQS               (5904)
 
 #define DATA_CMD_EM4X05_SCAN                    (3030)
 #define DATA_CMD_LF_EDGE_CAPTURE                (3033)
