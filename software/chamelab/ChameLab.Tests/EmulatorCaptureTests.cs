@@ -182,6 +182,51 @@ public class EmulatorCaptureTests
         Assert.Equal(3, engine.Requests.Count);
     }
 
+    [Fact]
+    public async Task NewNonceSkipsPairsAttemptedByEarlierSnapshots()
+    {
+        DetectionLog Log(byte nonce) => new(3, MfKeyType.A, false,
+            [1, 2, 3, 4], [nonce, 2, 3, 4], [5, 6, 7, nonce], [8, 9, 10, nonce]);
+        var transport = new CaptureTransport { Logs = [Log(1), Log(2)], Count = 2 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var engine = new RecordingEngine();
+        var capture = new EmulatorCaptureViewModel(() => new ChameleonClient(connection), 1, true,
+            new DictionaryLibrary(new MemoryKeyValueStore()), engine);
+        await capture.RefreshAsync();
+        await WaitForAsync(() => capture.HasKeys && !capture.IsRecovering);
+        Assert.Single(engine.Requests);
+
+        transport.Logs = [.. transport.Logs, Log(3)];
+        transport.Count = 3;
+        await capture.RefreshAsync();
+        await WaitForAsync(() => !capture.IsRecovering);
+
+        Assert.Equal(2, engine.Requests.Count);
+        Assert.Equal(new[] { "01020304", "03020304" },
+            engine.Requests[1].Logs.Select(l => l.NtHex));
+    }
+
+    [Fact]
+    public async Task RecoveredKeyAppearsWhileRemainingPairsAreStillRunning()
+    {
+        DetectionLog Log(byte nonce) => new(3, MfKeyType.A, false,
+            [1, 2, 3, 4], [nonce, 2, 3, 4], [5, 6, 7, nonce], [8, 9, 10, nonce]);
+        var transport = new CaptureTransport { Logs = [Log(1), Log(2), Log(3), Log(4)], Count = 4 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var engine = new FirstPairThenDelayEngine();
+        var capture = new EmulatorCaptureViewModel(() => new ChameleonClient(connection), 1, true,
+            new DictionaryLibrary(new MemoryKeyValueStore()), engine);
+        await capture.RefreshAsync();
+        await WaitForKeysAsync(capture);
+
+        Assert.True(capture.IsRecovering);
+        Assert.Equal("AABBCCDDEEFF\n", capture.KeysText);
+        engine.Pending.SetResult([]);
+        await WaitForAsync(() => !capture.IsRecovering);
+    }
+
     private static Task WaitForKeysAsync(EmulatorCaptureViewModel capture) => WaitForAsync(() => capture.HasKeys);
 
     private static async Task WaitForAsync(Func<bool> condition)
@@ -557,7 +602,7 @@ public class EmulatorCaptureTests
     }
 
     [Fact]
-    public async Task NewNonceRestartsOnlyItsCardAndSectorAndKeepsOtherKeysVisible()
+    public async Task NewNonceQueuesLatestSnapshotWithoutCancellingOrHidingOtherKeys()
     {
         DetectionLog Log(byte uid, int block, byte nonce) => new(block, MfKeyType.A, false,
             [uid, 2, 3, 4], [nonce, 2, 3, 4], [5, 6, 7, nonce], [8, 9, 10, nonce]);
@@ -584,13 +629,15 @@ public class EmulatorCaptureTests
         Assert.Equal("AABBCCDDEE04", capture.KeyRows[0].Key);
         Assert.False(capture.KeyRows[1].IsRecovering);
         Assert.Equal(otherKey, capture.KeyRows[1].Key);
-        var obsolete = Assert.Single(engine.Pending);
+        var delayed = Assert.Single(engine.Pending);
 
         engine.DelayBlock = null;
         transport.Logs = [.. transport.Logs, Log(1, 4, 4)];
         transport.Count = 6;
         await capture.RefreshAsync();
-        await WaitForAsync(() => obsolete.Task.IsCanceled);
+        Assert.Single(engine.Pending);
+        Assert.False(delayed.Task.IsCompleted);
+        delayed.SetResult([0xAABBCCDDEE04]);
         await WaitForAsync(() => capture.KeyRows.All(r => !r.IsRecovering));
         Assert.Equal(otherKey, capture.KeyRows[1].Key);
         Assert.False(capture.KeyRows[1].IsRecovering);
@@ -655,6 +702,21 @@ public class EmulatorCaptureTests
         {
             RequestCount++;
             return _inner.RecoverAsync(request, ct);
+        }
+    }
+
+    private sealed class FirstPairThenDelayEngine : IKeyRecoveryEngine
+    {
+        private int _requests;
+        public TaskCompletionSource<IReadOnlyList<ulong>> Pending { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _requests) == 1)
+                return Task.FromResult<IReadOnlyList<ulong>>([0xAABBCCDDEEFF]);
+            ct.Register(() => Pending.TrySetCanceled(ct));
+            return Pending.Task;
         }
     }
 

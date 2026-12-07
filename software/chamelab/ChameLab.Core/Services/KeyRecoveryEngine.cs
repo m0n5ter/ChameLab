@@ -52,7 +52,7 @@ public sealed class ManagedKeyRecoveryEngine : IKeyRecoveryEngine
             KeyRecoveryOperation.OrderStaticEncrypted => StaticEncryptedNestedRecovery.Order(
                 n[0].Nt, request.Keys, n[1].Nt, request.OtherKeys, request.PreferredKeys, ct),
             KeyRecoveryOperation.Darkside => DarksideRecovery.Recover(request.Uid, request.Items, ct),
-            KeyRecoveryOperation.Mfkey32 => Mfkey32Recovery.Recover(request.Logs[0], request.Logs[1]) is { } key
+            KeyRecoveryOperation.Mfkey32 => Mfkey32Recovery.Recover(request.Logs[0], request.Logs[1], ct) is { } key
                 ? new[] { key } : Array.Empty<ulong>(),
             _ => throw new ArgumentOutOfRangeException(nameof(request)),
         };

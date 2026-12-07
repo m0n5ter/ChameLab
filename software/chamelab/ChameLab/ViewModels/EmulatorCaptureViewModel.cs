@@ -39,10 +39,14 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
 
     private sealed class CaptureGroup
     {
-        public required string Fingerprint { get; init; }
+        public required string Fingerprint { get; set; }
         public required CancellationTokenSource Cancellation { get; init; }
+        public HashSet<string> Attempted { get; } = [];
+        public Dictionary<ulong, DetectionLog> Found { get; } = [];
+        public IReadOnlyList<DetectionLog>? PendingLogs { get; set; }
         public IReadOnlyList<EmulatorCaptureKey> Rows { get; set; } = [];
         public bool IsRecovering { get; set; }
+        public bool IsRunning { get; set; }
     }
 
     public EmulatorCaptureViewModel(Func<ChameleonClient?> client, int slot, bool isMifare,
@@ -164,21 +168,34 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
             var id = group.Key;
             var records = group.ToArray();
             var groupFingerprint = NonceFingerprint(records);
-            if (_groups.TryGetValue(id, out var previous) && previous.Fingerprint == groupFingerprint) continue;
-            previous?.Cancellation.Cancel();
-            var prefix = Prefix(id);
-            var next = new CaptureGroup
+            if (_groups.TryGetValue(id, out var next))
             {
-                Fingerprint = groupFingerprint,
-                Cancellation = new CancellationTokenSource(),
-                IsRecovering = true,
-                Rows = previous?.Rows.Select(r => r with { IsRecovering = true }).ToArray()
-                    ?? [new EmulatorCaptureKey(prefix, "", true)],
-            };
-            if (next.Rows.Count == 0) next.Rows = [new EmulatorCaptureKey(prefix, "", true)];
-            _groups[id] = next;
+                if (next.Fingerprint == groupFingerprint) continue;
+                next.Fingerprint = groupFingerprint;
+                if (next.IsRunning)
+                {
+                    next.PendingLogs = records;
+                    continue;
+                }
+                next.PendingLogs = null;
+                next.IsRecovering = true;
+            }
+            else
+            {
+                next = new CaptureGroup
+                {
+                    Fingerprint = groupFingerprint,
+                    Cancellation = new CancellationTokenSource(),
+                    IsRecovering = true,
+                };
+                _groups[id] = next;
+            }
+            UpdateGroupRows(id, next);
             if (records.DistinctBy(l => (l.Block, l.NtHex, l.NrHex, l.ArHex)).Count() >= 2)
+            {
+                next.IsRunning = true;
                 _ = RecoverGroupAsync(id, next, records);
+            }
         }
         RebuildKeyRows();
     }
@@ -187,29 +204,57 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     {
         try
         {
-            var found = await RecoverKeysAsync(logs, _engine, group.Cancellation.Token);
-            if (!IsCurrent(id, group)) return;
-            group.IsRecovering = false;
-            group.Rows = found.OrderBy(f => f.Key).Select(f => new EmulatorCaptureKey(
-                Prefix(id), f.Key.ToString("X12"))).ToArray();
-            RebuildKeyRows();
-            if (!_rememberKnownKeys || !_dictionaries.IsReady) return;
-            foreach (var item in found)
+            while (IsCurrent(id, group))
             {
+                var found = await Mfkey32Recovery.RecoverAllAsync(logs, _engine, group.Cancellation.Token,
+                    group.Attempted, item => PublishRecoveredKey(id, group, item));
                 if (!IsCurrent(id, group)) return;
-                await _dictionaries.KnownKeys.RememberPositionAsync(item.Log.Uid, id.Sector, id.KeyType,
-                    Convert.FromHexString(item.Key.ToString("X12")));
+                if (_rememberKnownKeys && _dictionaries.IsReady)
+                {
+                    foreach (var item in found)
+                    {
+                        if (!IsCurrent(id, group)) return;
+                        await _dictionaries.KnownKeys.RememberPositionAsync(item.Log.Uid, id.Sector, id.KeyType,
+                            Convert.FromHexString(item.Key.ToString("X12")));
+                    }
+                }
+                if (group.PendingLogs is not { } pending) break;
+                group.PendingLogs = null;
+                logs = pending;
+                if (logs.DistinctBy(l => (l.Block, l.NtHex, l.NrHex, l.ArHex)).Count() < 2) break;
             }
+            if (!IsCurrent(id, group)) return;
+            group.IsRunning = false;
+            group.IsRecovering = false;
+            UpdateGroupRows(id, group);
+            RebuildKeyRows();
         }
         catch (OperationCanceledException) when (group.Cancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (!IsCurrent(id, group)) return;
+            group.PendingLogs = null;
+            group.IsRunning = false;
             group.IsRecovering = false;
-            group.Rows = group.Rows.Select(r => r with { IsRecovering = false }).ToArray();
+            UpdateGroupRows(id, group);
             RebuildKeyRows();
             ReportError(ex.Message);
         }
+    }
+
+    private void PublishRecoveredKey(CaptureGroupId id, CaptureGroup group, (DetectionLog Log, ulong Key) item)
+    {
+        if (!IsCurrent(id, group) || !group.Found.TryAdd(item.Key, item.Log)) return;
+        UpdateGroupRows(id, group);
+        RebuildKeyRows();
+    }
+
+    private static void UpdateGroupRows(CaptureGroupId id, CaptureGroup group)
+    {
+        group.Rows = group.Found.Count > 0
+            ? group.Found.OrderBy(f => f.Key).Select(f => new EmulatorCaptureKey(
+                Prefix(id), f.Key.ToString("X12"), group.IsRecovering)).ToArray()
+            : [new EmulatorCaptureKey(Prefix(id), "", group.IsRecovering)];
     }
 
     private bool IsCurrent(CaptureGroupId id, CaptureGroup group) =>

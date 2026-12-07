@@ -55,6 +55,24 @@ public class Mfkey32RecoveryTests
     }
 
     [Fact]
+    public void RecoveryObservesCancellationDuringSearch()
+    {
+        var a = First with
+        {
+            Uid = Convert.FromHexString("DFB01561"), Nt = Convert.FromHexString("6577EB9F"),
+            Nr = Convert.FromHexString("3C61AF9A"), Ar = Convert.FromHexString("54C2FBBE"),
+        };
+        var b = a with
+        {
+            Nt = Convert.FromHexString("13978D2C"), Nr = Convert.FromHexString("F3CCB971"),
+            Ar = Convert.FromHexString("F4B6736B"),
+        };
+        using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+
+        Assert.Throws<OperationCanceledException>(() => Mfkey32Recovery.Recover(a, b, cts.Token));
+    }
+
+    [Fact]
     public void RepeatedSameTranscript_IsNotIndependentEvidence()
     {
         Assert.Null(Mfkey32Recovery.Recover(First, First));

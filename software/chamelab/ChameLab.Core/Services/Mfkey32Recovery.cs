@@ -22,7 +22,7 @@ public static class Mfkey32Recovery
     /// </summary>
     public static async Task<IReadOnlyList<(DetectionLog Log, ulong Key)>> RecoverAllAsync(
         IReadOnlyList<DetectionLog> logs, IKeyRecoveryEngine engine, CancellationToken ct = default,
-        ISet<string>? attempted = null)
+        ISet<string>? attempted = null, Action<(DetectionLog Log, ulong Key)>? onRecovered = null)
     {
         var found = new List<(DetectionLog, ulong)>();
         foreach (var group in logs.Where(l => !l.IsNested)
@@ -48,7 +48,12 @@ public static class Mfkey32Recovery
                     ct.ThrowIfCancellationRequested();
                     if (recovered.Count == 0) continue;
                     var key = recovered[0];
-                    if (keys.Add(key)) found.Add((a, key));
+                    if (keys.Add(key))
+                    {
+                        var item = (a, key);
+                        found.Add(item);
+                        onRecovered?.Invoke(item);
+                    }
                     covered[i] = covered[j] = true;
                     for (var k = 0; k < records.Length; k++)
                         if (!covered[k] && Matches(records[k], key)) covered[k] = true;
@@ -77,7 +82,7 @@ public static class Mfkey32Recovery
     /// auth exchanges on the same block and key type. Returns the 48-bit key, or
     /// <c>null</c> when no (or more than one) candidate validates; capture more nonces then.
     /// </summary>
-    public static ulong? Recover(DetectionLog a, DetectionLog b)
+    public static ulong? Recover(DetectionLog a, DetectionLog b, CancellationToken ct = default)
     {
         // The C command receives words for one card/authentication type. Reject
         // malformed or unrelated records rather than silently padding/truncating them.
@@ -94,7 +99,8 @@ public static class Mfkey32Recovery
         var nr1 = ToUInt32(b.Nr);
         var ar1 = ToUInt32(b.Ar);
 
-        var key = MfKey.MfKey32(uid, nt0, nr0, ar0, nt1, nr1, ar1);
+        var key = MfKey.MfKey32(uid, nt0, nr0, ar0, nt1, nr1, ar1,
+            new MfKeyExecutionOptions { CancellationToken = ct });
         return key == ulong.MaxValue ? null : key;
     }
 
