@@ -570,10 +570,11 @@
                 <!-- Option A: New card with random UID -->
                 <StackPanel Spacing="6" IsVisible="{Binding IronLogicNewCard}">
                   <TextBlock Classes="caption" Text="UID" />
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                     <c:HexBox Grid.Column="0" Text="{Binding IronLogicUidHex}" ByteLengths="4,7"
-                              PlaceholderText="04 11 22 33" />
-                    <Button Grid.Column="1" Command="{Binding RollIronLogicUidCommand}"
+                              PlaceholderText="04 11 22 33" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="icon" VerticalAlignment="Center" Margin="0,-4"
+                            Command="{Binding RollIronLogicUidCommand}"
                             ToolTip.Tip="{x:Static loc:Strings.IronLogic_RandomUidTip}"
                             AutomationProperties.Name="{x:Static loc:Strings.IronLogic_RandomUidTip}">
                       <PathIcon Data="{StaticResource Icon.dice}" />
