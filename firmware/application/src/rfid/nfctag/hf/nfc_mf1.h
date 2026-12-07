@@ -90,12 +90,10 @@ typedef struct {
     uint8_t field_off_do_reset: 1;
     // PRNG type: 0=static 1=weak/LFSR(default) 2=hard/rand
     uint8_t prng_type: 2;
-    // Marks the extended config layout, including a configurable static nonce.
-    uint8_t static_nonce_configured: 1;
+    // Set only in legacy v2.4.28-cl..v2.4.42-cl slots where static_nonce preceded memory.
+    uint8_t legacy_shifted_nonce: 1;
     uint8_t reserved2;
     uint8_t reserved3;
-    // Bytes preserve the legacy config's alignment under -fshort-enums.
-    uint8_t static_nonce[4];
 } nfc_tag_mf1_configure_t;
 
 /*

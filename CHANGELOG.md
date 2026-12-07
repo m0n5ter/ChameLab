@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: store the per-slot MF1 static nonce after the active memory blocks instead of inside the config header, keeping the dump layout compatible when switching back to stock firmware and migrating shifted slots on load.
+ - ChameLab: ignore unsupported PRNG and static nonce settings when loading cards or editing slots on stock and older firmware, and hide the unsupported controls in the slot editor.
+
  - ChameLab: add an **IronLogic key enrollment** wizard in Tools (shown in the Russian UI) to initialize a slot with an existing MIFARE Classic 1K card or a random UID (including the UID copy at the start of block 1), collect nonces and candidate keys via the shared capture view, cycle through recovered key combinations with automatic RF-field tap advance, save the confirmed keys (to Known Card Keys, dictionaries, `.dic` files, or the clipboard) and the card to the library (with folder selection for new cards), and write to a blank tag using the shared MIFARE writer.
  - ChameLab: make standard text values tap-to-copy, recover captured MIFARE keys independently per card and sector with pending states and cancellation, and add a Clear action that wipes captured data and restarts collection. Enabling MIFARE collection switches the device to emulator mode and keeps the edited slot active.
 

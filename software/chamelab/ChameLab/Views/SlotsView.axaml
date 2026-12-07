@@ -460,7 +460,7 @@
                   <TextBlock Text="{x:Static loc:Strings.Slots_MifareClassicEmulatorHeader}" Classes="overline" />
                 </Expander.Header>
                 <StackPanel Spacing="10" Margin="10,0,10,10">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" IsVisible="{Binding ShowPrng}">
                       <TextBlock Text="{x:Static loc:Strings.Slots_PRNGType}" VerticalAlignment="Center" />
                       <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Static vm:SlotEditorViewModel.PrngTypes}" SelectedItem="{Binding Prng}">

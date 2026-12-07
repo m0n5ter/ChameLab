@@ -469,6 +469,21 @@ static inline bool isSectorTrailer(uint8_t block) {
  *  Seeded from hardware RNG at boot via nfc_tag_mf1_prng_seed().
  */
 static uint32_t m_prng_state = 0;
+static uint8_t m_static_nonce[4] = {0x01, 0x02, 0x03, 0x04};
+
+#define MF1_STATIC_NONCE_MAGIC_0  0x5A
+#define MF1_STATIC_NONCE_MAGIC_1  0xA5
+#define MF1_STATIC_NONCE_EXT_SIZE 6
+
+static int get_block_max_by_tag_type(tag_specific_type_t tag_type);
+
+static int get_base_information_size_by_tag_type(tag_specific_type_t type) {
+    return sizeof(nfc_tag_14a_coll_res_entity_t) + sizeof(nfc_tag_mf1_configure_t) + (get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
+}
+
+static uint8_t *get_static_nonce_ext(uint8_t *buffer, tag_specific_type_t type) {
+    return buffer + get_base_information_size_by_tag_type(type);
+}
 
 /** @brief Seed the LFSR PRNG from hardware RNG value obtained at boot. */
 void nfc_tag_mf1_prng_seed(uint32_t seed) {
@@ -486,11 +501,17 @@ uint8_t nfc_tag_mf1_get_prng_type(void) {
 }
 
 void nfc_tag_mf1_set_static_nonce(uint32_t nonce) {
-    num_to_bytes(nonce, 4, m_tag_information->config.static_nonce);
+    num_to_bytes(nonce, 4, m_static_nonce);
+    if (m_tag_information != NULL && m_tag_type != TAG_TYPE_UNDEFINED) {
+        uint8_t *ext = get_static_nonce_ext((uint8_t *)m_tag_information, m_tag_type);
+        ext[0] = MF1_STATIC_NONCE_MAGIC_0;
+        ext[1] = MF1_STATIC_NONCE_MAGIC_1;
+        memcpy(ext + 2, m_static_nonce, 4);
+    }
 }
 
 uint32_t nfc_tag_mf1_get_static_nonce(void) {
-    return bytes_to_num(m_tag_information->config.static_nonce, 4);
+    return bytes_to_num(m_static_nonce, 4);
 }
 
 /** @brief MF1 Get a random number.
@@ -505,7 +526,7 @@ void nfc_tag_mf1_random_nonce(uint8_t nonce[4], bool isNested) {
     uint8_t prng_type = m_tag_information->config.prng_type;
     if (prng_type == 0) {
         // Both first and nested authentication use the exact configured value, including zero.
-        memcpy(nonce, m_tag_information->config.static_nonce, 4);
+        memcpy(nonce, m_static_nonce, 4);
     } else if (prng_type == 1) {
         // WEAK - real MFC LFSR, advance 32 clocks per call
         m_prng_state = prng_successor(m_prng_state, 32);
@@ -1462,7 +1483,7 @@ void nfc_tag_mf1_reset_handler() {
  * The length of the information should be the anti -collision information plus the configuration information plus the length of the sector
  */
 static int get_information_size_by_tag_type(tag_specific_type_t type) {
-    return sizeof(nfc_tag_14a_coll_res_entity_t) + sizeof(nfc_tag_mf1_configure_t) + (get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
+    return get_base_information_size_by_tag_type(type) + MF1_STATIC_NONCE_EXT_SIZE;
 }
 
 /** @brief MF1's callback before saving data
@@ -1493,20 +1514,36 @@ int nfc_tag_mf1_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer)
  */
 int nfc_tag_mf1_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
     // Make sure that external capacity is enough to convert to an information structure
+    int base_size = get_base_information_size_by_tag_type(type);
     int info_size = get_information_size_by_tag_type(type);
+    int crc_size = info_size;
     if (buffer->length >= info_size) {
         //Convert the data buffer to MF1 structure type
         m_tag_information = (nfc_tag_mf1_information_t *)buffer->buffer;
-        if (!m_tag_information->config.static_nonce_configured) {
-            // Legacy config ended where static_nonce now starts. Move the entire
-            // dump before initializing the extension, preserving every sector.
-            uint8_t *legacy_memory = (uint8_t *)m_tag_information->memory - sizeof(m_tag_information->config.static_nonce);
-            memmove(m_tag_information->memory, legacy_memory, get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
-            num_to_bytes(0x01020304, 4, m_tag_information->config.static_nonce);
-            m_tag_information->config.static_nonce_configured = 1;
-        }
         // The specific type of MF1 that is emulated by the cache
         m_tag_type = type;
+        uint8_t *ext = get_static_nonce_ext(buffer->buffer, type);
+        if (m_tag_information->config.legacy_shifted_nonce) {
+            // Migrate v2.4.28-cl..v2.4.42-cl records where static_nonce preceded memory back to
+            // the stock-compatible layout; return base_size so the next save writes the repaired record.
+            uint8_t saved_nonce[4];
+            memcpy(saved_nonce, m_tag_information->memory, sizeof(saved_nonce));
+            memmove(m_tag_information->memory, (uint8_t *)m_tag_information->memory + sizeof(saved_nonce),
+                    get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
+            m_tag_information->config.legacy_shifted_nonce = 0;
+            ext[0] = MF1_STATIC_NONCE_MAGIC_0;
+            ext[1] = MF1_STATIC_NONCE_MAGIC_1;
+            memcpy(ext + 2, saved_nonce, sizeof(saved_nonce));
+            memcpy(m_static_nonce, saved_nonce, sizeof(saved_nonce));
+            crc_size = base_size;
+        } else if (ext[0] == MF1_STATIC_NONCE_MAGIC_0 && ext[1] == MF1_STATIC_NONCE_MAGIC_1) {
+            memcpy(m_static_nonce, ext + 2, 4);
+        } else {
+            ext[0] = MF1_STATIC_NONCE_MAGIC_0;
+            ext[1] = MF1_STATIC_NONCE_MAGIC_1;
+            num_to_bytes(0x01020304, 4, m_static_nonce);
+            memcpy(ext + 2, m_static_nonce, 4);
+        }
         // Register 14A communication management interface
         nfc_tag_14a_handler_t handler_for_14a = {
             .get_coll_res = get_mifare_coll_res,
@@ -1520,7 +1557,7 @@ int nfc_tag_mf1_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer)
     } else {
         NRF_LOG_ERROR("nfc_tag_mf1_information_t too big.");
     }
-    return info_size;
+    return crc_size;
 }
 
 // Factory data for initialization of MF1
@@ -1530,10 +1567,11 @@ bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     uint8_t default_data[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
     uint8_t default_trail[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 0x80, 0x69, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 
-    // default mf1 info
-    nfc_tag_mf1_information_t mf1_tmp_information;
-    nfc_tag_mf1_information_t *p_mf1_information;
-    p_mf1_information = &mf1_tmp_information;
+    // default mf1 info (with trailing static nonce extension after active blocks)
+    uint8_t mf1_tmp_buffer[sizeof(nfc_tag_mf1_information_t) + MF1_STATIC_NONCE_EXT_SIZE] ALIGN_U32;
+    nfc_tag_mf1_information_t *p_mf1_information = (nfc_tag_mf1_information_t *)mf1_tmp_buffer;
+    memset(&p_mf1_information->res_coll, 0, sizeof(p_mf1_information->res_coll));
+    memset(&p_mf1_information->config, 0, sizeof(p_mf1_information->config));
     int block_max = get_block_max_by_tag_type(tag_type);
     for (int block = 0; block < block_max; block++) {
         if (block == 0) {
@@ -1566,10 +1604,13 @@ bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
 
     // PRNG type defaults to WEAK (1) - real MFC LFSR, compatible with Eltis readers
     p_mf1_information->config.prng_type = 1;
-    p_mf1_information->config.static_nonce_configured = 1;
+    p_mf1_information->config.legacy_shifted_nonce = 0;
     p_mf1_information->config.reserved2 = 0x00;
     p_mf1_information->config.reserved3 = 0x00;
-    num_to_bytes(0x01020304, 4, p_mf1_information->config.static_nonce);
+    uint8_t *ext = get_static_nonce_ext(mf1_tmp_buffer, tag_type);
+    ext[0] = MF1_STATIC_NONCE_MAGIC_0;
+    ext[1] = MF1_STATIC_NONCE_MAGIC_1;
+    num_to_bytes(0x01020304, 4, ext + 2);
 
     // save data to flash
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);

@@ -1907,7 +1907,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             {
                 await WriteMf1BlocksAsync(card.Data, tag.MifareClassicBlocks(), progress, ct);
                 if (card.Extra.MifareInfo?.Prng is { } prng)
-                    await SetMf1PrngConfigAsync(prng,
+                    await TryApplyMf1PrngAsync(prng,
                         prng == MifareClassicPrngType.Static ? card.Extra.MifareInfo.StaticNonce : null, ct);
             }
             else if (tag.IsUltralight())
@@ -2130,6 +2130,26 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     }
 
     /// <summary>
+    /// Applies card/slot PRNG settings on firmware that supports them; older ChameLab firmware
+    /// falls back to the PRNG type alone, and stock firmware leaves them untouched.
+    /// </summary>
+    private async Task TryApplyMf1PrngAsync(MifareClassicPrngType prng, uint? staticNonce, CancellationToken ct)
+    {
+        if (_capabilities is { Count: > 0 } caps && !caps.Contains((ushort)Command.Mf1SetPrngType))
+            return;
+        try
+        {
+            await SetMf1PrngConfigAsync(prng, staticNonce, ct);
+        }
+        catch (NotSupportedException)
+        {
+            try { await SetMf1PrngTypeAsync(prng, ct); }
+            catch (ChameleonException ex) when (ex.Status is Status.InvalidCmd or Status.NotImplemented) { }
+        }
+        catch (ChameleonException ex) when (ex.Status is Status.InvalidCmd or Status.NotImplemented) { }
+    }
+
+    /// <summary>
     /// Applies emulator settings to the active slot (the one its HF card is in); settings the
     /// firmware couldn't report are left alone. Not persisted until <see cref="SaveSlotConfigAsync"/>.
     /// </summary>
@@ -2147,11 +2167,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             if (m.FieldOffReset is { } reset)
                 try { await SetMf1FieldOffDoResetAsync(reset, ct); } catch (ChameleonException) { }
             if (m.Prng is { } prng)
-            {
-                try { await SetMf1PrngConfigAsync(prng, m.StaticNonce, ct); }
-                catch (ChameleonException ex) when ((ex.Status is Status.InvalidCmd or Status.NotImplemented)
-                    && prng != MifareClassicPrngType.Static && (m.StaticNonce is null or Mf1PrngConfig.DefaultStaticNonce)) { }
-            }
+                await TryApplyMf1PrngAsync(prng,
+                    prng == MifareClassicPrngType.Static ? m.StaticNonce : null, ct);
         }
         if (settings.Mf0 is { } u)
         {

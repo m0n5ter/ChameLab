@@ -27,13 +27,30 @@ def main():
     source = (hf / "nfc_mf1.c").read_text(encoding="utf-8")
     commands = (firmware / "application/src/app_cmd.c").read_text(encoding="utf-8")
     config = declaration(header, "nfc_tag_mf1_configure_t")
-    legacy = config.replace("uint8_t static_nonce[4];", "").replace("static_nonce_configured", "reserved1")
-    legacy = legacy.replace("nfc_tag_mf1_configure_t", "legacy_config_t")
+    legacy = config.replace("legacy_shifted_nonce", "reserved1").replace("nfc_tag_mf1_configure_t", "legacy_config_t")
+    shifted = config.replace("nfc_tag_mf1_configure_t", "shifted_config_t").replace(
+        "uint8_t reserved3;\n}", "uint8_t reserved3;\n    uint8_t static_nonce[4];\n}"
+    )
     info = declaration(header, "nfc_tag_mf1_information_t")
     types = [declaration(header, "nfc_tag_mf1_write_mode_t")]
     types += [declaration(tag_header, name) for name in ["nfc_tag_14a_uid_size", "nfc_14a_ats_t", "nfc_tag_14a_coll_res_entity_t"]]
-    types += [config, legacy, info, info.replace("nfc_tag_mf1_configure_t", "legacy_config_t").replace("nfc_tag_mf1_information_t", "legacy_information_t")]
-    signatures = ["static int get_block_max_by_tag_type(", "static int get_information_size_by_tag_type(",
+    types += [
+        config,
+        legacy,
+        shifted,
+        info,
+        info.replace("nfc_tag_mf1_configure_t", "legacy_config_t").replace("nfc_tag_mf1_information_t", "legacy_information_t"),
+        info.replace("nfc_tag_mf1_configure_t", "shifted_config_t").replace("nfc_tag_mf1_information_t", "shifted_information_t"),
+    ]
+    preamble = [
+        "#define MF1_STATIC_NONCE_MAGIC_0  0x5A",
+        "#define MF1_STATIC_NONCE_MAGIC_1  0xA5",
+        "#define MF1_STATIC_NONCE_EXT_SIZE 6",
+        "static uint8_t m_static_nonce[4] = {0x01, 0x02, 0x03, 0x04};",
+        "static int get_block_max_by_tag_type(tag_specific_type_t tag_type);",
+    ]
+    signatures = ["static int get_block_max_by_tag_type(", "static int get_base_information_size_by_tag_type(",
+                  "static int get_information_size_by_tag_type(", "static uint8_t *get_static_nonce_ext(",
                   "int nfc_tag_mf1_data_loadcb(", "void nfc_tag_mf1_set_prng_type(",
                   "uint8_t nfc_tag_mf1_get_prng_type(", "void nfc_tag_mf1_set_static_nonce(",
                   "uint32_t nfc_tag_mf1_get_static_nonce(", "void nfc_tag_mf1_random_nonce("]
@@ -42,7 +59,7 @@ def main():
         temp = Path(temp_dir)
         temp.mkdir(parents=True, exist_ok=True)
         (temp / "mf1_prng_types.h").write_text("\n\n".join(types), encoding="utf-8")
-        functions = [function(source, signature) for signature in signatures]
+        functions = preamble + [function(source, signature) for signature in signatures]
         functions += [function(commands, signature) for signature in [
             "static data_frame_tx_t *cmd_processor_mf1_get_prng_type(",
             "static data_frame_tx_t *cmd_processor_mf1_set_prng_type("]]

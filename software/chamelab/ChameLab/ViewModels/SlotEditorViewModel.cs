@@ -74,6 +74,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool _savedSlotEnabled, _isSlotEnabled, _hadAnyCard, _hasOtherEnabledSlot;
     private SlotSideViewModel? _pickerSide;
     private bool _supportsLfCycle, _supportsCycleMode, _supportsLfFrequency, _supportsCyclePos;
+    private bool _supportsPrng = true, _supportsStaticNonce = true;
     // The cycle the LF cards were loaded with while multi-LF is supported, else null.
     private LfCardCycle? _shownCycle;
     private int? _shownCycleIndex;
@@ -138,6 +139,21 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         RaiseDirty();
     }
 
+    internal void SetHfCapabilities(IReadOnlyList<ushort> capabilities)
+    {
+        _supportsPrng = capabilities.Contains((ushort)Command.Mf1GetPrngType)
+            && capabilities.Contains((ushort)Command.Mf1SetPrngType);
+        if (!_supportsPrng) _supportsStaticNonce = false;
+        RaisePrngShown();
+    }
+
+    private void RaisePrngShown()
+    {
+        this.RaisePropertyChanged(nameof(ShowPrng));
+        this.RaisePropertyChanged(nameof(ShowStaticNonce));
+        this.RaisePropertyChanged(nameof(StaticNonceError));
+    }
+
     private void RaiseCycleShown()
     {
         this.RaisePropertyChanged(nameof(ShowLfCycle));
@@ -184,7 +200,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             || (info.LfType != TagSpecificType.Undefined && info.LfEnabled);
         _hadAnyCard = HasAnyCard;
         // Lay the LF cards out from what the slot list read, so they don't change shape once the device answers.
-        if (device.Client?.Capabilities is { } capabilities) SetLfCapabilities(capabilities);
+        if (device.Client?.Capabilities is { } capabilities)
+        {
+            SetLfCapabilities(capabilities);
+            SetHfCapabilities(capabilities);
+        }
         LoadCycle(LfCycleCard.CanCycle(info.LfType) ? info.LfCycle ?? new LfCardCycle([]) : new LfCardCycle([]));
         SetEmulator(Emulator.Defaults);
         _savedKind = _fieldsKind = TypeKind;
@@ -347,16 +367,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         if (!ReferenceEquals(_prngCard, Hf.PendingCard))
         {
             _prngCard = Hf.PendingCard;
-            if (_prngCard is { } card && kind == EmulatorKind.Mfc)
+            if (_prngCard is { } card && kind == EmulatorKind.Mfc && _supportsPrng)
             {
                 var fallback = kind == _savedKind ? _savedEmulator : Emulator.Defaults;
                 Prng = card.Extra.MifareInfo?.Prng ?? fallback.Prng;
-                StaticNonce = (card.Extra.MifareInfo?.StaticNonce ?? fallback.StaticNonce
-                    ?? Mf1PrngConfig.DefaultStaticNonce).ToString("X8");
+                StaticNonce = ((_supportsStaticNonce ? card.Extra.MifareInfo?.StaticNonce : null)
+                    ?? fallback.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce).ToString("X8");
             }
         }
         this.RaisePropertyChanged(nameof(ShowMfcSettings));
-        this.RaisePropertyChanged(nameof(ShowStaticNonce));
+        RaisePrngShown();
         this.RaisePropertyChanged(nameof(ShowUlSettings));
         RaiseDirty();
     }
@@ -397,7 +417,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
     }
 
-    public bool ShowStaticNonce => ShowMfcSettings && Prng == MifareClassicPrngType.Static;
+    public bool ShowPrng => ShowMfcSettings && _supportsPrng;
+
+    public bool ShowStaticNonce => ShowPrng && _supportsStaticNonce && Prng == MifareClassicPrngType.Static;
 
     public string StaticNonce
     {
@@ -461,6 +483,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     PostToUi(() =>
                     {
                         SetLfCapabilities(capabilities);
+                        SetHfCapabilities(capabilities);
                         // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
                         if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
                         else SetCurrentCyclePosition(cyclePos);
@@ -496,6 +519,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             _supportsCycleMode = snapshot._supportsCycleMode;
             _supportsLfFrequency = snapshot._supportsLfFrequency;
             _supportsCyclePos = snapshot._supportsCyclePos;
+            _supportsPrng = snapshot._supportsPrng;
+            _supportsStaticNonce = snapshot._supportsStaticNonce;
             this.RaisePropertyChanged(nameof(SupportsMultiLf));
             var sameCycle = _shownCycle is null ? snapshot._shownCycle is null
                 : snapshot._shownCycle is { } cycle && _shownCycle.SameAs(cycle);
@@ -610,11 +635,23 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 var prng = e.Prng;
                 var staticNonce = e.StaticNonce;
                 var fieldReset = false;
+                var caps = client.Capabilities;
+                var supportsPrng = caps is not null
+                    ? caps.Contains((ushort)Command.Mf1GetPrngType) && caps.Contains((ushort)Command.Mf1SetPrngType)
+                    : _supportsPrng;
+                var supportsStaticNonce = supportsPrng && _supportsStaticNonce;
                 try
                 {
                     var config = await client.GetMf1PrngConfigAsync();
                     prng = config.Type;
                     staticNonce = config.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce;
+                    supportsPrng = true;
+                    supportsStaticNonce = config.StaticNonce is not null;
+                }
+                catch (ChameleonException ex) when (ex.Status is Status.InvalidCmd or Status.NotImplemented)
+                {
+                    supportsPrng = false;
+                    supportsStaticNonce = false;
                 }
                 catch (ChameleonException) { }
                 try { fieldReset = await client.GetMf1FieldOffDoResetAsync(); } catch (ChameleonException) { }
@@ -624,6 +661,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     MfcDetection = cfg.Detection, MfcWriteMode = cfg.WriteMode, Prng = prng, FieldOffReset = fieldReset,
                     StaticNonce = staticNonce,
                 };
+                UpdateSavedCollection(kind, e);
+                PostToUi(() =>
+                {
+                    _supportsPrng = supportsPrng;
+                    _supportsStaticNonce = supportsStaticNonce;
+                    _savedEmulator = e;
+                    _savedKind = _fieldsKind = kind;
+                    SetEmulator(e);
+                    RaisePrngShown();
+                    RaiseDirty();
+                });
+                return;
             }
             else if (kind == EmulatorKind.Ul)
             {
@@ -763,7 +812,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         await client.ApplyEmulatorSettingsAsync(new SlotEmulatorSettings(
                             kind == EmulatorKind.Mfc
                                 ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
-                                    emulator.MfcDetection, emulator.MfcWriteMode, emulator.Prng, emulator.FieldOffReset, emulator.StaticNonce)
+                                    emulator.MfcDetection, emulator.MfcWriteMode,
+                                    _supportsPrng ? emulator.Prng : null,
+                                    emulator.FieldOffReset,
+                                    _supportsPrng && _supportsStaticNonce && emulator.Prng == MifareClassicPrngType.Static
+                                        ? emulator.StaticNonce : null)
                                 : null,
                             kind == EmulatorKind.Ul
                                 ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
