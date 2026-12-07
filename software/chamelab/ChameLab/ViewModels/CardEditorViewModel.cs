@@ -71,7 +71,13 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         Ndef = new NdefEditorViewModel(() => (_data, _tag), WriteNdef);
         RebuildRows();
         _baseline = Fingerprint();
-        ClearSectorCommand = ReactiveCommand.Create(() => SelectedMemory?.ClearRows(0, SelectedMemory.RowCount));
+        ClearSectorCommand = ReactiveCommand.Create(() =>
+        {
+            if (_tag.IsMifareClassic())
+                Memory?.ClearRows(MifareClassic.SectorFirstBlock(_selectedSector), MifareClassic.BlocksInSector(_selectedSector));
+            else
+                SelectedMemory?.ClearRows(0, SelectedMemory.RowCount);
+        });
         UseDefaultSectorAccessBitsCommand = ReactiveCommand.Create(UseDefaultSectorAccessBits);
         GenerateUidCommand = ReactiveCommand.Create(GenerateUid);
     }
@@ -460,8 +466,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     public ICommand ClearSectorCommand { get; }
     public ICommand UseDefaultSectorAccessBitsCommand { get; }
 
-    public string SectorTrailerTitle => string.Format(Strings.Common_SectorN, _selectedSector);
-
     /// <summary>Key A of the selected MIFARE Classic sector trailer (6 bytes hex; empty while unread).</summary>
     public string SectorKeyA
     {
@@ -529,7 +533,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             var clamped = Math.Clamp(_selectedSector, 0, count - 1);
             if (_selectedSector != clamped) ClearSectorTrailerDrafts();
             this.RaiseAndSetIfChanged(ref _selectedSector, clamped, nameof(SelectedSector));
-            memory = memory.Slice(MifareClassic.SectorFirstBlock(_selectedSector), MifareClassic.BlocksInSector(_selectedSector));
+            memory = memory.Slice(MifareClassic.SectorFirstBlock(_selectedSector), MifareClassic.BlocksInSector(_selectedSector) - 1);
         }
         this.RaiseAndSetIfChanged(ref _selectedMemory, memory, nameof(SelectedMemory));
         RaiseSectorTrailer();
@@ -597,7 +601,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
     private void RaiseSectorTrailer()
     {
-        this.RaisePropertyChanged(nameof(SectorTrailerTitle));
         this.RaisePropertyChanged(nameof(SectorKeyA));
         this.RaisePropertyChanged(nameof(SectorAccessBits));
         this.RaisePropertyChanged(nameof(SectorKeyB));

@@ -1362,9 +1362,6 @@
                   </Border>
                   <WrapPanel Classes="hexlegend" IsVisible="{Binding Form?.IsMifareClassic, TargetNullValue=False}" Margin="16,0,0,0">
                     <TextBlock Classes="manufacturer" Text="{x:Static loc:Strings.Cards_Block0}" />
-                    <TextBlock Classes="keya" Text="{x:Static loc:Strings.Cards_KeyA}" />
-                    <TextBlock Classes="access" Text="{x:Static loc:Strings.Cards_AccessBits}" />
-                    <TextBlock Classes="keyb" Text="{x:Static loc:Strings.Cards_KeyB}" />
                     <TextBlock Classes="changed" Text="{x:Static loc:Strings.Common_Modified}" />
                   </WrapPanel>
                   <WrapPanel Classes="hexlegend" IsVisible="{Binding Form?.IsUltralight, TargetNullValue=False}" Margin="0,6,0,0">
@@ -1382,7 +1379,6 @@
                           IsEnabled="{Binding !IsBusy}"
                           IsVisible="{Binding Form?.IsMifareClassic, TargetNullValue=False}">
                     <StackPanel Spacing="6" DataContext="{Binding Form}" x:DataType="vm:CardEditorViewModel">
-                      <TextBlock Text="{Binding SectorTrailerTitle}" Classes="caption" FontWeight="SemiBold" />
                       <WrapPanel ItemSpacing="8" LineSpacing="8">
                         <StackPanel Spacing="4">
                           <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="5">

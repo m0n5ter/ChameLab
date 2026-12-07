@@ -149,13 +149,13 @@ public class CardDumpContinuationTests
         Assert.False(editor.HasData);
         editor.SelectedSector = 32;
         var sector = editor.SelectedMemory!;
-        Assert.Equal(16, sector.RowCount);
+        Assert.Equal(15, sector.RowCount);
         Assert.Equal("128", sector.RowLabel(0));
         Assert.False(editor.IsDirty);
         sector.Write(0, [0xAB]);
         Assert.True(editor.IsDirty);
         editor.SelectedSector = 1;
-        Assert.Equal(4, editor.SelectedMemory!.RowCount);
+        Assert.Equal(3, editor.SelectedMemory!.RowCount);
         Assert.Equal("004", editor.SelectedMemory.RowLabel(0));
         editor.SelectedSector = 32;
         Assert.Equal(0xAB, editor.SelectedMemory![0]);
