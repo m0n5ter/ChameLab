@@ -307,7 +307,7 @@ public class HexBox : TextBox
 
         _counter.Text = digits == 0
             ? (_lengths.Length > 0 ? string.Join("/", _lengths) : string.Empty)
-            : odd ? (digits / 2 > 0 ? $"{digits / 2}½" : "½") : $"{digits / 2}";
+            : $"{(digits + 1) / 2}";
         _counterChip.IsVisible = _counter.Text.Length > 0;
         ToolTip.SetTip(_counterChip, _lengths.Length > 0 ? string.Format(Strings.Hex_ExpectedBytes, string.Join(", ", _lengths)) : null);
     }

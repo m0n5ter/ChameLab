@@ -5239,4 +5239,13 @@ B - インポート</value>
   <data name="Firmware_DataRestored" xml:space="preserve">
     <value>ファームウェア更新後にスロットと設定を復元しました</value>
   </data>
+  <data name="Cards_SectorKeyLength" xml:space="preserve">
+    <value>{0} は6バイトである必要があります。</value>
+  </data>
+  <data name="Cards_KeyUnknown" xml:space="preserve">
+    <value>不明</value>
+  </data>
+  <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
+    <value>アクセスビットをデフォルト (FF 07 80) にリセット</value>
+  </data>
 </root>

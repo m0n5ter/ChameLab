@@ -5239,4 +5239,13 @@ B - 导入</value>
   <data name="Firmware_DataRestored" xml:space="preserve">
     <value>固件更新后已恢复设备卡槽和设置</value>
   </data>
+  <data name="Cards_SectorKeyLength" xml:space="preserve">
+    <value>{0} 必须为 6 字节。</value>
+  </data>
+  <data name="Cards_KeyUnknown" xml:space="preserve">
+    <value>未知</value>
+  </data>
+  <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
+    <value>将访问控制位重置为默认值 (FF 07 80)</value>
+  </data>
 </root>

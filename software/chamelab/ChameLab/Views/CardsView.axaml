@@ -1322,7 +1322,7 @@
                 <StackPanel Spacing="6" IsVisible="{Binding ShowHexView}">
                   <Border Classes="inset" Padding="8,6">
                     <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
-                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <c:TitleRow Spacing="8">
                         <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="12"
                               VerticalAlignment="Center">
                           <TextBlock Classes="mono" FontSize="12" Text="{Binding #MemoryEditor.SelectionStatus?.Title}" />
@@ -1343,16 +1343,18 @@
                                        IsVisible="{Binding #MemoryEditor.SelectionStatus?.Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
                           </Grid>
                         </Grid>
-                        <Button Grid.Column="1" Classes="danger" Command="{Binding Form?.ClearSectorCommand}"
-                                VerticalAlignment="Center" IsVisible="{Binding Form?.IsMifareClassic, TargetNullValue=False}"
-                                IsEnabled="{Binding !IsBusy}"
-                                ToolTip.Tip="{x:Static loc:Strings.Cards_ClearTheSelectedSectorAndMark}">
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.delete}" />
-                            <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Button>
-                      </Grid>
+                        <c:ActionRow VerticalAlignment="Center" IsVisible="{Binding Form?.IsMifareClassic, TargetNullValue=False}">
+                          <Button Classes="danger" Command="{Binding Form?.ClearSectorCommand}"
+                                  IsEnabled="{Binding !IsBusy}"
+                                  ToolTip.Tip="{x:Static loc:Strings.Cards_ClearTheSelectedSectorAndMark}"
+                                  AutomationProperties.Name="{x:Static loc:Strings.Common_Clear}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <PathIcon Data="{StaticResource Icon.delete}" />
+                              <TextBlock Text="{x:Static loc:Strings.Common_Clear}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                        </c:ActionRow>
+                      </c:TitleRow>
                       <ScrollViewer x:Name="MemoryScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                         <c:HexEditor x:Name="MemoryEditor" Buffer="{Binding Form?.SelectedMemory}" ShowGroupHeaders="False" />
                       </ScrollViewer>
@@ -1374,6 +1376,67 @@
                                IsVisible="{Binding Form?.HasUltralightConfig, TargetNullValue=False}" />
                     <TextBlock Classes="changed" Text="{x:Static loc:Strings.Common_Modified}" />
                   </WrapPanel>
+                  <!-- MIFARE Classic: separate fixed-size fields below the dump for the selected sector's
+                       Key A, Access bits and Key B; wraps onto additional rows when narrow (phones). -->
+                  <Border Classes="inset" Padding="8,6"
+                          IsEnabled="{Binding !IsBusy}"
+                          IsVisible="{Binding Form?.IsMifareClassic, TargetNullValue=False}">
+                    <StackPanel Spacing="6" DataContext="{Binding Form}" x:DataType="vm:CardEditorViewModel">
+                      <TextBlock Text="{Binding SectorTrailerTitle}" Classes="caption" FontWeight="SemiBold" />
+                      <WrapPanel ItemSpacing="8" LineSpacing="8">
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="5">
+                            <Border Grid.Column="0" Width="8" Height="8" CornerRadius="2" VerticalAlignment="Center"
+                                    Background="{StaticResource BrandBlueBrush}" />
+                            <TextBlock Grid.Column="1" Text="{x:Static loc:Strings.Common_KeyA}" Classes="caption"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{Binding UnknownKeyBadge}" Classes="caption warning"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding IsSelectedKeyAUnknown}" />
+                          </Grid>
+                          <c:HexBox Text="{Binding SectorKeyA}" ByteLengths="6" PlaceholderText="FF FF FF FF FF FF"
+                                    HorizontalAlignment="Left" ToolTip.Tip="{Binding SectorKeyATip}"
+                                    AutomationProperties.Name="{x:Static loc:Strings.Common_KeyA}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                          <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Border Width="8" Height="8" CornerRadius="2" VerticalAlignment="Center"
+                                    Background="{StaticResource BrandAmberBrush}" />
+                            <TextBlock Text="{x:Static loc:Strings.Cards_AccessBits2}" Classes="caption"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <c:HexBox Text="{Binding SectorAccessBits}" ByteLengths="3" PlaceholderText="FF 07 80"
+                                    HorizontalAlignment="Left"
+                                    AutomationProperties.Name="{x:Static loc:Strings.Cards_AccessBits2}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                          <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="5">
+                            <Border Grid.Column="0" Width="8" Height="8" CornerRadius="2" VerticalAlignment="Center"
+                                    Background="{StaticResource HexKeyBBrush}" />
+                            <TextBlock Grid.Column="1" Text="{x:Static loc:Strings.Common_KeyB}" Classes="caption"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{Binding UnknownKeyBadge}" Classes="caption warning"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding IsSelectedKeyBUnknown}" />
+                          </Grid>
+                          <c:HexBox Text="{Binding SectorKeyB}" ByteLengths="6" PlaceholderText="FF FF FF FF FF FF"
+                                    HorizontalAlignment="Left" ToolTip.Tip="{Binding SectorKeyBTip}"
+                                    AutomationProperties.Name="{x:Static loc:Strings.Common_KeyB}" />
+                        </StackPanel>
+                      </WrapPanel>
+                      <WrapPanel ItemSpacing="6" LineSpacing="4"
+                                 IsVisible="{Binding SectorTrailerError, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <TextBlock Classes="caption danger" TextWrapping="Wrap" VerticalAlignment="Center"
+                                   Text="{Binding SectorTrailerError}" />
+                        <Button Classes="mono" Content="FF 07 80" Command="{Binding UseDefaultSectorAccessBitsCommand}"
+                                IsVisible="{Binding CanFixSectorAccessBits}"
+                                Padding="8,2" MinHeight="0" FontWeight="SemiBold"
+                                Background="Transparent" BorderThickness="0" VerticalAlignment="Center" Cursor="Hand"
+                                Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}"
+                                ToolTip.Tip="{x:Static loc:Strings.Cards_ResetAccessBitsTip}" />
+                      </WrapPanel>
+                    </StackPanel>
+                  </Border>
                 </StackPanel>
 
                 <!-- Ultralight / NTAG: the NDEF records, edited in place; valid edits go straight into the memory. -->

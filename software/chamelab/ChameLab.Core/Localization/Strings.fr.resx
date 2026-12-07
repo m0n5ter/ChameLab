@@ -5239,4 +5239,13 @@ B - importé</value>
   <data name="Firmware_DataRestored" xml:space="preserve">
     <value>Emplacements et reglages restaures apres la mise a jour du firmware</value>
   </data>
+  <data name="Cards_SectorKeyLength" xml:space="preserve">
+    <value>{0} doit faire 6 octets.</value>
+  </data>
+  <data name="Cards_KeyUnknown" xml:space="preserve">
+    <value>inconnue</value>
+  </data>
+  <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
+    <value>Reinitialiser les bits d'acces par defaut (FF 07 80)</value>
+  </data>
 </root>

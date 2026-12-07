@@ -72,6 +72,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         RebuildRows();
         _baseline = Fingerprint();
         ClearSectorCommand = ReactiveCommand.Create(() => SelectedMemory?.ClearRows(0, SelectedMemory.RowCount));
+        UseDefaultSectorAccessBitsCommand = ReactiveCommand.Create(UseDefaultSectorAccessBits);
         GenerateUidCommand = ReactiveCommand.Create(GenerateUid);
     }
 
@@ -435,6 +436,11 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     }
 
     private int _selectedSector;
+    private string? _sectorKeyADraft;
+    private string? _sectorAccessBitsDraft;
+    private string? _sectorKeyBDraft;
+    private bool _writingTrailerField;
+
     public int SelectedSector
     {
         get => _selectedSector;
@@ -443,14 +449,77 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             var count = _tag.IsMifareClassic() ? MifareClassic.SectorOfBlock(_tag.MifareClassicBlocks() - 1) + 1 : 0;
             var selected = count > 0 ? Math.Clamp(value, 0, count - 1) : 0;
             if (_selectedSector == selected) return;
+            ClearSectorTrailerDrafts();
             this.RaiseAndSetIfChanged(ref _selectedSector, selected);
             UpdateSelectedMemory();
+            Touch();
         }
     }
 
     private HexBuffer? _selectedMemory;
     public HexBuffer? SelectedMemory => _selectedMemory;
     public ICommand ClearSectorCommand { get; }
+    public ICommand UseDefaultSectorAccessBitsCommand { get; }
+
+    public string SectorTrailerTitle => string.Format(Strings.Common_SectorN, _selectedSector);
+
+    /// <summary>Key A of the selected MIFARE Classic sector trailer (6 bytes hex; empty while unread).</summary>
+    public string SectorKeyA
+    {
+        get => GetSectorTrailerField(_sectorKeyADraft, 0, 6);
+        set => SetSectorTrailerField(ref _sectorKeyADraft, value, 0, 6, nameof(SectorKeyA));
+    }
+
+    /// <summary>Access bits of the selected MIFARE Classic sector trailer (3 bytes hex; empty while unread).</summary>
+    public string SectorAccessBits
+    {
+        get => GetSectorTrailerField(_sectorAccessBitsDraft, 6, 3);
+        set => SetSectorTrailerField(ref _sectorAccessBitsDraft, value, 6, 3, nameof(SectorAccessBits));
+    }
+
+    /// <summary>Key B of the selected MIFARE Classic sector trailer (6 bytes hex; empty while unread).</summary>
+    public string SectorKeyB
+    {
+        get => GetSectorTrailerField(_sectorKeyBDraft, 10, 6);
+        set => SetSectorTrailerField(ref _sectorKeyBDraft, value, 10, 6, nameof(SectorKeyB));
+    }
+
+    public bool IsSelectedKeyAUnknown =>
+        _sectorKeyADraft is null && SelectedTrailerBlock() is { } block && _data[block].Length == 16
+        && IsKeyUnknown(_selectedSector, keyA: true);
+
+    public bool IsSelectedKeyBUnknown =>
+        _sectorKeyBDraft is null && SelectedTrailerBlock() is { } block && _data[block].Length == 16
+        && IsKeyUnknown(_selectedSector, keyA: false);
+
+    public string UnknownKeyBadge => Strings.Cards_KeyUnknown;
+
+    public string? SectorKeyATip => IsSelectedKeyAUnknown
+        ? string.Concat(Strings.Common_KeyA, Strings.Cards_UnknownHeldAs00)
+        : null;
+
+    public string? SectorKeyBTip => IsSelectedKeyBUnknown
+        ? string.Concat(Strings.Common_KeyB, Strings.Cards_UnknownHeldAs00)
+        : null;
+
+    public string? SectorTrailerError
+    {
+        get
+        {
+            if (!_tag.IsMifareClassic()) return null;
+            var errors = new List<string>();
+            if (_sectorKeyADraft is not null)
+                errors.Add(string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyA));
+            if (_sectorKeyBDraft is not null)
+                errors.Add(string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyB));
+            if (_sectorAccessBitsDraft is not null || HasInvalidSelectedAccessBits())
+                errors.Add(Strings.Cards_InvalidWriteAccessConditions);
+            return errors.Count == 0 ? null : string.Join(" ", errors);
+        }
+    }
+
+    public bool CanFixSectorAccessBits =>
+        _tag.IsMifareClassic() && (_sectorAccessBitsDraft is not null || HasInvalidSelectedAccessBits());
 
     private void UpdateSelectedMemory()
     {
@@ -458,10 +527,92 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         if (_tag.IsMifareClassic() && memory is not null)
         {
             var count = MifareClassic.SectorOfBlock(_tag.MifareClassicBlocks() - 1) + 1;
-            this.RaiseAndSetIfChanged(ref _selectedSector, Math.Clamp(_selectedSector, 0, count - 1), nameof(SelectedSector));
+            var clamped = Math.Clamp(_selectedSector, 0, count - 1);
+            if (_selectedSector != clamped) ClearSectorTrailerDrafts();
+            this.RaiseAndSetIfChanged(ref _selectedSector, clamped, nameof(SelectedSector));
             memory = memory.Slice(MifareClassic.SectorFirstBlock(_selectedSector), MifareClassic.BlocksInSector(_selectedSector));
         }
         this.RaiseAndSetIfChanged(ref _selectedMemory, memory, nameof(SelectedMemory));
+        RaiseSectorTrailer();
+    }
+
+    private int? SelectedTrailerBlock()
+    {
+        if (!_tag.IsMifareClassic()) return null;
+        var block = MifareClassic.SectorTrailerBlock(_selectedSector);
+        return block >= 0 && block < _data.Count && block < _tag.MifareClassicBlocks() ? block : null;
+    }
+
+    private bool HasInvalidSelectedAccessBits() =>
+        SelectedTrailerBlock() is { } block
+        && _data[block].Length == 16
+        && !MifareClassic.AccessBitsValid(_data[block]);
+
+    private string GetSectorTrailerField(string? draft, int offset, int length)
+    {
+        if (draft is not null) return draft;
+        return SelectedTrailerBlock() is { } block && _data[block].Length == 16
+            ? Hex.Spaced(_data[block][offset..(offset + length)])
+            : string.Empty;
+    }
+
+    private void SetSectorTrailerField(ref string? draft, string? value, int offset, int length, string propertyName)
+    {
+        var next = value ?? string.Empty;
+        if (string.Equals(GetSectorTrailerField(draft, offset, length), next, StringComparison.Ordinal)) return;
+        if (SelectedTrailerBlock() is not { } block || Memory is not { } memory) return;
+
+        if (Hex.TryParse(next, out var parsed) && parsed.Length == length)
+        {
+            draft = null;
+            var row = _data[block];
+            if (row.Length != 16 || !row.AsSpan(offset, length).SequenceEqual(parsed))
+            {
+                _writingTrailerField = true;
+                try { memory.Write((long)block * 16 + offset, parsed); }
+                finally { _writingTrailerField = false; }
+            }
+            this.RaisePropertyChanged(propertyName);
+            RaiseSectorTrailerValidation();
+            return;
+        }
+
+        draft = _data[block].Length == 0 && string.IsNullOrWhiteSpace(next) ? null : next;
+        this.RaisePropertyChanged(propertyName);
+        RaiseSectorTrailerValidation();
+        Touch();
+    }
+
+    private void UseDefaultSectorAccessBits()
+    {
+        _sectorAccessBitsDraft = null;
+        SectorAccessBits = "FF 07 80";
+    }
+
+    private void ClearSectorTrailerDrafts()
+    {
+        _sectorKeyADraft = null;
+        _sectorAccessBitsDraft = null;
+        _sectorKeyBDraft = null;
+    }
+
+    private void RaiseSectorTrailer()
+    {
+        this.RaisePropertyChanged(nameof(SectorTrailerTitle));
+        this.RaisePropertyChanged(nameof(SectorKeyA));
+        this.RaisePropertyChanged(nameof(SectorAccessBits));
+        this.RaisePropertyChanged(nameof(SectorKeyB));
+        RaiseSectorTrailerValidation();
+    }
+
+    private void RaiseSectorTrailerValidation()
+    {
+        this.RaisePropertyChanged(nameof(IsSelectedKeyAUnknown));
+        this.RaisePropertyChanged(nameof(IsSelectedKeyBUnknown));
+        this.RaisePropertyChanged(nameof(SectorKeyATip));
+        this.RaisePropertyChanged(nameof(SectorKeyBTip));
+        this.RaisePropertyChanged(nameof(SectorTrailerError));
+        this.RaisePropertyChanged(nameof(CanFixSectorAccessBits));
     }
 
     /// <summary>Problems in the memory that would break the card (e.g. corrupt access bits).</summary>
@@ -515,6 +666,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     private void RebuildRows()
     {
         if (_memory is not null) _memory.Changed -= OnMemoryChanged;
+        ClearSectorTrailerDrafts();
         var mfc = _tag.IsMifareClassic();
         var ul = _tag.IsUltralight();
         var tag = _tag;
@@ -551,6 +703,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
     private void OnMemoryChanged(object? sender, EventArgs e)
     {
+        if (!_writingTrailerField) ClearSectorTrailerDrafts();
         RefreshMemoryState();
         Touch();
     }
@@ -561,6 +714,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(DataSummary));
         Ndef?.Refresh();
         RaiseProtection();
+        RaiseSectorTrailer();
 
         var warnings = new List<string>();
         if (_tag.IsMifareClassic())
@@ -935,7 +1089,10 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
           .Append('|').Append(N(_uid));
         if (IsHf) sb.Append('|').Append(N(_sak)).Append('|').Append(N(_atqa)).Append('|').Append(N(_ats));
         foreach (var row in _data) sb.Append('|').Append(Convert.ToHexString(row));
-        sb.Append('|').Append(_mifareInfo?.ToJson().ToJsonString());
+        sb.Append('|').Append(_mifareInfo?.ToJson().ToJsonString())
+          .Append('|').Append(_sectorKeyADraft)
+          .Append('|').Append(_sectorAccessBitsDraft)
+          .Append('|').Append(_sectorKeyBDraft);
         return sb.ToString();
     }
 
@@ -975,6 +1132,15 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             if (atqa.Length != 2) throw new FormatException(Strings.Cards_AtqaLength);
             atqa = SwapAtqa(atqa); // field is big-endian (00 04); store device order (04 00)
             ats = ParseHex(Ats, "ATS");
+            if (_tag.IsMifareClassic())
+            {
+                if (_sectorKeyADraft is not null)
+                    throw new FormatException(string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyA));
+                if (_sectorKeyBDraft is not null)
+                    throw new FormatException(string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyB));
+                if (_sectorAccessBitsDraft is not null)
+                    throw new FormatException(Strings.Cards_InvalidWriteAccessConditions);
+            }
         }
         else
         {

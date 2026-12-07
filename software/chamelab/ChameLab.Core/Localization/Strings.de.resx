@@ -5239,4 +5239,13 @@ B - importiert</value>
   <data name="Firmware_DataRestored" xml:space="preserve">
     <value>Slots und Geraeteeinstellungen nach Firmware-Update wiederhergestellt</value>
   </data>
+  <data name="Cards_SectorKeyLength" xml:space="preserve">
+    <value>{0} muss 6 Bytes lang sein.</value>
+  </data>
+  <data name="Cards_KeyUnknown" xml:space="preserve">
+    <value>unbekannt</value>
+  </data>
+  <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
+    <value>Zugriffsbits auf Standard (FF 07 80) zuruecksetzen</value>
+  </data>
 </root>

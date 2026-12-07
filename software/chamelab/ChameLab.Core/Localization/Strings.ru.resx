@@ -5253,4 +5253,13 @@ B - импортируемый объект</value>
   <data name="Firmware_DataRestored" xml:space="preserve">
     <value>Слоты и настройки устройства восстановлены после обновления прошивки</value>
   </data>
+  <data name="Cards_SectorKeyLength" xml:space="preserve">
+    <value>{0} должен быть длиной 6 байт.</value>
+  </data>
+  <data name="Cards_KeyUnknown" xml:space="preserve">
+    <value>неизвестен</value>
+  </data>
+  <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
+    <value>Сбросить биты доступа по умолчанию (FF 07 80)</value>
+  </data>
 </root>
