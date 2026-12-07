@@ -14,13 +14,14 @@ using ChameLab.Localization;
 
 namespace ChameLab.ViewModels;
 
-/// <summary>Destructive device action awaiting confirmation in the shell modal dialog.</summary>
+/// <summary>Device action awaiting confirmation in the shell modal dialog.</summary>
 public enum ChameleonDangerAction
 {
     None,
     ClearBonds,
     ResetSettings,
     FactoryReset,
+    ImportDevice,
 }
 
 /// <summary>The connected device: status, active slot, firmware and the settings it keeps.</summary>
@@ -37,6 +38,9 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private bool _loadingSettings;
     private bool _settingsNeedRetry;
     private bool? _pendingMode;
+    private DeviceBackup? _pendingImportBackup;
+    private string? _pendingImportFileName;
+    private bool _reloadQueued;
 
     public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware) : base(() => Strings.Nav_Chameleon, "dashboard")
     {
@@ -60,6 +64,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
         AskResetCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.ResetSettings; });
         AskClearBondsCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.ClearBonds; });
         AskFactoryResetCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.FactoryReset; });
+        ExportDeviceCommand = ReactiveCommand.CreateFromTask(ExportDeviceAsync);
+        ImportDeviceCommand = ReactiveCommand.CreateFromTask(PickImportDeviceAsync);
         CancelDangerCommand = ReactiveCommand.Create(() => { PendingDanger = ChameleonDangerAction.None; });
         ConfirmDangerCommand = ReactiveCommand.CreateFromTask(ConfirmDangerAsync);
 
@@ -83,6 +89,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _saved = Current;
         PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(IsBusy) && !IsBusy && _reloadQueued)
+            {
+                _reloadQueued = false;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = OnActivatedAsync());
+                return;
+            }
             if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
                 or nameof(LongPressThreshold) or nameof(BlePairingEnabled) or nameof(BlePin))
@@ -95,6 +107,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _device.StateChanged += s => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (s == ConnectionState.Connected) return;
+            _reloadQueued = false;
             IsDeviceInfoExpanded = false;
             CancelBatteryRetry();
             PendingDanger = ChameleonDangerAction.None;
@@ -219,6 +232,13 @@ public sealed class ChameleonViewModel : PageViewModelBase
     }
 
     public ICommand RefreshCommand { get; }
+    public ICommand ExportDeviceCommand { get; }
+    public ICommand ImportDeviceCommand { get; }
+
+    public bool CanUseFiles => StorageService.IsAvailable;
+    public bool CanSaveFiles => StorageService.CanSave;
+
+    public event Action? DeviceImported;
 
     public IReadOnlyList<AnimationMode> AnimationModes { get; } = new[]
     {
@@ -321,15 +341,21 @@ public sealed class ChameleonViewModel : PageViewModelBase
     public ICommand CancelDangerCommand { get; }
     public ICommand ConfirmDangerCommand { get; }
 
-    /// <summary>Pending destructive action awaiting user confirmation; <see cref="ChameleonDangerAction.None"/> when closed.</summary>
+    /// <summary>Pending action awaiting user confirmation; <see cref="ChameleonDangerAction.None"/> when closed.</summary>
     public ChameleonDangerAction PendingDanger
     {
         get;
         private set
         {
             if (field == value) return;
+            if (value == ChameleonDangerAction.None)
+            {
+                _pendingImportBackup = null;
+                _pendingImportFileName = null;
+            }
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(IsConfirmingDanger));
+            this.RaisePropertyChanged(nameof(IsDangerActionDestructive));
             this.RaisePropertyChanged(nameof(DangerPrompt));
             this.RaisePropertyChanged(nameof(DangerDetail));
             this.RaisePropertyChanged(nameof(DangerConfirmText));
@@ -338,12 +364,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
     }
 
     public bool IsConfirmingDanger => PendingDanger != ChameleonDangerAction.None;
+    public bool IsDangerActionDestructive => PendingDanger != ChameleonDangerAction.ImportDevice;
 
     public string DangerPrompt => PendingDanger switch
     {
         ChameleonDangerAction.ClearBonds => Strings.Chameleon_ClearAllBondedBLEDevices,
         ChameleonDangerAction.ResetSettings => Strings.Chameleon_ResetAllSettings,
         ChameleonDangerAction.FactoryReset => Strings.Chameleon_FactoryResetTheChameleon,
+        ChameleonDangerAction.ImportDevice => string.Format(Strings.Chameleon_ImportDevicePrompt, _pendingImportFileName ?? string.Empty),
         _ => string.Empty,
     };
 
@@ -352,6 +380,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         ChameleonDangerAction.ClearBonds => Strings.Chameleon_PairedPhonesAndTabletsWillHave,
         ChameleonDangerAction.ResetSettings => Strings.Chameleon_CurrentDeviceSettingsWillBeReplaced,
         ChameleonDangerAction.FactoryReset => Strings.Chameleon_AllSlotsNicknamesEmulatorDataAnd,
+        ChameleonDangerAction.ImportDevice => Strings.Chameleon_ImportDeviceDetail,
         _ => string.Empty,
     };
 
@@ -360,6 +389,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         ChameleonDangerAction.ClearBonds => Strings.Chameleon_ClearBonds,
         ChameleonDangerAction.ResetSettings => Strings.Chameleon_ResetSettings,
         ChameleonDangerAction.FactoryReset => Strings.Chameleon_EraseEverything,
+        ChameleonDangerAction.ImportDevice => Strings.Chameleon_ImportDeviceAction,
         _ => string.Empty,
     };
 
@@ -367,6 +397,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         ChameleonDangerAction.ClearBonds => "ble",
         ChameleonDangerAction.ResetSettings => "reset",
+        ChameleonDangerAction.ImportDevice => "import",
         _ => "delete",
     };
 
@@ -377,6 +408,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
         var client = _device.Client;
         if (client is null) return;
 
+        await LoadDeviceOverviewAsync(client);
+
+        if (!ReferenceEquals(_settingsClient, client) || !HasPendingSettings) await LoadSettingsAsync(client);
+        if (HasPendingSettings) ScheduleSettingsSave();
+    });
+
+    private async Task LoadDeviceOverviewAsync(ChameleonClient client)
+    {
         var info = await client.GetDeviceInfoAsync();
 
         var active = 1;
@@ -413,14 +452,11 @@ public sealed class ChameleonViewModel : PageViewModelBase
             if (_device.LiveState is { } state) ApplyLiveState(state);
         });
 
-        if (!ReferenceEquals(_settingsClient, client) || !HasPendingSettings) await LoadSettingsAsync(client);
-        if (HasPendingSettings) ScheduleSettingsSave();
-
         // Older firmware only measures battery on a 5 s timer (or takes a single unsettled sample at boot),
         // so re-read quietly in the background until settled.
         if (bat is not null)
             ScheduleBatteryRetry(client, settleOnly: bat.Millivolts > 0);
-    });
+    }
 
     public override async Task OnDeactivatedAsync()
     {
@@ -614,18 +650,78 @@ public sealed class ChameleonViewModel : PageViewModelBase
         finally { _settingsGate.Release(); }
     }
 
+    internal async Task FlushPendingAsync()
+    {
+        CancelSettingsDebounce();
+        await WriteSettingsAsync(CancellationToken.None);
+    }
+
+    internal void RequestReload()
+    {
+        if (IsBusy) { _reloadQueued = true; return; }
+        _ = OnActivatedAsync();
+    }
+
+    internal void NotifyDeviceDataRestored() => Notify(Strings.Firmware_DataRestored);
+    internal void ReportExternalError(string message) => ReportError(message);
+
+    private Task ExportDeviceAsync() => RunAsync(async () =>
+    {
+        if (_device.Client is null) return;
+        var model = Info?.Model == DeviceModel.Lite ? "lite" : "ultra";
+        var suggestedName = $"chameleon-{model}-backup-{DateTime.Now:yyyy-MM-dd}.json";
+        var saved = await StorageService.SaveAsync(Strings.Chameleon_ExportDeviceTitle, suggestedName, "json", async () =>
+        {
+            var client = _device.Client ?? throw new InvalidOperationException(Strings.Device_Disconnected);
+            await FlushPendingAsync();
+            var backup = await DeviceBackupService.ExportFromDeviceAsync(client);
+            return backup.ToBytes();
+        });
+        if (saved is not null) Notify(string.Format(Strings.Chameleon_DeviceDataExported, saved));
+    });
+
+    private Task PickImportDeviceAsync() => RunAsync(async () =>
+    {
+        if (_device.Client is null) return;
+        var picked = await StorageService.OpenAsync(Strings.Chameleon_ImportDeviceTitle, "json");
+        if (picked is not { } file) return;
+        var backup = DeviceBackup.FromBytes(file.Data);
+        _pendingImportBackup = backup;
+        _pendingImportFileName = file.Name;
+        PendingDanger = ChameleonDangerAction.ImportDevice;
+    });
+
     private Task ConfirmDangerAsync()
     {
         var action = PendingDanger;
+        var importBackup = _pendingImportBackup;
         PendingDanger = ChameleonDangerAction.None;
         return action switch
         {
             ChameleonDangerAction.ClearBonds => ClearBondsAsync(),
             ChameleonDangerAction.ResetSettings => ResetAsync(),
             ChameleonDangerAction.FactoryReset => FactoryResetAsync(),
+            ChameleonDangerAction.ImportDevice when importBackup is not null => ImportDeviceAsync(importBackup),
             _ => Task.CompletedTask,
         };
     }
+
+    private Task ImportDeviceAsync(DeviceBackup backup) => RunAsync(async () =>
+    {
+        var client = _device.Client;
+        if (client is null) return;
+        CancelSettingsDebounce();
+        await _settingsGate.WaitAsync();
+        try
+        {
+            await DeviceBackupService.ImportToDeviceAsync(client, backup);
+            _pendingMode = null;
+            await ReadSettingsAsync(client);
+        }
+        finally { _settingsGate.Release(); }
+        await LoadDeviceOverviewAsync(client);
+        DeviceImported?.Invoke();
+    }, Strings.Chameleon_DeviceDataImported);
 
     private Task ResetAsync() => RunAsync(async () =>
     {

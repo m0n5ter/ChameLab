@@ -146,6 +146,25 @@ public enum Command : ushort
     Mf1GetFieldOffDoReset = 4039,
     Mf1GetPrngType = 4040, // type, optionally followed by a big-endian uint32 static nonce
     Mf1SetPrngType = 4041, // accepts the legacy type byte or type + static nonce
+    SeosReadEmuData = 4042,
+    SeosWriteEmuData = 4043,
+    SeosWriteEmuKeys = 4044,
+
+    // ChameLab slot-addressed HF commands (no active-slot switching)
+    Hf14aGetSlotAntiColl = 4900,
+    Hf14aSetSlotAntiColl = 4901,
+    Mf1ReadSlotEmuBlockData = 4902,
+    Mf1WriteSlotEmuBlockData = 4903,
+    Mf1GetSlotEmulatorConfig = 4904,
+    Mf1SetSlotEmulatorConfig = 4905,
+    Mf0NtagReadSlotEmuPageData = 4906,
+    Mf0NtagWriteSlotEmuPageData = 4907,
+    Mf0NtagGetSlotEmulatorConfig = 4908,
+    Mf0NtagSetSlotEmulatorConfig = 4909,
+    SeosReadSlotEmuData = 4910,
+    SeosWriteSlotEmuData = 4911,
+    SeosWriteSlotEmuKeys = 4912,
+    Hf14a4SlotStaticResp = 4913,
 
     Em410xSetEmuId = 5000,
     Em410xGetEmuId = 5001,
@@ -175,4 +194,9 @@ public enum Command : ushort
     LfSetCycleMode = 5910,
     LfGetCycleMode = 5911,
     LfGetAllCycleModes = 5912,
+    LfGetSlotEmuId = 5913,
+    LfSetSlotEmuId = 5914,
+    LfSetSlotCycle = 5915,
+    LfSetSlotCycleMode = 5916,
+    LfSetSlotFreq = 5917,
 }

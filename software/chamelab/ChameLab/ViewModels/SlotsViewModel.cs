@@ -42,6 +42,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     private Task _editorTransition = Task.CompletedTask;
     private int _selectionVersion;
     private bool _switchingEditor;
+    private bool _reloadQueued;
 
     /// <summary>Open this slot after the next page activation has loaded its rows.</summary>
     public void RequestOpenSlot(int index) => _requestedSlot = index;
@@ -74,6 +75,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             IsConnected = s == ConnectionState.Connected;
             if (IsConnected) return;
             _requestedSlot = null;
+            _reloadQueued = false;
             // Nothing to show or edit without the device.
             _editor?.Abandon();
             SetSelected(null);
@@ -81,6 +83,14 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             RaiseListState();
             this.RaisePropertyChanged(nameof(IsAsking));
         });
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IsBusy) && !IsBusy && _reloadQueued)
+            {
+                _reloadQueued = false;
+                Dispatcher.UIThread.Post(() => _ = OnActivatedAsync());
+            }
+        };
     }
 
     // ---- List ----------------------------------------------------------
@@ -309,6 +319,12 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     }
 
     internal Task FlushPendingAsync() => FlushThenAsync(() => Task.CompletedTask);
+
+    internal void RequestReload()
+    {
+        if (IsBusy) { _reloadQueued = true; return; }
+        _ = OnActivatedAsync();
+    }
 
     internal void StartCaptureRefresh()
     {
@@ -554,7 +570,8 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             // An editor opening a slot meanwhile would switch the active slot under the writes.
             await client.WithSlotLockAsync(async () =>
             {
-                var active = await client.GetActiveSlotAsync();
+                var slotCmds = await client.SupportsSlotScopedCommandsAsync();
+                var active = slotCmds ? 0 : await client.GetActiveSlotAsync();
                 SetProgress(string.Format(Strings.Slots_ReadingSlotEllipsis, ia));
                 var first = await client.ReadSlotContentAsync(a.Info, Progress(string.Format(Strings.Slots_ReadingSlot, ia)));
                 SetProgress(string.Format(Strings.Slots_ReadingSlotEllipsis, ib));
@@ -576,7 +593,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                         string.Format(Strings.Slots_SwapFailed, ia, ex.Message, ib, ia));
                 }
 
-                if (active is >= 1 and <= 8)
+                if (!slotCmds && active is >= 1 and <= 8)
                 {
                     await client.SetActiveSlotAsync(active);
                     await client.SaveSlotConfigAsync();

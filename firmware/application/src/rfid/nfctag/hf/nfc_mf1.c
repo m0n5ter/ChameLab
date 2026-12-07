@@ -500,13 +500,57 @@ uint8_t nfc_tag_mf1_get_prng_type(void) {
     return m_tag_information->config.prng_type;
 }
 
-void nfc_tag_mf1_set_static_nonce(uint32_t nonce) {
+void nfc_tag_mf1_set_static_nonce_ram(uint32_t nonce) {
     num_to_bytes(nonce, 4, m_static_nonce);
-    if (m_tag_information != NULL && m_tag_type != TAG_TYPE_UNDEFINED) {
-        uint8_t *ext = get_static_nonce_ext((uint8_t *)m_tag_information, m_tag_type);
+}
+
+uint32_t nfc_tag_mf1_read_static_nonce_from_buffer(tag_specific_type_t type, const uint8_t *buffer) {
+    const uint8_t *ext = get_static_nonce_ext((uint8_t *)buffer, type);
+    if (ext[0] == MF1_STATIC_NONCE_MAGIC_0 && ext[1] == MF1_STATIC_NONCE_MAGIC_1) {
+        return bytes_to_num((uint8_t *)ext + 2, 4);
+    }
+    return 0x01020304;
+}
+
+void nfc_tag_mf1_write_static_nonce_to_buffer(tag_specific_type_t type, uint8_t *buffer, uint32_t nonce) {
+    uint8_t *ext = get_static_nonce_ext(buffer, type);
+    ext[0] = MF1_STATIC_NONCE_MAGIC_0;
+    ext[1] = MF1_STATIC_NONCE_MAGIC_1;
+    num_to_bytes(nonce, 4, ext + 2);
+}
+
+bool nfc_tag_mf1_normalize_buffer(tag_specific_type_t type, uint8_t *buffer) {
+    nfc_tag_mf1_information_t *info = (nfc_tag_mf1_information_t *)buffer;
+    uint8_t *ext = get_static_nonce_ext(buffer, type);
+    if (info->config.legacy_shifted_nonce) {
+        uint8_t saved_nonce[4];
+        memcpy(saved_nonce, info->memory, sizeof(saved_nonce));
+        memmove(info->memory, (uint8_t *)info->memory + sizeof(saved_nonce),
+                get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
+        info->config.legacy_shifted_nonce = 0;
         ext[0] = MF1_STATIC_NONCE_MAGIC_0;
         ext[1] = MF1_STATIC_NONCE_MAGIC_1;
-        memcpy(ext + 2, m_static_nonce, 4);
+        memcpy(ext + 2, saved_nonce, sizeof(saved_nonce));
+        return true;
+    }
+    if (ext[0] != MF1_STATIC_NONCE_MAGIC_0 || ext[1] != MF1_STATIC_NONCE_MAGIC_1) {
+        nfc_tag_mf1_write_static_nonce_to_buffer(type, buffer, 0x01020304);
+    }
+    return false;
+}
+
+int nfc_tag_mf1_get_block_max_by_tag_type(tag_specific_type_t tag_type) {
+    return get_block_max_by_tag_type(tag_type);
+}
+
+int nfc_tag_mf1_get_fds_save_size(tag_specific_type_t type) {
+    return get_base_information_size_by_tag_type(type) + MF1_STATIC_NONCE_EXT_SIZE;
+}
+
+void nfc_tag_mf1_set_static_nonce(uint32_t nonce) {
+    nfc_tag_mf1_set_static_nonce_ram(nonce);
+    if (m_tag_information != NULL && m_tag_type != TAG_TYPE_UNDEFINED) {
+        nfc_tag_mf1_write_static_nonce_to_buffer(m_tag_type, (uint8_t *)m_tag_information, nonce);
     }
 }
 
@@ -1523,26 +1567,11 @@ int nfc_tag_mf1_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer)
         // The specific type of MF1 that is emulated by the cache
         m_tag_type = type;
         uint8_t *ext = get_static_nonce_ext(buffer->buffer, type);
-        if (m_tag_information->config.legacy_shifted_nonce) {
-            // Migrate v2.4.28-cl..v2.4.42-cl records where static_nonce preceded memory back to
-            // the stock-compatible layout; return base_size so the next save writes the repaired record.
-            uint8_t saved_nonce[4];
-            memcpy(saved_nonce, m_tag_information->memory, sizeof(saved_nonce));
-            memmove(m_tag_information->memory, (uint8_t *)m_tag_information->memory + sizeof(saved_nonce),
-                    get_block_max_by_tag_type(type) * NFC_TAG_MF1_DATA_SIZE);
-            m_tag_information->config.legacy_shifted_nonce = 0;
-            ext[0] = MF1_STATIC_NONCE_MAGIC_0;
-            ext[1] = MF1_STATIC_NONCE_MAGIC_1;
-            memcpy(ext + 2, saved_nonce, sizeof(saved_nonce));
-            memcpy(m_static_nonce, saved_nonce, sizeof(saved_nonce));
+        if (nfc_tag_mf1_normalize_buffer(type, buffer->buffer)) {
+            memcpy(m_static_nonce, ext + 2, sizeof(m_static_nonce));
             crc_size = base_size;
-        } else if (ext[0] == MF1_STATIC_NONCE_MAGIC_0 && ext[1] == MF1_STATIC_NONCE_MAGIC_1) {
-            memcpy(m_static_nonce, ext + 2, 4);
         } else {
-            ext[0] = MF1_STATIC_NONCE_MAGIC_0;
-            ext[1] = MF1_STATIC_NONCE_MAGIC_1;
-            num_to_bytes(0x01020304, 4, m_static_nonce);
-            memcpy(ext + 2, m_static_nonce, 4);
+            memcpy(m_static_nonce, ext + 2, sizeof(m_static_nonce));
         }
         // Register 14A communication management interface
         nfc_tag_14a_handler_t handler_for_14a = {

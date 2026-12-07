@@ -51,14 +51,21 @@ public sealed partial class CliSession
             });
             Add($"lf {family.Path} econfig", async (a, ct) =>
             {
+                var useSlotCmds = await Client.SupportsSlotScopedCommandsAsync(ct);
+                var slot = useSlotCmds ? await Slot(a, ct) : 0;
                 if (new[] { "id", "cn", "raw", "raw8", "fc", "ver" }.Any(a.Has))
                 {
                     var setType = family.Type == TagSpecificType.Em410x && a.Has("id") && a.Hex("id").Length == 13
                         ? TagSpecificType.Em410xElectra
                         : family.Type;
-                    await Client.SetLfEmulatorIdAsync(setType, await LfId(setType, a, ct), ct);
+                    if (useSlotCmds)
+                        await Client.SetLfEmulatorIdAsync(slot, setType, await LfId(setType, a, ct), ct);
+                    else
+                        await Client.SetLfEmulatorIdAsync(setType, await LfId(setType, a, ct), ct);
                 }
-                var currentId = await Client.GetLfEmulatorIdAsync(family.Type, ct);
+                var currentId = useSlotCmds
+                    ? await Client.GetLfEmulatorIdAsync(slot, family.Type, ct)
+                    : await Client.GetLfEmulatorIdAsync(family.Type, ct);
                 var displayType = family.Type == TagSpecificType.Em410x && currentId.Length == 13
                     ? TagSpecificType.Em410xElectra
                     : family.Type;

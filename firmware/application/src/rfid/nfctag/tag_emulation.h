@@ -99,6 +99,8 @@ bool tag_emulation_load_by_buffer(tag_specific_type_t tag_type, bool update_crc)
 
 tag_sense_type_t get_sense_type_from_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type);
+tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write);
+bool tag_emulation_flush_slot_hf_cache(void);
 
 // Set the card slot currently used
 void tag_emulation_set_slot(uint8_t index);

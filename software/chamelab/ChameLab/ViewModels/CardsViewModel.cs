@@ -2632,7 +2632,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                     ProgressText = string.Format(Strings.Cards_UpdatingSlot, slot, p.Done, p.Total));
                 await client.LoadCardToSlotAsync(update.Card, slot, progress);
             }
-            if (active is { } a && a != update.Slots[^1])
+            if (!await client.SupportsSlotScopedCommandsAsync() && active is { } a && a != update.Slots[^1])
             {
                 await client.SetActiveSlotAsync(a);
                 await client.SaveSlotConfigAsync();
@@ -3350,7 +3350,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             ProgressText = string.Format(Strings.Common_UploadingProgress, p.Done, p.Total));
         try
         {
-            await client.LoadCardToSlotAsync(card, target.Index, progress);
+            await client.LoadCardToSlotAsync(card, target.Index, progress, activateSlot: true);
         }
         finally
         {

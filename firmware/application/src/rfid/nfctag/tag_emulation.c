@@ -59,6 +59,15 @@ static uint8_t m_tag_data_buffer_hf[4500] ALIGN_U32;  // HF card data buffer
 static uint16_t m_tag_data_hf_crc;
 static tag_data_buffer_t m_tag_data_hf = {sizeof(m_tag_data_buffer_hf), m_tag_data_buffer_hf, &m_tag_data_hf_crc};
 
+// Scratch buffer holding at most one inactive slot's HF record so chunked slot-addressed
+// reads/writes avoid repeated FDS reads/rewrites without disturbing the active slot in RAM.
+static uint8_t m_slot_scratch_hf[4500] ALIGN_U32;
+static tag_data_buffer_t m_slot_scratch_hf_buf = {sizeof(m_slot_scratch_hf), m_slot_scratch_hf, NULL};
+static bool m_slot_cache_hf_valid = false;
+static bool m_slot_cache_hf_dirty = false;
+static uint8_t m_slot_cache_hf_slot = 0;
+static tag_specific_type_t m_slot_cache_hf_type = TAG_TYPE_UNDEFINED;
+
 /**
  * Eight card slots, each card slot has its own unique configuration
  */
@@ -186,6 +195,100 @@ tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type) {
     }
     NRF_LOG_ERROR("no buffer valid for tag type %d.", type);
     return NULL;
+}
+
+static int tag_hf_fds_save_size(tag_specific_type_t tag_type) {
+    switch (tag_type) {
+        case TAG_TYPE_MIFARE_Mini:
+        case TAG_TYPE_MIFARE_1024:
+        case TAG_TYPE_MIFARE_2048:
+        case TAG_TYPE_MIFARE_4096:
+            return nfc_tag_mf1_get_fds_save_size(tag_type);
+        case TAG_TYPE_MF0ICU1:
+        case TAG_TYPE_MF0ICU2:
+        case TAG_TYPE_MF0UL11:
+        case TAG_TYPE_MF0UL21:
+        case TAG_TYPE_NTAG_210:
+        case TAG_TYPE_NTAG_212:
+        case TAG_TYPE_NTAG_213:
+        case TAG_TYPE_NTAG_215:
+        case TAG_TYPE_NTAG_216:
+            return nfc_tag_mf0_ntag_get_fds_save_size(tag_type);
+        case TAG_TYPE_HF14A_4:
+            return sizeof(nfc_tag_14a_4_information_t);
+        case TAG_TYPE_SEOS:
+            return sizeof(nfc_tag_seos_information_t);
+        default:
+            return 0;
+    }
+}
+
+static void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) {
+    if (m_slot_cache_hf_valid && m_slot_cache_hf_slot == slot) {
+        m_slot_cache_hf_valid = false;
+        m_slot_cache_hf_dirty = false;
+        m_slot_cache_hf_type = TAG_TYPE_UNDEFINED;
+    }
+}
+
+bool tag_emulation_flush_slot_hf_cache(void) {
+    if (!m_slot_cache_hf_valid || !m_slot_cache_hf_dirty) {
+        return true;
+    }
+    int save_len = tag_hf_fds_save_size(m_slot_cache_hf_type);
+    if (save_len <= 0 || save_len > (int)sizeof(m_slot_scratch_hf)) {
+        m_slot_cache_hf_dirty = false;
+        return false;
+    }
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(m_slot_cache_hf_slot, TAG_SENSE_HF, &map_info);
+    bool ret = fds_write_sync(map_info.id, map_info.key, (uint16_t)save_len, m_slot_scratch_hf);
+    if (ret) {
+        m_slot_cache_hf_dirty = false;
+    }
+    return ret;
+}
+
+tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write) {
+    if (slot >= TAG_MAX_SLOT_NUM) {
+        return NULL;
+    }
+    tag_specific_type_t tag_hf = slotConfig.slots[slot].tag_hf;
+    if (get_sense_type_from_tag_type(tag_hf) != TAG_SENSE_HF) {
+        return NULL;
+    }
+    if (type_out != NULL) {
+        *type_out = tag_hf;
+    }
+    if (slot == tag_emulation_get_slot()) {
+        return get_buffer_by_tag_type(tag_hf);
+    }
+    if (!m_slot_cache_hf_valid || m_slot_cache_hf_slot != slot || m_slot_cache_hf_type != tag_hf) {
+        if (!tag_emulation_flush_slot_hf_cache()) {
+            return NULL;
+        }
+        m_slot_cache_hf_valid = false;
+        m_slot_cache_hf_dirty = false;
+        fds_slot_record_map_t map_info;
+        get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_HF, &map_info);
+        memset(m_slot_scratch_hf, 0, sizeof(m_slot_scratch_hf));
+        uint16_t length = sizeof(m_slot_scratch_hf);
+        if (!fds_read_sync(map_info.id, map_info.key, &length, m_slot_scratch_hf)) {
+            return NULL;
+        }
+        m_slot_cache_hf_valid = true;
+        m_slot_cache_hf_slot = slot;
+        m_slot_cache_hf_type = tag_hf;
+        if ((tag_hf == TAG_TYPE_MIFARE_Mini || tag_hf == TAG_TYPE_MIFARE_1024 ||
+             tag_hf == TAG_TYPE_MIFARE_2048 || tag_hf == TAG_TYPE_MIFARE_4096) &&
+                nfc_tag_mf1_normalize_buffer(tag_hf, m_slot_scratch_hf)) {
+            m_slot_cache_hf_dirty = true;
+        }
+    }
+    if (write) {
+        m_slot_cache_hf_dirty = true;
+    }
+    return &m_slot_scratch_hf_buf;
 }
 
 /**
@@ -353,6 +456,9 @@ void tag_emulation_get_specific_types_by_slot(uint8_t slot, tag_slot_specific_ty
  * Delete the data specified by a card slot, if it is the current activated card slot data, we also need to dynamically close the emulation of this card
  */
 void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
+    if (sense_type == TAG_SENSE_HF) {
+        tag_emulation_invalidate_slot_hf_cache(slot);
+    }
     // delete data
     delete_data_by_tag_type(slot, sense_type);
     // Close the corresponding card type of the corresponding card slot
@@ -382,6 +488,9 @@ void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
  * Set the data of a card slot to the preset data from the factory
  */
 bool tag_emulation_factory_data(uint8_t slot, tag_specific_type_t tag_type) {
+    if (get_sense_type_from_tag_type(tag_type) == TAG_SENSE_HF) {
+        tag_emulation_invalidate_slot_hf_cache(slot);
+    }
     tag_datas_factory_t factory = get_data_factory_from_tag_type(tag_type);
     // The process of implementing the data formatting data!
     if (factory != NULL && factory(slot, tag_type)) {
@@ -583,6 +692,7 @@ void tag_emulation_init(void) {
  * Save the tag data (written from RAM to Flash)
  */
 void tag_emulation_save(void) {
+    tag_emulation_flush_slot_hf_cache();
     tag_emulation_save_config();  // Save the card slot configuration
     tag_emulation_save_data();    // Save card slot data
 }
@@ -606,6 +716,8 @@ void tag_emulation_set_slot(uint8_t index) {
  * Switch to the card slot of the specified index, this function will automatically complete the data loading
  */
 void tag_emulation_change_slot(uint8_t index, bool sense_disable) {
+    tag_emulation_flush_slot_hf_cache();
+    tag_emulation_invalidate_slot_hf_cache(index);
     if (sense_disable) {
         // Turn off the analog card to avoid triggering the emulation when switching the card slot
         tag_emulation_sense_end();
@@ -730,6 +842,7 @@ void tag_emulation_change_type(uint8_t slot, tag_specific_type_t tag_type) {
             break;
         }
         case TAG_SENSE_HF: {
+            tag_emulation_invalidate_slot_hf_cache(slot);
             slotConfig.slots[slot].tag_hf = tag_type;
             break;
         }

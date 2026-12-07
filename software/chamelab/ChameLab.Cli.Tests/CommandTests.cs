@@ -443,4 +443,76 @@ public class CommandTests
         Assert.Contains("Card 2 / 4 (emulating)", output.ToString());
     }
 
+    [Fact]
+    public async Task SlotScopedCommandsAvoidSwitchingActiveSlotWhenSupported()
+    {
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, TextWriter.Null);
+        Command[] slotCaps =
+        [
+            Command.Hf14aGetSlotAntiColl, Command.Hf14aSetSlotAntiColl,
+            Command.Mf1ReadSlotEmuBlockData, Command.Mf1WriteSlotEmuBlockData,
+            Command.Mf1GetSlotEmulatorConfig, Command.Mf1SetSlotEmulatorConfig,
+            Command.Mf0NtagReadSlotEmuPageData, Command.Mf0NtagWriteSlotEmuPageData,
+            Command.Mf0NtagGetSlotEmulatorConfig, Command.Mf0NtagSetSlotEmulatorConfig,
+            Command.SeosReadSlotEmuData, Command.SeosWriteSlotEmuData, Command.SeosWriteSlotEmuKeys,
+            Command.Hf14a4SlotStaticResp,
+            Command.LfGetSlotEmuId, Command.LfSetSlotEmuId,
+            Command.LfSetSlotCycle, Command.LfSetSlotCycleMode, Command.LfSetSlotFreq,
+            Command.LfGetAllFrequencies,
+        ];
+        var capBytes = new byte[slotCaps.Length * 2];
+        for (var i = 0; i < slotCaps.Length; i++)
+            BinaryPrimitives.WriteUInt16BigEndian(capBytes.AsSpan(i * 2), (ushort)slotCaps[i]);
+
+        var freqs = new[] { 125_000 };
+        var mf1Cfg = new byte[] { 0, 0, 0, 0, 0, 0, 1, 0x01, 0x02, 0x03, 0x04 };
+        var mf0Cfg = new byte[59];
+        mf0Cfg[3] = 45;
+        byte[] antiColl = [4, 0x11, 0x22, 0x33, 0x44, 0x04, 0x00, 0x08, 0];
+        byte[] lfId = [0x00, 0x64, 0x01, 0x02, 0x03, 0x04, 0x05];
+
+        var device = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.LfSetSlotFreq)
+            {
+                freqs = LfCardCycle.DecodeFrequencies(r.Data.AsSpan(2));
+                return ScriptedTransport.Reply(r);
+            }
+            return r.Command switch
+            {
+                Command.GetDeviceCapabilities => ScriptedTransport.Reply(r, capBytes),
+                Command.Mf1GetSlotEmulatorConfig => ScriptedTransport.Reply(r, mf1Cfg),
+                Command.Mf1SetSlotEmulatorConfig => ScriptedTransport.Reply(r),
+                Command.Mf0NtagGetSlotEmulatorConfig => ScriptedTransport.Reply(r, mf0Cfg),
+                Command.Hf14aGetSlotAntiColl => ScriptedTransport.Reply(r, antiColl),
+                Command.LfGetSlotEmuId => ScriptedTransport.Reply(r, lfId),
+                Command.LfGetAllFrequencies => ScriptedTransport.Reply(r, Enumerable.Range(0, 8).SelectMany(i =>
+                {
+                    var entry = new byte[LfCardCycle.AllFrequenciesEntrySize];
+                    if (i == 3) LfCardCycle.EncodeFrequencies(freqs).CopyTo(entry, 0);
+                    return entry;
+                }).ToArray()),
+                _ => ScriptedTransport.Reply(r),
+            };
+        });
+        await cli.AttachAsync(device);
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw slot prng -s 5 -t 0 --nonce 11223344"));
+        Assert.Equal(0, await cli.ExecuteAsync("hw slot lffreq -s 4 --freq 134.2"));
+        Assert.Equal(0, await cli.ExecuteAsync("lf em 410x econfig -s 6 --id 0102030405"));
+        Assert.Equal(0, await cli.ExecuteAsync("hf mf econfig -s 3 --enable-gen1a --uid DEADBEEF"));
+        Assert.Equal(0, await cli.ExecuteAsync("hf mfu econfig -s 2 --enable-uid-magic"));
+        Assert.Equal(0, await cli.ExecuteAsync("emv load -s 7 --clear"));
+
+        Assert.DoesNotContain(device.Requests, r => r.Command == Command.SetActiveSlot);
+        Assert.Contains(device.Requests, r => r.Command == Command.Mf1SetSlotEmulatorConfig && r.Data[0] == 4);
+        Assert.Contains(device.Requests, r => r.Command == Command.LfSetSlotFreq && r.Data[0] == 3);
+        Assert.Contains(device.Requests, r => r.Command == Command.LfSetSlotEmuId && r.Data[0] == 5);
+        Assert.Contains(device.Requests, r => r.Command == Command.Hf14aSetSlotAntiColl && r.Data[0] == 2);
+        Assert.Contains(device.Requests, r => r.Command == Command.Mf0NtagSetSlotEmulatorConfig && r.Data[0] == 1);
+        Assert.Contains(device.Requests, r => r.Command == Command.Hf14a4SlotStaticResp && r.Data[0] == 6);
+        Assert.Equal([134_200], freqs);
+    }
+
 }

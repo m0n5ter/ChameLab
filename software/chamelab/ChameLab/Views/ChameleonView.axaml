@@ -313,6 +313,36 @@
                 </StackPanel>
               </Button>
             </c:ActionRow>
+            <Separator Margin="0,4" Opacity="0.6" />
+            <StackPanel Spacing="8" IsEnabled="{Binding !IsBusy}">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_DeviceDataHeader}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="{x:Static loc:Strings.Chameleon_DeviceDataDescription}" />
+              </StackPanel>
+              <c:ActionRow>
+                <Button Command="{Binding ExportDeviceCommand}"
+                        IsEnabled="{Binding CanSaveFiles}"
+                        c:ActionRow.Priority="1"
+                        ToolTip.Tip="{x:Static loc:Strings.Chameleon_ExportDeviceTip}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Common_Export}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.export}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Export}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding ImportDeviceCommand}"
+                        IsEnabled="{Binding CanUseFiles}"
+                        c:ActionRow.Priority="1"
+                        ToolTip.Tip="{x:Static loc:Strings.Chameleon_ImportDeviceTip}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Common_Import}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.import}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Import}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
+            </StackPanel>
           </StackPanel>
         </Expander>
 

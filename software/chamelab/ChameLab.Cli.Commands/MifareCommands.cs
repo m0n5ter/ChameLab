@@ -50,14 +50,41 @@ public sealed partial class CliSession
         {
             var data = LoadDump(a.Text("file"), a.Get("type"));
             if (data.Length == 0 || data.Length % 16 != 0 || data.Length > 4096) throw new ArgumentException("MIFARE dump must contain 1-256 complete blocks.");
-            for (var i = 0; i < data.Length; i += 16 * 30) await Client.Mf1WriteEmuBlockDataAsync(i / 16, data[i..Math.Min(i + 16 * 30, data.Length)], ct);
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
+            {
+                var slot = await Slot(a, ct);
+                for (var i = 0; i < data.Length; i += 16 * 30) await Client.Mf1WriteSlotEmuBlockDataAsync(slot, i / 16, data[i..Math.Min(i + 16 * 30, data.Length)], ct);
+            }
+            else
+            {
+                for (var i = 0; i < data.Length; i += 16 * 30) await Client.Mf1WriteEmuBlockDataAsync(i / 16, data[i..Math.Min(i + 16 * 30, data.Length)], ct);
+            }
             Print("Emulator data loaded; use hw slot store to persist it.");
         });
-        Add("hf mf esave", async (a, ct) => SaveDump(a.Text("file"), await ReadMifareEmulator(ct), a.Get("type"), 16));
-        Add("hf mf eview", async (_, ct) => Dump(await ReadMifareEmulator(ct), 16));
+        Add("hf mf esave", async (a, ct) => SaveDump(a.Text("file"), await ReadMifareEmulator(a, ct), a.Get("type"), 16));
+        Add("hf mf eview", async (a, ct) => Dump(await ReadMifareEmulator(a, ct), 16));
         Add("hf mf econfig", async (a, ct) =>
         {
             await UpdateIdentity(a, ct);
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
+            {
+                var slot = await Slot(a, ct);
+                byte mask = 0;
+                bool det = false, g1a = false, g2 = false, blk0 = false, fieldOff = false;
+                var writeMode = EmulatorWriteMode.Normal;
+                if (a.Flag("enable_log") || a.Flag("disable_log")) { mask |= 0x01; det = a.Flag("enable_log"); }
+                if (a.Flag("enable_gen1a") || a.Flag("disable_gen1a")) { mask |= 0x02; g1a = a.Flag("enable_gen1a"); }
+                if (a.Flag("enable_gen2") || a.Flag("disable_gen2")) { mask |= 0x04; g2 = a.Flag("enable_gen2"); }
+                if (a.Flag("enable_block0") || a.Flag("disable_block0")) { mask |= 0x08; blk0 = a.Flag("enable_block0"); }
+                if (a.Has("write")) { mask |= 0x10; writeMode = (EmulatorWriteMode)CommandCatalog.EnumValue("MifareClassicWriteMode", a.Text("write")); }
+                if (a.Flag("enable_field_off_do_reset") || a.Flag("disable_field_off_do_reset")) { mask |= 0x20; fieldOff = a.Flag("enable_field_off_do_reset"); }
+                if (mask != 0)
+                    await Client.SetMf1SlotEmulatorConfigAsync(slot, mask, det, g1a, g2, blk0, writeMode, fieldOff, ct: ct);
+                var cfg = await Client.GetMf1SlotEmulatorConfigAsync(slot, ct);
+                Json(new Mf1EmulatorConfig(cfg.Detection, cfg.Gen1a, cfg.Gen2, cfg.BlockAntiColl, cfg.WriteMode));
+                Json(await Client.GetHf14aEmulatorIdentityAsync(slot, ct));
+                return;
+            }
             async Task Set(string on, string off, Func<bool, CancellationToken, Task> set)
             { if (a.Flag(on) || a.Flag(off)) await set(a.Flag(on), ct); }
             await Set("enable_gen1a", "disable_gen1a", Client.SetMf1Gen1aModeAsync);
@@ -78,14 +105,18 @@ public sealed partial class CliSession
         });
     }
 
-    private async Task<byte[]> ReadMifareEmulator(CancellationToken ct)
+    private async Task<byte[]> ReadMifareEmulator(CliArguments a, CancellationToken ct)
     {
-        var active = await Client.GetActiveSlotAsync(ct);
-        var slot = (await Client.GetAllSlotsAsync(ct)).Single(s => s.Index == active);
+        var slotIdx = await Slot(a, ct);
+        var slot = (await Client.GetAllSlotsAsync(ct)).Single(s => s.Index == slotIdx);
         var blocks = slot.HfType.MifareClassicBlocks();
         if (blocks == 0) throw new InvalidOperationException("The active slot is not MIFARE Classic.");
+        var useSlotCmds = await Client.SupportsSlotScopedCommandsAsync(ct);
         var data = new List<byte>();
-        for (var b = 0; b < blocks; b += 30) data.AddRange(await Client.Mf1ReadEmuBlockDataAsync(b, Math.Min(30, blocks - b), ct));
+        for (var b = 0; b < blocks; b += 30)
+            data.AddRange(useSlotCmds
+                ? await Client.Mf1ReadSlotEmuBlockDataAsync(slotIdx, b, Math.Min(30, blocks - b), ct)
+                : await Client.Mf1ReadEmuBlockDataAsync(b, Math.Min(30, blocks - b), ct));
         return data.ToArray();
     }
 

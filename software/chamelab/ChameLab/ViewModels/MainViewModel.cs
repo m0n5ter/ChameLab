@@ -39,7 +39,7 @@ public sealed class MainViewModel : ViewModelBase
         _device = device;
         _cards = cards;
 
-        Firmware = new FirmwareUpdateViewModel(device, firmware);
+        Firmware = new FirmwareUpdateViewModel(device, firmware, prepareDeviceForUpdate: PrepareDeviceForUpdateAsync);
         _connect = new ConnectViewModel(device, AppServices.Sharing);
         Chameleon = new ChameleonViewModel(device, cards, Firmware);
         Cards = new CardsViewModel(device, cards, dictionaries);
@@ -48,6 +48,18 @@ public sealed class MainViewModel : ViewModelBase
         Tools = new ToolsViewModel(device, dictionaries, cards);
         AppUpdate = new AppUpdateViewModel();
         Settings = new SettingsViewModel(cards, dictionaries, AppUpdate);
+
+        Firmware.DeviceDataRestored += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(CurrentPage, Chameleon)) Chameleon.RequestReload();
+            else if (ReferenceEquals(CurrentPage, Slots)) Slots.RequestReload();
+            if (!Firmware.IsDialogOpen) Chameleon.NotifyDeviceDataRestored();
+        });
+        Firmware.RestoreFailed += msg => Dispatcher.UIThread.Post(() => Chameleon.ReportExternalError(msg));
+        Chameleon.DeviceImported += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(CurrentPage, Slots)) Slots.RequestReload();
+        });
 
         foreach (var page in new PageViewModelBase[] { Cards, Slots, Tools })
             page.ContentClosed += () =>
@@ -576,6 +588,12 @@ public sealed class MainViewModel : ViewModelBase
     {
         await NavigateAsync(Dictionaries);
         if (Dictionaries.AddCommand.CanExecute(null)) Dictionaries.AddCommand.Execute(null);
+    }
+
+    private async Task PrepareDeviceForUpdateAsync()
+    {
+        await Chameleon.FlushPendingAsync();
+        await Slots.FlushPendingAsync();
     }
 
     private async Task DisconnectAsync()

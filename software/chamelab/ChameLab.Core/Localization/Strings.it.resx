@@ -5188,4 +5188,55 @@ B - importato</value>
   <data name="IronLogic_Back" xml:space="preserve">
     <value>Indietro</value>
   </data>
+  <data name="Chameleon_DeviceDataHeader" xml:space="preserve">
+    <value>Dati del dispositivo</value>
+  </data>
+  <data name="Chameleon_DeviceDataDescription" xml:space="preserve">
+    <value>Esporta o importa tutti gli slot e le impostazioni del dispositivo</value>
+  </data>
+  <data name="Chameleon_ExportDeviceTitle" xml:space="preserve">
+    <value>Esporta dati dispositivo</value>
+  </data>
+  <data name="Chameleon_ExportDeviceTip" xml:space="preserve">
+    <value>Salva tutti gli slot e le impostazioni del dispositivo in un file JSON</value>
+  </data>
+  <data name="Chameleon_ImportDeviceTitle" xml:space="preserve">
+    <value>Importa dati dispositivo</value>
+  </data>
+  <data name="Chameleon_ImportDeviceTip" xml:space="preserve">
+    <value>Ripristina tutti gli slot e le impostazioni del dispositivo da un file JSON</value>
+  </data>
+  <data name="Chameleon_DeviceDataExported" xml:space="preserve">
+    <value>Dati del dispositivo salvati in {0}</value>
+  </data>
+  <data name="Chameleon_DeviceDataImported" xml:space="preserve">
+    <value>Slot e impostazioni del dispositivo importati</value>
+  </data>
+  <data name="Chameleon_ImportDevicePrompt" xml:space="preserve">
+    <value>Importare i dati del dispositivo da {0}?</value>
+  </data>
+  <data name="Chameleon_ImportDeviceDetail" xml:space="preserve">
+    <value>Tutti gli slot, i nomi, i colori LED, le impostazioni dell'emulatore e del dispositivo su questo Chameleon verranno sostituiti.</value>
+  </data>
+  <data name="Chameleon_ImportDeviceAction" xml:space="preserve">
+    <value>Importa dati</value>
+  </data>
+  <data name="DeviceBackup_Invalid" xml:space="preserve">
+    <value>File di backup del dispositivo non valido.</value>
+  </data>
+  <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
+    <value>Versione di backup del dispositivo non supportata: {0}.</value>
+  </data>
+  <data name="Firmware_BackingUp" xml:space="preserve">
+    <value>Esportazione di slot e impostazioni…</value>
+  </data>
+  <data name="Firmware_Restoring" xml:space="preserve">
+    <value>Ripristino di slot e impostazioni…</value>
+  </data>
+  <data name="Firmware_RestoreFailed" xml:space="preserve">
+    <value>Firmware aggiornato, ma ripristino di slot e impostazioni non riuscito: {0}</value>
+  </data>
+  <data name="Firmware_DataRestored" xml:space="preserve">
+    <value>Slot e impostazioni ripristinati dopo l'aggiornamento del firmware</value>
+  </data>
 </root>

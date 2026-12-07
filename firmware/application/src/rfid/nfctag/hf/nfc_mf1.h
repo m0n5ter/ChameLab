@@ -184,5 +184,11 @@ void nfc_tag_mf1_set_prng_type(uint8_t type);  // 0=static 1=weak(LFSR) 2=hard(r
 uint8_t nfc_tag_mf1_get_prng_type(void);
 void nfc_tag_mf1_set_static_nonce(uint32_t nonce);
 uint32_t nfc_tag_mf1_get_static_nonce(void);
+int nfc_tag_mf1_get_block_max_by_tag_type(tag_specific_type_t tag_type);
+int nfc_tag_mf1_get_fds_save_size(tag_specific_type_t type);
+bool nfc_tag_mf1_normalize_buffer(tag_specific_type_t type, uint8_t *buffer);
+uint32_t nfc_tag_mf1_read_static_nonce_from_buffer(tag_specific_type_t type, const uint8_t *buffer);
+void nfc_tag_mf1_write_static_nonce_to_buffer(tag_specific_type_t type, uint8_t *buffer, uint32_t nonce);
+void nfc_tag_mf1_set_static_nonce_ram(uint32_t nonce);
 
 #endif

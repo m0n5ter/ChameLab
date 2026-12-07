@@ -185,6 +185,22 @@
 #define DATA_CMD_SEOS_READ_EMU_DATA             (4042)
 #define DATA_CMD_SEOS_WRITE_EMU_DATA            (4043)
 #define DATA_CMD_SEOS_WRITE_EMU_KEYS            (4044)
+
+// ChameLab slot-addressed HF commands (no active-slot switching)
+#define DATA_CMD_HF14A_GET_SLOT_ANTI_COLL           (4900)
+#define DATA_CMD_HF14A_SET_SLOT_ANTI_COLL           (4901)
+#define DATA_CMD_MF1_READ_SLOT_EMU_BLOCK_DATA       (4902)
+#define DATA_CMD_MF1_WRITE_SLOT_EMU_BLOCK_DATA      (4903)
+#define DATA_CMD_MF1_GET_SLOT_EMULATOR_CONFIG       (4904)
+#define DATA_CMD_MF1_SET_SLOT_EMULATOR_CONFIG       (4905)
+#define DATA_CMD_MF0_NTAG_READ_SLOT_EMU_PAGE_DATA   (4906)
+#define DATA_CMD_MF0_NTAG_WRITE_SLOT_EMU_PAGE_DATA  (4907)
+#define DATA_CMD_MF0_NTAG_GET_SLOT_EMULATOR_CONFIG  (4908)
+#define DATA_CMD_MF0_NTAG_SET_SLOT_EMULATOR_CONFIG  (4909)
+#define DATA_CMD_SEOS_READ_SLOT_EMU_DATA            (4910)
+#define DATA_CMD_SEOS_WRITE_SLOT_EMU_DATA           (4911)
+#define DATA_CMD_SEOS_WRITE_SLOT_EMU_KEYS           (4912)
+#define DATA_CMD_HF14A_4_SLOT_STATIC_RESP           (4913)
 //
 // ******************************************************************
 
@@ -233,6 +249,11 @@
 #define DATA_CMD_LF_GET_FREQ                    (5903)
 #define DATA_CMD_LF_GET_ALL_FREQS               (5904)
 #define DATA_CMD_LF_GET_CYCLE_POS               (5905)
+#define DATA_CMD_LF_GET_SLOT_EMU_ID             (5913)
+#define DATA_CMD_LF_SET_SLOT_EMU_ID             (5914)
+#define DATA_CMD_LF_SET_SLOT_CYCLE              (5915)
+#define DATA_CMD_LF_SET_SLOT_CYCLE_MODE         (5916)
+#define DATA_CMD_LF_SET_SLOT_FREQ               (5917)
 
 #define DATA_CMD_EM4X05_SCAN                    (3030)
 #define DATA_CMD_LF_EDGE_CAPTURE                (3033)

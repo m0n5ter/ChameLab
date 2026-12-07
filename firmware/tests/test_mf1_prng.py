@@ -51,6 +51,8 @@ def main():
     ]
     signatures = ["static int get_block_max_by_tag_type(", "static int get_base_information_size_by_tag_type(",
                   "static int get_information_size_by_tag_type(", "static uint8_t *get_static_nonce_ext(",
+                  "void nfc_tag_mf1_set_static_nonce_ram(", "void nfc_tag_mf1_write_static_nonce_to_buffer(",
+                  "bool nfc_tag_mf1_normalize_buffer(",
                   "int nfc_tag_mf1_data_loadcb(", "void nfc_tag_mf1_set_prng_type(",
                   "uint8_t nfc_tag_mf1_get_prng_type(", "void nfc_tag_mf1_set_static_nonce(",
                   "uint32_t nfc_tag_mf1_get_static_nonce(", "void nfc_tag_mf1_random_nonce("]

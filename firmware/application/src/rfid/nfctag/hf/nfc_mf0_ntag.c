@@ -345,7 +345,7 @@ int get_version_page_by_tag_type(tag_specific_type_t tag_type) {
 int get_signature_page_by_tag_type(tag_specific_type_t tag_type) {
     int version_page_off;
 
-    switch (m_tag_type) {
+    switch (tag_type) {
         case TAG_TYPE_MF0UL11:
             version_page_off = MF0UL11_PAGES + MF0ULx1_NUM_CTRS + PAGES_PER_VERSION;
             break;
@@ -468,12 +468,12 @@ static int get_user_data_end_by_tag_type(tag_specific_type_t type) {
     return nr_pages;
 }
 
-static uint8_t *get_counter_data_by_index(uint8_t index, bool external) {
+static int get_counter_page_by_index(tag_specific_type_t tag_type, uint8_t index, bool external) {
     uint8_t ctr_page_off;
     uint8_t ctr_page_end;
     uint8_t first_index = 0; // NTAG cards have one counter that is at address 2 so we have to adjust logic
 
-    switch (m_tag_type) {
+    switch (tag_type) {
         case TAG_TYPE_MF0UL11:
             ctr_page_off = MF0UL11_PAGES;
             ctr_page_end = ctr_page_off + MF0ULx1_NUM_CTRS;
@@ -483,12 +483,12 @@ static uint8_t *get_counter_data_by_index(uint8_t index, bool external) {
             ctr_page_end = ctr_page_off + MF0ULx1_NUM_CTRS;
             break;
         case TAG_TYPE_NTAG_210:
-            if (external) return NULL; // NTAG 210 tags don't really have a counter
+            if (external) return -1; // NTAG 210 tags don't really have a counter
             ctr_page_off = NTAG210_PAGES;
             ctr_page_end = ctr_page_off + NTAG_NUM_CTRS;
             break;
         case TAG_TYPE_NTAG_212:
-            if (external) return NULL; // NTAG 212 tags don't really have a counter
+            if (external) return -1; // NTAG 212 tags don't really have a counter
             ctr_page_off = NTAG212_PAGES;
             ctr_page_end = ctr_page_off + NTAG_NUM_CTRS;
             break;
@@ -508,15 +508,36 @@ static uint8_t *get_counter_data_by_index(uint8_t index, bool external) {
             first_index = 2;
             break;
         default:
-            return NULL;
+            return -1;
     }
 
     if (!external) first_index = 0;
 
     // check that counter index is in bounds
-    if ((index < first_index) || ((index - first_index) >= (ctr_page_end - ctr_page_off))) return NULL;
+    if ((index < first_index) || ((index - first_index) >= (ctr_page_end - ctr_page_off))) return -1;
 
-    return m_tag_information->memory[ctr_page_off + index - first_index];
+    return ctr_page_off + index - first_index;
+}
+
+static uint8_t *get_counter_data_by_index(uint8_t index, bool external) {
+    int page = get_counter_page_by_index(m_tag_type, index, external);
+    return page >= 0 ? m_tag_information->memory[page] : NULL;
+}
+
+int nfc_tag_mf0_ntag_get_total_pages_by_tag_type(tag_specific_type_t tag_type) {
+    return get_total_pages_by_tag_type(tag_type);
+}
+
+int nfc_tag_mf0_ntag_get_version_page_by_tag_type(tag_specific_type_t tag_type) {
+    return get_version_page_by_tag_type(tag_type);
+}
+
+int nfc_tag_mf0_ntag_get_signature_page_by_tag_type(tag_specific_type_t tag_type) {
+    return get_signature_page_by_tag_type(tag_type);
+}
+
+int nfc_tag_mf0_ntag_get_counter_page_by_tag_type(tag_specific_type_t tag_type, uint8_t index, bool external) {
+    return get_counter_page_by_index(tag_type, index, external);
 }
 
 uint8_t *nfc_tag_mf0_ntag_get_counter_data_by_index(uint8_t index) {
@@ -1264,6 +1285,10 @@ static int get_information_size_by_tag_type(tag_specific_type_t type) {
     return sizeof(nfc_tag_14a_coll_res_entity_t) + sizeof(nfc_tag_mf0_ntag_configure_t) + (get_total_pages_by_tag_type(type) * NFC_TAG_MF0_NTAG_DATA_SIZE);
 }
 
+int nfc_tag_mf0_ntag_get_fds_save_size(tag_specific_type_t type) {
+    return nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(type) > 0 ? get_information_size_by_tag_type(type) : 0;
+}
+
 /** @brief MF0/NTAG callback before saving data
  * @param type detailed label type
  * @param buffer data buffer
@@ -1393,7 +1418,7 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     if (version_page > 0) {
         uint8_t *version_data = &p_ntag_information->memory[version_page][0];
 
-        switch (m_tag_type) {
+        switch (tag_type) {
             case TAG_TYPE_MF0UL11:
                 version_data[6] = MF0UL11_VERSION_STORAGE_SIZE;
                 version_data[2] = MF0ULx1_VERSION_PRODUCT_TYPE;

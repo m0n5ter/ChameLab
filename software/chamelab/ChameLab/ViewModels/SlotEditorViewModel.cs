@@ -636,24 +636,27 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 var staticNonce = e.StaticNonce;
                 var fieldReset = false;
                 var caps = client.Capabilities;
-                var supportsPrng = caps is not null
+                var supportsPrng = caps is { Count: > 0 }
                     ? caps.Contains((ushort)Command.Mf1GetPrngType) && caps.Contains((ushort)Command.Mf1SetPrngType)
                     : _supportsPrng;
                 var supportsStaticNonce = supportsPrng && _supportsStaticNonce;
-                try
+                if (caps is null || caps.Count == 0 || supportsPrng)
                 {
-                    var config = await client.GetMf1PrngConfigAsync();
-                    prng = config.Type;
-                    staticNonce = config.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce;
-                    supportsPrng = true;
-                    supportsStaticNonce = config.StaticNonce is not null;
+                    try
+                    {
+                        var config = await client.GetMf1PrngConfigAsync();
+                        prng = config.Type;
+                        staticNonce = config.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce;
+                        supportsPrng = true;
+                        supportsStaticNonce = config.StaticNonce is not null;
+                    }
+                    catch (ChameleonException ex) when (ex.Status is Status.InvalidCmd or Status.NotImplemented)
+                    {
+                        supportsPrng = false;
+                        supportsStaticNonce = false;
+                    }
+                    catch (ChameleonException) { }
                 }
-                catch (ChameleonException ex) when (ex.Status is Status.InvalidCmd or Status.NotImplemented)
-                {
-                    supportsPrng = false;
-                    supportsStaticNonce = false;
-                }
-                catch (ChameleonException) { }
                 try { fieldReset = await client.GetMf1FieldOffDoResetAsync(); } catch (ChameleonException) { }
                 e = e with
                 {
@@ -801,15 +804,17 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             int? writtenCyclePos = null;
             await client.WithSlotLockAsync(async () =>
             {
+                var slotCmds = await client.SupportsSlotScopedCommandsAsync();
                 var previous = await client.GetActiveSlotAsync();
-                if (previous != _slot) await client.SetActiveSlotAsync(_slot);
+                var switchedForLegacy = !slotCmds && previous != _slot;
+                if (switchedForLegacy) await client.SetActiveSlotAsync(_slot);
                 try
                 {
                     await Hf.WriteSnapshotAsync(hf, client, _slot);
                     await Lf.WriteSnapshotAsync(lf, client, _slot);
-                    if (cycle is not null) await client.SetLfCycleAsync(cycle);
+                    if (cycle is not null) await client.SetLfCycleAsync(_slot, cycle);
                     if (writeEmulator && kind != EmulatorKind.None)
-                        await client.ApplyEmulatorSettingsAsync(new SlotEmulatorSettings(
+                        await client.ApplyEmulatorSettingsAsync(_slot, new SlotEmulatorSettings(
                             kind == EmulatorKind.Mfc
                                 ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
                                     emulator.MfcDetection, emulator.MfcWriteMode,
@@ -823,12 +828,14 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                                 : null));
                     if (switchToCapture)
                     {
+                        if (slotCmds && previous != _slot) await client.SetActiveSlotAsync(_slot);
                         await client.SetDeviceModeAsync(DeviceMode.Tag);
                         captureModeActivated = true;
                     }
                     if (hf.HasCard && (writeEnabled || hf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, enabled);
                     if (lf.HasCard && (writeEnabled || lf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, enabled);
-                    if (_supportsCyclePos && cycle is { Extras.Length: > 0 })
+                    if (_supportsCyclePos && cycle is { Extras.Length: > 0 }
+                        && (captureModeActivated || previous == _slot || switchedForLegacy))
                     {
                         var pos = await client.GetLfCyclePositionAsync();
                         writtenCyclePos = pos.Count > 1 ? pos.Index : null;
@@ -836,7 +843,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 }
                 finally
                 {
-                    if (!captureModeActivated && previous != _slot && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
+                    if (!captureModeActivated && switchedForLegacy && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
                 }
                 await client.SaveSlotConfigAsync();
             });

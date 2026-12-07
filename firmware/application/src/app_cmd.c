@@ -1377,6 +1377,61 @@ static bool get_active_lf_type(tag_specific_type_t *tag_type_out, uint16_t *id_s
     return *id_size_out != 0;
 }
 
+static bool get_slot_lf_type(uint8_t slot, tag_specific_type_t *tag_type_out, uint16_t *id_size_out) {
+    if (slot >= TAG_MAX_SLOT_NUM) return false;
+    tag_slot_specific_type_t tag_types;
+    tag_emulation_get_specific_types_by_slot(slot, &tag_types);
+    *tag_type_out = tag_types.tag_lf;
+    *id_size_out = lf_tag_id_size(tag_types.tag_lf);
+    return *id_size_out != 0;
+}
+
+static uint16_t lf_record_save_length(tag_specific_type_t type, uint8_t *record, uint16_t buf_len) {
+    if (lf_cycle_prepare_save(record, buf_len)) {
+        if (record[LF_CYCLE_VERSION] == 6) {
+            if (record[LF_CYCLE_COUNT] == 1 && !lf_cycle_has_custom_freqs(record, buf_len)) {
+                return lf_tag_id_size(type);
+            }
+            return LF_CYCLE_SIZE;
+        }
+        return LF_CYCLE_SIZE_V5;
+    }
+    return lf_tag_id_size(type);
+}
+
+static bool lf_slot_begin_write(uint8_t slot, tag_specific_type_t *type_out, uint16_t *id_size_out,
+        uint32_t *words, uint16_t words_bytes, uint8_t **buf_out, uint16_t *buf_len_out, bool *sensing_paused_out) {
+    *sensing_paused_out = false;
+    if (!get_slot_lf_type(slot, type_out, id_size_out)) return false;
+    if (slot == tag_emulation_get_slot()) {
+        tag_data_buffer_t *buffer = get_buffer_by_tag_type(*type_out);
+        if (buffer == NULL) return false;
+        *buf_out = buffer->buffer;
+        *buf_len_out = buffer->length;
+        return true;
+    }
+    memset(words, 0, words_bytes);
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
+    uint16_t record_len = words_bytes;
+    if (!fds_read_sync(map_info.id, map_info.key, &record_len, (uint8_t *)words)) return false;
+    *buf_out = (uint8_t *)words;
+    *buf_len_out = words_bytes;
+    return true;
+}
+
+static bool lf_slot_end_write(uint8_t slot, tag_specific_type_t type, uint8_t *buf, uint16_t buf_len, bool sensing_paused) {
+    if (slot == tag_emulation_get_slot()) {
+        tag_emulation_load_by_buffer(type, false);
+        if (sensing_paused) tag_emulation_sense_run();
+        return true;
+    }
+    uint16_t save_len = lf_record_save_length(type, buf, buf_len);
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
+    return fds_write_sync(map_info.id, map_info.key, save_len, buf);
+}
+
 // Replaces the card of an LF slot of `type`, clearing its card cycle. The emulation is
 // stopped meanwhile: a cycle's interrupts read the cards from the buffer.
 static void lf_replace_card(tag_specific_type_t type, const uint8_t *data, uint16_t size) {
@@ -1387,6 +1442,62 @@ static void lf_replace_card(tag_specific_type_t type, const uint8_t *data, uint1
     memcpy(buffer->buffer, data, size);
     tag_emulation_load_by_buffer(type, false);
     if (sensing) tag_emulation_sense_run();
+}
+
+static data_frame_tx_t *cmd_processor_lf_get_slot_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint8_t slot = data[0];
+    tag_specific_type_t tag_type;
+    uint16_t id_size;
+    if (!get_slot_lf_type(slot, &tag_type, &id_size)) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    uint8_t resp[2 + LF_MAX_TAG_ID_SIZE] = {0};
+    resp[0] = tag_type >> 8;
+    resp[1] = tag_type;
+    if (slot == tag_emulation_get_slot()) {
+        tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_type);
+        if (buffer == NULL || buffer->length < id_size) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        memcpy(resp + 2, buffer->buffer, id_size);
+    } else {
+        uint32_t record_words[(LF_CYCLE_SIZE + 3) / 4] = {0};
+        fds_slot_record_map_t map_info;
+        get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
+        uint16_t record_len = sizeof(record_words);
+        if (!fds_read_sync(map_info.id, map_info.key, &record_len, (uint8_t *)record_words) || record_len < id_size) {
+            return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        }
+        memcpy(resp + 2, (const uint8_t *)record_words, id_size);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 2 + id_size, resp);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_slot_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 3 || data[0] >= TAG_MAX_SLOT_NUM) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint8_t slot = data[0];
+    tag_specific_type_t tag_type = (tag_specific_type_t)(((uint16_t)data[1] << 8) | data[2]);
+    uint16_t id_size = lf_tag_id_size(tag_type);
+    if (id_size == 0 || length != 3 + id_size) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    tag_slot_specific_type_t tag_types;
+    tag_emulation_get_specific_types_by_slot(slot, &tag_types);
+    if (tag_types.tag_lf != tag_type) {
+        tag_emulation_change_type(slot, tag_type);
+    }
+    if (slot == tag_emulation_get_slot()) {
+        lf_replace_card(tag_type, data + 3, id_size);
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+    uint32_t words[(LF_MAX_TAG_ID_SIZE + 3) / 4] = {0};
+    memcpy(words, data + 3, id_size);
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
+    return data_frame_make(cmd, fds_write_sync(map_info.id, map_info.key, id_size, (uint8_t *)words) ? STATUS_SUCCESS : STATUS_FLASH_WRITE_FAIL, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_em410x_set_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1419,11 +1530,8 @@ static data_frame_tx_t *cmd_processor_em410x_set_emu_id(uint16_t cmd, uint16_t s
 // data bytes (its emulator data, zero-padded). How the cards are sent (next card per field
 // appearance, or in turn while the field is present) is set separately (5910) and kept here.
 #define LF_CYCLE_PAYLOAD_MAX (1 + (LF_CYCLE_MAX - 1) * LF_CYCLE_ENTRY_SIZE)
-static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    tag_specific_type_t type;
-    uint16_t size;
-    if (!get_active_lf_type(&type, &size) || length < 1 || data[0] >= LF_CYCLE_MAX ||
-        length != 1 + data[0] * LF_CYCLE_ENTRY_SIZE) {
+static data_frame_tx_t *lf_set_cycle_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= LF_CYCLE_MAX || length != 1 + data[0] * LF_CYCLE_ENTRY_SIZE) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
     for (uint8_t i = 0; i < data[0]; i++) {
@@ -1431,31 +1539,49 @@ static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status
         if (lf_tag_id_size((tag_specific_type_t)((entry[0] << 8) | entry[1])) == 0)
             return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
-    bool sensing = get_device_mode() != DEVICE_MODE_READER;
-    if (sensing) tag_emulation_sense_end();
+    tag_specific_type_t type;
+    uint16_t size;
+    uint32_t words[(LF_CYCLE_SIZE + 3) / 4];
+    uint8_t *buf;
+    uint16_t buf_len;
+    bool sensing_paused;
+    if (!lf_slot_begin_write(slot, &type, &size, words, sizeof(words), &buf, &buf_len, &sensing_paused)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    if (slot == tag_emulation_get_slot() && get_device_mode() != DEVICE_MODE_READER) {
+        sensing_paused = true;
+        tag_emulation_sense_end();
+    }
     // Changing the cards keeps the mode and the slot card's frequency, so clients that only know the list don't reset them.
-    lf_cycle_settings_t settings = lf_cycle_settings(buffer->buffer, buffer->length);
-    uint32_t primary_freq = lf_cycle_freq(buffer->buffer, buffer->length, 0);
-    memset(buffer->buffer + size, 0, buffer->length - size);
+    lf_cycle_settings_t settings = lf_cycle_settings(buf, buf_len);
+    uint32_t primary_freq = lf_cycle_freq(buf, buf_len, 0);
+    memset(buf + size, 0, buf_len - size);
     // Only a real cycle (two cards or more), or a single card with a custom frequency, needs a metadata record.
     if (data[0]) {
         bool has_custom = primary_freq != LF_FREQ_DEFAULT_HZ;
-        buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
-        buffer->buffer[LF_CYCLE_VERSION] = has_custom ? 6 : 5;
-        buffer->buffer[LF_CYCLE_COUNT] = data[0] + 1;
-        lf_cycle_store_settings(buffer->buffer, settings);
-        memcpy(buffer->buffer + LF_CYCLE_EXTRAS, data + 1, length - 1);
-        if (has_custom) lf_cycle_store_freq(buffer->buffer, 0, primary_freq);
+        buf[LF_CYCLE_MARKER] = 0xC7;
+        buf[LF_CYCLE_VERSION] = has_custom ? 6 : 5;
+        buf[LF_CYCLE_COUNT] = data[0] + 1;
+        lf_cycle_store_settings(buf, settings);
+        memcpy(buf + LF_CYCLE_EXTRAS, data + 1, length - 1);
+        if (has_custom) lf_cycle_store_freq(buf, 0, primary_freq);
     } else if (primary_freq != LF_FREQ_DEFAULT_HZ) {
-        buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
-        buffer->buffer[LF_CYCLE_VERSION] = 6;
-        buffer->buffer[LF_CYCLE_COUNT] = 1;
-        lf_cycle_store_freq(buffer->buffer, 0, primary_freq);
+        buf[LF_CYCLE_MARKER] = 0xC7;
+        buf[LF_CYCLE_VERSION] = 6;
+        buf[LF_CYCLE_COUNT] = 1;
+        lf_cycle_store_freq(buf, 0, primary_freq);
     }
-    tag_emulation_load_by_buffer(type, false);
-    if (sensing) tag_emulation_sense_run();
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    bool ok = lf_slot_end_write(slot, type, buf, buf_len, sensing_paused);
+    return data_frame_make(cmd, ok ? STATUS_SUCCESS : STATUS_FLASH_WRITE_FAIL, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_cycle(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return lf_set_cycle_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_slot_cycle(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return lf_set_cycle_for_slot(cmd, data[0], length - 1, data + 1);
 }
 
 // Writes a record's cycle in the wire payload format; returns its length.
@@ -1520,22 +1646,38 @@ static data_frame_tx_t *cmd_processor_lf_get_all_cycles(uint16_t cmd, uint16_t s
 // Cycle mode payload: mode (0 = next card on each field appearance, 1 = cards in turn while the
 // field is present), bursts per card (1..10, while present), silence between cards in 100 ms
 // steps (0..30, while present). Only a slot with a card list (5907) has a mode.
-static data_frame_tx_t *cmd_processor_lf_set_cycle_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *lf_set_cycle_mode_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, uint8_t *data) {
+    if (length != 3) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    lf_cycle_settings_t settings = {data[0], data[1], data[2]};
+    if (!lf_cycle_settings_valid(settings)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     tag_specific_type_t type;
     uint16_t size;
-    if (!get_active_lf_type(&type, &size) || length != 3) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    lf_cycle_settings_t settings = {data[0], data[1], data[2]};
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
-    if (!lf_cycle_settings_valid(settings) || !lf_cycle_has_list(buffer->buffer, buffer->length))
+    uint32_t words[(LF_CYCLE_SIZE + 3) / 4];
+    uint8_t *buf;
+    uint16_t buf_len;
+    bool sensing_paused;
+    if (!lf_slot_begin_write(slot, &type, &size, words, sizeof(words), &buf, &buf_len, &sensing_paused) ||
+            !lf_cycle_has_list(buf, buf_len)) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    bool sensing = get_device_mode() != DEVICE_MODE_READER;
-    if (sensing) tag_emulation_sense_end();
+    }
+    if (slot == tag_emulation_get_slot() && get_device_mode() != DEVICE_MODE_READER) {
+        sensing_paused = true;
+        tag_emulation_sense_end();
+    }
     // Normalize an unsaved v4 record first, so its settings bytes are in the v5 layout.
-    lf_cycle_prepare_save(buffer->buffer, buffer->length);
-    lf_cycle_store_settings(buffer->buffer, settings);
-    tag_emulation_load_by_buffer(type, false);
-    if (sensing) tag_emulation_sense_run();
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    lf_cycle_prepare_save(buf, buf_len);
+    lf_cycle_store_settings(buf, settings);
+    bool ok = lf_slot_end_write(slot, type, buf, buf_len, sensing_paused);
+    return data_frame_make(cmd, ok ? STATUS_SUCCESS : STATUS_FLASH_WRITE_FAIL, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_cycle_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return lf_set_cycle_mode_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_slot_cycle_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return lf_set_cycle_mode_for_slot(cmd, data[0], length - 1, data + 1);
 }
 
 static void lf_cycle_mode_payload(const uint8_t *record, uint16_t record_length, uint8_t *out) {
@@ -1586,19 +1728,25 @@ static data_frame_tx_t *cmd_processor_lf_get_all_cycle_modes(uint16_t cmd, uint1
 
 // Per-card LF carrier frequency in Hz (0 = default 125 kHz; allowed 100000..160000).
 // Payload: [count:1][freq_hz:be32 * count] where count is 1..slot_card_count.
-static data_frame_tx_t *cmd_processor_lf_set_freq(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *lf_set_freq_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, uint8_t *data) {
+    if (length < 1) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     tag_specific_type_t type;
     uint16_t size;
-    if (!get_active_lf_type(&type, &size) || length < 1) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
-    uint8_t current_count = lf_cycle_has_list(buffer->buffer, buffer->length) ? buffer->buffer[LF_CYCLE_COUNT] : 1;
+    uint32_t words[(LF_CYCLE_SIZE + 3) / 4];
+    uint8_t *buf;
+    uint16_t buf_len;
+    bool sensing_paused;
+    if (!lf_slot_begin_write(slot, &type, &size, words, sizeof(words), &buf, &buf_len, &sensing_paused)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint8_t current_count = lf_cycle_has_list(buf, buf_len) ? buf[LF_CYCLE_COUNT] : 1;
     uint8_t count = data[0];
     if (count < 1 || count > current_count || length != 1 + count * LF_CYCLE_FREQ_SIZE) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
     uint32_t freqs[LF_CYCLE_MAX];
     for (uint8_t i = 0; i < current_count; i++) {
-        freqs[i] = lf_cycle_freq(buffer->buffer, buffer->length, i);
+        freqs[i] = lf_cycle_freq(buf, buf_len, i);
     }
     for (uint8_t i = 0; i < count; i++) {
         uint32_t f = bytes_to_num(data + 1 + i * LF_CYCLE_FREQ_SIZE, LF_CYCLE_FREQ_SIZE);
@@ -1612,29 +1760,39 @@ static data_frame_tx_t *cmd_processor_lf_set_freq(uint16_t cmd, uint16_t status,
             break;
         }
     }
-    bool sensing = get_device_mode() != DEVICE_MODE_READER;
-    if (sensing) tag_emulation_sense_end();
+    if (slot == tag_emulation_get_slot() && get_device_mode() != DEVICE_MODE_READER) {
+        sensing_paused = true;
+        tag_emulation_sense_end();
+    }
     if (current_count == 1) {
-        memset(buffer->buffer + size, 0, buffer->length - size);
+        memset(buf + size, 0, buf_len - size);
         if (any_custom) {
-            buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
-            buffer->buffer[LF_CYCLE_VERSION] = 6;
-            buffer->buffer[LF_CYCLE_COUNT] = 1;
-            lf_cycle_store_freq(buffer->buffer, 0, freqs[0]);
+            buf[LF_CYCLE_MARKER] = 0xC7;
+            buf[LF_CYCLE_VERSION] = 6;
+            buf[LF_CYCLE_COUNT] = 1;
+            lf_cycle_store_freq(buf, 0, freqs[0]);
         }
     } else {
-        lf_cycle_prepare_save(buffer->buffer, buffer->length);
-        buffer->buffer[LF_CYCLE_VERSION] = any_custom ? 6 : 5;
-        memset(buffer->buffer + LF_CYCLE_FREQS, 0, LF_CYCLE_MAX * LF_CYCLE_FREQ_SIZE);
+        lf_cycle_prepare_save(buf, buf_len);
+        buf[LF_CYCLE_VERSION] = any_custom ? 6 : 5;
+        memset(buf + LF_CYCLE_FREQS, 0, LF_CYCLE_MAX * LF_CYCLE_FREQ_SIZE);
         if (any_custom) {
             for (uint8_t i = 0; i < current_count; i++) {
-                lf_cycle_store_freq(buffer->buffer, i, freqs[i]);
+                lf_cycle_store_freq(buf, i, freqs[i]);
             }
         }
     }
-    tag_emulation_load_by_buffer(type, false);
-    if (sensing) tag_emulation_sense_run();
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    bool ok = lf_slot_end_write(slot, type, buf, buf_len, sensing_paused);
+    return data_frame_make(cmd, ok ? STATUS_SUCCESS : STATUS_FLASH_WRITE_FAIL, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_freq(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return lf_set_freq_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
+
+static data_frame_tx_t *cmd_processor_lf_set_slot_freq(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return lf_set_freq_for_slot(cmd, data[0], length - 1, data + 1);
 }
 
 static data_frame_tx_t *cmd_processor_lf_get_freq(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1757,27 +1915,35 @@ static data_frame_tx_t *cmd_processor_idteck_get_emu_id(uint16_t cmd, uint16_t s
     return data_frame_make(cmd, STATUS_SUCCESS, LF_IDTECK_TAG_ID_SIZE, buffer->buffer);
 }
 
-static data_frame_tx_t *cmd_processor_seos_read_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(TAG_TYPE_SEOS);
+static data_frame_tx_t *seos_read_emu_data_for_slot(uint16_t cmd, uint8_t slot) {
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    if (buffer == NULL || tag_hf != TAG_TYPE_SEOS) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
     nfc_tag_seos_information_t *info = (nfc_tag_seos_information_t *)buffer->buffer;
+    if (info->data_len > NFC_TAG_SEOS_DATA_MAX || info->oid_len > NFC_TAG_SEOS_OID_MAX ||
+            info->data_tag_len > NFC_TAG_SEOS_DATA_TAG_MAX || info->diversifier_len > NFC_TAG_SEOS_DIVERSIFIER_MAX) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
 
-    uint8_t output[1+info->diversifier_len + 1+info->oid_len + 1+info->data_tag_len + 1+info->data_len + 2];
+    uint8_t output[1 + info->diversifier_len + 1 + info->oid_len + 1 + info->data_tag_len + 1 + info->data_len + 2];
     uint16_t offset = 0;
 
     output[offset++] = info->data_len;
-    memcpy(output+offset, info->data, info->data_len);
+    memcpy(output + offset, info->data, info->data_len);
     offset += info->data_len;
 
     output[offset++] = info->oid_len;
-    memcpy(output+offset, info->oid, info->oid_len);
+    memcpy(output + offset, info->oid, info->oid_len);
     offset += info->oid_len;
 
     output[offset++] = info->data_tag_len;
-    memcpy(output+offset, info->data_tag, info->data_tag_len);
+    memcpy(output + offset, info->data_tag, info->data_tag_len);
     offset += info->data_tag_len;
 
     output[offset++] = info->diversifier_len;
-    memcpy(output+offset, info->diversifier, info->diversifier_len);
+    memcpy(output + offset, info->diversifier, info->diversifier_len);
     offset += info->diversifier_len;
 
     output[offset++] = info->hash_alg;
@@ -1786,38 +1952,46 @@ static data_frame_tx_t *cmd_processor_seos_read_emu_data(uint16_t cmd, uint16_t 
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(output), output);
 }
 
-static data_frame_tx_t *cmd_processor_seos_write_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *seos_write_emu_data_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
     if (length < 6) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(TAG_TYPE_SEOS);
+    uint16_t check_off = 0;
+    uint8_t d_len = data[check_off++];
+    if (d_len > NFC_TAG_SEOS_DATA_MAX || check_off + d_len + 5 > length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    check_off += d_len;
+    uint8_t o_len = data[check_off++];
+    if (o_len > NFC_TAG_SEOS_OID_MAX || check_off + o_len + 4 > length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    check_off += o_len;
+    uint8_t t_len = data[check_off++];
+    if (t_len > NFC_TAG_SEOS_DATA_TAG_MAX || check_off + t_len + 3 > length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    check_off += t_len;
+    uint8_t v_len = data[check_off++];
+    if (v_len > NFC_TAG_SEOS_DIVERSIFIER_MAX || check_off + v_len + 2 > length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+    if (buffer == NULL || tag_hf != TAG_TYPE_SEOS) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
     nfc_tag_seos_information_t *info = (nfc_tag_seos_information_t *)buffer->buffer;
 
     uint16_t offset = 0;
+    info->data_len = data[offset++];
+    memcpy(info->data, data + offset, info->data_len);
+    offset += info->data_len;
 
-    uint8_t len = data[offset++];
-    if (len > NFC_TAG_SEOS_DATA_MAX) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    info->data_len = len;
-    memcpy(info->data, data+offset, len);
-    offset += len;
+    info->oid_len = data[offset++];
+    memcpy(info->oid, data + offset, info->oid_len);
+    offset += info->oid_len;
 
-    len = data[offset++];
-    if (len > NFC_TAG_SEOS_OID_MAX) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    info->oid_len = len;
-    memcpy(info->oid, data+offset, len);
-    offset += len;
+    info->data_tag_len = data[offset++];
+    memcpy(info->data_tag, data + offset, info->data_tag_len);
+    offset += info->data_tag_len;
 
-    len = data[offset++];
-    if (len > NFC_TAG_SEOS_DATA_TAG_MAX) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    info->data_tag_len = len;
-    memcpy(info->data_tag, data+offset, len);
-    offset += len;
-
-    len = data[offset++];
-    if (len > NFC_TAG_SEOS_DIVERSIFIER_MAX) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
-    info->diversifier_len = len;
-    memcpy(info->diversifier, data+offset, len);
-    offset += len;
+    info->diversifier_len = data[offset++];
+    memcpy(info->diversifier, data + offset, info->diversifier_len);
+    offset += info->diversifier_len;
 
     info->hash_alg = data[offset++];
     info->encr_alg = data[offset++];
@@ -1825,18 +1999,49 @@ static data_frame_tx_t *cmd_processor_seos_write_emu_data(uint16_t cmd, uint16_t
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
-static data_frame_tx_t *cmd_processor_seos_write_emu_keys(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *seos_write_emu_keys_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
     if (length != 16 * 3) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(TAG_TYPE_SEOS);
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+    if (buffer == NULL || tag_hf != TAG_TYPE_SEOS) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
     nfc_tag_seos_information_t *info = (nfc_tag_seos_information_t *)buffer->buffer;
 
-    memcpy(info->authkey, data+ 0, 16);
-    memcpy(info->privenc, data+16, 16);
-    memcpy(info->privmac, data+32, 16);
+    memcpy(info->authkey, data + 0, 16);
+    memcpy(info->privenc, data + 16, 16);
+    memcpy(info->privmac, data + 32, 16);
 
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_seos_read_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return seos_read_emu_data_for_slot(cmd, tag_emulation_get_slot());
+}
+
+static data_frame_tx_t *cmd_processor_seos_read_slot_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return seos_read_emu_data_for_slot(cmd, data[0]);
+}
+
+static data_frame_tx_t *cmd_processor_seos_write_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return seos_write_emu_data_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
+
+static data_frame_tx_t *cmd_processor_seos_write_slot_emu_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return seos_write_emu_data_for_slot(cmd, data[0], length - 1, data + 1);
+}
+
+static data_frame_tx_t *cmd_processor_seos_write_emu_keys(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return seos_write_emu_keys_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
+
+static data_frame_tx_t *cmd_processor_seos_write_slot_emu_keys(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return seos_write_emu_keys_for_slot(cmd, data[0], length - 1, data + 1);
 }
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
@@ -1984,6 +2189,96 @@ static nfc_tag_14a_coll_res_reference_t *get_coll_res_data(bool write) {
     return info;
 }
 
+static bool is_mf1_tag_type(tag_specific_type_t tag_hf) {
+    return tag_hf == TAG_TYPE_MIFARE_Mini || tag_hf == TAG_TYPE_MIFARE_1024 ||
+           tag_hf == TAG_TYPE_MIFARE_2048 || tag_hf == TAG_TYPE_MIFARE_4096;
+}
+
+static bool is_coll_res_tag_type(tag_specific_type_t tag_hf) {
+    return is_mf1_tag_type(tag_hf) ||
+           nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) > 0 ||
+           tag_hf == TAG_TYPE_HF14A_4 ||
+           tag_hf == TAG_TYPE_SEOS;
+}
+
+static data_frame_tx_t *encode_coll_res_response(uint16_t cmd, const nfc_tag_14a_coll_res_entity_t *res) {
+    if (res == NULL || !is_valid_uid_size(res->size)) {
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+    uint8_t payload[1 + 10 + 2 + 1 + 1 + 254];
+    uint16_t offset = 0;
+    payload[offset++] = res->size;
+    memcpy(&payload[offset], res->uid, res->size);
+    offset += res->size;
+    memcpy(&payload[offset], res->atqa, 2);
+    offset += 2;
+    payload[offset++] = res->sak[0];
+    if (res->ats.length > 0 && res->ats.length <= sizeof(res->ats.data)) {
+        payload[offset++] = res->ats.length;
+        memcpy(&payload[offset], res->ats.data, res->ats.length);
+        offset += res->ats.length;
+    } else {
+        payload[offset++] = 0;
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, offset, payload);
+}
+
+static data_frame_tx_t *cmd_processor_hf14a_get_slot_anti_coll(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(data[0], &tag_hf, false);
+    if (buffer == NULL || !is_coll_res_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+    return encode_coll_res_response(cmd, (const nfc_tag_14a_coll_res_entity_t *)buffer->buffer);
+}
+
+static data_frame_tx_t *hf14a_set_slot_anti_coll_impl(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
+    if ((length < 1) ||
+            (!is_valid_uid_size(data[0])) ||
+            (length < 1 + data[0] + 2 + 1 + 1) ||
+            (length < 1 + data[0] + 2 + 1 + 1 + data[1 + data[0] + 2 + 1]) ||
+            data[1 + data[0] + 2 + 1] > 254) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+    if (buffer == NULL || !is_coll_res_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_HF_TAG_NO, 0, NULL);
+    }
+    nfc_tag_14a_coll_res_entity_t *res = (nfc_tag_14a_coll_res_entity_t *)buffer->buffer;
+    uint16_t offset = 0;
+    uint8_t uid_len = data[offset++];
+    uint8_t *uid_dst = res->uid;
+    uint8_t *atqa_dst = res->atqa;
+    uint8_t *sak_dst = res->sak;
+    if (is_mf1_tag_type(tag_hf)) {
+        nfc_tag_mf1_information_t *mf1 = (nfc_tag_mf1_information_t *)buffer->buffer;
+        if (mf1->config.use_mf1_coll_res && res->size == NFC_TAG_14A_UID_SINGLE_SIZE && uid_len == NFC_TAG_14A_UID_SINGLE_SIZE) {
+            nfc_tag_mf1_factory_info_t *blk0 = (nfc_tag_mf1_factory_info_t *)mf1->memory[0];
+            uid_dst = blk0->uid;
+            atqa_dst = blk0->atqa;
+            sak_dst = blk0->sak;
+        }
+    }
+    res->size = (nfc_tag_14a_uid_size)uid_len;
+    memcpy(uid_dst, &data[offset], uid_len);
+    offset += uid_len;
+    memcpy(atqa_dst, &data[offset], 2);
+    offset += 2;
+    sak_dst[0] = data[offset++];
+    res->ats.length = data[offset++];
+    if (res->ats.length > 0) {
+        memcpy(res->ats.data, &data[offset], res->ats.length);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_hf14a_set_slot_anti_coll(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return hf14a_set_slot_anti_coll_impl(cmd, data[0], length - 1, data + 1);
+}
+
 static data_frame_tx_t *cmd_processor_hf14a_get_anti_coll_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     nfc_tag_14a_coll_res_reference_t *info = get_coll_res_data(false);
 
@@ -2050,6 +2345,53 @@ static data_frame_tx_t *cmd_processor_mf1_get_detection_log(uint16_t cmd, uint16
     return data_frame_make(cmd, STATUS_SUCCESS, length, resp);
 }
 
+static data_frame_tx_t *mf1_write_emu_blocks_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
+    if (length < 2 || (((length - 1) % NFC_TAG_MF1_DATA_SIZE) != 0)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint8_t block_index = data[0];
+    uint8_t block_count = (length - 1) / NFC_TAG_MF1_DATA_SIZE;
+    if (block_index + block_count > NFC_TAG_MF1_BLOCK_MAX) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+    if (buffer == NULL || !is_mf1_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    if (block_index + block_count > nfc_tag_mf1_get_block_max_by_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    nfc_tag_mf1_information_t *info = (nfc_tag_mf1_information_t *)buffer->buffer;
+    for (int i = 1, j = block_index; i < length; i += NFC_TAG_MF1_DATA_SIZE, j++) {
+        memcpy(info->memory[j], &data[i], NFC_TAG_MF1_DATA_SIZE);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *mf1_read_emu_blocks_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
+    if ((length != 2) || (data[1] < 1) || (data[1] > 32) || (data[0] + data[1] > NFC_TAG_MF1_BLOCK_MAX)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint8_t block_index = data[0];
+    uint8_t block_count = data[1];
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    if (buffer == NULL || !is_mf1_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    if (block_index + block_count > nfc_tag_mf1_get_block_max_by_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    nfc_tag_mf1_information_t *info = (nfc_tag_mf1_information_t *)buffer->buffer;
+    uint16_t result_length = block_count * NFC_TAG_MF1_DATA_SIZE;
+    uint8_t result_buffer[result_length];
+    for (int i = 0, j = block_index; i < result_length; i += NFC_TAG_MF1_DATA_SIZE, j++) {
+        memcpy(&result_buffer[i], info->memory[j], NFC_TAG_MF1_DATA_SIZE);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, result_length, result_buffer);
+}
+
 static data_frame_tx_t *cmd_processor_mf1_write_emu_block_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     if (length == 0 || (((length - 1) % NFC_TAG_MF1_DATA_SIZE) != 0)) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
@@ -2068,6 +2410,11 @@ static data_frame_tx_t *cmd_processor_mf1_write_emu_block_data(uint16_t cmd, uin
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
+static data_frame_tx_t *cmd_processor_mf1_write_slot_emu_block_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return mf1_write_emu_blocks_for_slot(cmd, data[0], length - 1, data + 1);
+}
+
 static data_frame_tx_t *cmd_processor_mf1_read_emu_block_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     if ((length != 2) || (data[1] < 1) || (data[1] > 32) || (data[0] + data[1] > NFC_TAG_MF1_BLOCK_MAX)) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
@@ -2084,42 +2431,148 @@ static data_frame_tx_t *cmd_processor_mf1_read_emu_block_data(uint16_t cmd, uint
     return data_frame_make(cmd, STATUS_SUCCESS, result_length, result_buffer);
 }
 
-static data_frame_tx_t *cmd_processor_mf0_ntag_write_emu_page_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+static data_frame_tx_t *cmd_processor_mf1_read_slot_emu_block_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 3 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return mf1_read_emu_blocks_for_slot(cmd, data[0], length - 1, data + 1);
+}
+
+static data_frame_tx_t *cmd_processor_mf1_get_slot_emulator_config(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    if (buffer == NULL || !is_mf1_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    const nfc_tag_mf1_information_t *info = (const nfc_tag_mf1_information_t *)buffer->buffer;
+    uint32_t static_nonce = (slot == tag_emulation_get_slot())
+        ? nfc_tag_mf1_get_static_nonce()
+        : nfc_tag_mf1_read_static_nonce_from_buffer(tag_hf, buffer->buffer);
+    uint8_t resp[11] = {
+        info->config.detection_enable,
+        info->config.mode_gen1a_magic,
+        info->config.mode_gen2_magic,
+        info->config.use_mf1_coll_res,
+        (uint8_t)info->config.mode_block_write,
+        info->config.field_off_do_reset,
+        info->config.prng_type,
+        0, 0, 0, 0
+    };
+    num_to_bytes(static_nonce, 4, resp + 7);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(resp), resp);
+}
+
+static data_frame_tx_t *cmd_processor_mf1_set_slot_emulator_config(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 13 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    uint8_t mask = data[1];
+    if (((mask & 0x01) && data[2] > 1) ||
+            ((mask & 0x02) && data[3] > 1) ||
+            ((mask & 0x04) && data[4] > 1) ||
+            ((mask & 0x08) && data[5] > 1) ||
+            ((mask & 0x10) && data[6] > 3) ||
+            ((mask & 0x20) && data[7] > 1) ||
+            ((mask & 0x40) && data[8] > 2)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+    if (buffer == NULL || !is_mf1_tag_type(tag_hf)) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    nfc_tag_mf1_information_t *info = (nfc_tag_mf1_information_t *)buffer->buffer;
+    bool is_active = (slot == tag_emulation_get_slot());
+
+    if (mask & 0x01) {
+        if (is_active && info->config.detection_enable != (data[2] != 0)) {
+            nfc_tag_mf1_detection_log_clear();
+        }
+        info->config.detection_enable = data[2] != 0;
+    }
+    if (mask & 0x02) info->config.mode_gen1a_magic = data[3] != 0;
+    if (mask & 0x04) info->config.mode_gen2_magic = data[4] != 0;
+    if (mask & 0x08) info->config.use_mf1_coll_res = data[5] != 0;
+    if (mask & 0x10) {
+        nfc_tag_mf1_write_mode_t write_mode = (nfc_tag_mf1_write_mode_t)data[6];
+        if (is_active && write_mode == NFC_TAG_MF1_WRITE_SHADOW) {
+            write_mode = NFC_TAG_MF1_WRITE_SHADOW_REQ;
+        }
+        info->config.mode_block_write = write_mode;
+    }
+    if (mask & 0x20) {
+        info->config.field_off_do_reset = data[7] != 0;
+        if (is_active) nfc_tag_14a_set_reset_enable(data[7] != 0);
+    }
+    if (mask & 0x40) info->config.prng_type = data[8];
+    if (mask & 0x80) {
+        uint32_t nonce = bytes_to_num(data + 9, 4);
+        nfc_tag_mf1_write_static_nonce_to_buffer(tag_hf, buffer->buffer, nonce);
+        if (is_active) nfc_tag_mf1_set_static_nonce_ram(nonce);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *mf0_ntag_write_pages_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
     uint8_t byte;
-    uint8_t active_slot = tag_emulation_get_slot();
-
-    tag_slot_specific_type_t active_slot_tag_types;
-    tag_emulation_get_specific_types_by_slot(active_slot, &active_slot_tag_types);
-
-    int nr_pages = nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(active_slot_tag_types.tag_hf);
-    // This means wrong slot type.
-    if (nr_pages <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, data);
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    int nr_pages = buffer != NULL ? nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) : -1;
+    if (nr_pages <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
 
     if (length < 2) {
-        byte = nr_pages;
+        byte = (uint8_t)nr_pages;
         return data_frame_make(cmd, STATUS_PAR_ERR, 1, &byte);
     }
 
     int page_index = data[0];
     int pages_count = data[1];
-    int byte_length = (int)pages_count * NFC_TAG_MF0_NTAG_DATA_SIZE;
+    int byte_length = pages_count * NFC_TAG_MF0_NTAG_DATA_SIZE;
 
     if (pages_count == 0) return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
-    else if (
-        (page_index >= ((int)nr_pages))
-        || (pages_count > (((int)nr_pages) - page_index))
-        || (((int)length - 2) < byte_length)
-    ) {
-        byte = nr_pages;
+    if ((page_index >= nr_pages) || (pages_count > (nr_pages - page_index)) || (((int)length - 2) < byte_length)) {
+        byte = (uint8_t)nr_pages;
         return data_frame_make(cmd, STATUS_PAR_ERR, 1, &byte);
     }
 
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(active_slot_tag_types.tag_hf);
+    buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
     nfc_tag_mf0_ntag_information_t *info = (nfc_tag_mf0_ntag_information_t *)buffer->buffer;
-
     memcpy(&info->memory[page_index][0], &data[2], byte_length);
-
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *mf0_ntag_read_pages_for_slot(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
+    uint8_t byte;
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    int nr_pages = buffer != NULL ? nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) : -1;
+    if (nr_pages <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+
+    if (length < 2) {
+        byte = (uint8_t)nr_pages;
+        return data_frame_make(cmd, STATUS_PAR_ERR, 1, &byte);
+    }
+
+    int page_index = data[0];
+    int pages_count = data[1];
+    if (pages_count == 0) return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+
+    int total_pages = nfc_tag_mf0_ntag_get_total_pages_by_tag_type(tag_hf);
+    if (page_index >= total_pages || pages_count > (total_pages - page_index) || pages_count > 64) {
+        byte = (uint8_t)nr_pages;
+        return data_frame_make(cmd, STATUS_PAR_ERR, 1, &byte);
+    }
+
+    nfc_tag_mf0_ntag_information_t *info = (nfc_tag_mf0_ntag_information_t *)buffer->buffer;
+    return data_frame_make(cmd, STATUS_SUCCESS, pages_count * NFC_TAG_MF0_NTAG_DATA_SIZE, &info->memory[page_index][0]);
+}
+
+static data_frame_tx_t *cmd_processor_mf0_ntag_write_emu_page_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    return mf0_ntag_write_pages_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
+
+static data_frame_tx_t *cmd_processor_mf0_ntag_write_slot_emu_page_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return mf0_ntag_write_pages_for_slot(cmd, data[0], length - 1, data + 1);
 }
 
 static data_frame_tx_t *cmd_processor_mf0_ntag_get_emu_page_count(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -2139,30 +2592,125 @@ static data_frame_tx_t *cmd_processor_mf0_ntag_get_emu_page_count(uint16_t cmd, 
 }
 
 static data_frame_tx_t *cmd_processor_mf0_ntag_read_emu_page_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    uint8_t byte;
-    uint8_t active_slot = tag_emulation_get_slot();
+    return mf0_ntag_read_pages_for_slot(cmd, tag_emulation_get_slot(), length, data);
+}
 
-    tag_slot_specific_type_t active_slot_tag_types;
-    tag_emulation_get_specific_types_by_slot(active_slot, &active_slot_tag_types);
+static data_frame_tx_t *cmd_processor_mf0_ntag_read_slot_emu_page_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return mf0_ntag_read_pages_for_slot(cmd, data[0], length - 1, data + 1);
+}
 
-    int nr_pages = nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(active_slot_tag_types.tag_hf);
-    // This means wrong slot type.
-    if (nr_pages <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, data);
+static data_frame_tx_t *cmd_processor_mf0_ntag_get_slot_emulator_config(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    int nr_pages = buffer != NULL ? nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) : -1;
+    if (nr_pages <= 0) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    const nfc_tag_mf0_ntag_information_t *info = (const nfc_tag_mf0_ntag_information_t *)buffer->buffer;
+    uint8_t resp[59] = {0};
+    resp[0] = info->config.detection_enable;
+    resp[1] = info->config.mode_uid_magic;
+    resp[2] = (uint8_t)info->config.mode_block_write;
+    resp[3] = (uint8_t)nr_pages;
 
-    if (length < 2) {
-        byte = nr_pages;
-        return data_frame_make(cmd, STATUS_PAR_ERR, 1, &byte);
+    int ver_page = nfc_tag_mf0_ntag_get_version_page_by_tag_type(tag_hf);
+    if (ver_page > 0) {
+        resp[4] = 1;
+        memcpy(resp + 5, &info->memory[ver_page][0], NFC_TAG_MF0_NTAG_VER_SIZE);
+    }
+    int sig_page = nfc_tag_mf0_ntag_get_signature_page_by_tag_type(tag_hf);
+    if (sig_page > 0) {
+        resp[13] = 1;
+        memcpy(resp + 14, &info->memory[sig_page][0], NFC_TAG_MF0_NTAG_SIG_SIZE);
+    }
+    uint8_t ctr_mask = 0;
+    for (uint8_t i = 0; i < 3; i++) {
+        int ctr_page = nfc_tag_mf0_ntag_get_counter_page_by_tag_type(tag_hf, i, false);
+        if (ctr_page >= 0) {
+            ctr_mask |= (uint8_t)(1u << i);
+            const uint8_t *ctr = &info->memory[ctr_page][0];
+            bool tearing = (ctr[MF0_NTAG_AUTHLIM_OFF_IN_CTR] & MF0_NTAG_AUTHLIM_MASK_IN_CTR) != 0;
+            uint8_t *dst = resp + 47 + i * 4;
+            memcpy(dst, ctr, 3);
+            dst[3] = tearing ? 0x00 : 0xBD;
+        }
+    }
+    resp[46] = ctr_mask;
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(resp), resp);
+}
+
+static data_frame_tx_t *cmd_processor_mf0_ntag_set_slot_emulator_config(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 59 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    uint8_t mask = data[1];
+    if (((mask & 0x01) && data[2] > 1) ||
+            ((mask & 0x02) && data[3] > 1) ||
+            ((mask & 0x04) && data[4] > 3)) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    int nr_pages = buffer != NULL ? nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) : -1;
+    if (nr_pages <= 0) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    int ver_page = (mask & 0x08) ? nfc_tag_mf0_ntag_get_version_page_by_tag_type(tag_hf) : 0;
+    if ((mask & 0x08) && ver_page <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    int sig_page = (mask & 0x10) ? nfc_tag_mf0_ntag_get_signature_page_by_tag_type(tag_hf) : 0;
+    if ((mask & 0x10) && sig_page <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    if (mask & 0x20) {
+        uint8_t ctr_mask = data[45];
+        for (uint8_t i = 0; i < 3; i++) {
+            if ((ctr_mask & (1u << i)) && nfc_tag_mf0_ntag_get_counter_page_by_tag_type(tag_hf, i, false) < 0) {
+                return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+            }
+        }
+    }
+    if ((mask & 0x40) && nfc_tag_mf0_ntag_get_counter_page_by_tag_type(tag_hf, 0, false) < 0) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
     }
 
-    int page_index = data[0];
-    int pages_count = data[1];
-
-    if (pages_count == 0) return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
-
-    tag_data_buffer_t *buffer = get_buffer_by_tag_type(active_slot_tag_types.tag_hf);
+    buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
     nfc_tag_mf0_ntag_information_t *info = (nfc_tag_mf0_ntag_information_t *)buffer->buffer;
+    bool is_active = (slot == tag_emulation_get_slot());
 
-    return data_frame_make(cmd, STATUS_SUCCESS, pages_count * NFC_TAG_MF0_NTAG_DATA_SIZE, &info->memory[page_index][0]);
+    if (mask & 0x01) {
+        if (is_active && info->config.detection_enable != (data[2] != 0)) {
+            nfc_tag_mf0_ntag_detection_log_clear();
+        }
+        info->config.detection_enable = data[2] != 0;
+    }
+    if (mask & 0x02) info->config.mode_uid_magic = data[3] != 0;
+    if (mask & 0x04) {
+        nfc_tag_mf0_ntag_write_mode_t write_mode = (nfc_tag_mf0_ntag_write_mode_t)data[4];
+        if (is_active && write_mode == NFC_TAG_MF0_NTAG_WRITE_SHADOW) {
+            write_mode = NFC_TAG_MF0_NTAG_WRITE_SHADOW_REQ;
+        }
+        info->config.mode_block_write = write_mode;
+    }
+    if (mask & 0x08) memcpy(&info->memory[ver_page][0], data + 5, NFC_TAG_MF0_NTAG_VER_SIZE);
+    if (mask & 0x10) memcpy(&info->memory[sig_page][0], data + 13, NFC_TAG_MF0_NTAG_SIG_SIZE);
+    if (mask & 0x20) {
+        uint8_t ctr_mask = data[45];
+        for (uint8_t i = 0; i < 3; i++) {
+            if (!(ctr_mask & (1u << i))) continue;
+            int ctr_page = nfc_tag_mf0_ntag_get_counter_page_by_tag_type(tag_hf, i, false);
+            const uint8_t *src = data + 46 + i * 4;
+            uint8_t *dst = &info->memory[ctr_page][0];
+            if ((src[0] & 0x80) != 0) {
+                dst[MF0_NTAG_AUTHLIM_OFF_IN_CTR] &= ~MF0_NTAG_TEARING_MASK_IN_AUTHLIM;
+            }
+            memcpy(dst, src + 1, 3);
+        }
+    }
+    if (mask & 0x40) {
+        int ctr0_page = nfc_tag_mf0_ntag_get_counter_page_by_tag_type(tag_hf, 0, false);
+        info->memory[ctr0_page][MF0_NTAG_AUTHLIM_OFF_IN_CTR] &= ~MF0_NTAG_AUTHLIM_MASK_IN_CTR;
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_mf0_ntag_get_version_data(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -3296,6 +3844,46 @@ static data_frame_tx_t *cmd_processor_hf14a_4_static_resp(uint16_t cmd, uint16_t
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
+static data_frame_tx_t *cmd_processor_hf14a_4_slot_static_resp(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 2 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    uint8_t cmd_len = data[1];
+    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
+    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+    if (buffer == NULL || tag_hf != TAG_TYPE_HF14A_4) {
+        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    }
+    if (cmd_len == 0) {
+        buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+        if (slot == tag_emulation_get_slot()) {
+            nfc_tag_14a_4_clear_static_responses();
+        } else {
+            ((nfc_tag_14a_4_information_t *)buffer->buffer)->static_resp_count = 0;
+        }
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+    if (length < (uint16_t)(2 + cmd_len + 2)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint16_t resp_len = ((uint16_t)data[2 + cmd_len] << 8) | data[3 + cmd_len];
+    if (length < (uint16_t)(2 + cmd_len + 2 + resp_len)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    if (slot == tag_emulation_get_slot()) {
+        nfc_tag_14a_4_add_static_response(&data[2], cmd_len, &data[4 + cmd_len], resp_len);
+    } else {
+        nfc_tag_14a_4_information_t *info = (nfc_tag_14a_4_information_t *)buffer->buffer;
+        if (info->static_resp_count >= NFC_14A_4_MAX_STATIC_RESPONSES || resp_len > NFC_14A_4_MAX_STATIC_RESP_LEN) {
+            return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        }
+        buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
+        info = (nfc_tag_14a_4_information_t *)buffer->buffer;
+        uint8_t clen = cmd_len > NFC_14A_4_MAX_STATIC_CMD_LEN ? NFC_14A_4_MAX_STATIC_CMD_LEN : cmd_len;
+        nfc_tag_14a_4_static_response_t *e = &info->static_resp[info->static_resp_count++];
+        e->cmd_len = clen;
+        e->resp_len = (uint8_t)resp_len;
+        memcpy(e->cmd, &data[2], clen);
+        memcpy(e->resp, &data[4 + cmd_len], resp_len);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
 /**
  * HF14A scan keeping field alive after completion - identical to hf14a_scan
  * but registered without after_hf_reader_run so the field stays on and the
@@ -4053,6 +4641,26 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_SEOS_WRITE_EMU_DATA,            NULL,                      cmd_processor_seos_write_emu_data,           NULL                   },
     {    DATA_CMD_SEOS_WRITE_EMU_KEYS,            NULL,                      cmd_processor_seos_write_emu_keys,           NULL                   },
 
+    // Slot-addressed HF and LF commands (do not switch active slot)
+    {    DATA_CMD_HF14A_GET_SLOT_ANTI_COLL,         NULL,                    cmd_processor_hf14a_get_slot_anti_coll,      NULL                   },
+    {    DATA_CMD_HF14A_SET_SLOT_ANTI_COLL,         NULL,                    cmd_processor_hf14a_set_slot_anti_coll,      NULL                   },
+    {    DATA_CMD_MF1_READ_SLOT_EMU_BLOCK_DATA,     NULL,                    cmd_processor_mf1_read_slot_emu_block_data,  NULL                   },
+    {    DATA_CMD_MF1_WRITE_SLOT_EMU_BLOCK_DATA,    NULL,                    cmd_processor_mf1_write_slot_emu_block_data, NULL                   },
+    {    DATA_CMD_MF1_GET_SLOT_EMULATOR_CONFIG,     NULL,                    cmd_processor_mf1_get_slot_emulator_config,  NULL                   },
+    {    DATA_CMD_MF1_SET_SLOT_EMULATOR_CONFIG,     NULL,                    cmd_processor_mf1_set_slot_emulator_config,  NULL                   },
+    {    DATA_CMD_MF0_NTAG_READ_SLOT_EMU_PAGE_DATA, NULL,                    cmd_processor_mf0_ntag_read_slot_emu_page_data,  NULL               },
+    {    DATA_CMD_MF0_NTAG_WRITE_SLOT_EMU_PAGE_DATA,NULL,                    cmd_processor_mf0_ntag_write_slot_emu_page_data, NULL               },
+    {    DATA_CMD_MF0_NTAG_GET_SLOT_EMULATOR_CONFIG,NULL,                    cmd_processor_mf0_ntag_get_slot_emulator_config, NULL               },
+    {    DATA_CMD_MF0_NTAG_SET_SLOT_EMULATOR_CONFIG,NULL,                    cmd_processor_mf0_ntag_set_slot_emulator_config, NULL               },
+    {    DATA_CMD_SEOS_READ_SLOT_EMU_DATA,          NULL,                    cmd_processor_seos_read_slot_emu_data,       NULL                   },
+    {    DATA_CMD_SEOS_WRITE_SLOT_EMU_DATA,         NULL,                    cmd_processor_seos_write_slot_emu_data,      NULL                   },
+    {    DATA_CMD_SEOS_WRITE_SLOT_EMU_KEYS,         NULL,                    cmd_processor_seos_write_slot_emu_keys,      NULL                   },
+    {    DATA_CMD_LF_GET_SLOT_EMU_ID,               NULL,                    cmd_processor_lf_get_slot_emu_id,            NULL                   },
+    {    DATA_CMD_LF_SET_SLOT_EMU_ID,               NULL,                    cmd_processor_lf_set_slot_emu_id,            NULL                   },
+    {    DATA_CMD_LF_SET_SLOT_CYCLE,                NULL,                    cmd_processor_lf_set_slot_cycle,             NULL                   },
+    {    DATA_CMD_LF_SET_SLOT_CYCLE_MODE,           NULL,                    cmd_processor_lf_set_slot_cycle_mode,        NULL                   },
+    {    DATA_CMD_LF_SET_SLOT_FREQ,                 NULL,                    cmd_processor_lf_set_slot_freq,              NULL                   },
+
     /* ISO14443-4 T=CL emulation */
 #if defined(PROJECT_CHAMELEON_ULTRA)
     /* ISO14443-4 T=CL emulation */
@@ -4060,6 +4668,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_HF14A_4_APDU_SEND,              NULL,                        cmd_processor_hf14a_4_apdu_send,             NULL                   },
     {    DATA_CMD_HF14A_4_SET_ANTI_COLL,          NULL,                        cmd_processor_hf14a_4_set_anti_coll,         NULL                   },
     {    DATA_CMD_HF14A_4_STATIC_RESP,            NULL,                        cmd_processor_hf14a_4_static_resp,           NULL                   },
+    {    DATA_CMD_HF14A_4_SLOT_STATIC_RESP,       NULL,                        cmd_processor_hf14a_4_slot_static_resp,      NULL                   },
     {    DATA_CMD_HF14A_4_READER_APDU,            before_hf_reader_run,        cmd_processor_hf14a_4_reader_apdu,           NULL                   },
     {    DATA_CMD_HF14A_4_EMV_SCAN,               before_hf_reader_run,        cmd_processor_hf14a_4_emv_scan,              NULL                   },
     {    6010,                                     NULL,                        cmd_processor_hf14a_4_debug_counters,        NULL                   },
@@ -4108,6 +4717,18 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
         case DATA_CMD_DELETE_SLOT_TAG_NICK:
         case DATA_CMD_DELETE_SLOT_SENSE_TYPE:
         case DATA_CMD_SET_SLOT_COLOR:
+        case DATA_CMD_HF14A_SET_SLOT_ANTI_COLL:
+        case DATA_CMD_MF1_WRITE_SLOT_EMU_BLOCK_DATA:
+        case DATA_CMD_MF1_SET_SLOT_EMULATOR_CONFIG:
+        case DATA_CMD_MF0_NTAG_WRITE_SLOT_EMU_PAGE_DATA:
+        case DATA_CMD_MF0_NTAG_SET_SLOT_EMULATOR_CONFIG:
+        case DATA_CMD_SEOS_WRITE_SLOT_EMU_DATA:
+        case DATA_CMD_SEOS_WRITE_SLOT_EMU_KEYS:
+        case DATA_CMD_HF14A_4_SLOT_STATIC_RESP:
+        case DATA_CMD_LF_SET_SLOT_EMU_ID:
+        case DATA_CMD_LF_SET_SLOT_CYCLE:
+        case DATA_CMD_LF_SET_SLOT_CYCLE_MODE:
+        case DATA_CMD_LF_SET_SLOT_FREQ:
             if (length > 0) device_state_slot_changed(data[0]);
             break;
         case DATA_CMD_MF1_WRITE_EMU_BLOCK_DATA:

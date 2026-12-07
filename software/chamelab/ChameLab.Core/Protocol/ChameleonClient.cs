@@ -1802,20 +1802,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     // ---- Emulator data (active slot) ----------------------------------
 
     /// <summary>Sets UID / ATQA / SAK / ATS answered by the active HF slot.</summary>
-    public Task Hf14aSetAntiCollDataAsync(byte[] uid, byte[] atqa, byte sak, byte[] ats, CancellationToken ct = default)
-    {
-        if (uid.Length is not (4 or 7 or 10)) throw new ArgumentException(Strings.Device_UidLength);
-        if (atqa.Length != 2) throw new ArgumentException(Strings.Device_AtqaLength);
-        var data = new byte[1 + uid.Length + 2 + 1 + 1 + ats.Length];
-        var o = 0;
-        data[o++] = (byte)uid.Length;
-        uid.CopyTo(data, o); o += uid.Length;
-        atqa.CopyTo(data, o); o += 2;
-        data[o++] = sak;
-        data[o++] = (byte)ats.Length;
-        ats.CopyTo(data, o);
-        return conn.SendExpectAsync(Command.Hf14aSetAntiCollData, Status.Success, data, ct: ct);
-    }
+    public Task Hf14aSetAntiCollDataAsync(byte[] uid, byte[] atqa, byte sak, byte[] ats, CancellationToken ct = default) =>
+        conn.SendExpectAsync(Command.Hf14aSetAntiCollData, Status.Success, EncodeHf14aAntiColl(uid, atqa, sak, ats), ct: ct);
 
     /// <summary>Sets the ID emulated by the active LF slot for the given LF tag type.</summary>
     public Task SetLfEmulatorIdAsync(TagSpecificType type, byte[] id, CancellationToken ct = default)
@@ -1875,49 +1863,107 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// uploads identity + memory, names it after the card and saves to flash.
     /// Progress reports written blocks/pages.
     /// </summary>
+    /// <summary>
+    /// Writes a saved card into <paramref name="slot1Based"/> (without switching the active slot on
+    /// firmware that supports slot-addressed commands, unless <paramref name="activateSlot"/> is true),
+    /// uploads identity + memory, names it after the card and saves to flash.
+    /// Progress reports written blocks/pages.
+    /// </summary>
     public async Task LoadCardToSlotAsync(
         CardSave card, int slot1Based,
         IProgress<MifareProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool activateSlot = false)
     {
         var sense = card.Tag.SenseType();
         if (sense == TagSenseType.Undefined)
             throw new NotSupportedException(Strings.Device_PickTagType);
         var tag = SlotTypeFor(card.Tag);
+        var useSlotCmds = await SupportsSlotLoadAsync(sense, tag, ct);
 
-        await SetDeviceModeAsync(DeviceMode.Tag, ct);
-        await SetSlotEnableAsync(slot1Based, sense, enabled: true, ct);
-        await SetActiveSlotAsync(slot1Based, ct);
+        if (activateSlot || !useSlotCmds)
+        {
+            await SetDeviceModeAsync(DeviceMode.Tag, ct);
+            await SetSlotEnableAsync(slot1Based, sense, enabled: true, ct);
+            await SetActiveSlotAsync(slot1Based, ct);
+        }
+        else
+        {
+            await SetSlotEnableAsync(slot1Based, sense, enabled: true, ct);
+        }
         await SetSlotTagTypeAsync(slot1Based, tag, ct);
         await SetSlotDataDefaultAsync(slot1Based, tag, ct);
 
         if (sense == TagSenseType.Lf)
         {
-            await SetLfEmulatorIdAsync(tag, card.Uid, ct);
+            if (useSlotCmds)
+                await SetLfEmulatorIdAsync(slot1Based, tag, card.Uid, ct);
+            else
+                await SetLfEmulatorIdAsync(tag, card.Uid, ct);
         }
         else
         {
             if (card.Uid.Length > 0)
             {
                 var atqa = card.Atqa.Length == 2 ? card.Atqa : [0x04, 0x00];
-                await Hf14aSetAntiCollDataAsync(card.Uid, atqa, card.Sak, card.Ats, ct);
+                if (useSlotCmds)
+                    await Hf14aSetAntiCollDataAsync(slot1Based, card.Uid, atqa, card.Sak, card.Ats, ct);
+                else
+                    await Hf14aSetAntiCollDataAsync(card.Uid, atqa, card.Sak, card.Ats, ct);
             }
 
             if (tag.IsMifareClassic())
             {
-                await WriteMf1BlocksAsync(card.Data, tag.MifareClassicBlocks(), progress, ct);
+                await WriteMf1BlocksAsync(card.Data, tag.MifareClassicBlocks(), progress, ct, useSlotCmds ? slot1Based : null);
                 if (card.Extra.MifareInfo?.Prng is { } prng)
-                    await TryApplyMf1PrngAsync(prng,
-                        prng == MifareClassicPrngType.Static ? card.Extra.MifareInfo.StaticNonce : null, ct);
+                {
+                    var staticNonce = prng == MifareClassicPrngType.Static ? card.Extra.MifareInfo.StaticNonce : null;
+                    if (useSlotCmds)
+                        await SetMf1PrngConfigAsync(slot1Based, prng, staticNonce, ct);
+                    else
+                        await TryApplyMf1PrngAsync(prng, staticNonce, ct);
+                }
             }
             else if (tag.IsUltralight())
-                await WriteUltralightAsync(card, tag, progress, ct);
+            {
+                await WriteUltralightAsync(card, tag, progress, ct, useSlotCmds ? slot1Based : null);
+            }
         }
 
         await SetSlotNickAsync(slot1Based, sense, SlotNickFor(card), ct);
         try { await SetSlotColorAsync(slot1Based, sense, card.Color, ct); }
         catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
         await SaveSlotConfigAsync(ct);
+    }
+
+    private async Task<bool> SupportsSlotLoadAsync(TagSenseType sense, TagSpecificType tag, CancellationToken ct)
+    {
+        if (sense == TagSenseType.Lf)
+            return await HasCommandAsync(Command.LfSetSlotEmuId, ct);
+        if (!await HasCommandAsync(Command.Hf14aSetSlotAntiColl, ct))
+            return false;
+        if (tag.IsMifareClassic())
+            return await HasCommandAsync(Command.Mf1WriteSlotEmuBlockData, ct)
+                && await HasCommandAsync(Command.Mf1SetSlotEmulatorConfig, ct);
+        if (tag.IsUltralight())
+            return await HasCommandAsync(Command.Mf0NtagWriteSlotEmuPageData, ct)
+                && await HasCommandAsync(Command.Mf0NtagSetSlotEmulatorConfig, ct);
+        return true;
+    }
+
+    private async Task<bool> SupportsSlotReadAsync(TagSenseType sense, TagSpecificType tag, CancellationToken ct)
+    {
+        if (sense == TagSenseType.Lf)
+            return await HasCommandAsync(Command.LfGetSlotEmuId, ct);
+        if (!await HasCommandAsync(Command.Hf14aGetSlotAntiColl, ct))
+            return false;
+        if (tag.IsMifareClassic())
+            return await HasCommandAsync(Command.Mf1ReadSlotEmuBlockData, ct)
+                && await HasCommandAsync(Command.Mf1GetSlotEmulatorConfig, ct);
+        if (tag.IsUltralight())
+            return await HasCommandAsync(Command.Mf0NtagReadSlotEmuPageData, ct)
+                && await HasCommandAsync(Command.Mf0NtagGetSlotEmulatorConfig, ct);
+        return true;
     }
 
     /// <summary>The slot tag type a card is emulated with.</summary>
@@ -1946,7 +1992,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
     /// <summary>Uploads known 16-byte blocks in contiguous runs; empty entries are skipped.</summary>
     private async Task WriteMf1BlocksAsync(
-        IReadOnlyList<byte[]> blocks, int maxBlocks, IProgress<MifareProgress>? progress, CancellationToken ct)
+        IReadOnlyList<byte[]> blocks, int maxBlocks, IProgress<MifareProgress>? progress, CancellationToken ct, int? slot1Based = null)
     {
         var total = Math.Min(blocks.Count, maxBlocks);
         var written = 0;
@@ -1958,14 +2004,17 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             var run = new List<byte>();
             while (block < total && blocks[block].Length == 16 && block - runStart < 16)
                 run.AddRange(blocks[block++]);
-            await Mf1WriteEmuBlockDataAsync(runStart, [.. run], ct);
+            if (slot1Based is { } s)
+                await Mf1WriteSlotEmuBlockDataAsync(s, runStart, [.. run], ct);
+            else
+                await Mf1WriteEmuBlockDataAsync(runStart, [.. run], ct);
             written += block - runStart;
             progress?.Report(new MifareProgress(block, total, written));
         }
     }
 
     private async Task WriteUltralightAsync(
-        CardSave card, TagSpecificType tag, IProgress<MifareProgress>? progress, CancellationToken ct)
+        CardSave card, TagSpecificType tag, IProgress<MifareProgress>? progress, CancellationToken ct, int? slot1Based = null)
     {
         var total = Math.Min(card.Data.Count, tag.UltralightPages());
         const int pagesPerFrame = 16;
@@ -1977,9 +2026,32 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 var d = card.Data[p];
                 chunk.AddRange(d.Length == 4 ? d : new byte[4]);
             }
-            await Mf0WriteEmuPagesAsync(page, [.. chunk], ct);
+            if (slot1Based is { } s)
+                await Mf0WriteSlotEmuPagesAsync(s, page, [.. chunk], ct);
+            else
+                await Mf0WriteEmuPagesAsync(page, [.. chunk], ct);
             var done = Math.Min(total, page + pagesPerFrame);
             progress?.Report(new MifareProgress(done, total, done));
+        }
+
+        if (slot1Based is { } targetSlot)
+        {
+            byte mask = 0;
+            byte[]? version = card.Extra.UltralightVersion.Length == 8 ? card.Extra.UltralightVersion : null;
+            byte[]? signature = card.Extra.UltralightSignature.Length == 32 ? card.Extra.UltralightSignature : null;
+            IReadOnlyList<int>? counters = card.Extra.UltralightCounters.Count > 0 ? card.Extra.UltralightCounters : null;
+            var resetAuth = tag.HasUltralightCounters();
+            if (version is not null) mask |= 0x08;
+            if (signature is not null) mask |= 0x10;
+            if (counters is not null) mask |= 0x20;
+            if (resetAuth) mask |= 0x40;
+            if (mask != 0)
+            {
+                await SetMf0SlotConfigAsync(targetSlot, mask,
+                    version: version, signature: signature,
+                    counters: counters, resetTearing: true, resetAuthCount: resetAuth, ct: ct);
+            }
+            return;
         }
 
         if (card.Extra.UltralightVersion.Length == 8)
@@ -2009,6 +2081,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         if (tag == TagSpecificType.Undefined)
             throw new InvalidOperationException(string.Format(Strings.Device_SlotHasNoCard, slot.Index, sense));
 
+        if (await SupportsSlotReadAsync(sense, tag, ct))
+            return await ReadCardCoreAsync(slot, sense, slot1Based: slot.Index, progress, ct);
+
         var previous = await GetActiveSlotAsync(ct);
         if (previous != slot.Index) await SetActiveSlotAsync(slot.Index, ct);
         try
@@ -2023,10 +2098,16 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     }
 
     /// <summary>Reads the card currently emulated on <paramref name="sense"/> in the already-active slot.</summary>
-    public async Task<CardSave> ReadActiveSlotCardAsync(
+    public Task<CardSave> ReadActiveSlotCardAsync(
         SlotInfo slot, TagSenseType sense,
         IProgress<MifareProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        ReadCardCoreAsync(slot, sense, slot1Based: null, progress, ct);
+
+    private async Task<CardSave> ReadCardCoreAsync(
+        SlotInfo slot, TagSenseType sense, int? slot1Based,
+        IProgress<MifareProgress>? progress,
+        CancellationToken ct)
     {
         var tag = sense == TagSenseType.Hf ? slot.HfType : slot.LfType;
         if (tag == TagSpecificType.Undefined)
@@ -2036,24 +2117,51 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var card = new CardSave { Tag = tag };
         if (sense == TagSenseType.Lf)
         {
-            card.Uid = await GetLfEmulatorIdAsync(tag, ct);
+            card.Uid = slot1Based is { } s
+                ? await GetLfEmulatorIdAsync(s, tag, ct)
+                : await GetLfEmulatorIdAsync(tag, ct);
         }
         else
         {
-            await ReadHf14aAntiCollAsync(card, ct);
+            if (slot1Based is { } s)
+            {
+                var antiColl = await conn.SendExpectAsync(Command.Hf14aGetSlotAntiColl, Status.Success, [(byte)(s - 1)], ct: ct);
+                DecodeHf14aAntiColl(antiColl.Data, card);
+            }
+            else
+            {
+                await ReadHf14aAntiCollAsync(card, ct);
+            }
             if (tag.IsMifareClassic())
             {
-                card.Data = await ReadMf1BlocksAsync(tag.MifareClassicBlocks(), progress, ct);
+                card.Data = await ReadMf1BlocksAsync(tag.MifareClassicBlocks(), progress, ct, slot1Based);
                 try
                 {
-                    var prng = await GetMf1PrngConfigAsync(ct);
-                    card.Extra.MifareInfo = new(MifareClassic.FromSlotTagType(tag), prng.Type,
-                        prng.Type == MifareClassicPrngType.Static ? prng.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce : null, null);
+                    if (slot1Based is { } sMfc)
+                    {
+                        var cfg = await GetMf1SlotEmulatorConfigAsync(sMfc, ct);
+                        card.Extra.MifareInfo = new(MifareClassic.FromSlotTagType(tag),
+                            cfg.Prng ?? MifareClassicPrngType.Weak,
+                            cfg.Prng == MifareClassicPrngType.Static ? cfg.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce : null,
+                            null);
+                    }
+                    else
+                    {
+                        var caps = await GetCapabilitiesAsync(ct);
+                        if (caps.Count == 0 || caps.Contains((ushort)Command.Mf1GetPrngType))
+                        {
+                            var prng = await GetMf1PrngConfigAsync(ct);
+                            card.Extra.MifareInfo = new(MifareClassic.FromSlotTagType(tag), prng.Type,
+                                prng.Type == MifareClassicPrngType.Static ? prng.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce : null, null);
+                        }
+                    }
                 }
                 catch (ChameleonException) { /* legacy firmware without PRNG settings */ }
             }
             else if (tag.IsUltralight())
-                await ReadUltralightAsync(card, tag, progress, ct);
+            {
+                await ReadUltralightAsync(card, tag, progress, ct, slot1Based);
+            }
         }
         card.Name = !string.IsNullOrWhiteSpace(nick)
             ? nick
@@ -2092,6 +2200,11 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var mfc = slot.HfType.IsMifareClassic();
         var ul = slot.HfType.IsUltralight();
         if (!mfc && !ul) return SlotEmulatorSettings.None;
+
+        if (mfc && await HasCommandAsync(Command.Mf1GetSlotEmulatorConfig, ct))
+            return new SlotEmulatorSettings(await GetMf1SlotEmulatorConfigAsync(slot.Index, ct), null);
+        if (ul && await HasCommandAsync(Command.Mf0NtagGetSlotEmulatorConfig, ct))
+            return new SlotEmulatorSettings(null, (await GetMf0SlotInfoAsync(slot.Index, ct)).Settings);
 
         var previous = await GetActiveSlotAsync(ct);
         if (previous != slot.Index) await SetActiveSlotAsync(slot.Index, ct);
@@ -2240,15 +2353,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         }
 
         if (content.Hf is not null && content.Emulator != SlotEmulatorSettings.None)
-        {
-            await SetActiveSlotAsync(slot1Based, ct);
-            await ApplyEmulatorSettingsAsync(content.Emulator, ct);
-        }
+            await ApplyEmulatorSettingsAsync(slot1Based, content.Emulator, ct);
         if (content.Lf is not null && content.LfCycle is { } cycle)
-        {
-            await SetActiveSlotAsync(slot1Based, ct);
-            await SetLfCycleAsync(cycle, ct);
-        }
+            await SetLfCycleAsync(slot1Based, cycle, ct);
         await SaveSlotConfigAsync(ct);
     }
 
@@ -2284,29 +2391,20 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     {
         // uidlen[1]|uid[uidlen]|atqa[2]|sak[1]|atslen[1]|ats[atslen]
         var d = (await conn.SendExpectAsync(Command.Hf14aGetAntiCollData, Status.Success, ct: ct)).Data;
-        if (d.Length == 0) return;
-        var o = 0;
-        int uidLen = d[o++];
-        if (d.Length < 1 + uidLen + 2 + 1) return;
-        card.Uid = d[o..(o + uidLen)]; o += uidLen;
-        card.Atqa = d[o..(o + 2)]; o += 2;
-        card.Sak = d[o++];
-        if (o < d.Length)
-        {
-            int atsLen = d[o++];
-            card.Ats = d[o..Math.Min(d.Length, o + atsLen)];
-        }
+        DecodeHf14aAntiColl(d, card);
     }
 
     private async Task<List<byte[]>> ReadMf1BlocksAsync(
-        int total, IProgress<MifareProgress>? progress, CancellationToken ct)
+        int total, IProgress<MifareProgress>? progress, CancellationToken ct, int? slot1Based = null)
     {
         const int blocksPerFrame = 16;
         var blocks = new List<byte[]>(total);
         for (var start = 0; start < total; start += blocksPerFrame)
         {
             var count = Math.Min(blocksPerFrame, total - start);
-            var data = await Mf1ReadEmuBlockDataAsync(start, count, ct);
+            var data = slot1Based is { } s
+                ? await Mf1ReadSlotEmuBlockDataAsync(s, start, count, ct)
+                : await Mf1ReadEmuBlockDataAsync(start, count, ct);
             for (var i = 0; i < count; i++)
                 blocks.Add(data.Length >= (i + 1) * 16 ? data[(i * 16)..((i + 1) * 16)] : new byte[16]);
             progress?.Report(new MifareProgress(start + count, total, start + count));
@@ -2315,25 +2413,48 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     }
 
     private async Task ReadUltralightAsync(
-        CardSave card, TagSpecificType tag, IProgress<MifareProgress>? progress, CancellationToken ct)
+        CardSave card, TagSpecificType tag, IProgress<MifareProgress>? progress, CancellationToken ct, int? slot1Based = null)
     {
         var total = tag.UltralightPages();
-        try
+        Mf0SlotInfo? slotInfo = null;
+        if (slot1Based is { } targetSlot)
         {
-            var count = await conn.SendExpectAsync(Command.Mf0NtagGetPageCount, Status.Success, ct: ct);
-            if (count.Data.Length > 0 && count.Data[0] > 0) total = count.Data[0];
+            slotInfo = await GetMf0SlotInfoAsync(targetSlot, ct);
+            if (slotInfo.NrPages > 0) total = slotInfo.NrPages;
         }
-        catch (ChameleonException) { /* fall back to the nominal page count */ }
+        else
+        {
+            try
+            {
+                var count = await conn.SendExpectAsync(Command.Mf0NtagGetPageCount, Status.Success, ct: ct);
+                if (count.Data.Length > 0 && count.Data[0] > 0) total = count.Data[0];
+            }
+            catch (ChameleonException) { /* fall back to the nominal page count */ }
+        }
 
         const int pagesPerFrame = 16;
         for (var page = 0; page < total; page += pagesPerFrame)
         {
             var n = Math.Min(pagesPerFrame, total - page);
-            var data = (await conn.SendExpectAsync(Command.Mf0NtagReadEmuPageData, Status.Success,
-                [(byte)page, (byte)n], timeoutMs: 5000, ct: ct)).Data;
+            var data = slot1Based is { } s
+                ? await Mf0ReadSlotEmuPagesAsync(s, page, n, ct)
+                : (await conn.SendExpectAsync(Command.Mf0NtagReadEmuPageData, Status.Success,
+                    [(byte)page, (byte)n], timeoutMs: 5000, ct: ct)).Data;
             for (var i = 0; i < n; i++)
                 card.Data.Add(data.Length >= (i + 1) * 4 ? data[(i * 4)..((i + 1) * 4)] : new byte[4]);
             progress?.Report(new MifareProgress(page + n, total, page + n));
+        }
+
+        if (slotInfo is not null)
+        {
+            if (slotInfo.Version.Length == 8) card.Extra.UltralightVersion = slotInfo.Version;
+            if (slotInfo.Signature.Length == 32) card.Extra.UltralightSignature = slotInfo.Signature;
+            if (tag is TagSpecificType.Mf0Ul11 or TagSpecificType.Mf0Ul21
+                or TagSpecificType.Ntag213 or TagSpecificType.Ntag215 or TagSpecificType.Ntag216)
+            {
+                card.Extra.UltralightCounters.AddRange(slotInfo.Counters);
+            }
+            return;
         }
 
         // Version / signature / counters exist only on some types; the firmware

@@ -43,14 +43,24 @@ public sealed partial class CliSession
             Print($"Value: {r[0] | r[1] << 8 | r[2] << 16}; tearing flag: {r[3]:X2}");
         });
         Add("hf mfu ewcnt", async (a, ct) => await Client.Mf0SetCounterAsync(Range(a.Int("counter"), 0, 2, "counter"), Range(a.Int("value"), 0, 0xFFFFFF, "value"), a.Flag("reset_tearing"), ct));
-        Add("hf mfu eview", async (_, ct) => Dump(await ReadUltralightEmulator(ct), 4));
-        Add("hf mfu esave", async (a, ct) => SaveDump(a.Text("file"), await ReadUltralightEmulator(ct), a.Get("type"), 4));
+        Add("hf mfu eview", async (a, ct) => Dump(await ReadUltralightEmulator(a, ct), 4));
+        Add("hf mfu esave", async (a, ct) => SaveDump(a.Text("file"), await ReadUltralightEmulator(a, ct), a.Get("type"), 4));
         Add("hf mfu eload", async (a, ct) =>
         {
             var data = LoadDump(a.Text("file"), a.Get("type"));
-            var count = (await Wire(4030, null, ct))[0];
-            if (data.Length == 0 || data.Length % 4 != 0 || data.Length > count * 4) throw new ArgumentException("Dump is not aligned to pages or exceeds slot capacity.");
-            for (var i = 0; i < data.Length; i += 480) await Client.Mf0WriteEmuPagesAsync(i / 4, data[i..Math.Min(i + 480, data.Length)], ct);
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
+            {
+                var slot = await Slot(a, ct);
+                var count = (await Client.GetMf0SlotInfoAsync(slot, ct)).NrPages;
+                if (data.Length == 0 || data.Length % 4 != 0 || data.Length > count * 4) throw new ArgumentException("Dump is not aligned to pages or exceeds slot capacity.");
+                for (var i = 0; i < data.Length; i += 480) await Client.Mf0WriteSlotEmuPagesAsync(slot, i / 4, data[i..Math.Min(i + 480, data.Length)], ct);
+            }
+            else
+            {
+                var count = (await Wire(4030, null, ct))[0];
+                if (data.Length == 0 || data.Length % 4 != 0 || data.Length > count * 4) throw new ArgumentException("Dump is not aligned to pages or exceeds slot capacity.");
+                for (var i = 0; i < data.Length; i += 480) await Client.Mf0WriteEmuPagesAsync(i / 4, data[i..Math.Min(i + 480, data.Length)], ct);
+            }
             Print("Emulator data loaded; use hw slot store to persist it.");
         });
         Add("hf mfu dump", async (a, ct) =>
@@ -76,6 +86,26 @@ public sealed partial class CliSession
         Add("hf mfu econfig", async (a, ct) =>
         {
             await UpdateIdentity(a, ct);
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
+            {
+                var slot = await Slot(a, ct);
+                byte mask = 0;
+                bool det = false, uidMagic = false, resetAuth = false;
+                var writeMode = EmulatorWriteMode.Normal;
+                byte[]? version = null, signature = null;
+                if (a.Flag("enable_log") || a.Flag("disable_log")) { mask |= 0x01; det = a.Flag("enable_log"); }
+                if (a.Flag("enable_uid_magic") || a.Flag("disable_uid_magic")) { mask |= 0x02; uidMagic = a.Flag("enable_uid_magic"); }
+                if (a.Has("write")) { mask |= 0x04; writeMode = (EmulatorWriteMode)CommandCatalog.EnumValue("MifareUltralightWriteMode", a.Text("write")); }
+                if (a.Has("set_version")) { mask |= 0x08; version = a.Hex("set_version", 8); }
+                if (a.Has("set_signature")) { mask |= 0x10; signature = a.Hex("set_signature", 32); }
+                if (a.Flag("reset_auth_cnt")) { mask |= 0x40; resetAuth = true; }
+                if (mask != 0)
+                    await Client.SetMf0SlotConfigAsync(slot, mask, det, uidMagic, writeMode, version, signature, resetAuthCount: resetAuth, ct: ct);
+                var info = await Client.GetMf0SlotInfoAsync(slot, ct);
+                Json(await Client.GetHf14aEmulatorIdentityAsync(slot, ct));
+                Print($"UID magic: {info.Settings.UidMagic}; write mode: {info.Settings.WriteMode}; detection: {info.Settings.Detection}");
+                return;
+            }
             if (a.Flag("enable_uid_magic") || a.Flag("disable_uid_magic")) await Client.SetMf0UidMagicModeAsync(a.Flag("enable_uid_magic"), ct);
             if (a.Has("write")) await Client.SetMf0WriteModeAsync((EmulatorWriteMode)CommandCatalog.EnumValue("MifareUltralightWriteMode", a.Text("write")), ct);
             if (a.Flag("enable_log") || a.Flag("disable_log")) await Client.SetMf0DetectionEnableAsync(a.Flag("enable_log"), ct);
@@ -127,10 +157,18 @@ public sealed partial class CliSession
         }
         return await Wire(2010, [B(0x60 | (pwd is null ? 0x10 : 0) | (checkCrc ? 4 : 0)), .. U16(1000), .. U16(command.Length * 8), .. command], ct);
     }
-    private async Task<byte[]> ReadUltralightEmulator(CancellationToken ct)
+    private async Task<byte[]> ReadUltralightEmulator(CliArguments a, CancellationToken ct)
     {
-        var count = (await Wire(4030, null, ct))[0]; var result = new List<byte>();
-        for (var page = 0; page < count; page += 120) result.AddRange(await Wire(4021, [B(page), B(Math.Min(120, count - page))], ct));
-        return result.ToArray();
+        if (await Client.SupportsSlotScopedCommandsAsync(ct))
+        {
+            var slot = await Slot(a, ct);
+            var count = (await Client.GetMf0SlotInfoAsync(slot, ct)).NrPages;
+            var result = new List<byte>();
+            for (var page = 0; page < count; page += 60) result.AddRange(await Client.Mf0ReadSlotEmuPagesAsync(slot, page, Math.Min(60, count - page), ct));
+            return result.ToArray();
+        }
+        var activeCount = (await Wire(4030, null, ct))[0]; var activeResult = new List<byte>();
+        for (var page = 0; page < activeCount; page += 120) activeResult.AddRange(await Wire(4021, [B(page), B(Math.Min(120, activeCount - page))], ct));
+        return activeResult.ToArray();
     }
 }

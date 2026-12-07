@@ -13,25 +13,40 @@ public sealed partial class CliSession
 {
     private partial void RegisterIso14443()
     {
-        Add("hf seos eview", async (_, ct) =>
+        Add("hf seos eview", async (a, ct) =>
         {
-            var (fields, hash, encryption) = await SeosData(ct);
+            var slot = await Slot(a, ct);
+            var (fields, hash, encryption) = await SeosData(slot, ct);
             foreach (var (name, value) in fields) Print($"{name}: {Convert.ToHexString(value)}");
             Print($"Hash: {hash}; encryption: {encryption}");
         });
         Add("hf seos eload", async (a, ct) =>
         {
-            var (fields, hash, encryption) = await SeosData(ct);
+            var slot = await Slot(a, ct);
+            var (fields, hash, encryption) = await SeosData(slot, ct);
             foreach (var name in fields.Keys.ToArray()) if (a.Has(name)) fields[name] = a.Hex(name);
             Range(fields["data"].Length, 2, 255, "data length"); Range(fields["oid"].Length, 1, 32, "OID length");
             Range(fields["tag"].Length, 1, 2, "tag length"); Range(fields["diversifier"].Length, 1, 16, "diversifier length");
             _ = BerTlv.Read(fields["data"]);
             var payload = fields.Values.SelectMany(b => new[] { B(b.Length) }.Concat(b)).Concat(new[] { hash, encryption }).ToArray();
-            await UpdateIdentity(a, ct); await Wire(4043, payload, ct);
+            await UpdateIdentity(a, ct);
+            await Client.WriteSeosSlotDataAsync(slot, payload, ct);
         });
-        Add("hf seos keys", async (a, ct) => { await Wire(4044, [.. a.Hex("auth", 16), .. a.Hex("privenc", 16), .. a.Hex("privmac", 16)], ct); });
+        Add("hf seos keys", async (a, ct) =>
+        {
+            byte[] keys = [.. a.Hex("auth", 16), .. a.Hex("privenc", 16), .. a.Hex("privmac", 16)];
+            await Client.WriteSeosSlotKeysAsync(await Slot(a, ct), keys, ct);
+        });
         Add("emv scan", EmvScanAsync);
-        Add("emv load", (a, ct) => InSlot(a, ct, () => EmvLoadAsync(a, ct)));
+        Add("emv load", async (a, ct) =>
+        {
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
+            {
+                await EmvLoadAsync(a, useSlotCmds: true, ct);
+                return;
+            }
+            await InSlot(a, ct, () => EmvLoadAsync(a, useSlotCmds: false, ct));
+        });
         Add("emv debug", async (_, ct) =>
         {
             var b = await Wire(6010, null, ct);
@@ -77,12 +92,11 @@ public sealed partial class CliSession
         Add("hf des chk", DesCheckAsync);
     }
 
-    private async Task<(Dictionary<string, byte[]> Fields, byte Hash, byte Encryption)> SeosData(CancellationToken ct)
+    private async Task<(Dictionary<string, byte[]> Fields, byte Hash, byte Encryption)> SeosData(int slot, CancellationToken ct)
     {
-        var active = await Client.GetActiveSlotAsync(ct);
-        if ((await Client.GetAllSlotsAsync(ct)).Single(s => s.Index == active).HfType != TagSpecificType.Seos)
+        if ((await Client.GetAllSlotsAsync(ct)).Single(s => s.Index == slot).HfType != TagSpecificType.Seos)
             throw new InvalidOperationException("The active slot is not SEOS.");
-        var r = new PacketReader(await Wire(4042, null, ct));
+        var r = new PacketReader(await Client.ReadSeosSlotDataAsync(slot, ct));
         var fields = new Dictionary<string, byte[]>();
         foreach (var name in new[] { "data", "oid", "tag", "diversifier" }) fields[name] = r.Take(r.Byte());
         return (fields, r.Byte(), r.Byte());
@@ -103,30 +117,49 @@ public sealed partial class CliSession
         finally { if (Connected) await Client.SetDeviceModeAsync(mode, CancellationToken.None); }
     }
 
-    private async Task EmvLoadAsync(CliArguments a, CancellationToken ct)
+    private async Task EmvLoadAsync(CliArguments a, bool useSlotCmds, CancellationToken ct)
     {
-        if (a.Flag("clear")) { await Wire(6003, [0], ct); return; }
+        var slot = await Slot(a, ct);
+        if (a.Flag("clear"))
+        {
+            if (useSlotCmds) await Client.SetHf14a4SlotStaticResponseAsync(slot, [0], ct);
+            else await Wire(6003, [0], ct);
+            return;
+        }
         if (a.Has("cmd") || a.Has("resp"))
         {
             if (!a.Has("cmd") || !a.Has("resp")) throw new ArgumentException("Provide both --cmd and --resp.");
-            await AddApduPair(HexText(a.Text("cmd")), HexText(a.Text("resp")), ct); return;
+            await AddApduPair(HexText(a.Text("cmd")), HexText(a.Text("resp")), ct, useSlotCmds ? slot : null); return;
         }
         if (a.Flag("defaults"))
         {
-            await Wire(6003, [0], ct);
+            if (useSlotCmds) await Client.SetHf14a4SlotStaticResponseAsync(slot, [0], ct);
+            else await Wire(6003, [0], ct);
             foreach (var pair in new[] {
                 ("00A404000E325041592E5359532E4444463031", "6F23840E325041592E5359532E4444463031A511BF0C0E610C4F07A00000000410108701019000"),
                 ("00A4040007A0000000041010", "6F1D8407A0000000041010A512500A4D6173746572436172648701019F38009000"),
-                ("80A80000", "6985") }) await AddApduPair(HexText(pair.Item1), HexText(pair.Item2), ct);
+                ("80A80000", "6985") }) await AddApduPair(HexText(pair.Item1), HexText(pair.Item2), ct, useSlotCmds ? slot : null);
             return;
         }
         if (string.IsNullOrEmpty(a.Get("file"))) throw new ArgumentException("Specify --file, --cmd/--resp, --clear or --defaults.");
         var capture = EmvCapture.FromJson(JsonNode.Parse(await File.ReadAllTextAsync(FilePath(a.Text("file")), ct))!.AsObject());
-        await InstallEmv(capture, await Slot(a, ct), ct);
+        await InstallEmv(capture, slot, ct);
     }
     private async Task InstallEmv(EmvCapture capture, int slot, CancellationToken ct)
     {
         ValidateEmvInstallation(capture);
+        if (await Client.SupportsSlotScopedCommandsAsync(ct))
+        {
+            await Client.SetSlotTagTypeAsync(slot, TagSpecificType.Hf14a4, ct);
+            await Client.SetSlotDataDefaultAsync(slot, TagSpecificType.Hf14a4, ct);
+            await Client.SetSlotEnableAsync(slot, TagSenseType.Hf, true, ct);
+            await Client.Hf14aSetAntiCollDataAsync(slot, capture.Uid, capture.Atqa, capture.Sak, capture.Ats, ct);
+            await Client.SetHf14a4SlotStaticResponseAsync(slot, [0], ct);
+            foreach (var pair in capture.Pairs) await AddApduPair(pair.Command, pair.Response, ct, slot);
+            await Client.SaveSlotConfigAsync(ct);
+            Print($"Slot {slot}: installed {capture.Pairs.Count} APDU responses.");
+            return;
+        }
         var previous = await Client.GetActiveSlotAsync(ct);
         try
         {
@@ -142,10 +175,12 @@ public sealed partial class CliSession
         }
         finally { if (Connected) await Client.SetActiveSlotAsync(previous, CancellationToken.None); }
     }
-    private async Task AddApduPair(byte[] command, byte[] response, CancellationToken ct)
+    private async Task AddApduPair(byte[] command, byte[] response, CancellationToken ct, int? slot = null)
     {
         Range(command.Length, 1, 255, "APDU command length"); Range(response.Length, 2, 253, "APDU response length supported by persistent firmware slots");
-        await Wire(6003, [B(command.Length), .. command, .. U16(response.Length), .. response], ct);
+        byte[] payload = [B(command.Length), .. command, .. U16(response.Length), .. response];
+        if (slot is { } targetSlot) await Client.SetHf14a4SlotStaticResponseAsync(targetSlot, payload, ct);
+        else await Wire(6003, payload, ct);
     }
     internal static void ValidateEmvInstallation(EmvCapture capture)
     {

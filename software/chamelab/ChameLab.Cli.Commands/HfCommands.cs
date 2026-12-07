@@ -97,11 +97,22 @@ public sealed partial class CliSession
     private async Task UpdateIdentity(CliArguments a, CancellationToken ct)
     {
         if (!new[] { "uid", "atqa", "sak", "ats", "delete_ats" }.Any(a.Has)) return;
-        var old = await Client.GetHf14aEmulatorIdentityAsync(ct);
-        var uid = a.Has("uid") ? a.Hex("uid") : old.Uid;
-        if (uid.Length is not (4 or 7 or 10)) throw new ArgumentException("UID must contain 4, 7 or 10 bytes.");
-        await Client.Hf14aSetAntiCollDataAsync(uid, a.Has("atqa") ? a.Hex("atqa", 2) : old.Atqa,
-            a.Has("sak") ? a.Hex("sak", 1)[0] : old.Sak,
-            a.Flag("delete_ats") ? [] : a.Has("ats") ? a.Hex("ats") : old.Ats, ct);
+        if (await Client.SupportsSlotScopedCommandsAsync(ct))
+        {
+            var slot = await Slot(a, ct);
+            var old = await Client.GetHf14aEmulatorIdentityAsync(slot, ct);
+            var uid = a.Has("uid") ? a.Hex("uid") : old.Uid;
+            if (uid.Length is not (4 or 7 or 10)) throw new ArgumentException("UID must contain 4, 7 or 10 bytes.");
+            await Client.Hf14aSetAntiCollDataAsync(slot, uid, a.Has("atqa") ? a.Hex("atqa", 2) : old.Atqa,
+                a.Has("sak") ? a.Hex("sak", 1)[0] : old.Sak,
+                a.Flag("delete_ats") ? [] : a.Has("ats") ? a.Hex("ats") : old.Ats, ct);
+            return;
+        }
+        var activeOld = await Client.GetHf14aEmulatorIdentityAsync(ct);
+        var activeUid = a.Has("uid") ? a.Hex("uid") : activeOld.Uid;
+        if (activeUid.Length is not (4 or 7 or 10)) throw new ArgumentException("UID must contain 4, 7 or 10 bytes.");
+        await Client.Hf14aSetAntiCollDataAsync(activeUid, a.Has("atqa") ? a.Hex("atqa", 2) : activeOld.Atqa,
+            a.Has("sak") ? a.Hex("sak", 1)[0] : activeOld.Sak,
+            a.Flag("delete_ats") ? [] : a.Has("ats") ? a.Hex("ats") : activeOld.Ats, ct);
     }
 }

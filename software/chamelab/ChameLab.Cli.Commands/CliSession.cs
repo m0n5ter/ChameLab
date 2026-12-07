@@ -88,6 +88,16 @@ public sealed partial class CliSession : IAsyncDisposable
         catch (Exception ex) { Error.WriteLine(ex.Message); return 1; }
     }
 
+    private static readonly HashSet<string> SlotAddressedCommands = new(StringComparer.Ordinal)
+    {
+        "hw slot prng",
+        "hf mf eload", "hf mf esave", "hf mf eview", "hf mf econfig",
+        "hf mfu eview", "hf mfu esave", "hf mfu eload", "hf mfu econfig",
+        "hf seos eview", "hf seos eload", "hf seos keys",
+        "lf em 410x econfig", "lf hid prox econfig", "lf ioprox econfig", "lf pac econfig",
+        "lf viking econfig", "lf jablotron econfig", "lf idteck econfig", "lf pyramid econfig",
+    };
+
     /// <summary>Runs a parsed command, in reader mode and on its <c>--slot</c> when it asks for them, and puts both back.</summary>
     private async Task RunAsync(CommandSpec spec, CliArguments parsed, Func<CliArguments, CancellationToken, Task> handler,
         bool offline, CancellationToken ct)
@@ -102,7 +112,8 @@ public sealed partial class CliSession : IAsyncDisposable
                 previousMode = await Client.GetDeviceModeAsync(ct);
                 if (previousMode != DeviceMode.Reader) await Client.SetDeviceModeAsync(DeviceMode.Reader, ct);
             }
-            if (spec.ScopedSlot && parsed.Has("slot"))
+            if (spec.ScopedSlot && parsed.Has("slot")
+                && !(SlotAddressedCommands.Contains(spec.Name) && await Client.SupportsSlotScopedCommandsAsync(ct)))
             {
                 previousSlot = await Client.GetActiveSlotAsync(ct);
                 await Client.SetActiveSlotAsync(parsed.Int("slot"), ct);

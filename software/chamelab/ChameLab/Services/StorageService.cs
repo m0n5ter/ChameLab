@@ -48,7 +48,14 @@ public static class StorageService
     }
 
     /// <summary>Shows a save dialog and writes <paramref name="data"/>; returns the saved name or null.</summary>
-    public static async Task<string?> SaveAsync(string title, string suggestedName, byte[] data, string extension)
+    public static Task<string?> SaveAsync(string title, string suggestedName, byte[] data, string extension) =>
+        SaveAsync(title, suggestedName, extension, () => Task.FromResult(data));
+
+    /// <summary>
+    /// Shows a save dialog first, then produces the payload via <paramref name="produceData"/> and writes it;
+    /// returns the saved name or null if canceled.
+    /// </summary>
+    public static async Task<string?> SaveAsync(string title, string suggestedName, string extension, Func<Task<byte[]>> produceData)
     {
         var file = await Provider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
@@ -60,6 +67,7 @@ public static class StorageService
 
         if (file is null) return null;
 
+        var data = await produceData();
         await using var stream = await file.OpenWriteAsync();
         await stream.WriteAsync(data);
         return file.Name;

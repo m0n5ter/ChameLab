@@ -5188,4 +5188,55 @@ B - importé</value>
   <data name="IronLogic_Back" xml:space="preserve">
     <value>Retour</value>
   </data>
+  <data name="Chameleon_DeviceDataHeader" xml:space="preserve">
+    <value>Donnees de l'appareil</value>
+  </data>
+  <data name="Chameleon_DeviceDataDescription" xml:space="preserve">
+    <value>Exporter ou importer tous les emplacements et reglages de l'appareil</value>
+  </data>
+  <data name="Chameleon_ExportDeviceTitle" xml:space="preserve">
+    <value>Exporter les donnees de l'appareil</value>
+  </data>
+  <data name="Chameleon_ExportDeviceTip" xml:space="preserve">
+    <value>Enregistrer tous les emplacements et reglages dans un fichier JSON</value>
+  </data>
+  <data name="Chameleon_ImportDeviceTitle" xml:space="preserve">
+    <value>Importer les donnees de l'appareil</value>
+  </data>
+  <data name="Chameleon_ImportDeviceTip" xml:space="preserve">
+    <value>Restaurer tous les emplacements et reglages depuis un fichier JSON</value>
+  </data>
+  <data name="Chameleon_DeviceDataExported" xml:space="preserve">
+    <value>Donnees de l'appareil enregistrees dans {0}</value>
+  </data>
+  <data name="Chameleon_DeviceDataImported" xml:space="preserve">
+    <value>Emplacements et reglages de l'appareil importes</value>
+  </data>
+  <data name="Chameleon_ImportDevicePrompt" xml:space="preserve">
+    <value>Importer les donnees de l'appareil depuis {0} ?</value>
+  </data>
+  <data name="Chameleon_ImportDeviceDetail" xml:space="preserve">
+    <value>Tous les emplacements, noms, couleurs LED, parametres d'emulateur et reglages de ce Chameleon seront remplaces.</value>
+  </data>
+  <data name="Chameleon_ImportDeviceAction" xml:space="preserve">
+    <value>Importer les donnees</value>
+  </data>
+  <data name="DeviceBackup_Invalid" xml:space="preserve">
+    <value>Fichier de sauvegarde de l'appareil invalide.</value>
+  </data>
+  <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
+    <value>Version de sauvegarde de l'appareil non prise en charge : {0}.</value>
+  </data>
+  <data name="Firmware_BackingUp" xml:space="preserve">
+    <value>Sauvegarde des emplacements et reglages…</value>
+  </data>
+  <data name="Firmware_Restoring" xml:space="preserve">
+    <value>Restauration des emplacements et reglages…</value>
+  </data>
+  <data name="Firmware_RestoreFailed" xml:space="preserve">
+    <value>Firmware mis a jour, mais la restauration des emplacements et reglages a echoue : {0}</value>
+  </data>
+  <data name="Firmware_DataRestored" xml:space="preserve">
+    <value>Emplacements et reglages restaures apres la mise a jour du firmware</value>
+  </data>
 </root>

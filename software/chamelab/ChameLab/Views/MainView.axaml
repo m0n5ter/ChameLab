@@ -724,7 +724,10 @@
                 <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Classes="danger solid" Command="{Binding ConfirmDangerCommand}" b:DialogKeys.IsDefault="True"
+            <Button Classes.danger="{Binding IsDangerActionDestructive}"
+                    Classes.solid="{Binding IsDangerActionDestructive}"
+                    Classes.accent="{Binding !IsDangerActionDestructive}"
+                    Command="{Binding ConfirmDangerCommand}" b:DialogKeys.IsDefault="True"
                     ToolTip.Tip="{Binding DangerConfirmText}" AutomationProperties.Name="{Binding DangerConfirmText}"
                     c:ActionRow.Priority="2">
               <StackPanel Orientation="Horizontal" Spacing="6">

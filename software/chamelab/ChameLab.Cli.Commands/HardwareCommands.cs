@@ -56,19 +56,40 @@ public sealed partial class CliSession
         Add("hw slot enable", async (a, ct) => await Client.SetSlotEnableAsync(await Slot(a, ct), Sense(a), true, ct));
         Add("hw slot disable", async (a, ct) => await Client.SetSlotEnableAsync(await Slot(a, ct), Sense(a), false, ct));
         Add("hw slot store", (_, ct) => Client.SaveSlotConfigAsync(ct));
-        Add("hw slot prng", async (a, ct) => await InSlot(a, ct, async () =>
+        Add("hw slot prng", async (a, ct) =>
         {
-            if (a.Has("nonce"))
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
             {
-                var type = a.Has("type") ? (MifareClassicPrngType)a.Int("type") : await Client.GetMf1PrngTypeAsync(ct);
-                await Client.SetMf1PrngConfigAsync(type, BinaryPrimitives.ReadUInt32BigEndian(a.Hex("nonce", 4)), ct);
+                var slot = await Slot(a, ct);
+                if (a.Has("nonce") || a.Has("type"))
+                {
+                    var current = await Client.GetMf1SlotEmulatorConfigAsync(slot, ct);
+                    var type = a.Has("type")
+                        ? (MifareClassicPrngType)a.Int("type")
+                        : current.Prng ?? MifareClassicPrngType.Weak;
+                    uint? nonce = a.Has("nonce") ? BinaryPrimitives.ReadUInt32BigEndian(a.Hex("nonce", 4)) : null;
+                    await Client.SetMf1PrngConfigAsync(slot, type, nonce, ct);
+                }
+                var cfg = await Client.GetMf1SlotEmulatorConfigAsync(slot, ct);
+                Print(cfg.Prng ?? MifareClassicPrngType.Weak);
+                if (cfg.StaticNonce is { } sn) Print($"Static nonce: {sn:X8}");
+                else if (cfg.Prng == MifareClassicPrngType.Static) Print($"Static nonce: {Mf1PrngConfig.DefaultStaticNonce:X8}");
+                return;
             }
-            else if (a.Has("type")) await Client.SetMf1PrngTypeAsync((MifareClassicPrngType)a.Int("type"), ct);
-            var config = await Client.GetMf1PrngConfigAsync(ct);
-            Print(config.Type);
-            if (config.StaticNonce is { } nonce) Print($"Static nonce: {nonce:X8}");
-            else if (config.Type == MifareClassicPrngType.Static) Print($"Static nonce: {Mf1PrngConfig.DefaultStaticNonce:X8}");
-        }));
+            await InSlot(a, ct, async () =>
+            {
+                if (a.Has("nonce"))
+                {
+                    var type = a.Has("type") ? (MifareClassicPrngType)a.Int("type") : await Client.GetMf1PrngTypeAsync(ct);
+                    await Client.SetMf1PrngConfigAsync(type, BinaryPrimitives.ReadUInt32BigEndian(a.Hex("nonce", 4)), ct);
+                }
+                else if (a.Has("type")) await Client.SetMf1PrngTypeAsync((MifareClassicPrngType)a.Int("type"), ct);
+                var config = await Client.GetMf1PrngConfigAsync(ct);
+                Print(config.Type);
+                if (config.StaticNonce is { } nonce) Print($"Static nonce: {nonce:X8}");
+                else if (config.Type == MifareClassicPrngType.Static) Print($"Static nonce: {Mf1PrngConfig.DefaultStaticNonce:X8}");
+            });
+        });
         Add("hw slot nick", async (a, ct) =>
         {
             var slot = await Slot(a, ct); var sense = Sense(a);
@@ -88,21 +109,41 @@ public sealed partial class CliSession
             var s = (await Client.GetAllSlotsAsync(ct)).Single(s => s.Index == slot);
             Print((sense == TagSenseType.Hf ? s.HfColor : s.LfColor) ?? "default");
         });
-        Add("hw slot lffreq", async (a, ct) => await InSlot(a, ct, async () =>
+        Add("hw slot lffreq", async (a, ct) =>
         {
-            var index = a.Int("index", 0);
-            if (a.Flag("default") || a.Has("freq"))
+            if (await Client.SupportsSlotScopedCommandsAsync(ct))
             {
-                var targetHz = a.Flag("default") ? LfFrequencies.DefaultHz : ParseLfFreqHz(a.Text("freq"));
-                var current = await Client.GetLfFrequenciesAsync(ct);
-                if (index >= current.Length) throw new ArgumentException($"LF card index {index} out of range (slot has {current.Length}).");
-                current[index] = targetHz;
-                await Client.SetLfFrequenciesAsync(current, ct);
+                var slot = await Slot(a, ct);
+                var index = a.Int("index", 0);
+                if (a.Flag("default") || a.Has("freq"))
+                {
+                    var targetHz = a.Flag("default") ? LfFrequencies.DefaultHz : ParseLfFreqHz(a.Text("freq"));
+                    var current = await Client.GetLfFrequenciesAsync(slot, ct);
+                    if (index >= current.Length) throw new ArgumentException($"LF card index {index} out of range (slot has {current.Length}).");
+                    current[index] = targetHz;
+                    await Client.SetLfFrequenciesAsync(slot, current, ct);
+                }
+                var freqs = await Client.GetLfFrequenciesAsync(slot, ct);
+                for (var i = 0; i < freqs.Length; i++)
+                    Print($"Card {i}: {LfFrequencies.FormatKHz(freqs[i])} ({freqs[i]} Hz)");
+                return;
             }
-            var freqs = await Client.GetLfFrequenciesAsync(ct);
-            for (var i = 0; i < freqs.Length; i++)
-                Print($"Card {i}: {LfFrequencies.FormatKHz(freqs[i])} ({freqs[i]} Hz)");
-        }));
+            await InSlot(a, ct, async () =>
+            {
+                var index = a.Int("index", 0);
+                if (a.Flag("default") || a.Has("freq"))
+                {
+                    var targetHz = a.Flag("default") ? LfFrequencies.DefaultHz : ParseLfFreqHz(a.Text("freq"));
+                    var current = await Client.GetLfFrequenciesAsync(ct);
+                    if (index >= current.Length) throw new ArgumentException($"LF card index {index} out of range (slot has {current.Length}).");
+                    current[index] = targetHz;
+                    await Client.SetLfFrequenciesAsync(current, ct);
+                }
+                var freqs = await Client.GetLfFrequenciesAsync(ct);
+                for (var i = 0; i < freqs.Length; i++)
+                    Print($"Card {i}: {LfFrequencies.FormatKHz(freqs[i])} ({freqs[i]} Hz)");
+            });
+        });
         Add("hw slot cyclepos", async (a, ct) => await InSlot(a, ct, async () =>
         {
             var pos = await Client.GetLfCyclePositionAsync(ct);

@@ -25,6 +25,8 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
 
     private readonly DeviceService _device;
     private readonly FirmwareUpdateService _service;
+    private readonly IKeyValueStore _store;
+    private readonly Func<Task>? _prepareDeviceForUpdate;
 
     private FirmwareCheckState _checkState;
     private FirmwareRelease? _latest;
@@ -39,13 +41,20 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     // Kept for Retry: a failed flash leaves the device waiting in its bootloader.
     private DfuPackage? _package;
     private IDfuTarget? _target;
+    private DeviceBackup? _pendingRestore;
     // How the device was connected when the dialog opened; it is gone while the bootloader runs.
     private bool _overBle;
 
-    public FirmwareUpdateViewModel(DeviceService device, FirmwareUpdateService service)
+    public FirmwareUpdateViewModel(
+        DeviceService device,
+        FirmwareUpdateService service,
+        IKeyValueStore? store = null,
+        Func<Task>? prepareDeviceForUpdate = null)
     {
         _device = device;
         _service = service;
+        _store = store ?? AppServices.Store;
+        _prepareDeviceForUpdate = prepareDeviceForUpdate;
         CheckCommand = ReactiveCommand.CreateFromTask(() => CheckAsync(force: true));
         InstallLatestCommand = ReactiveCommand.Create(ShowInstallLatest);
         InstallFromFileCommand = ReactiveCommand.CreateFromTask(InstallFromFileAsync);
@@ -54,6 +63,9 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         CloseCommand = ReactiveCommand.Create(Close);
         PickBootloaderCommand = ReactiveCommand.CreateFromTask(PickBootloaderAsync);
     }
+
+    public event Action? DeviceDataRestored;
+    public event Action<string>? RestoreFailed;
 
     public ICommand CheckCommand { get; }
     public ICommand InstallLatestCommand { get; }
@@ -125,8 +137,8 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         }
     }
 
-    /// <summary>A failed install can be retried; a file that isn't a package can't.</summary>
-    public bool CanRetry => _package is not null || _pendingRelease is not null || _pendingFile is not null;
+    /// <summary>A failed install or post-update restore can be retried; a file that isn't a package can't.</summary>
+    public bool CanRetry => _package is not null || _pendingRelease is not null || _pendingFile is not null || _pendingRestore is not null;
 
     public bool IsDialogOpen => _dialog != FirmwareDialog.None;
     public bool IsConfirming => _dialog == FirmwareDialog.Confirm;
@@ -173,14 +185,34 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         private set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
-    /// <summary>Called on every connect: shows the device version and checks for a newer release.</summary>
-    public Task OnConnectedAsync()
+    /// <summary>Called on every connect: restores pending pre-update data if needed, shows version, and checks for a newer release.</summary>
+    public async Task OnConnectedAsync()
     {
-        if (_device.DeviceInfo is not { } info) return Task.CompletedTask;
+        if (_device.DeviceInfo is not { } info) return;
         CurrentVersion = info.FullFirmwareVersion;
         this.RaisePropertyChanged(nameof(CanInstall));
         this.RaisePropertyChanged(nameof(CanInstallLatest));
-        return CheckAsync(force: false);
+        if (!IsInstalling && _device.Client is { } client)
+            await TryRestorePendingBackupAsync(client, info.ChipId);
+        await CheckAsync(force: false);
+    }
+
+    private async Task TryRestorePendingBackupAsync(ChameleonClient client, string chipId)
+    {
+        var pending = DeviceBackupService.TryLoadPendingFirmwareBackup(_store, chipId);
+        if (pending is null) return;
+        try
+        {
+            await DeviceBackupService.ImportToDeviceAsync(client, pending);
+            DeviceBackupService.ClearPendingFirmwareBackup(_store);
+            if (ReferenceEquals(_pendingRestore, pending)) _pendingRestore = null;
+            DeviceDataRestored?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Auto-restore after firmware update failed", ex);
+            RestoreFailed?.Invoke(string.Format(Strings.Firmware_RestoreFailed, ex.Message));
+        }
     }
 
     private async Task CheckAsync(bool force)
@@ -228,6 +260,7 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         _pendingFile = null;
         _package = null;
         _target = null;
+        _pendingRestore = null;
         InstallTitle = string.Format(Strings.Firmware_InstallPrompt, _latest.Version);
         SetTransport();
         Error = null;
@@ -241,35 +274,60 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         try { picked = await StorageService.OpenAsync(Strings.Firmware_PackageTitle, "zip"); }
         catch (Exception ex) { Error = ex.Message; Dialog = FirmwareDialog.Failed; return; }
         if (picked is not { } file) return;
+        LoadPackageFile(file.Name, file.Data);
+    }
 
-        try { _package = DfuPackage.Parse(file.Data); }
+    internal bool LoadPackageFile(string fileName, byte[] data)
+    {
+        try { _package = DfuPackage.Parse(data); }
         catch (Exception ex)
         {
             _package = null;
             _pendingRelease = null;
             _pendingFile = null;
-            Error = $"{file.Name}: {ex.Message}";
+            _pendingRestore = null;
+            Error = $"{fileName}: {ex.Message}";
             InstallTitle = Strings.Firmware_CantInstallFile;
             Dialog = FirmwareDialog.Failed;
-            return;
+            return false;
         }
         _pendingRelease = null;
-        _pendingFile = file.Data;
+        _pendingFile = data;
         _target = null;
-        InstallTitle = string.Format(Strings.Firmware_InstallFromPrompt, file.Name);
+        _pendingRestore = null;
+        InstallTitle = string.Format(Strings.Firmware_InstallFromPrompt, fileName);
         SetTransport();
         Error = null;
         Dialog = FirmwareDialog.Confirm;
+        return true;
     }
 
-    private async Task InstallAsync()
+    internal async Task InstallAsync()
     {
         Dialog = FirmwareDialog.Installing;
         Error = null;
+        var restoreOnly = _package is null && _pendingRelease is null && _pendingFile is null && _pendingRestore is not null;
         var name = _pendingRelease?.Version.ToString() ?? Strings.Firmware_TheFirmware;
-        InstallTitle = string.Format(Strings.Firmware_Installing, name);
+        InstallTitle = restoreOnly ? Strings.Firmware_Updated : string.Format(Strings.Firmware_Installing, name);
         try
         {
+            if (restoreOnly)
+            {
+                if (_device.Client is not { } client)
+                    throw new InvalidOperationException(Strings.Device_Disconnected);
+                SetStep(Strings.Firmware_Restoring);
+                await DeviceBackupService.ImportToDeviceAsync(client, _pendingRestore!);
+                DeviceBackupService.ClearPendingFirmwareBackup(_store);
+                _pendingRestore = null;
+                DeviceDataRestored?.Invoke();
+                InstallTitle = Strings.Firmware_Updated;
+                StepText = _device.DeviceInfo is { } updatedInfo
+                    ? string.Format(Strings.Firmware_NowRuns, updatedInfo.ModelName, updatedInfo.FullFirmwareVersion)
+                    : Strings.Firmware_Restarted;
+                Dialog = FirmwareDialog.Done;
+                return;
+            }
+
             if (_package is null)
             {
                 SetStep(Strings.Firmware_Downloading, 0);
@@ -279,6 +337,16 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
             }
             // Prepared before the restart, so a retry still knows which bootloader is this device's.
             _target ??= _service.PrepareTarget();
+
+            if (_device.Client is { } connectedClient)
+            {
+                SetStep(Strings.Firmware_BackingUp);
+                if (_prepareDeviceForUpdate is not null)
+                    await _prepareDeviceForUpdate();
+                var backup = await DeviceBackupService.ExportFromDeviceAsync(connectedClient);
+                DeviceBackupService.SavePendingFirmwareBackup(_store, backup);
+                _pendingRestore = backup;
+            }
 
             var result = await _service.InstallAsync(_package, _target, new Progress<FirmwareUpdateProgress>(p =>
             {
@@ -302,6 +370,34 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
 
             _package = null;
             _target = null;
+            _pendingRelease = null;
+            _pendingFile = null;
+
+            if (result == FirmwareInstallResult.Reconnected && _device.Client is { } restoredClient)
+            {
+                var backup = _pendingRestore ?? DeviceBackupService.TryLoadPendingFirmwareBackup(_store, _device.DeviceInfo?.ChipId);
+                if (backup is not null)
+                {
+                    SetStep(Strings.Firmware_Restoring);
+                    try
+                    {
+                        await DeviceBackupService.ImportToDeviceAsync(restoredClient, backup);
+                        DeviceBackupService.ClearPendingFirmwareBackup(_store);
+                        _pendingRestore = null;
+                        DeviceDataRestored?.Invoke();
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.Record("Post-update device restore failed", ex);
+                        _pendingRestore = backup;
+                        InstallTitle = Strings.Firmware_Updated;
+                        Error = string.Format(Strings.Firmware_RestoreFailed, ex.Message);
+                        Dialog = FirmwareDialog.Failed;
+                        return;
+                    }
+                }
+            }
+
             InstallTitle = Strings.Firmware_Updated;
             StepText = result switch
             {
@@ -316,8 +412,8 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         catch (Exception ex)
         {
             CanPickBootloader = false;
-            InstallTitle = Strings.Firmware_Failed;
-            Error = ex.Message;
+            InstallTitle = restoreOnly ? Strings.Firmware_Updated : Strings.Firmware_Failed;
+            Error = restoreOnly ? string.Format(Strings.Firmware_RestoreFailed, ex.Message) : ex.Message;
             Dialog = FirmwareDialog.Failed;
         }
     }
@@ -347,6 +443,8 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     private void Close()
     {
         if (IsInstalling) return;
+        if (_package is null && _pendingRelease is null && _pendingFile is null)
+            _pendingRestore = null;
         Dialog = FirmwareDialog.None;
     }
 }
