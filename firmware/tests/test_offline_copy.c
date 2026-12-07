@@ -99,6 +99,8 @@ static void rgb_marquee_stop(void) { }
 static uint8_t tag_emulation_slot_find_prev(uint8_t slot) { assert(slot == 0); return 7; }
 static uint8_t tag_emulation_slot_find_next(uint8_t slot) { assert(slot == 0); return 1; }
 static void tag_emulation_save_data(void) { saves++; }
+static bool tag_emulation_flush_slot_hf_cache(void) { return true; }
+static void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) { assert(slot < 8); }
 static void tag_emulation_set_slot(uint8_t slot) { selected_slot = slot; }
 static void tag_emulation_load_data(void) { sequence_ready = true; }
 static void apply_slot_change(uint8_t before, uint8_t after) {
