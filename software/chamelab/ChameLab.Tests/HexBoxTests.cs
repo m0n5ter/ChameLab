@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Threading;
 using ChameLab.Controls;
 using Xunit;
 
@@ -230,13 +229,13 @@ public class HexBoxTests
         TypeText(box, "A");
         Assert.Equal("A1 02", box.Text);
         Assert.Equal(1, box.CaretIndex);
-        Dispatcher.UIThread.RunJobs();
+        box.ReleaseCaretHold();
 
         box.SelectionStart = box.SelectionEnd = box.CaretIndex = 2;
         TypeText(box, "B");
         Assert.Equal("A1 B2", box.Text);
         Assert.Equal(4, box.CaretIndex);
-        Dispatcher.UIThread.RunJobs();
+        box.ReleaseCaretHold();
 
         box.SelectionStart = box.SelectionEnd = box.CaretIndex = 5;
         TypeText(box, "CD");

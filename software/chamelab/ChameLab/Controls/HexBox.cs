@@ -436,6 +436,8 @@ public class HexBox : TextBox
         HoldCaret();
     }
 
+    internal void ReleaseCaretHold() => _caretHold = null;
+
     private void HoldCaret()
     {
         // Hold the caret until the input method has finished this edit.
