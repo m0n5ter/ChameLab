@@ -35,7 +35,7 @@
               ToolTip.Tip="{x:Static loc:Strings.Cards_AccessConditionsForAllSectorsTip}" />
     <StackPanel Spacing="6" Margin="28,0,0,0" IsVisible="{Binding UseWriteAccessConditions}">
       <StackPanel Spacing="6" Orientation="Horizontal">
-        <c:HexBox Text="{Binding WriteAccessConditions}" ByteLengths="3" MinWidth="120" MaxWidth="200"
+        <c:HexBox Text="{Binding WriteAccessConditions}" ByteLengths="3" FixedLength="True"
                   HorizontalAlignment="Left" IsEnabled="{Binding CanChangeWriteOptions}"
                   ToolTip.Tip="{x:Static loc:Strings.Cards_AccessConditionsForAllSectorsTip}" />
         <Button Classes="mono" Content="FF 07 80" Command="{Binding UseDefaultWriteAccessConditionsCommand}"

@@ -172,13 +172,6 @@ public sealed partial class ToolsViewModel
     } = string.Empty;
 
     public string? Gen4UidByteLengths => _gen4Config?.UidLength is > 0 and var len ? len.ToString() : null;
-    public string Gen4UidPlaceholder => _gen4Config?.UidLength switch
-    {
-        4 => "01 02 03 04",
-        7 => "04 11 22 33 44 55 66",
-        10 => "04 11 22 33 44 55 66 77 88 99",
-        _ => "",
-    };
 
     public string Gen4BlockAddress
     {
@@ -636,7 +629,6 @@ public sealed partial class ToolsViewModel
         this.RaisePropertyChanged(nameof(Gen4SakError));
         this.RaisePropertyChanged(nameof(Gen4MaxBlockError));
         this.RaisePropertyChanged(nameof(Gen4UidByteLengths));
-        this.RaisePropertyChanged(nameof(Gen4UidPlaceholder));
         this.RaisePropertyChanged(nameof(Gen4ShowShadowWarning));
         RaiseMemoryMetadataChanged();
     }

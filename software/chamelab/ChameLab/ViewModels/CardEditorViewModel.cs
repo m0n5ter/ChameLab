@@ -282,8 +282,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     {
         get
         {
-            // The allowed lengths are shown by the field's byte counter.
-            if (IsHf) return "e.g. 04 A1 B2 C3";
+            if (IsHf) return "4/7/10 b";
             var len = _tag.LfIdLength();
             return len > 0 ? Loc.Plural(Strings.Plural_BytesHex, len) : "hex";
         }

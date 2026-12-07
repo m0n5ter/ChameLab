@@ -491,8 +491,7 @@
             <StackPanel Spacing="4" IsVisible="{Binding KnownEditor.Selected?.HasPassword, TargetNullValue=False}">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                 <TextBlock Text="{x:Static loc:Strings.Dictionaries_KnownPassword}" VerticalAlignment="Center" />
-                <c:HexBox Grid.Column="1" Text="{Binding KnownEditor.Selected?.Password}" ByteLengths="4"
-                          PlaceholderText="00 00 00 00"
+                <c:HexBox Grid.Column="1" Text="{Binding KnownEditor.Selected?.Password}" ByteLengths="4" FixedLength="True"
                           AutomationProperties.Name="{x:Static loc:Strings.Dictionaries_KnownPassword}" />
               </Grid>
               <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding KnownEditor.Selected?.PasswordError}"

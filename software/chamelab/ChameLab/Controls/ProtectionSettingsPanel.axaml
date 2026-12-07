@@ -19,11 +19,11 @@
       <c:FlowGrid MinItemWidth="150" ColumnSpacing="10" RowSpacing="10">
         <StackPanel Spacing="4">
           <TextBlock Text="{x:Static loc:Strings.Protection_PasswordPWD}" Classes="caption" />
-          <c:HexBox Text="{Binding Password}" ByteLengths="4" PlaceholderText="FF FF FF FF" />
+          <c:HexBox Text="{Binding Password}" ByteLengths="4" FixedLength="True" />
         </StackPanel>
         <StackPanel Spacing="4">
           <TextBlock Text="{x:Static loc:Strings.Protection_AnswerPACK}" Classes="caption" />
-          <c:HexBox Text="{Binding Pack}" ByteLengths="2" PlaceholderText="00 00"
+          <c:HexBox Text="{Binding Pack}" ByteLengths="2" FixedLength="True"
                     ToolTip.Tip="{x:Static loc:Strings.Protection_WhatTheCardAnswersToThe}" />
         </StackPanel>
       </c:FlowGrid>

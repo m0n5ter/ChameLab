@@ -1066,7 +1066,7 @@
                 <c:FormColumns ColumnSpacing="14" RowSpacing="10" LabelSpacing="6">
                   <TextBlock Classes="caption" VerticalAlignment="Center"
                              Text="{x:Static loc:Strings.Tools_Gen4CurrentPassword}" />
-                  <c:HexBox Text="{Binding Gen4Password}" ByteLengths="4" PlaceholderText="00 00 00 00"
+                  <c:HexBox Text="{Binding Gen4Password}" ByteLengths="4" FixedLength="True"
                             AutomationProperties.Name="{x:Static loc:Strings.Tools_Gen4CurrentPassword}" />
                   <Panel />
                   <TextBlock Classes="caption danger" Margin="0,-6,0,0" TextWrapping="Wrap" c:FormColumns.Free="True"
@@ -1144,7 +1144,7 @@
 
                   <TextBlock Classes="caption" VerticalAlignment="Center"
                              Text="{x:Static loc:Strings.Tools_Gen4NewPassword}" />
-                  <c:HexBox Text="{Binding Gen4NewPassword}" ByteLengths="4" PlaceholderText="00 00 00 00"
+                  <c:HexBox Text="{Binding Gen4NewPassword}" ByteLengths="4" FixedLength="True"
                             AutomationProperties.Name="{x:Static loc:Strings.Tools_Gen4NewPassword}" />
                   <Panel />
                   <StackPanel Spacing="2" Margin="0,-6,0,0" c:FormColumns.Free="True">
@@ -1168,7 +1168,7 @@
                   </StackPanel>
 
                   <TextBlock Classes="caption" VerticalAlignment="Center" Text="ATQA" />
-                  <c:HexBox Text="{Binding Gen4Atqa}" ByteLengths="2" PlaceholderText="00 04"
+                  <c:HexBox Text="{Binding Gen4Atqa}" ByteLengths="2" FixedLength="True"
                             AutomationProperties.Name="ATQA" />
                   <Panel />
                   <TextBlock Classes="caption danger" Margin="0,-6,0,0" TextWrapping="Wrap" c:FormColumns.Free="True"
@@ -1176,7 +1176,7 @@
                              IsVisible="{Binding Gen4AtqaError, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
                   <TextBlock Classes="caption" VerticalAlignment="Center" Text="SAK" />
-                  <c:HexBox Text="{Binding Gen4Sak}" ByteLengths="1" PlaceholderText="08"
+                  <c:HexBox Text="{Binding Gen4Sak}" ByteLengths="1" FixedLength="True"
                             AutomationProperties.Name="SAK" />
                   <Panel />
                   <StackPanel Spacing="2" Margin="0,-6,0,0" c:FormColumns.Free="True">
@@ -1200,7 +1200,7 @@
 
                   <TextBlock Classes="caption" VerticalAlignment="Center"
                              Text="{x:Static loc:Strings.Tools_Gen4MaxBlock}" />
-                  <c:HexBox Text="{Binding Gen4MaxBlock}" ByteLengths="1" PlaceholderText="3F"
+                  <c:HexBox Text="{Binding Gen4MaxBlock}" ByteLengths="1" FixedLength="True"
                             AutomationProperties.Name="{x:Static loc:Strings.Tools_Gen4MaxBlock}" />
                   <Panel />
                   <StackPanel Spacing="2" Margin="0,-6,0,0" c:FormColumns.Free="True">
@@ -1240,8 +1240,8 @@
             <StackPanel Spacing="14" IsEnabled="{Binding !IsBusy}">
               <c:FormColumns ColumnSpacing="14" RowSpacing="10" LabelSpacing="6">
                 <TextBlock Classes="caption" VerticalAlignment="Center" Text="UID" />
-                <c:HexBox Text="{Binding Gen4Uid}" ByteLengths="{Binding Gen4UidByteLengths}"
-                          PlaceholderText="{Binding Gen4UidPlaceholder}" AutomationProperties.Name="UID" />
+                <c:HexBox Text="{Binding Gen4Uid}" ByteLengths="{Binding Gen4UidByteLengths}" FixedLength="True"
+                          AutomationProperties.Name="UID" />
                 <Panel />
                 <TextBlock Classes="caption hint" Margin="0,-6,0,0" TextWrapping="Wrap" c:FormColumns.Free="True"
                            Text="{x:Static loc:Strings.Tools_Gen4UidHelp}" />
@@ -1296,7 +1296,7 @@
               <c:FormColumns ColumnSpacing="14" RowSpacing="10" LabelSpacing="6">
                 <TextBlock Classes="caption" VerticalAlignment="Center"
                            Text="{x:Static loc:Strings.Tools_Gen4BlockAddress}" />
-                <c:HexBox Text="{Binding Gen4BlockAddress}" ByteLengths="1" PlaceholderText="00"
+                <c:HexBox Text="{Binding Gen4BlockAddress}" ByteLengths="1" FixedLength="True"
                           AutomationProperties.Name="{x:Static loc:Strings.Tools_Gen4BlockAddress}" />
 
                 <TextBlock Classes="caption" VerticalAlignment="Center"

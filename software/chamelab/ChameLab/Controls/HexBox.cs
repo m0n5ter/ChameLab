@@ -5,40 +5,77 @@ using System.Linq;
 using System.Text;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Metadata;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Input.TextInput;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
+using Avalonia.Utilities;
+using Avalonia.VisualTree;
 using ChameLab.Localization;
 
 namespace ChameLab.Controls;
 
 /// <summary>
-/// Text box for a short hex value (UID, SAK, ATQA…). Accepts only hex digits,
-/// shows them upper-case in space-separated byte pairs, overwrites once the
+/// Text box for a short hex value (UID, SAK, ATQA...). Accepts only hex digits,
+/// shows them upper-case in byte pairs with half-width spaces, overwrites once the
 /// value is full and shows the byte count, flagged when the length isn't one
 /// of <see cref="ByteLengths"/> (a longer value set from outside is kept, not cut). Pasting "04:a1-b2 c3" or "0x04A1" just works.
-/// With a maximum length, its natural width fits a full value, so layouts that size
-/// by content (e.g. <see cref="FlowGrid"/>) don't reflow while it is typed.
+/// With <see cref="FixedLength"/> and a single byte length, unfilled nibbles display
+/// as dimmed <c>_</c> placeholders and middle edits keep subsequent bytes aligned.
 /// </summary>
+[PseudoClasses(":invalid")]
 public class HexBox : TextBox
 {
+    private const double SpaceScale = 0.5;
+    private const int DefaultUnboundedBytes = 8;
+
     /// <summary>Allowed lengths in bytes, e.g. "4,7,10"; empty allows any length.</summary>
     public static readonly StyledProperty<string?> ByteLengthsProperty =
         AvaloniaProperty.Register<HexBox, string?>(nameof(ByteLengths));
+
+    /// <summary>
+    /// When true and <see cref="ByteLengths"/> specifies a single length, shows dimmed
+    /// <c>_</c> placeholders for unfilled nibbles and keeps byte positions aligned on edits.
+    /// </summary>
+    public static readonly StyledProperty<bool> FixedLengthProperty =
+        AvaloniaProperty.Register<HexBox, bool>(nameof(FixedLength));
 
     public static readonly DirectProperty<HexBox, int> ByteCountProperty =
         AvaloniaProperty.RegisterDirect<HexBox, int>(nameof(ByteCount), o => o.ByteCount);
 
     // Byte count chip; the UI font, not the box's mono one, keeps it narrow.
-    private readonly TextBlock _counter = new() { FontFamily = FontFamily.Default };
+    private readonly TextBlock _counter = new()
+    {
+        FontFamily = FontFamily.Default,
+        TextAlignment = TextAlignment.Center,
+    };
     private readonly HexCountChip _counterChip;
+    private readonly List<IDisposable> _presenterBindings = new();
+    private HexTextPresenter? _presenter;
+    private HexPlaceholderOverlay? _placeholderOverlay;
+    private Control? _watermark;
     private int[] _lengths = Array.Empty<int>();
     private bool _normalizing;
     private int? _caretHold;
+    private double _chromeWidth;
     private readonly List<(string Text, int Caret)> _undo = new();
+
+    static HexBox()
+    {
+        TemplateProperty.OverrideMetadata<HexBox>(
+            new StyledPropertyMetadata<IControlTemplate?>(coerce: CoerceTemplate));
+    }
+
+    private static IControlTemplate? CoerceTemplate(AvaloniaObject sender, IControlTemplate? value) =>
+        value is null || value is HexBoxTemplate ? value : new HexBoxTemplate(value);
 
     public HexBox()
     {
@@ -58,6 +95,8 @@ public class HexBox : TextBox
 
     public string? ByteLengths { get => GetValue(ByteLengthsProperty); set => SetValue(ByteLengthsProperty, value); }
 
+    public bool FixedLength { get => GetValue(FixedLengthProperty); set => SetValue(FixedLengthProperty, value); }
+
     public int ByteCount
     {
         get;
@@ -66,36 +105,214 @@ public class HexBox : TextBox
 
     private int MaxBytes => _lengths.Length > 0 ? _lengths.Max() : 0;
 
-    protected override Size MeasureOverride(Size availableSize)
+    private bool IsFixedMode => FixedLength && _lengths.Length == 1;
+
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
-        var size = base.MeasureOverride(availableSize);
-        if (MaxBytes == 0) return size;
-        // Grow by however much a full value is wider than what is shown now (text, or the placeholder when empty).
-        var shown = TextWidth(string.IsNullOrEmpty(Text) ? PlaceholderText : Text);
-        var full = TextWidth(string.Join(' ', Enumerable.Repeat("00", MaxBytes)));
-        var width = Math.Min(size.Width + Math.Max(0, full - shown), availableSize.Width);
-        return new Size(Math.Max(size.Width, width), size.Height);
+        _watermark = e.NameScope.Find<Control>("PART_Placeholder")
+            ?? e.NameScope.Find<Control>("PART_Watermark");
+        base.OnApplyTemplate(e);
+        UpdateWatermarkVisibility();
     }
 
-    private double TextWidth(string? text) => string.IsNullOrEmpty(text)
-        ? 0
-        : new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(FontFamily, FontStyle, FontWeight), FontSize, null).WidthIncludingTrailingWhitespace;
+    private HexTextPresenter? AttachPresenter(TextPresenter old)
+    {
+        foreach (var d in _presenterBindings) d.Dispose();
+        _presenterBindings.Clear();
+
+        var presenter = new HexTextPresenter(this)
+        {
+            Name = "PART_TextPresenter",
+            Background = Brushes.Transparent,
+        };
+        var overlay = new HexPlaceholderOverlay(this, presenter)
+        {
+            IsHitTestVisible = false,
+        };
+
+        if (!ReplacePresenter(old.GetVisualParent(), old, overlay, presenter))
+            return null;
+
+        _presenter = presenter;
+        _placeholderOverlay = overlay;
+        BindPresenter(presenter, overlay);
+        return presenter;
+    }
+
+    private static bool ReplacePresenter(Visual? parent, Control oldChild, Control overlay, Control presenter)
+    {
+        switch (parent)
+        {
+            case Panel panel:
+            {
+                var index = panel.Children.IndexOf(oldChild);
+                if (index < 0) return false;
+                panel.Children[index] = overlay;
+                panel.Children.Insert(index + 1, presenter);
+                return true;
+            }
+            case Decorator decorator when ReferenceEquals(decorator.Child, oldChild):
+                decorator.Child = new Panel { Children = { overlay, presenter } };
+                return true;
+            case ContentControl content when ReferenceEquals(content.Content, oldChild):
+                content.Content = new Panel { Children = { overlay, presenter } };
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void BindPresenter(HexTextPresenter p, HexPlaceholderOverlay overlay)
+    {
+        void OneWay<T>(StyledProperty<T> target, AvaloniaProperty<T> source) =>
+            _presenterBindings.Add(p.Bind(target, this.GetObservable(source)));
+
+        void TwoWay<T>(StyledProperty<T> target, AvaloniaProperty<T> source)
+        {
+            _presenterBindings.Add(p.Bind(target, this.GetObservable(source)));
+            _presenterBindings.Add(p.GetObservable(target).Subscribe(new ActionObserver<T>(v => SetCurrentValue(source, v))));
+        }
+
+        OneWay(TextPresenter.TextProperty, TextProperty);
+        TwoWay(TextPresenter.CaretIndexProperty, CaretIndexProperty);
+        TwoWay(TextPresenter.SelectionStartProperty, SelectionStartProperty);
+        TwoWay(TextPresenter.SelectionEndProperty, SelectionEndProperty);
+        OneWay(TextElement.FontFamilyProperty, FontFamilyProperty);
+        OneWay(TextElement.FontSizeProperty, FontSizeProperty);
+        OneWay(TextElement.FontStyleProperty, FontStyleProperty);
+        OneWay(TextElement.FontWeightProperty, FontWeightProperty);
+        OneWay(TextElement.FontStretchProperty, FontStretchProperty);
+        OneWay(TextElement.ForegroundProperty, ForegroundProperty);
+        OneWay(TextPresenter.TextWrappingProperty, TextWrappingProperty);
+        OneWay(TextPresenter.LineHeightProperty, LineHeightProperty);
+        OneWay(TextPresenter.LetterSpacingProperty, LetterSpacingProperty);
+        OneWay(TextPresenter.TextAlignmentProperty, TextAlignmentProperty);
+        OneWay(TextPresenter.SelectionBrushProperty, SelectionBrushProperty);
+        OneWay(TextPresenter.SelectionForegroundBrushProperty, SelectionForegroundBrushProperty);
+        OneWay(TextPresenter.CaretBrushProperty, CaretBrushProperty);
+        OneWay(TextPresenter.CaretBlinkIntervalProperty, CaretBlinkIntervalProperty);
+        OneWay(TextPresenter.PasswordCharProperty, PasswordCharProperty);
+        OneWay(TextPresenter.RevealPasswordProperty, RevealPasswordProperty);
+        OneWay(HorizontalAlignmentProperty, HorizontalContentAlignmentProperty);
+        OneWay(VerticalAlignmentProperty, VerticalContentAlignmentProperty);
+        _presenterBindings.Add(overlay.Bind(VerticalAlignmentProperty, this.GetObservable(VerticalContentAlignmentProperty)));
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        UpdateCounterMinWidth();
+        var size = base.MeasureOverride(availableSize);
+        if (MaxBytes > 0)
+        {
+            if (_presenter is not null) return size;
+            var hasText = !string.IsNullOrEmpty(Text);
+            var shownString = hasText ? Text : IsFixedMode ? null : PlaceholderText;
+            var shown = TextWidth(shownString, halfSpaces: hasText);
+            var full = Math.Ceiling(TextWidth(FullTemplateText(MaxBytes), halfSpaces: true)) + 1;
+            var chrome = Math.Max(0, size.Width - shown);
+            return new Size(Math.Min(Math.Max(size.Width, chrome + full), availableSize.Width), size.Height);
+        }
+
+        // Unbounded length: keep the natural width independent of the typed text so layouts
+        // measuring at Infinity (FormColumns) or by content (FlowGrid) do not jump on every byte.
+        var hasVal = !string.IsNullOrEmpty(Text);
+        var shownUnbounded = TextWidth(hasVal ? Text : PlaceholderText, halfSpaces: hasVal);
+        if (double.IsInfinity(availableSize.Width) || size.Width < availableSize.Width - 1)
+            _chromeWidth = Math.Max(_chromeWidth, Math.Max(0, size.Width - shownUnbounded));
+
+        var reference = Math.Max(
+            TextWidth(PlaceholderText, halfSpaces: false),
+            TextWidth(FullTemplateText(DefaultUnboundedBytes), halfSpaces: true));
+        var unboundedChrome = Math.Max(_chromeWidth, Math.Max(0, size.Width - shownUnbounded));
+        var targetWidth = Math.Min(unboundedChrome + reference, availableSize.Width);
+        return new Size(targetWidth, size.Height);
+    }
+
+    private static bool HasFontManager()
+    {
+        if (Application.Current is null) return false;
+        try { _ = FontManager.Current; return true; }
+        catch { return false; }
+    }
+
+    internal double TextWidth(string? text, bool halfSpaces)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        if (!HasFontManager())
+        {
+            double units = 0;
+            foreach (var ch in text) units += ch == ' ' && halfSpaces ? SpaceScale : 1.0;
+            return units * FontSize * 0.6;
+        }
+        var typeface = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
+        if (!halfSpaces || !text.Contains(' '))
+        {
+            return new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                typeface, FontSize, null).WidthIncludingTrailingWhitespace;
+        }
+        var overrides = BuildSpaceOverrides(text, typeface, FontSize, Foreground);
+        using var layout = new TextLayout(
+            text, typeface, FontSize, Foreground, TextAlignment.Left, TextWrapping.NoWrap,
+            TextTrimming.None, null, FlowDirection.LeftToRight, double.PositiveInfinity,
+            double.PositiveInfinity, LineHeight, LetterSpacing, 0, FontFeatures, overrides);
+        return layout.WidthIncludingTrailingWhitespace;
+    }
+
+    private double CounterTextWidth(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        if (!HasFontManager())
+            return text.Length * _counter.FontSize * 0.6;
+        var typeface = new Typeface(_counter.FontFamily, _counter.FontStyle, _counter.FontWeight, _counter.FontStretch);
+        return new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            typeface, _counter.FontSize, null).WidthIncludingTrailingWhitespace;
+    }
+
+    private void UpdateCounterMinWidth()
+    {
+        var maxDigit = 0.0;
+        for (var d = '0'; d <= '9'; d++) maxDigit = Math.Max(maxDigit, CounterTextWidth(d.ToString()));
+        var digits = MaxBytes is > 0 and < 10 ? 1 : 2;
+        _counter.MinWidth = Math.Ceiling(digits * maxDigit);
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ByteLengthsProperty)
+        if (change.Property == ByteLengthsProperty || change.Property == FixedLengthProperty)
         {
-            _lengths = (ByteLengths ?? string.Empty)
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(s => int.TryParse(s, out var n) ? n : 0).Where(n => n > 0).ToArray();
+            if (change.Property == ByteLengthsProperty)
+            {
+                _lengths = (ByteLengths ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Select(s => int.TryParse(s, out var n) ? n : 0).Where(n => n > 0).ToArray();
+            }
+            _chromeWidth = 0;
+            UpdateWatermarkVisibility();
             Normalize();
+            _presenter?.RefreshLayout();
+            _placeholderOverlay?.InvalidateMeasure();
+            _placeholderOverlay?.InvalidateVisual();
+            InvalidateMeasure();
         }
         else if (change.Property == TextProperty)
         {
             if (!_normalizing && !IsKeyboardFocusWithin) _undo.Clear();
             Normalize();
+            _placeholderOverlay?.InvalidateMeasure();
+            _placeholderOverlay?.InvalidateVisual();
+        }
+        else if (change.Property == PlaceholderTextProperty)
+        {
+            InvalidateMeasure();
+        }
+        else if (change.Property == PlaceholderForegroundProperty || change.Property == ForegroundProperty ||
+                 change.Property == FontFamilyProperty || change.Property == FontSizeProperty ||
+                 change.Property == PaddingProperty)
+        {
+            _chromeWidth = 0;
+            _placeholderOverlay?.InvalidateMeasure();
+            _placeholderOverlay?.InvalidateVisual();
         }
         else if (_caretHold is { } hold && !_normalizing &&
                  (change.Property == SelectionStartProperty || change.Property == SelectionEndProperty ||
@@ -108,7 +325,15 @@ public class HexBox : TextBox
             try { SelectionStart = SelectionEnd = CaretIndex = Math.Min(hold, (Text ?? string.Empty).Length); }
             finally { _normalizing = false; }
         }
-        if (change.Property == ByteLengthsProperty || change.Property == PlaceholderTextProperty) InvalidateMeasure();
+    }
+
+    private void UpdateWatermarkVisibility()
+    {
+        if (_watermark is null) return;
+        // Keep PART_Watermark's template-bound IsVisible untouched; hide and collapse via Opacity/MaxWidth.
+        var hide = IsFixedMode;
+        _watermark.Opacity = hide ? 0 : 1;
+        _watermark.MaxWidth = hide ? 0 : double.PositiveInfinity;
     }
 
     protected override void OnTextInput(TextInputEventArgs e)
@@ -158,6 +383,46 @@ public class HexBox : TextBox
 
         var text = Text ?? string.Empty;
         var (start, end) = SelectionRange(text);
+        var before = text[..start];
+
+        if (IsFixedMode)
+        {
+            var maxDigits = MaxBytes * 2;
+            var selDigits = DigitCount(text[start..end]);
+            var remainingCapacity = maxDigits - DigitCount(before);
+            if (remainingCapacity <= 0) return;
+            if (digits.Length > remainingCapacity) digits = digits[..remainingCapacity];
+
+            string replacement;
+            if (start == end)
+            {
+                // Always overwrite existing digits at the caret so middle typing never shifts bytes.
+                for (var need = digits.Length; need > 0 && end < text.Length; end++)
+                    if (Uri.IsHexDigit(text[end])) need--;
+                replacement = digits;
+            }
+            else if (end < text.Length)
+            {
+                // Preserve alignment of trailing bytes when replacing a middle selection.
+                if (digits.Length < selDigits)
+                    replacement = digits + new string('0', selDigits - digits.Length);
+                else
+                {
+                    for (var extra = digits.Length - selDigits; extra > 0 && end < text.Length; end++)
+                        if (Uri.IsHexDigit(text[end])) extra--;
+                    replacement = digits;
+                }
+            }
+            else
+            {
+                replacement = digits;
+            }
+
+            Remember();
+            Normalize(before + replacement + text[end..], DigitCount(before) + digits.Length);
+            HoldCaret();
+            return;
+        }
 
         if (MaxBytes > 0)
         {
@@ -167,9 +432,12 @@ public class HexBox : TextBox
         }
 
         Remember();
-        var before = text[..start];
         Normalize(before + digits + text[end..], DigitCount(before) + digits.Length);
+        HoldCaret();
+    }
 
+    private void HoldCaret()
+    {
         // Hold the caret until the input method has finished this edit.
         var posted = _caretHold is not null;
         _caretHold = CaretIndex;
@@ -208,7 +476,32 @@ public class HexBox : TextBox
         // Do not hold the caret: Android IME's DeleteRegionCommand moves Selection to the deletion point right after Key.Delete.
         _caretHold = null;
         var before = text[..start];
+
+        if (IsFixedMode && end < text.Length)
+        {
+            // Deleting in the middle zeroes those nibbles so subsequent bytes stay aligned.
+            var cleared = ZeroHexDigits(text[start..end]);
+            var targetDigits = forward && SelectionStart == SelectionEnd
+                ? DigitCount(text[..end])
+                : DigitCount(before);
+            Normalize(before + cleared + text[end..], targetDigits);
+            return;
+        }
+
         Normalize(before + text[end..], DigitCount(before));
+    }
+
+    private static string ZeroHexDigits(string segment)
+    {
+        var sb = new StringBuilder(segment.Length);
+        foreach (var ch in segment) sb.Append(Uri.IsHexDigit(ch) ? '0' : ch);
+        return sb.ToString();
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        _caretHold = null;
+        base.OnPointerPressed(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -241,6 +534,7 @@ public class HexBox : TextBox
             }
             return;
         }
+        _caretHold = null;
         base.OnKeyDown(e);
     }
 
@@ -253,6 +547,25 @@ public class HexBox : TextBox
     }
 
     private static int DigitCount(string s) => s.Count(Uri.IsHexDigit);
+
+    internal int CurrentDigitCount() => DigitCount(Text ?? string.Empty);
+
+    private static string FullTemplateText(int bytes) =>
+        bytes <= 0 ? string.Empty : string.Join(' ', Enumerable.Repeat("__", bytes));
+
+    internal string? FixedPlaceholderFor(string? text)
+    {
+        if (!IsFixedMode) return null;
+        var current = text ?? string.Empty;
+        var template = FullTemplateText(MaxBytes);
+        if (current.Length >= template.Length) return null;
+        return string.Concat(current, template.AsSpan(current.Length));
+    }
+
+    private IBrush ResolvePlaceholderBrush() =>
+        PlaceholderForeground
+        ?? _watermark?.GetValue(TextBlock.ForegroundProperty)
+        ?? Brushes.Gray;
 
     /// <summary>
     /// Re-formats <paramref name="raw"/> as "AA BB CC" and, when given, puts the
@@ -305,10 +618,188 @@ public class HexBox : TextBox
         var badLength = digits > 0 && _lengths.Length > 0 && !_lengths.Contains(digits / 2);
         PseudoClasses.Set(":invalid", odd || badLength);
 
-        _counter.Text = digits == 0
-            ? (_lengths.Length > 0 ? string.Join("/", _lengths) : string.Empty)
-            : $"{(digits + 1) / 2}";
-        _counterChip.IsVisible = _counter.Text.Length > 0;
+        _counter.Text = $"{(digits + 1) / 2}";
+        _counterChip.IsVisible = true;
         ToolTip.SetTip(_counterChip, _lengths.Length > 0 ? string.Format(Strings.Hex_ExpectedBytes, string.Join(", ", _lengths)) : null);
+    }
+
+    private static IReadOnlyList<ValueSpan<TextRunProperties>>? BuildSpaceOverrides(
+        string text, Typeface typeface, double fontSize, IBrush? foreground)
+    {
+        List<ValueSpan<TextRunProperties>>? spans = null;
+        GenericTextRunProperties? spaceProps = null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != ' ') continue;
+            spaceProps ??= new GenericTextRunProperties(
+                typeface, Math.Max(1, fontSize * SpaceScale), null, foreground);
+            spans ??= new List<ValueSpan<TextRunProperties>>();
+            spans.Add(new ValueSpan<TextRunProperties>(i, 1, spaceProps));
+        }
+        return spans;
+    }
+
+    private static IReadOnlyList<ValueSpan<TextRunProperties>> BuildFixedPlaceholderOverrides(
+        string full, int prefixLength, Typeface typeface, double fontSize, IBrush placeholderBrush)
+    {
+        var spans = new List<ValueSpan<TextRunProperties>>();
+        var hiddenProps = new GenericTextRunProperties(typeface, fontSize, null, Brushes.Transparent);
+        var hiddenSpaceProps = new GenericTextRunProperties(
+            typeface, Math.Max(1, fontSize * SpaceScale), null, Brushes.Transparent);
+        var placeholderSpaceProps = new GenericTextRunProperties(
+            typeface, Math.Max(1, fontSize * SpaceScale), null, placeholderBrush);
+
+        for (var i = 0; i < full.Length; i++)
+        {
+            var isSpace = full[i] == ' ';
+            if (i < prefixLength)
+                spans.Add(new ValueSpan<TextRunProperties>(i, 1, isSpace ? hiddenSpaceProps : hiddenProps));
+            else if (isSpace)
+                spans.Add(new ValueSpan<TextRunProperties>(i, 1, placeholderSpaceProps));
+        }
+        return spans;
+    }
+
+    private sealed class ActionObserver<T>(Action<T> onNext) : IObserver<T>
+    {
+        public void OnCompleted() { }
+        public void OnError(Exception error) { }
+        public void OnNext(T value) => onNext(value);
+    }
+
+    private sealed class HexBoxTemplate(IControlTemplate inner) : IControlTemplate
+    {
+        public TemplateResult<Control>? Build(TemplatedControl param)
+        {
+            var result = inner.Build(param);
+            if (result is null || param is not HexBox box) return result;
+            if (result.NameScope.Find<TextPresenter>("PART_TextPresenter") is { } old && old is not HexTextPresenter)
+            {
+                var presenter = box.AttachPresenter(old);
+                if (presenter is not null)
+                {
+                    var scope = new NameScope();
+                    foreach (var visual in result.Result.GetVisualDescendants())
+                    {
+                        if (visual is Control { Name: { Length: > 0 } name } named &&
+                            scope.Find(name) is null &&
+                            ReferenceEquals(result.NameScope.Find(name), named))
+                        {
+                            scope.Register(name, named);
+                        }
+                    }
+                    if (scope.Find("PART_TextPresenter") is null)
+                        scope.Register("PART_TextPresenter", presenter);
+                    scope.Complete();
+                    return new TemplateResult<Control>(result.Result, scope);
+                }
+            }
+            return result;
+        }
+    }
+
+    private sealed class HexTextPresenter(HexBox owner) : TextPresenter
+    {
+        private Size _constraint = new(double.PositiveInfinity, double.PositiveInfinity);
+
+        internal Size Constraint => _constraint;
+
+        internal void RefreshLayout() => InvalidateTextLayout();
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            _constraint = availableSize;
+            var size = base.MeasureOverride(availableSize);
+            if (owner.MaxBytes > 0 && owner.CurrentDigitCount() <= owner.MaxBytes * 2)
+            {
+                var full = Math.Ceiling(owner.TextWidth(FullTemplateText(owner.MaxBytes), halfSpaces: true)) + 1;
+                return new Size(Math.Min(full, availableSize.Width), size.Height);
+            }
+            return size;
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            _constraint = finalSize;
+            return base.ArrangeOverride(finalSize);
+        }
+
+        protected override TextLayout CreateTextLayout()
+        {
+            if (!string.IsNullOrEmpty(PreeditText)) return base.CreateTextLayout();
+            var text = Text ?? string.Empty;
+            if (!text.Contains(' ')) return base.CreateTextLayout();
+
+            var typeface = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
+            var maxWidth = TextWrapping == TextWrapping.NoWrap
+                ? double.PositiveInfinity
+                : Math.Max(0, double.IsInfinity(_constraint.Width) ? double.PositiveInfinity : _constraint.Width);
+            var maxHeight = double.IsInfinity(_constraint.Height) ? double.PositiveInfinity : _constraint.Height;
+            var overrides = BuildSpaceOverrides(text, typeface, FontSize, Foreground);
+            return new TextLayout(
+                text,
+                typeface,
+                FontSize,
+                Foreground,
+                TextAlignment,
+                TextWrapping,
+                TextTrimming.None,
+                null,
+                FlowDirection,
+                maxWidth,
+                maxHeight,
+                LineHeight,
+                LetterSpacing,
+                0,
+                FontFeatures,
+                overrides);
+        }
+    }
+
+    private sealed class HexPlaceholderOverlay(HexBox owner, HexTextPresenter presenter) : Control
+    {
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            if (!HasFontManager() || !string.IsNullOrEmpty(presenter.PreeditText) || owner.FixedPlaceholderFor(presenter.Text) is null)
+                return default;
+            var typeface = new Typeface(presenter.FontFamily, presenter.FontStyle, presenter.FontWeight, presenter.FontStretch);
+            var h = new FormattedText("_", CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                typeface, presenter.FontSize, null).Height;
+            return new Size(0, h);
+        }
+
+        public override void Render(DrawingContext context)
+        {
+            if (!string.IsNullOrEmpty(presenter.PreeditText) || owner.FixedPlaceholderFor(presenter.Text) is not { } full)
+                return;
+
+            var text = presenter.Text ?? string.Empty;
+            var typeface = new Typeface(presenter.FontFamily, presenter.FontStyle, presenter.FontWeight, presenter.FontStretch);
+            var placeholderBrush = owner.ResolvePlaceholderBrush();
+            var overrides = BuildFixedPlaceholderOverrides(full, text.Length, typeface, presenter.FontSize, placeholderBrush);
+            var constraint = presenter.Constraint;
+            var maxWidth = presenter.TextWrapping == TextWrapping.NoWrap
+                ? double.PositiveInfinity
+                : Math.Max(0, double.IsInfinity(constraint.Width) ? double.PositiveInfinity : constraint.Width);
+            var maxHeight = double.IsInfinity(constraint.Height) ? double.PositiveInfinity : constraint.Height;
+            using var layout = new TextLayout(
+                full,
+                typeface,
+                presenter.FontSize,
+                placeholderBrush,
+                presenter.TextAlignment,
+                presenter.TextWrapping,
+                TextTrimming.None,
+                null,
+                presenter.FlowDirection,
+                maxWidth,
+                maxHeight,
+                presenter.LineHeight,
+                presenter.LetterSpacing,
+                0,
+                presenter.FontFeatures,
+                overrides);
+            layout.Draw(context, default);
+        }
     }
 }
