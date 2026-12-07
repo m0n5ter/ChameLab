@@ -714,9 +714,16 @@
                   </ItemsControl>
                 </Border>
 
-                <CheckBox IsChecked="{Binding IronLogicAutoAdvance}"
-                          IsVisible="{Binding HasMultipleIronLogicCombinations}"
-                          Content="{x:Static loc:Strings.IronLogic_AutoAdvance}" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"
+                      IsVisible="{Binding HasMultipleIronLogicCombinations}">
+                  <Border Background="Transparent" VerticalAlignment="Center" Tapped="OnIronLogicAutoAdvanceTapped">
+                    <TextBlock Text="{x:Static loc:Strings.IronLogic_AutoAdvance}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                  </Border>
+                  <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent=""
+                                AutomationProperties.Name="{x:Static loc:Strings.IronLogic_AutoAdvance}"
+                                IsChecked="{Binding IronLogicAutoAdvance}" />
+                </Grid>
                 <TextBlock Classes="caption hint" TextWrapping="Wrap"
                            IsVisible="{Binding !IronLogicSupportsFieldDetect}"
                            Text="{x:Static loc:Strings.IronLogic_AutoAdvanceUnavailable}" />

@@ -290,4 +290,9 @@ public partial class ToolsView : UserControl
         if (sender is Control c && c.FindLogicalAncestorOfType<Button>() is { Flyout: { } flyout })
             flyout.Hide();
     }
+
+    private void OnIronLogicAutoAdvanceTapped(object? sender, TappedEventArgs e)
+    {
+        if (_vm is not null) _vm.IronLogicAutoAdvance = !_vm.IronLogicAutoAdvance;
+    }
 }
