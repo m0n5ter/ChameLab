@@ -98,7 +98,7 @@ jobs:
           - rid: osx-arm64
             os: macos-latest
           - rid: osx-x64
-            os: macos-latest
+            os: macos-15-intel
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
