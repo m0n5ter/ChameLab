@@ -110,6 +110,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             _reloadQueued = false;
             IsDeviceInfoExpanded = false;
             CancelBatteryRetry();
+            Battery = null;
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
             SupportsLongPressThreshold = false;
@@ -456,6 +457,24 @@ public sealed class ChameleonViewModel : PageViewModelBase
         // so re-read quietly in the background until settled.
         if (bat is not null)
             ScheduleBatteryRetry(client, settleOnly: bat.Millivolts > 0);
+    }
+
+    internal async Task RefreshBatteryAsync()
+    {
+        var client = _device.Client;
+        if (client is null) return;
+        try
+        {
+            var bat = await client.GetBatteryInfoAsync();
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (ReferenceEquals(_device.Client, client) && Battery is null)
+                    Battery = bat;
+            });
+            if (bat.Millivolts == 0)
+                ScheduleBatteryRetry(client, settleOnly: false);
+        }
+        catch { /* lite has no gauge */ }
     }
 
     public override async Task OnDeactivatedAsync()

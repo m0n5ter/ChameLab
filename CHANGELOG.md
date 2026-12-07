@@ -9,7 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: add separate fixed-width fields below the MIFARE Classic memory dump to view and edit the selected sector's Key A, access bits, and Key B (wrapping cleanly on phones and narrow panes), make the sector Clear button collapse to an icon when space is tight, and round up odd-nibble hex field byte counters instead of showing half-bytes.
+ - ChameLab: replace the static green connection dot in the top bar with a live color-coded battery indicator - showing the percentage and a top charge bar beside the device summary in wide mode, and a compact circular gauge with percentage when the bar narrows. - ChameLab: add separate fixed-width fields below the MIFARE Classic memory dump to view and edit the selected sector's Key A, access bits, and Key B (wrapping cleanly on phones and narrow panes), make the sector Clear button collapse to an icon when space is tight, and round up odd-nibble hex field byte counters instead of showing half-bytes.
  - Firmware: store the per-slot MF1 static nonce after the active memory blocks instead of inside the config header, keeping the dump layout compatible when switching back to stock firmware and migrating shifted slots on load.
  - ChameLab: ignore unsupported PRNG and static nonce settings when loading cards or editing slots on stock and older firmware, and hide the unsupported controls in the slot editor.
 

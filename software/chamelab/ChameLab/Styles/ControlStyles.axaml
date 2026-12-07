@@ -1161,6 +1161,9 @@
   <Style Selector="c|AppBarGrid.hide-logo :is(Control).header-logo, c|AppBarGrid.hide-connection-label :is(Control).header-connection-label, c|AppBarGrid.hide-disconnect-label :is(Control).header-disconnect-label">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <Style Selector="c|AppBarGrid:not(.hide-connection-label) :is(Control).header-connection-compact, Border.header-pill:not(.battery) :is(Control).header-battery-only">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
   <Style Selector="c|AppBarGrid.hide-disconnect-label Button.header-disconnect">
     <Setter Property="Width" Value="36" />
     <Setter Property="Padding" Value="0" />

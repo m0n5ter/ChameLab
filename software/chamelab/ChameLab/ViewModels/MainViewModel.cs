@@ -114,6 +114,7 @@ public sealed class MainViewModel : ViewModelBase
         LocalizationService.LanguageChanged += () =>
         {
             UpdateDeviceSummary();
+            RaiseHeaderBatteryChanged();
             UpdateContentBackTarget();
             RaiseLibraryStateChanged();
         };
@@ -157,6 +158,10 @@ public sealed class MainViewModel : ViewModelBase
         Cards.FolderTree.NavFolders.CollectionChanged += (_, _) => SyncNavItems();
         Dictionaries.FolderTree.NavFolders.CollectionChanged += (_, _) => SyncNavItems();
         SyncNavItems();
+        Chameleon.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ChameleonViewModel.Battery)) RaiseHeaderBatteryChanged();
+        };
         _device.StateChanged += OnStateChanged;
         UpdateWatching();
         _ = AppUpdate.CheckInBackgroundAsync();
@@ -451,6 +456,24 @@ public sealed class MainViewModel : ViewModelBase
         private set => this.RaiseAndSetIfChanged(ref field, value);
     } = Strings.Main_NotConnected;
 
+    public bool HasHeaderBattery => IsConnected && Chameleon.Battery is not null;
+    public bool ShowConnectedDot => IsConnected && Chameleon.Battery is null;
+    public int HeaderBatteryPercent => Math.Clamp(Chameleon.Battery?.Percent ?? 0, 0, 100);
+
+    public string HeaderConnectionTip => !IsConnected ? DeviceSummary
+        : Chameleon.Battery is not { } bat ? DeviceSummary
+        : bat.Millivolts > 0
+            ? $"{DeviceSummary} - {HeaderBatteryPercent}% ({string.Format(Strings.Chameleon_BatteryVolts, bat.Volts)})"
+            : $"{DeviceSummary} - {HeaderBatteryPercent}%";
+
+    private void RaiseHeaderBatteryChanged()
+    {
+        this.RaisePropertyChanged(nameof(HasHeaderBattery));
+        this.RaisePropertyChanged(nameof(ShowConnectedDot));
+        this.RaisePropertyChanged(nameof(HeaderBatteryPercent));
+        this.RaisePropertyChanged(nameof(HeaderConnectionTip));
+    }
+
     /// <summary>"Press Back again to exit", shown after a Back press on the start page.</summary>
     public bool IsExitHintVisible
     {
@@ -660,10 +683,13 @@ public sealed class MainViewModel : ViewModelBase
                 UpdateWatching();
                 SetNavPages(_connectedPages);
                 UpdateDeviceSummary();
+                if (_device.LiveState is { } live && Chameleon.Battery is null) Chameleon.ApplyLiveState(live);
                 _ = Firmware.OnConnectedAsync();
                 // Connecting from the Connect page goes on to the device; any other page stays.
                 if (ReferenceEquals(CurrentPage, _connect))
                     await NavigateAsync(Chameleon, remember: false, returnOnContentClose: false);
+                else if (_device.LiveState is null)
+                    _ = Chameleon.RefreshBatteryAsync();
             }
             else
             {
@@ -674,6 +700,7 @@ public sealed class MainViewModel : ViewModelBase
                 if (!NavPages.Contains(CurrentPage))
                     await NavigateAsync(_connect, remember: false, returnOnContentClose: false);
             }
+            RaiseHeaderBatteryChanged();
         });
     }
 

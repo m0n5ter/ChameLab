@@ -82,23 +82,53 @@
           </Button>
         </StackPanel>
 
-        <!-- Connection pill: the device's name and firmware when connected, "No device" otherwise;
-             only the dot is left when the bar runs out of room. -->
+        <!-- Connection pill: device name, firmware, and battery when connected, "Offline" otherwise;
+             collapses to a compact circular battery gauge (or dot without gauge) when space runs out. -->
         <Border Grid.Column="3" VerticalAlignment="Center" Margin="16,0,0,0"
+                Classes="header-pill" Classes.battery="{Binding HasHeaderBattery}"
                 CornerRadius="12" Padding="10,4"
                 Background="{actipro:ThemeResource Container2BackgroundBrush}">
-          <StackPanel Orientation="Horizontal" Spacing="7">
-            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                     Fill="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" IsVisible="{Binding IsConnected}" />
-            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                     Fill="{actipro:ThemeResource DefaultForegroundBrushTertiary}" IsVisible="{Binding !IsConnected}" />
-            <Panel Classes="header-connection-label">
-              <TextBlock Text="{Binding DeviceSummary}" FontSize="12" IsVisible="{Binding IsConnected}" VerticalAlignment="Center" />
-              <TextBlock Text="{x:Static loc:Strings.Main_Offline}" FontSize="12" IsVisible="{Binding !IsConnected}" VerticalAlignment="Center" />
-            </Panel>
-          </StackPanel>
+          <Grid RowDefinitions="Auto,Auto">
+            <ProgressBar Grid.Row="0" Classes="header-connection-label header-battery-only"
+                         Height="3" MinHeight="3" MinWidth="0" Margin="0,1,0,3"
+                         CornerRadius="1.5" HorizontalAlignment="Stretch"
+                         Minimum="0" Maximum="100"
+                         Value="{Binding HeaderBatteryPercent}"
+                         Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
+                         Background="{actipro:ThemeResource Container5BackgroundBrush}" />
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7">
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                       Fill="{actipro:ThemeResource DefaultForegroundBrushTertiary}" IsVisible="{Binding !IsConnected}" />
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                       Fill="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" IsVisible="{Binding ShowConnectedDot}" />
+              <StackPanel Classes="header-connection-compact header-battery-only"
+                          Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Panel Width="22" Height="22" VerticalAlignment="Center">
+                  <Ellipse StrokeThickness="2.5" Stroke="{actipro:ThemeResource Container5BackgroundBrush}" />
+                  <Arc StartAngle="-90" StrokeThickness="2.5" StrokeLineCap="Round"
+                       SweepAngle="{Binding HeaderBatteryPercent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
+                       Stroke="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+                  <PathIcon Data="{StaticResource Icon.bolt}" Width="9" Height="9"
+                            Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+                </Panel>
+                <TextBlock Text="{Binding HeaderBatteryPercent, StringFormat='{}{0}%'}"
+                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+              </StackPanel>
+              <Panel Classes="header-connection-label" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                  <TextBlock Classes="header-battery-only"
+                             Text="{Binding HeaderBatteryPercent, StringFormat='{}{0}%'}"
+                             FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                             Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+                  <TextBlock Text="{Binding DeviceSummary}" FontSize="12" IsVisible="{Binding IsConnected}" VerticalAlignment="Center" />
+                  <TextBlock Text="{x:Static loc:Strings.Main_Offline}" FontSize="12" IsVisible="{Binding !IsConnected}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Panel>
+            </StackPanel>
+          </Grid>
           <ToolTip.Tip>
-            <TextBlock Text="{Binding DeviceSummary}" />
+            <TextBlock Text="{Binding HeaderConnectionTip}" />
           </ToolTip.Tip>
         </Border>
 
