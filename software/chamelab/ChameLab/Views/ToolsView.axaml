@@ -249,6 +249,27 @@
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
+
+    <!-- IronLogic enrollment wizard: slot selector tiles and field indicator. -->
+    <Style Selector="Button.slotoption">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Height" Value="NaN" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="CornerRadius" Value="10" />
+    </Style>
+    <Style Selector="Button.slotoption.selected">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+    </Style>
+    <Style Selector="Border.fieldpill">
+      <Setter Property="CornerRadius" Value="999" />
+      <Setter Property="Padding" Value="10,4" />
+      <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.fieldpill.active">
+      <Setter Property="Background" Value="{actipro:ThemeResource InfoBarBackgroundBrushSuccess}" />
+    </Style>
   </UserControl.Styles>
 
   <Grid Classes="page tools" Classes.fullwidth="{Binding UsesFullWidth}" IsEnabled="{Binding !IsGen4Confirming}" RowDefinitions="Auto,*">
@@ -340,6 +361,20 @@
             </StackPanel>
           </Grid>
         </Button>
+        <Button Classes="tile source" Command="{Binding OpenIronLogicCommand}"
+                IsVisible="{Binding IsIronLogicVisible}"
+                ToolTip.Tip="{x:Static loc:Strings.Tools_IronLogicHint}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Border Classes="iconwell amber" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource Icon.key}" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{x:Static loc:Strings.Tools_IronLogic}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{x:Static loc:Strings.Tools_IronLogicHint}" Classes="caption" TextWrapping="NoWrap"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Grid>
+        </Button>
       </c:FitGrid>
 
       <!-- A tool: Back to the list, as in Add card. -->
@@ -354,6 +389,7 @@
             <PathIcon Data="{StaticResource Icon.sniff}" IsVisible="{Binding IsHf}" />
             <PathIcon Data="{StaticResource Icon.sniff}" IsVisible="{Binding IsLf}" />
             <PathIcon Data="{StaticResource Icon.key}" IsVisible="{Binding IsT55xx}" />
+            <PathIcon Data="{StaticResource Icon.key}" IsVisible="{Binding IsIronLogic}" />
             <PathIcon Data="{StaticResource Icon.card}" IsVisible="{Binding IsGen4}" />
             <PathIcon Data="{StaticResource Icon.console}" IsVisible="{Binding IsConsole}" />
             <PathIcon Data="{StaticResource Icon.compare}" IsVisible="{Binding IsCompare}" />
@@ -503,6 +539,385 @@
     <!-- Fills the height so the console can take what the window has. -->
     <ScrollViewer Name="ResultsScroll" Grid.Row="1" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
       <c:FillStack Classes="panestack">
+
+        <!-- ========== IronLogic Key Enrollment Wizard ========== -->
+        <StackPanel Spacing="12" IsVisible="{Binding IsIronLogic}">
+          <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_IronLogicHint}" />
+
+          <TextBlock Text="{Binding IronLogicStepLabel}" FontWeight="SemiBold" />
+
+          <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsConnected}"
+                     Text="{x:Static loc:Strings.Common_ConnectFirst}" />
+
+          <!-- Step 1: Card selection (existing MFC 1K or new random UID) & Slot selection -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsIronLogicSetup}">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="{x:Static loc:Strings.IronLogic_CardHeader}" Classes="overline" />
+                <Border Classes="segmented compact" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal">
+                    <RadioButton Classes="segment" IsChecked="{Binding IronLogicNewCard}">
+                      <TextBlock Text="{x:Static loc:Strings.IronLogic_NewRandomCard}" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" />
+                    </RadioButton>
+                    <RadioButton Classes="segment" IsChecked="{Binding IronLogicExistingCardMode}">
+                      <TextBlock Text="{x:Static loc:Strings.IronLogic_ExistingCard}" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" />
+                    </RadioButton>
+                  </StackPanel>
+                </Border>
+
+                <!-- Option A: New card with random UID -->
+                <StackPanel Spacing="6" IsVisible="{Binding IronLogicNewCard}">
+                  <TextBlock Classes="caption" Text="UID" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <c:HexBox Grid.Column="0" Text="{Binding IronLogicUidHex}" ByteLengths="4,7"
+                              PlaceholderText="04 11 22 33" />
+                    <Button Grid.Column="1" Command="{Binding RollIronLogicUidCommand}"
+                            ToolTip.Tip="{x:Static loc:Strings.IronLogic_RandomUidTip}"
+                            AutomationProperties.Name="{x:Static loc:Strings.IronLogic_RandomUidTip}">
+                      <PathIcon Data="{StaticResource Icon.dice}" />
+                    </Button>
+                  </Grid>
+                  <TextBlock Classes="caption danger" TextWrapping="Wrap"
+                             Text="{Binding IronLogicUidError}"
+                             IsVisible="{Binding IronLogicUidError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+
+                <!-- Option B: Existing MFC 1K card from library -->
+                <StackPanel Spacing="8" IsVisible="{Binding IronLogicExistingCardMode}">
+                  <Button Command="{Binding OpenIronLogicCardPickerCommand}" HorizontalAlignment="Left">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.cards}" />
+                      <TextBlock Text="{x:Static loc:Strings.IronLogic_ChooseCard}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Border Classes="inset" IsVisible="{Binding HasIronLogicSourceCard}">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="{Binding IronLogicSourceCardName}" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding IronLogicSourceCardUid}" Classes="caption mono" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+
+                <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                           Text="{x:Static loc:Strings.IronLogic_Block1Note}" />
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{x:Static loc:Strings.IronLogic_SlotHeader}" Classes="overline" />
+                <ItemsControl ItemsSource="{Binding IronLogicSlotOptions}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:IronLogicSlotOption">
+                      <Button Classes="slotoption" Classes.selected="{Binding IsSelected}"
+                              Command="{Binding SelectCommand}" Margin="0,0,6,6">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                          <c:SlotBadge Index="{Binding Slot.Index}"
+                                       IsActive="{Binding Slot.IsActive}"
+                                       IsEmpty="{Binding Slot.IsEmpty}"
+                                       IsSlotEnabled="{Binding Slot.IsSlotEnabled}"
+                                       LedLeft="{Binding Slot.LedLeft}"
+                                       LedRight="{Binding Slot.LedRight}" />
+                          <TextBlock Grid.Column="1" Text="{Binding Slot.Label}" VerticalAlignment="Center"
+                                     TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+
+            <c:ActionRow HorizontalAlignment="Right">
+              <Button Classes="accent" Command="{Binding PrepareIronLogicSlotCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.upload}" />
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_PrepareAndStart}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </StackPanel>
+
+          <!-- Step 2: Nonce collection & key recovery (reuses EmulatorCapturePanel) -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsIronLogicCollect}">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Border Classes="inset">
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_TapToCollect}" TextWrapping="Wrap" />
+                </Border>
+                <c:EmulatorCapturePanel DataContext="{Binding IronLogicCapture}" />
+              </StackPanel>
+            </Border>
+
+            <c:ActionRow HorizontalAlignment="Right" Spacing="12">
+              <Button Command="{Binding IronLogicBackToSetupCommand}" c:ActionRow.Priority="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.back}" />
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_Back}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="accent" Command="{Binding ProceedToIronLogicEmulateCommand}" c:ActionRow.Priority="1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_NextToEmulate}" VerticalAlignment="Center" />
+                  <PathIcon Data="{StaticResource Icon.check}" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </StackPanel>
+
+          <!-- Step 3: Brute-force emulate key combinations until intercom opens -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsIronLogicEmulate}">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <Border Classes="inset">
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_KeepTapping}" TextWrapping="Wrap" />
+                </Border>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="{Binding IronLogicCombinationProgress}" FontWeight="SemiBold"
+                             TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" Classes="fieldpill" Classes.active="{Binding IronLogicFieldActive}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Classes="caption"
+                                 IsVisible="{Binding IronLogicFieldActive}"
+                                 Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}"
+                                 FontWeight="SemiBold"
+                                 Text="{x:Static loc:Strings.IronLogic_FieldActive}" />
+                      <TextBlock Classes="caption"
+                                 IsVisible="{Binding !IronLogicFieldActive}"
+                                 Text="{x:Static loc:Strings.IronLogic_WaitingTap}" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <Border Classes="inset">
+                  <ItemsControl ItemsSource="{Binding IronLogicCurrentComboEntries}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="m:IronLogicKeyEntry">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,2">
+                          <TextBlock Grid.Column="0" Text="{Binding PositionLabel}" Classes="caption"
+                                     FontFamily="{x:Static c:AppFonts.Mono}" VerticalAlignment="Center" />
+                          <c:CopyableTextBlock Grid.Column="1" Text="{Binding KeyHex}"
+                                               FontFamily="{x:Static c:AppFonts.Mono}" FontWeight="SemiBold"
+                                               Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+
+                <CheckBox IsChecked="{Binding IronLogicAutoAdvance}"
+                          IsVisible="{Binding HasMultipleIronLogicCombinations}"
+                          Content="{x:Static loc:Strings.IronLogic_AutoAdvance}" />
+                <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                           IsVisible="{Binding !IronLogicSupportsFieldDetect}"
+                           Text="{x:Static loc:Strings.IronLogic_AutoAdvanceUnavailable}" />
+
+                <c:ActionRow HorizontalAlignment="Right" IsVisible="{Binding HasMultipleIronLogicCombinations}">
+                  <Button Command="{Binding IronLogicPrevCombinationCommand}" c:ActionRow.Priority="0">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.back}" />
+                      <TextBlock Text="{x:Static loc:Strings.IronLogic_PrevCombo}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Command="{Binding IronLogicNextCombinationCommand}" c:ActionRow.Priority="1">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{x:Static loc:Strings.IronLogic_NextCombo}" VerticalAlignment="Center" />
+                      <PathIcon Data="{StaticResource Icon.refresh}" />
+                    </StackPanel>
+                  </Button>
+                </c:ActionRow>
+              </StackPanel>
+            </Border>
+
+            <c:ActionRow HorizontalAlignment="Right" Spacing="12">
+              <Button Command="{Binding IronLogicBackToSetupCommand}" c:ActionRow.Priority="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.back}" />
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_Back}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="accent" Command="{Binding ConfirmIronLogicOpenedCommand}" c:ActionRow.Priority="1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.check}" />
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_OkOpened}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </StackPanel>
+
+          <!-- Step 4: Card name, confirmed keys, single ActionRow (Folder, Save, Write), and collapsible writer -->
+          <StackPanel Spacing="12" IsVisible="{Binding IsIronLogicResult}">
+            <Border Classes="card">
+              <StackPanel Spacing="12">
+                <TextBlock Text="{x:Static loc:Strings.IronLogic_CardNameHeader}" Classes="overline" />
+                <TextBox Text="{Binding IronLogicResultName}" MaxLength="80" />
+
+                <Border Classes="inset">
+                  <ItemsControl ItemsSource="{Binding IronLogicConfirmedEntries}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="m:IronLogicKeyEntry">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,2">
+                          <TextBlock Grid.Column="0" Text="{Binding PositionLabel}" Classes="caption"
+                                     FontFamily="{x:Static c:AppFonts.Mono}" VerticalAlignment="Center" />
+                          <c:CopyableTextBlock Grid.Column="1" Text="{Binding KeyHex}"
+                                               FontFamily="{x:Static c:AppFonts.Mono}" FontWeight="SemiBold"
+                                               Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+
+                <c:ActionRow HorizontalAlignment="Right">
+                  <Button IsVisible="{Binding ShowIronLogicFolderPicker}" c:ActionRow.Priority="0"
+                          ToolTip.Tip="{x:Static loc:Strings.IronLogic_FolderHeader}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.folder}" />
+                      <TextBlock Text="{Binding IronLogicFolderLabel}" VerticalAlignment="Center"
+                                 MaxWidth="160" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedLeft">
+                        <StackPanel Width="260">
+                          <ListBox ItemsSource="{Binding IronLogicFolderRootOptions}"
+                                   SelectedItem="{Binding IronLogicSelectedFolderOption}"
+                                   Background="Transparent" BorderThickness="0" Tapped="OnIronLogicFolderTapped">
+                            <ListBox.ItemTemplate>
+                              <DataTemplate x:DataType="vm:FolderOption">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                  <PathIcon Grid.Column="0" Width="16" Height="16" Opacity="0.75" VerticalAlignment="Center"
+                                            Data="{StaticResource Icon.cards}" />
+                                  <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
+                                </Grid>
+                              </DataTemplate>
+                            </ListBox.ItemTemplate>
+                          </ListBox>
+                          <Separator Margin="0,4" IsVisible="{Binding HasIronLogicFolders}" />
+                          <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+                            <ListBox ItemsSource="{Binding IronLogicFolderOptions}"
+                                     SelectedItem="{Binding IronLogicSelectedFolderOption}"
+                                     Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     Tapped="OnIronLogicFolderTapped">
+                              <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FolderOption">
+                                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="{Binding Indent}">
+                                    <PathIcon Grid.Column="0" Width="16" Height="16" Opacity="0.75" VerticalAlignment="Center"
+                                              Data="{StaticResource Icon.folder}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ListBox.ItemTemplate>
+                            </ListBox>
+                          </ScrollViewer>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                  <DropDownButton IsVisible="{Binding CanSaveIronLogicKeys}" c:ActionRow.Priority="0"
+                                  ToolTip.Tip="{x:Static loc:Strings.Cards_SaveTheCardsKeys}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.key}" />
+                      <TextBlock Text="{x:Static loc:Strings.Cards_SaveKeys}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                        <MenuItem Header="{x:Static loc:Strings.Cards_KeysToClipboard}" Click="OnCopyIronLogicKeys">
+                          <MenuItem.Icon><PathIcon Data="{StaticResource Icon.copy}" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Classes="keystargets" Header="{x:Static loc:Strings.Cards_KeysToDictionary}"
+                                  IsVisible="{Binding HasIronLogicKeysTargets}" ItemsSource="{Binding IronLogicKeysTargets}">
+                          <MenuItem.Icon><PathIcon Data="{StaticResource Icon.key}" /></MenuItem.Icon>
+                          <MenuItem.Styles>
+                            <Style Selector="MenuItem.keystargets > MenuItem" x:DataType="vm:KeysTargetViewModel">
+                              <Setter Property="Command" Value="{Binding SaveCommand}" />
+                              <Setter Property="Cursor" Value="Hand" />
+                              <Setter Property="Template">
+                                <ControlTemplate>
+                                  <Border Name="PART_Row" Width="260" Margin="4,0" Padding="8,3" CornerRadius="6"
+                                          Background="Transparent" x:DataType="vm:KeysTargetViewModel">
+                                    <c:DictionaryRow Color="{Binding Item.ColorBrush}" Title="{Binding Item.Name}"
+                                                     Count="{Binding Item.Dictionary.Count}" />
+                                  </Border>
+                                </ControlTemplate>
+                              </Setter>
+                            </Style>
+                            <Style Selector="MenuItem.keystargets > MenuItem:pointerover /template/ Border#PART_Row, MenuItem.keystargets > MenuItem:selected /template/ Border#PART_Row">
+                              <Setter Property="Background" Value="{actipro:ThemeResource ListItemBackgroundBrushPointerOver}" />
+                            </Style>
+                            <Style Selector="MenuItem.keystargets > MenuItem:pressed /template/ Border#PART_Row">
+                              <Setter Property="Background" Value="{actipro:ThemeResource ListItemBackgroundBrushPressed}" />
+                            </Style>
+                          </MenuItem.Styles>
+                        </MenuItem>
+                        <MenuItem Header="{x:Static loc:Strings.Cards_KeysToNewDictionary}"
+                                  Command="{Binding SaveIronLogicKeysToNewDictionaryCommand}">
+                          <MenuItem.Icon><PathIcon Data="{StaticResource Icon.add}" /></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="{x:Static loc:Strings.Cards_KeysToFile}"
+                                  Command="{Binding SaveIronLogicKeysToFileCommand}"
+                                  IsEnabled="{Binding CanUseFiles}">
+                          <MenuItem.Icon><PathIcon Data="{StaticResource Icon.export}" /></MenuItem.Icon>
+                        </MenuItem>
+                      </MenuFlyout>
+                    </DropDownButton.Flyout>
+                  </DropDownButton>
+                  <Button Classes="accent" Command="{Binding SaveIronLogicCardCommand}" c:ActionRow.Priority="2">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.save}" />
+                      <TextBlock Text="{Binding SaveIronLogicCardLabel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="brandblue" Command="{Binding ToggleIronLogicWriteCommand}" c:ActionRow.Priority="1"
+                          ToolTip.Tip="{x:Static loc:Strings.IronLogic_WriteToBlankHeader}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.upload}" />
+                      <TextBlock Text="{x:Static loc:Strings.Cards_Write}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </c:ActionRow>
+              </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding IsIronLogicWriteOpen}">
+              <StackPanel Spacing="10">
+                <TextBlock Text="{x:Static loc:Strings.IronLogic_WriteToBlankHeader}" Classes="overline" />
+                <c:MifareWritePanel DataContext="{Binding IronLogicWriter}" />
+              </StackPanel>
+            </Border>
+
+            <c:ActionRow HorizontalAlignment="Right" Spacing="12">
+              <Button Command="{Binding IronLogicBackToEmulateCommand}" c:ActionRow.Priority="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.back}" />
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_Back}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Command="{Binding RestartIronLogicCommand}" c:ActionRow.Priority="1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.refresh}" />
+                  <TextBlock Text="{x:Static loc:Strings.IronLogic_StartOver}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Command="{Binding BackCommand}" c:ActionRow.Priority="1"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Close}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.close}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </StackPanel>
+        </StackPanel>
 
         <StackPanel Spacing="12" IsVisible="{Binding IsT55xx}">
           <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_T55xxDescription}" />
@@ -1130,7 +1545,7 @@
                     </Button>
                   </TextBox.InnerRightContent>
                 </TextBox>
-                <c:ActionRow>
+                <c:ActionRow HorizontalAlignment="Right">
                   <ToggleButton Classes="option" IsChecked="{Binding ConsoleWrap}" ToolTip.Tip="{x:Static loc:Strings.Tools_ConsoleWrap}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <PathIcon Data="{StaticResource Icon.wrap}" />
@@ -1496,6 +1911,7 @@
     </ScrollViewer>
     <!-- Choosing the card of one side: search, then click one, or open a dump file. -->
     <Border Grid.Row="0" Grid.RowSpan="2" Classes="lightbox" Classes.on="{Binding IsComparePicking}" CornerRadius="12" />
+    <Border Grid.Row="0" Grid.RowSpan="2" Classes="lightbox" Classes.on="{Binding IsIronLogicPicking}" CornerRadius="12" />
     <Border Grid.Row="0" Grid.RowSpan="2" Name="ComparePickerDialog" Classes="savebar dialog picker"
             IsVisible="{Binding IsComparePicking}">
       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
@@ -1517,6 +1933,26 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource Icon.import}" />
               <TextBlock Text="{x:Static loc:Strings.Compare_OpenFile}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </c:ActionRow>
+      </Grid>
+    </Border>
+    <!-- Choosing an existing MFC 1K card for IronLogic enrollment. -->
+    <Border Grid.Row="0" Grid.RowSpan="2" Name="IronLogicPickerDialog" Classes="savebar dialog picker"
+            IsVisible="{Binding IsIronLogicPicking}">
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+        <c:DialogHeader Title="{x:Static loc:Strings.IronLogic_ChooseCardTitle}" Icon="{StaticResource Icon.cards}" />
+        <c:CardPicker Grid.Row="1" Name="IronLogicPicker" ItemsSource="{Binding IronLogicPickerCards}"
+                      SelectedItem="{Binding IronLogicPickerSelected}"
+                      EmptyText="{x:Static loc:Strings.IronLogic_NoMfc1kCards}" />
+        <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+          <Button Command="{Binding CloseIronLogicCardPickerCommand}" b:DialogKeys.IsCancel="True"
+                  b:DialogKeys.IsDefault="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                  AutomationProperties.Name="{x:Static loc:Strings.Common_Close}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.close}" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </c:ActionRow>

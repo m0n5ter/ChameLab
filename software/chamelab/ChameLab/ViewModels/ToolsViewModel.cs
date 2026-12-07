@@ -45,6 +45,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         InitGen4(idle);
         InitConsole();
         InitCompare(cards ?? AppServices.Cards);
+        InitIronLogic(dictionaries ?? AppServices.Dictionaries, cards ?? AppServices.Cards, idle);
         OpenHfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Hf; });
         OpenLfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Lf; });
         BackCommand = ReactiveCommand.Create(() =>
@@ -52,17 +53,20 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             Tool = SniffTool.None;
             OnContentClosed();
         }, idle);
-        _device.StateChanged += _ => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        _device.StateChanged += state => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             this.RaisePropertyChanged(nameof(IsConnected));
             IsSupported = null;
             IsHfSupported = null;
             IsT55xxSupported = null;
             IsGen4Supported = null;
+            if (IsConnected && IsIronLogic && IsIronLogicSetup)
+                _ = RefreshIronLogicSlotsAsync();
             if (!IsConnected)
             {
                 _t55xxCts?.Cancel();
                 ResetGen4OnDisconnect();
+                ResetIronLogicOnDisconnect();
             }
         });
     }
@@ -93,6 +97,9 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         get => _tool;
         private set
         {
+            if (_tool == value) return;
+            if (_tool == SniffTool.IronLogic && value != SniffTool.IronLogic)
+                _ = CleanupIronLogicOnLeaveAsync();
             this.RaiseAndSetIfChanged(ref _tool, value);
             this.RaisePropertyChanged(nameof(IsHome));
             this.RaisePropertyChanged(nameof(IsHf));
@@ -102,7 +109,9 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             this.RaisePropertyChanged(nameof(IsConsole));
             this.RaisePropertyChanged(nameof(UsesFullWidth));
             this.RaisePropertyChanged(nameof(IsCompare));
+            this.RaisePropertyChanged(nameof(IsIronLogic));
             this.RaisePropertyChanged(nameof(CurrentToolTitle));
+            this.RaisePropertyChanged(nameof(HasActivity));
         }
     }
 
@@ -119,6 +128,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         SniffTool.Gen4 => Strings.Tools_Gen4Title,
         SniffTool.Console => Strings.Tools_Console,
         SniffTool.Compare => Strings.Compare_Title,
+        SniffTool.IronLogic => Strings.Tools_IronLogic,
         _ => Strings.Tools_SniffLF,
     };
 
@@ -130,6 +140,8 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     public override async Task OnActivatedAsync()
     {
         RebuildT55xxKeySources();
+        if (IsIronLogic && IsIronLogicSetup && IsConnected) _ = RefreshIronLogicSlotsAsync();
+        if (IsIronLogic && IsIronLogicCollect && IsConnected) StartIronLogicPolling();
         if (!IsConnected || IsSupported is not null && IsHfSupported is not null && IsT55xxSupported is not null && IsGen4Supported is not null || _device.Client is not { } client) return;
         if (_device.DeviceInfo?.Model == DeviceModel.Lite)
             IsGen4Supported = false;
@@ -369,4 +381,4 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         };
 }
 
-public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Console, Compare }
+public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Console, Compare, IronLogic }

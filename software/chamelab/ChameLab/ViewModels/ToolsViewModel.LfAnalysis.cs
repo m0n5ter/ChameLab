@@ -63,7 +63,7 @@ public sealed partial class ToolsViewModel
         : Controls.LfWaveform.MaxZoom;
     public double LabMaxZoomLevel => Math.Log2(LabMaximumZoom);
     public Controls.HexBuffer? LabBitsBuffer { get; private set; }
-    public override bool HasActivity => base.HasActivity || IsLabAnalyzing;
+    public override bool HasActivity => base.HasActivity || IsLabAnalyzing || IsIronLogicActive;
     public bool LabUsesThreshold => _labDemodulator is not (LfDemodulatorKind.Fsk2a or LfDemodulatorKind.Psk1);
     public string LabDecisionLabel => _labDemodulator switch
     {

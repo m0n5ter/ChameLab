@@ -20,6 +20,8 @@ public sealed record EmulatorCaptureKey(string Prefix, string Key, bool IsRecove
     public string? CopyText => Key.Length > 0 ? Text : null;
 }
 
+public sealed record EmulatorCaptureRecoveredKey(string UidHex, int Sector, MfKeyType KeyType, byte[] Key);
+
 /// <summary>Reads an emulator's collection without changing or clearing it, and saves recovered keys.</summary>
 public sealed class EmulatorCaptureViewModel : PageViewModelBase
 {
@@ -27,6 +29,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     private readonly int _slot;
     private readonly DictionaryLibrary _dictionaries;
     private readonly IKeyRecoveryEngine _engine;
+    private readonly bool _rememberKnownKeys;
     private readonly Dictionary<CaptureGroupId, CaptureGroup> _groups = [];
     private IReadOnlyList<byte[]> _keys = [];
     private int _collectionVersion;
@@ -43,13 +46,15 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     }
 
     public EmulatorCaptureViewModel(Func<ChameleonClient?> client, int slot, bool isMifare,
-        DictionaryLibrary dictionaries, IKeyRecoveryEngine? engine = null) : base(() => Strings.Cards_SaveKeys, "key")
+        DictionaryLibrary dictionaries, IKeyRecoveryEngine? engine = null,
+        bool rememberKnownKeys = true) : base(() => Strings.Cards_SaveKeys, "key")
     {
         _client = client;
         _slot = slot;
         IsMifare = isMifare;
         _dictionaries = dictionaries;
         _engine = engine ?? AppServices.KeyRecovery;
+        _rememberKnownKeys = rememberKnownKeys;
         var idle = this.WhenAnyValue(x => x.IsBusy, busy => !busy);
         RefreshCommand = ReactiveCommand.CreateFromTask(() => RefreshAsync(),
             this.WhenAnyValue(x => x.IsBusy, x => x.IsRefreshing, x => x.CollectionEnabled,
@@ -75,6 +80,8 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     public bool HasKeyRows => KeyRows.Count > 0;
     public string? KeysText => HasKeys ? string.Concat(_keys.Select(k => Convert.ToHexString(k) + "\n")) : null;
     public IReadOnlyList<EmulatorCaptureKey> KeyRows { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = [];
+    public IReadOnlyList<EmulatorCaptureRecoveredKey> RecoveredKeys { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = [];
+    public bool IsRecovering { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public string? Results => HasKeys ? string.Join('\n', KeyRows.Where(r => r.Key.Length > 0).Select(r => r.Text)) : null;
     public string? ResultNote { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public ICommand RefreshCommand { get; }
@@ -186,7 +193,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
             group.Rows = found.OrderBy(f => f.Key).Select(f => new EmulatorCaptureKey(
                 Prefix(id), f.Key.ToString("X12"))).ToArray();
             RebuildKeyRows();
-            if (!_dictionaries.IsReady) return;
+            if (!_rememberKnownKeys || !_dictionaries.IsReady) return;
             foreach (var item in found)
             {
                 if (!IsCurrent(id, group)) return;
@@ -216,12 +223,17 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
 
     private void RebuildKeyRows()
     {
-        var rows = _groups.OrderBy(g => g.Key.Uid, StringComparer.Ordinal)
-            .ThenBy(g => g.Key.Sector).ThenBy(g => g.Key.KeyType)
-            .SelectMany(g => g.Value.Rows).ToArray();
+        var ordered = _groups.OrderBy(g => g.Key.Uid, StringComparer.Ordinal)
+            .ThenBy(g => g.Key.Sector).ThenBy(g => g.Key.KeyType).ToArray();
+        var rows = ordered.SelectMany(g => g.Value.Rows).ToArray();
+        RecoveredKeys = ordered.SelectMany(g => g.Value.Rows
+            .Where(r => r.Key.Length == 12)
+            .Select(r => new EmulatorCaptureRecoveredKey(g.Key.Uid, g.Key.Sector, g.Key.KeyType, Convert.FromHexString(r.Key))))
+            .ToArray();
+        IsRecovering = ordered.Any(g => g.Value.IsRecovering);
         SetKeys(rows.Where(r => r.Key.Length == 12).Select(r => Convert.FromHexString(r.Key))
             .DistinctBy(Convert.ToHexString).ToArray(), rows);
-        ResultNote = rows.Length > 0 && !HasKeys && _groups.Values.All(g => !g.IsRecovering)
+        ResultNote = rows.Length > 0 && !HasKeys && !IsRecovering
             ? Strings.Tools_NoUniqueKey : null;
     }
 
@@ -262,6 +274,8 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     {
         _collectionVersion++;
         ResetGroups();
+        RecoveredKeys = [];
+        IsRecovering = false;
         SetCount(0);
         SetKeys([]);
         ClearMessages();

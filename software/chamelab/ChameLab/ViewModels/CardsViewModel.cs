@@ -170,16 +170,26 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         WriteT55xxSettings.WhenAnyValue(x => x.ReadyToStart, x => x.NewKeyError)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(WriteLfSettingsReady)));
         _isConnected = device.State == ConnectionState.Connected;
-        WriteRecovery = new MifareKeyRecoveryViewModel(() => _device.Client, _dictionaries,
-            () => _slotInfos, SourceWriteKeys, work => RunAwakeAsync(work), cancelWrite: CancelWrite,
-            targetCard: ResolveRecoveryTargetCard);
-        WriteRecovery.SetGeneration(SelectedGeneration);
-        WriteRecovery.WhenAnyValue(x => x.AllTargetKeysRecovered, x => x.AllPlannedSectorsWritten,
-            (keys, written) => (keys, written)).Subscribe(_ => RaiseWriteKeyAvailability());
-        this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy, (online, busy) => (online, busy))
-            .Subscribe(state =>
+        MifareWrite = new MifareWriteViewModel(
+            _device,
+            _dictionaries,
+            ActionCard,
+            work => RunAwakeAsync(work),
+            Notify,
+            ReportError,
+            slots: () => _slotInfos,
+            sourceKeys: SourceWriteKeys,
+            targetCard: ResolveRecoveryTargetCard,
+            isConnected: () => IsConnected,
+            isHostBusy: () => IsBusy,
+            unknownKeyWarning: () => _form?.UnknownKeyWarning,
+            cancelWrite: CancelWrite,
+            manageKeySources: false);
+        MifareWrite.PropertyChanged += (_, e) => OnMifareWritePropertyChanged(e.PropertyName);
+        this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy)
+            .Subscribe(_ =>
             {
-                WriteRecovery.SetAvailability(state.Item1, state.Item2);
+                MifareWrite.RaiseHostStateChanged();
                 this.RaisePropertyChanged(nameof(CanChangeWriteOptions));
             });
 
@@ -279,7 +289,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         ConfirmDeleteCommand = AsyncCommand(ConfirmDeleteAsync);
         LoadToSlotCommand = ReactiveCommand.CreateFromTask<SlotTargetViewModel>(LoadToSlotAsync, connected);
         RefreshSlotsCommand = ReactiveCommand.CreateFromTask(RefreshSlotsAsync, connected);
-        UseDefaultWriteAccessConditionsCommand = ReactiveCommand.Create(() => WriteAccessConditions = "FF0780");
         WriteNowCommand = ReactiveCommand.CreateFromTask(WriteAsync,
             this.WhenAnyValue(x => x.IsConnected, x => x.WritePasswordError,
                 x => x.WriteAccessConditionsError, x => x.WriteLfSettingsReady, x => x.IsBusy,
@@ -290,7 +299,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         WriteAnotherCommand = ReactiveCommand.CreateFromTask(WriteAnotherAsync,
             this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy, x => x.IsWriteSuccessful,
                 (online, busy, succeeded) => online && !busy && succeeded));
-        DetectCommand = ReactiveCommand.CreateFromTask(DetectAsync, connected);
         ResetFiltersCommand = ReactiveCommand.Create(ResetFilters, this.WhenAnyValue(x => x.HasFilters));
 
         _library.Changed += () => DispatchOrRun(Rebuild);
@@ -782,6 +790,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             this.RaiseAndSetIfChanged(ref _isConnected, value);
             RaiseDumpToolbar();
+            MifareWrite?.RaiseHostStateChanged();
         }
     }
 
@@ -2660,11 +2669,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public ICommand ConfirmDeleteCommand { get; }
     public ICommand LoadToSlotCommand { get; }
     public ICommand RefreshSlotsCommand { get; }
-    public ICommand UseDefaultWriteAccessConditionsCommand { get; }
+    public MifareWriteViewModel MifareWrite { get; }
+    public MifareKeyRecoveryViewModel WriteRecovery => MifareWrite.WriteRecovery;
+    public ICommand UseDefaultWriteAccessConditionsCommand => MifareWrite.UseDefaultWriteAccessConditionsCommand;
     public ICommand WriteNowCommand { get; }
     public ICommand WriteAnotherCommand { get; }
     public ICommand CancelWriteCommand { get; }
-    public ICommand DetectCommand { get; }
+    public ICommand DetectCommand => MifareWrite.DetectCommand;
 
     public ObservableCollection<SlotTargetViewModel> SlotTargets { get; } = new();
 
@@ -2826,6 +2837,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Stops a running write; blocks already written stay on the card.</summary>
     private void CancelWrite()
     {
+        MifareWrite.CancelWrite();
         if (_writeCts is not { } cts) return;
         try { cts.Cancel(); } catch (ObjectDisposedException) { /* already finished */ }
         WriteProgressText = Strings.Common_Stopping;
@@ -2848,63 +2860,30 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>The writer targets a MIFARE Classic card, so the Gen1/2/3 choice applies.</summary>
     public bool IsMifareWrite => ActionTag?.IsMifareClassic() == true;
 
-    public IReadOnlyList<MagicGeneration> MagicGenerations { get; } =
-        new[] { MagicGeneration.Gen1a, MagicGeneration.Gen2, MagicGeneration.Gen3 };
+    public IReadOnlyList<MagicGeneration> MagicGenerations => MifareWrite.MagicGenerations;
 
-    // The magic card kind chosen or detected last; a set of blanks is usually one kind.
-    private const string GenerationSetting = "cardsWriteGeneration";
-
-    private const string Gen2Block0Setting = "cardsWriteGen2Block0";
-    private const string UseAccessConditionsSetting = "cardsWriteUseAccessConditions";
-    private const string AccessConditionsSetting = "cardsWriteAccessConditions";
-
-    public bool IsGen2Write => IsMifareWrite && SelectedGeneration == MagicGeneration.Gen2;
+    public bool IsGen2Write => IsMifareWrite && MifareWrite.IsGen2Write;
 
     public bool WriteGen2Block0
     {
-        get;
-        set
-        {
-            if (field == value) return;
-            this.RaiseAndSetIfChanged(ref field, value);
-            AppSettings.Set(Gen2Block0Setting, value);
-            this.RaisePropertyChanged(nameof(WriteInstructions));
-            this.RaisePropertyChanged(nameof(WriteWarning));
-            RefreshWritePreview();
-        }
-    } = AppSettings.Get(Gen2Block0Setting) is JsonValue savedBlock0
-        && savedBlock0.TryGetValue<bool>(out var enabledBlock0) && enabledBlock0;
+        get => MifareWrite.WriteGen2Block0;
+        set => MifareWrite.WriteGen2Block0 = value;
+    }
 
     public bool UseWriteAccessConditions
     {
-        get;
-        set
-        {
-            if (field == value) return;
-            this.RaiseAndSetIfChanged(ref field, value);
-            AppSettings.Set(UseAccessConditionsSetting, value);
-            this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
-        }
-    } = AppSettings.Get(UseAccessConditionsSetting) is JsonValue savedUseAccessConditions
-        && savedUseAccessConditions.TryGetValue<bool>(out var useAccessConditions) && useAccessConditions;
+        get => MifareWrite.UseWriteAccessConditions;
+        set => MifareWrite.UseWriteAccessConditions = value;
+    }
 
     public string? WriteAccessConditions
     {
-        get;
-        set
-        {
-            if (field == value) return;
-            this.RaiseAndSetIfChanged(ref field, value);
-            AppSettings.Set(AccessConditionsSetting, value);
-            this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
-        }
-    } = AppSettings.GetString(AccessConditionsSetting) ?? "FF0780";
+        get => MifareWrite.WriteAccessConditions;
+        set => MifareWrite.WriteAccessConditions = value ?? string.Empty;
+    }
 
     public string? WriteAccessConditionsError =>
-        !IsMifareWrite || !UseWriteAccessConditions ? null
-        : !Hex.TryParse(WriteAccessConditions, out var accessConditions) ? Strings.Common_NotHex
-        : MifareClassic.AccessConditionsValid(accessConditions) ? null
-        : Strings.Cards_InvalidWriteAccessConditions;
+        IsMifareWrite ? MifareWrite.WriteAccessConditionsError : null;
 
     /// <summary>The writer targets an Ultralight / NTAG card: only its user pages are written.</summary>
     public bool IsUltralightWrite => ActionTag?.IsUltralight() == true;
@@ -3058,20 +3037,46 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Which magic generation the MIFARE write targets.</summary>
     public MagicGeneration SelectedGeneration
     {
-        get;
-        set
+        get => MifareWrite.SelectedGeneration;
+        set => MifareWrite.SelectedGeneration = value;
+    }
+
+    private void OnMifareWritePropertyChanged(string? propertyName)
+    {
+        switch (propertyName)
         {
-            if (field == value) return;
-            this.RaiseAndSetIfChanged(ref field, value);
-            this.RaisePropertyChanged(nameof(WriteInstructions));
-            this.RaisePropertyChanged(nameof(WriteWarning));
-            this.RaisePropertyChanged(nameof(ShowWriteSectors));
-            this.RaisePropertyChanged(nameof(IsGen2Write));
-            ResetWriteRecovery();
-            RaiseWriteKeyAvailability();
-            AppSettings.Set(GenerationSetting, value.ToString());
+            case nameof(MifareWriteViewModel.SelectedGeneration):
+                this.RaisePropertyChanged(nameof(SelectedGeneration));
+                this.RaisePropertyChanged(nameof(WriteInstructions));
+                this.RaisePropertyChanged(nameof(WriteWarning));
+                this.RaisePropertyChanged(nameof(ShowWriteSectors));
+                this.RaisePropertyChanged(nameof(IsGen2Write));
+                ResetWriteRecovery();
+                RaiseWriteKeyAvailability();
+                break;
+            case nameof(MifareWriteViewModel.WriteGen2Block0):
+                this.RaisePropertyChanged(nameof(WriteGen2Block0));
+                this.RaisePropertyChanged(nameof(WriteInstructions));
+                this.RaisePropertyChanged(nameof(WriteWarning));
+                RefreshWritePreview();
+                break;
+            case nameof(MifareWriteViewModel.UseWriteAccessConditions):
+                this.RaisePropertyChanged(nameof(UseWriteAccessConditions));
+                this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
+                break;
+            case nameof(MifareWriteViewModel.WriteAccessConditions):
+                this.RaisePropertyChanged(nameof(WriteAccessConditions));
+                this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
+                break;
+            case nameof(MifareWriteViewModel.WriteAccessConditionsError):
+                this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
+                break;
+            case nameof(MifareWriteViewModel.HasRequiredWriteKeys):
+            case nameof(MifareWriteViewModel.WriteKeyHint):
+                RaiseWriteKeyAvailability();
+                break;
         }
-    } = Enum.TryParse<MagicGeneration>(AppSettings.GetString(GenerationSetting), out var gen) ? gen : MagicGeneration.Gen2;
+    }
 
     public string WriteKind => ActionTag switch
     {
@@ -3085,17 +3090,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     public string WriteInstructions => ActionTag switch
     {
-        { } t when t.IsMifareClassic() => SelectedGeneration switch
-        {
-            MagicGeneration.Gen1a =>
-                Strings.Cards_WriteHintGen1a,
-            MagicGeneration.Gen3 =>
-                Strings.Cards_WriteHintGen3,
-            _ =>
-                WriteGen2Block0
-                    ? Strings.Cards_WriteHintGen2
-                    : Strings.Cards_WriteHintGen2KeepUid,
-        },
+        { } t when t.IsMifareClassic() => MifareWrite.WriteInstructions,
         { } t when t.IsUltralight() =>
             Strings.Cards_WriteHintUl,
         { } t when t.SenseType() == TagSenseType.Lf =>
@@ -3103,18 +3098,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         _ => string.Empty,
     };
 
-    public string? WriteWarning
-    {
-        get
-        {
-            var gen2 = !IsGen2Write ? null
-                : WriteGen2Block0
-                    ? Strings.Cards_WarnBlock0
-                    : Strings.Cards_WarnAccessBits;
-            var keys = IsMifareWrite ? _form?.UnknownKeyWarning : null;
-            return gen2 is null ? keys : keys is null ? gen2 : $"{gen2}\n{keys}";
-        }
-    }
+    public string? WriteWarning => IsMifareWrite
+        ? MifareWrite.WriteWarning
+        : null;
 
     private void RaiseCardInfo()
     {
@@ -3140,28 +3126,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(WriteInstructions));
         this.RaisePropertyChanged(nameof(WriteWarning));
     }
-
-    private Task DetectAsync() => RunAsync(async () =>
-    {
-        var client = _device.Client;
-        if (client is null) return;
-        var gen = await client.DetectMagicAsync();
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-        {
-            if (gen is null)
-            {
-                ReportError(Strings.Cards_NoCardOnReader);
-                return;
-            }
-            SelectedGeneration = gen.Value;
-            Notify(gen.Value switch
-            {
-                MagicGeneration.Gen1a => Strings.Cards_DetectedGen1a,
-                MagicGeneration.Gen3 => Strings.Cards_DetectedGen3,
-                _ => Strings.Cards_AssumingGen2,
-            });
-        });
-    });
 
     private async Task DuplicateAsync()
     {
@@ -3413,13 +3377,18 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             return;
         }
 
-        var unit = card.Tag.IsUltralight() ? "page" : "block";
         var version = _writeVersion;
-        var resume = _writeSession is not null;
-        if (!resume) _writeTargetHadDefaultKeys = _assumeDefaultWriteKeys || HasOnlyDefaultKeys(WriteRecovery.Target);
-        var session = card.Tag.IsMifareClassic()
-            ? _writeSession ??= new MifareWriteSession(BuildMifareWriteDump(card), SelectedGeneration, WriteGen2Block0, WriteRecovery.Target)
-            : null;
+        if (card.Tag.IsMifareClassic())
+        {
+            IsWriteSuccessful = await MifareWrite.ExecuteWriteAsync(
+                card, OnWriteBlocks, text => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (version == _writeVersion) WriteProgressText = text;
+                }));
+            return;
+        }
+
+        var unit = card.Tag.IsUltralight() ? "page" : "block";
         var succeeded = false;
         using var cts = new CancellationTokenSource();
         _writeCts = cts;
@@ -3432,7 +3401,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (clock.ElapsedMilliseconds - lastProgress < 150 && p.Done != p.Total) return;
             lastProgress = clock.ElapsedMilliseconds;
             WriteProgressText = $"{WriteUnit} {p.Done}/{p.Total}";
-            if (session is not null) WriteRecovery.ReportWriteCount(p);
         });
         var blockProgress = new PostedProgress<MifareBlockProgress>(p =>
         {
@@ -3442,21 +3410,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             if (version == _writeVersion) WriteRecovery.ApplyKey(p);
         });
-        var writeKeys = _assumeDefaultWriteKeys
-            ? [MifareClassic.DefaultKeys[0], .. WriteRecovery.BuildKeyDictionary()]
-            : WriteRecovery.BuildKeyDictionary();
+        var writeKeys = Array.Empty<byte[]>();
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (version != _writeVersion) return;
-            if (!resume) WriteBlockStates = Array.Empty<MifareBlockState>();
-            if (session is not null)
-                WriteRecovery.PrepareWrite(card.Tag, session.Source, IncludeWriteBlock0, resume);
+            WriteBlockStates = Array.Empty<MifareBlockState>();
             if (IsLfWrite)
             {
                 ClearWriteT55xxResult();
                 WriteT55xxProgress = 0;
             }
-            WriteProgressText = resume ? Strings.Common_CheckingTargetUid : Strings.Common_Starting;
+            WriteProgressText = Strings.Common_Starting;
             this.RaisePropertyChanged(nameof(CanChangeWriteOptions));
         });
         try
@@ -3550,12 +3514,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                     knownPassword: null, (uid, pwd) => _ = RememberCardPasswordAsync(uid, pwd, card.Tag),
                     knownPasswordAsync: _dictionaries.IsReady ? uid => _dictionaries.KnownKeys.PasswordForUidAsync(uid, cts.Token) : null);
             }
-            else if (session is not null)
-            {
-                failed = await client.WriteMifareDumpToCardAsync(session.Source, writeKeys,
-                    SelectedGeneration, progress, cts.Token, blockProgress, keyProgress,
-                    session.TargetKeys, WriteGen2Block0, session);
-            }
             else return;
 
             succeeded = failed.Count == 0;
@@ -3565,8 +3523,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            Notify(IsT55xxWrite ? Strings.Tools_T55xxCancelled : session is not null
-                ? Strings.Cards_WriteStoppedResume
+            Notify(IsT55xxWrite ? Strings.Tools_T55xxCancelled
                 : card.Tag.IsUltralight() ? Strings.Cards_WriteStoppedPages : Strings.Cards_WriteStoppedBlocks);
         }
         finally
@@ -3578,18 +3535,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 WriteBlockStates = WithBlocks(_writeBlockStates, 0, _writeBlockStates.Count,
                     MifareBlockState.Pending, onlyFrom: MifareBlockState.Reading);
                 WriteProgressText = null;
-                if (session is not null) WriteRecovery.FinishWrite(session);
                 IsWriteSuccessful = succeeded;
             });
         }
     });
-
-    /// <summary>
-    /// Reports on the UI thread in the order reported: unlike <see cref="Progress{T}"/>, whose ticks can
-    /// overtake an earlier <c>Dispatcher.UIThread.Post</c> (or each other when made off the UI thread).
-    /// </summary>
-    private sealed class PostedProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => Avalonia.Threading.Dispatcher.UIThread.Post(() => report(value));
-    }
 }

@@ -833,49 +833,9 @@
                 <TextBlock Text="{Binding WriteKind}" FontWeight="SemiBold" />
 
                 <!-- MIFARE Classic: pick the magic generation, or let the device detect it -->
-                <StackPanel Spacing="6" IsVisible="{Binding IsMifareWrite}">
-                  <TextBlock Text="{x:Static loc:Strings.Cards_MagicGenerationHeader}" Classes="overline" />
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <ComboBox Grid.Column="0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanChangeWriteOptions}"
-                              ItemsSource="{Binding MagicGenerations}"
-                              SelectedItem="{Binding SelectedGeneration}">
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                          <TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" />
-                        </DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <Button Grid.Column="1" Command="{Binding DetectCommand}" IsEnabled="{Binding CanChangeWriteOptions}"
-                            ToolTip.Tip="{x:Static loc:Strings.Cards_ProbeTheCardOnTheReader}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="{StaticResource Icon.scan}" />
-                        <TextBlock Text="{x:Static loc:Strings.Cards_Detect}" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Button>
-                  </Grid>
-                  <CheckBox Content="{x:Static loc:Strings.Cards_WriteBlock0UID}" IsChecked="{Binding WriteGen2Block0}"
-                            IsVisible="{Binding IsGen2Write}" IsEnabled="{Binding CanChangeWriteOptions}"
-                            ToolTip.Tip="{x:Static loc:Strings.Cards_WriteTheSourceDumpsManufacturerBlock}" />
-                  <CheckBox Content="{x:Static loc:Strings.Cards_SetAccessConditionsForAllSectors}" IsChecked="{Binding UseWriteAccessConditions}"
-                            IsEnabled="{Binding CanChangeWriteOptions}"
-                            ToolTip.Tip="{x:Static loc:Strings.Cards_AccessConditionsForAllSectorsTip}" />
-                  <StackPanel Spacing="6" Margin="28,0,0,0" IsVisible="{Binding UseWriteAccessConditions}">
-                    <StackPanel Spacing="6" Orientation="Horizontal">
-                        <c:HexBox Text="{Binding WriteAccessConditions}" ByteLengths="3" MinWidth="120" MaxWidth="200"
-                                    HorizontalAlignment="Left" IsEnabled="{Binding CanChangeWriteOptions}"
-                                    ToolTip.Tip="{x:Static loc:Strings.Cards_AccessConditionsForAllSectorsTip}" />
-                        <Button Classes="mono" Content="FF 07 80" Command="{Binding UseDefaultWriteAccessConditionsCommand}"
-                            IsVisible="{Binding WriteAccessConditionsError, Converter={x:Static ObjectConverters.IsNotNull}}"
-                            IsEnabled="{Binding CanChangeWriteOptions}" Padding="10,0" MinHeight="0" FontWeight="SemiBold"
-                            Background="Transparent" BorderThickness="0" VerticalAlignment="Center" Cursor="Hand"
-                            Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
-                    </StackPanel>
-                    <WrapPanel ItemSpacing="5" LineSpacing="3"
-                               IsVisible="{Binding WriteAccessConditionsError, Converter={x:Static ObjectConverters.IsNotNull}}">
-                      <TextBlock Classes="caption danger" TextWrapping="Wrap" Text="{Binding WriteAccessConditionsError}" />
-                    </WrapPanel>
-                  </StackPanel>
-                </StackPanel>
+                <Panel IsVisible="{Binding IsMifareWrite}">
+                  <c:MifareClassicWriteOptions DataContext="{Binding MifareWrite}" />
+                </Panel>
 
                 <!-- Ultralight / NTAG: optional password of the target card -->
                 <StackPanel Spacing="4" IsVisible="{Binding IsUltralightWrite}">

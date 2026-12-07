@@ -5062,4 +5062,130 @@ B - インポート</value>
   <data name="Slots_CurrentCardTip" xml:space="preserve">
     <value>デバイス上のこのスロットで現在のカード</value>
   </data>
+  <data name="Tools_IronLogic" xml:space="preserve">
+    <value>IronLogic キー登録</value>
+  </data>
+  <data name="Tools_IronLogicHint" xml:space="preserve">
+    <value>MFC 1K を IronLogic に登録</value>
+  </data>
+  <data name="IronLogic_StepSetup" xml:space="preserve">
+    <value>1/4 カードとスロット</value>
+  </data>
+  <data name="IronLogic_StepCollect" xml:space="preserve">
+    <value>2/4 Nonce 収集</value>
+  </data>
+  <data name="IronLogic_StepEmulate" xml:space="preserve">
+    <value>3/4 キー検証</value>
+  </data>
+  <data name="IronLogic_StepResult" xml:space="preserve">
+    <value>4/4 保存と書き込み</value>
+  </data>
+  <data name="IronLogic_CardHeader" xml:space="preserve">
+    <value>カード (MIFARE Classic 1K)</value>
+  </data>
+  <data name="IronLogic_NewRandomCard" xml:space="preserve">
+    <value>新規カード</value>
+  </data>
+  <data name="IronLogic_ExistingCard" xml:space="preserve">
+    <value>保存済み</value>
+  </data>
+  <data name="IronLogic_ChooseCard" xml:space="preserve">
+    <value>MFC 1K カードを選択</value>
+  </data>
+  <data name="IronLogic_ChooseCardTitle" xml:space="preserve">
+    <value>MIFARE Classic 1K カードを選択</value>
+  </data>
+  <data name="IronLogic_NoMfc1kCards" xml:space="preserve">
+    <value>保存された MIFARE Classic 1K カードがありません。</value>
+  </data>
+  <data name="IronLogic_RandomUidTip" xml:space="preserve">
+    <value>ランダム UID を生成</value>
+  </data>
+  <data name="IronLogic_Block1Note" xml:space="preserve">
+    <value>IronLogic リーダーの仕様に合わせ、ブロック 1 の先頭に UID のコピーを入れた空の MFC 1K イメージをスロットに書き込みます。</value>
+  </data>
+  <data name="IronLogic_SlotHeader" xml:space="preserve">
+    <value>対象スロット</value>
+  </data>
+  <data name="IronLogic_PrepareAndStart" xml:space="preserve">
+    <value>スロットに書き込んで開始</value>
+  </data>
+  <data name="IronLogic_UidLengthError" xml:space="preserve">
+    <value>4 バイトまたは 7 バイトの UID を入力してください。</value>
+  </data>
+  <data name="IronLogic_ChooseSourceCardFirst" xml:space="preserve">
+    <value>先に MIFARE Classic 1K カードを選択してください。</value>
+  </data>
+  <data name="IronLogic_TapToCollect" xml:space="preserve">
+    <value>Chameleon を IronLogic リーダーにかざして Nonce を収集し、候補キーを復元します。</value>
+  </data>
+  <data name="IronLogic_CollectSummary" xml:space="preserve">
+    <value>{0} 箇所のキーを検出 - {1} 通りの組み合わせ</value>
+  </data>
+  <data name="IronLogic_NextToEmulate" xml:space="preserve">
+    <value>次へ</value>
+  </data>
+  <data name="IronLogic_NoKeysCollected" xml:space="preserve">
+    <value>先に少なくとも 1 つのキーを収集してください。</value>
+  </data>
+  <data name="IronLogic_KeepTapping" xml:space="preserve">
+    <value>ドアが開くまでリーダーにかざし続けてください。1 回ごとに次のキー組み合わせへ進みます。</value>
+  </data>
+  <data name="IronLogic_CombinationProgress" xml:space="preserve">
+    <value>組み合わせ {0} / {1}</value>
+  </data>
+  <data name="IronLogic_AutoAdvance" xml:space="preserve">
+    <value>かざした後に自動で次へ進む</value>
+  </data>
+  <data name="IronLogic_AutoAdvanceUnavailable" xml:space="preserve">
+    <value>このファームウェアは RF 磁界イベントを通知しません。かざした後に「次の組み合わせ」を押してください。</value>
+  </data>
+  <data name="IronLogic_FieldActive" xml:space="preserve">
+    <value>磁界検出</value>
+  </data>
+  <data name="IronLogic_WaitingTap" xml:space="preserve">
+    <value>待機中</value>
+  </data>
+  <data name="IronLogic_PrevCombo" xml:space="preserve">
+    <value>前へ</value>
+  </data>
+  <data name="IronLogic_NextCombo" xml:space="preserve">
+    <value>次の組み合わせ</value>
+  </data>
+  <data name="IronLogic_OkOpened" xml:space="preserve">
+    <value>OK、開いた</value>
+  </data>
+  <data name="IronLogic_CycledCombinations" xml:space="preserve">
+    <value>すべての組み合わせを試しました - #1 からやり直します。</value>
+  </data>
+  <data name="IronLogic_ConfirmedKeysHeader" xml:space="preserve">
+    <value>確定したキー組み合わせ</value>
+  </data>
+  <data name="IronLogic_KnownKeysSaved" xml:space="preserve">
+    <value>Known Card Keys に保存しました</value>
+  </data>
+  <data name="IronLogic_CardNameHeader" xml:space="preserve">
+    <value>カード名</value>
+  </data>
+  <data name="IronLogic_FolderHeader" xml:space="preserve">
+    <value>フォルダ</value>
+  </data>
+  <data name="IronLogic_SaveNewCard" xml:space="preserve">
+    <value>カードを保存</value>
+  </data>
+  <data name="IronLogic_UpdateCard" xml:space="preserve">
+    <value>カードを更新</value>
+  </data>
+  <data name="IronLogic_CardSaved" xml:space="preserve">
+    <value>カード「{0}」を保存しました。</value>
+  </data>
+  <data name="IronLogic_WriteToBlankHeader" xml:space="preserve">
+    <value>ブランクカードへ書き込み</value>
+  </data>
+  <data name="IronLogic_StartOver" xml:space="preserve">
+    <value>最初からやり直す</value>
+  </data>
+  <data name="IronLogic_Back" xml:space="preserve">
+    <value>戻る</value>
+  </data>
 </root>

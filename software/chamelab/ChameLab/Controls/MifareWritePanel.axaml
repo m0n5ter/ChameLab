@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:b="using:ChameLab.Behaviors"
+             xmlns:c="using:ChameLab.Controls"
+             xmlns:loc="using:ChameLab.Localization"
+             xmlns:vm="using:ChameLab.ViewModels"
+             x:Class="ChameLab.Controls.MifareWritePanel"
+             x:DataType="vm:MifareWriteViewModel">
+  <StackPanel Spacing="12">
+    <c:MifareClassicWriteOptions />
+
+    <Border Classes="inset">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding WriteInstructions}" TextWrapping="Wrap" />
+        <TextBlock Classes="warning" Text="{Binding WriteWarning}" TextWrapping="Wrap"
+                   IsVisible="{Binding WriteWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+    </Border>
+    <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}"
+               Text="{x:Static loc:Strings.Cards_ConnectAChameleonToWriteCards}" />
+    <TextBlock Classes="caption" Text="{Binding ProgressText}"
+               b:BringIntoViewOnShow.IsEnabled="True"
+               IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <StackPanel IsVisible="{Binding ShowWriteSectors}">
+      <c:KeyRecoveryPanel DataContext="{Binding WriteRecovery}" />
+    </StackPanel>
+    <TextBlock Classes="caption" Text="{Binding WriteKeyHint}" TextWrapping="Wrap"
+               IsVisible="{Binding WriteKeyHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <DockPanel>
+      <c:ActionRow DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="8,0,0,0">
+        <Button Classes="danger" Command="{Binding CancelWriteCommand}" IsVisible="{Binding IsWriting}"
+                c:ActionRow.Priority="2" ToolTip.Tip="{x:Static loc:Strings.Cards_StopWriteTip}"
+                Content="{x:Static loc:Strings.Common_Cancel}" />
+        <Button Classes="brandblue" Command="{Binding WriteNowCommand}"
+                IsVisible="{Binding !IsWriteSuccessful}" c:ActionRow.Priority="1"
+                ToolTip.Tip="{x:Static loc:Strings.Cards_Write}"
+                IsEnabled="{Binding IsConnected}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource Icon.upload}" />
+            <TextBlock Text="{x:Static loc:Strings.Cards_Write}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="brandblue" Command="{Binding WriteAnotherCommand}"
+                IsVisible="{Binding IsWriteSuccessful}" c:ActionRow.Priority="1"
+                ToolTip.Tip="{x:Static loc:Strings.Cards_WriteTheSameCardToAnother}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource Icon.upload}" />
+            <TextBlock Text="{x:Static loc:Strings.Cards_WriteAnother}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </c:ActionRow>
+      <TextBlock Classes="caption" Text="{Binding WriteProgressText}"
+                 VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                 IsVisible="{Binding IsWriting}" />
+    </DockPanel>
+  </StackPanel>
+</UserControl>

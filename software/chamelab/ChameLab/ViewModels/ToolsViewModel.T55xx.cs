@@ -93,66 +93,76 @@ public sealed partial class ToolsViewModel
     private IReadOnlyList<byte[]> T55xxActionKeys() =>
         _t55xxFoundKeyBytes is { } k ? new[] { k } : Array.Empty<byte[]>();
 
-    private static string T55xxKeysText(IEnumerable<byte[]> keys) =>
+    internal static string FormatKeysText(IEnumerable<byte[]> keys) =>
         string.Concat(keys.Select(k => Convert.ToHexString(k) + "\n"));
 
     /// <summary>The recovered key, one hex key per line, for the clipboard; null when there is none.</summary>
-    public string? T55xxFoundKeyText() => _t55xxFoundKeyBytes is { } k ? Convert.ToHexString(k) + "\n" : null;
+    public string? T55xxFoundKeyText() => _t55xxFoundKeyBytes is { } k ? FormatKeysText([k]) : null;
 
     public void NotifyKeysCopied(int count) =>
         Notify(string.Format(Strings.Cards_KeysCopied, Loc.Plural(Strings.Plural_Keys, count)));
 
-    private static string T55xxDictionaryName(DictionarySummary dict) =>
+    private static string DictionaryDisplayName(DictionarySummary dict) =>
         string.IsNullOrWhiteSpace(dict.Name) ? Strings.Common_Untitled : dict.Name;
 
     private void RebuildT55xxKeysTargets() => RunAsyncOrSyncInTests(RebuildT55xxKeysTargetsAsync);
 
-    private async Task RebuildT55xxKeysTargetsAsync()
+    private Task RebuildT55xxKeysTargetsAsync() => RebuildKeysTargetsCoreAsync(
+        T55xxKeysTargets, nameof(HasT55xxKeysTargets),
+        summary => AddKeysToDictionaryAsync(summary, T55xxActionKeys()));
+
+    private async Task RebuildKeysTargetsCoreAsync(
+        ObservableCollection<KeysTargetViewModel> targets,
+        string hasTargetsProperty,
+        Func<DictionarySummary, Task> onPick)
     {
-        T55xxKeysTargets.Clear();
+        targets.Clear();
         if (_dictionaries.IsReady)
         {
             var summaries = await _dictionaries.GetAllSummariesAsync();
             foreach (var d in summaries)
             {
                 var summary = d;
-                T55xxKeysTargets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(summary),
-                    ReactiveCommand.CreateFromTask(() => AddT55xxKeyToAsync(summary))));
+                targets.Add(new KeysTargetViewModel(new DictionaryItemViewModel(summary),
+                    ReactiveCommand.CreateFromTask(() => onPick(summary))));
             }
         }
-        this.RaisePropertyChanged(nameof(HasT55xxKeysTargets));
+        this.RaisePropertyChanged(hasTargetsProperty);
     }
 
-    private async Task AddT55xxKeyToAsync(DictionarySummary summary)
+    private async Task AddKeysToDictionaryAsync(DictionarySummary summary, IReadOnlyList<byte[]> keys)
     {
-        var keys = T55xxActionKeys();
         if (keys.Count == 0 || !_dictionaries.IsReady) return;
         int added;
         try { added = await _dictionaries.AppendKeysAsync(summary.Id, keys); }
         catch (Exception ex) { ReportError(ex.Message); return; }
         if (added == 0)
-            Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, T55xxDictionaryName(summary)));
+            Notify(string.Format(Strings.Cards_KeysAlreadyInDictionary, DictionaryDisplayName(summary)));
         else
-            Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added), T55xxDictionaryName(summary)));
+            Notify(string.Format(Strings.Cards_KeysAddedTo, Loc.Plural(Strings.Plural_Keys, added), DictionaryDisplayName(summary)));
     }
 
-    private async Task SaveT55xxKeyToNewDictionaryAsync()
+    private Task SaveT55xxKeyToNewDictionaryAsync() =>
+        SaveKeysToNewDictionaryCoreAsync(T55xxActionKeys(), Strings.Tools_T55xxPassword);
+
+    private async Task SaveKeysToNewDictionaryCoreAsync(IReadOnlyList<byte[]> keys, string baseName)
     {
-        var keys = T55xxActionKeys();
         if (keys.Count == 0 || !_dictionaries.IsReady) return;
-        var name = await _dictionaries.FreeNameAsync(Strings.Tools_T55xxPassword);
+        var name = await _dictionaries.FreeNameAsync(baseName);
         var dict = new KeyDictionary { Name = name, Keys = keys.Select(k => k.ToArray()).ToList() };
         try { await _dictionaries.AddAsync(dict); }
         catch (Exception ex) { ReportError(ex.Message); return; }
         Notify(string.Format(Strings.Cards_KeysSavedToNewDictionary, Loc.Plural(Strings.Plural_Keys, keys.Count), name));
     }
 
-    private Task SaveT55xxKeyToFileAsync() => RunAsync(async () =>
+    private Task SaveT55xxKeyToFileAsync() =>
+        SaveKeysToFileCoreAsync(T55xxActionKeys(), "t55xx-key.dic");
+
+    private Task SaveKeysToFileCoreAsync(IReadOnlyList<byte[]> keys, string defaultFileName) => RunAsync(async () =>
     {
-        var keys = T55xxActionKeys();
         if (keys.Count == 0) return;
-        var data = System.Text.Encoding.UTF8.GetBytes(T55xxKeysText(keys));
-        var name = await StorageService.SaveAsync(Strings.Cards_ExportKeysTitle, "t55xx-key.dic", data, "dic");
+        var data = System.Text.Encoding.UTF8.GetBytes(FormatKeysText(keys));
+        var name = await StorageService.SaveAsync(Strings.Cards_ExportKeysTitle, defaultFileName, data, "dic");
         if (name is not null) Notify(string.Format(Strings.Common_SavedFile, name));
     });
 
@@ -252,6 +262,8 @@ public sealed partial class ToolsViewModel
     {
         CancelGen4Confirm();
         _t55xxCts?.Cancel();
+        StopIronLogicBackgroundWork();
+        IronLogicWriter?.CancelWrite();
         await _t55xxRun;
     }
 }

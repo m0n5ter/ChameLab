@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using ChameLab.Models;
 using ChameLab.ViewModels;
@@ -50,6 +51,11 @@ public partial class ToolsView : UserControl
         {
             if (e.Property == IsVisibleProperty && ComparePickerDialog.IsVisible)
                 ComparePicker.FocusFilter();
+        };
+        IronLogicPickerDialog.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && IronLogicPickerDialog.IsVisible)
+                IronLogicPicker.FocusFilter();
         };
         // The typed lines' color comes from the theme.
         ActualThemeVariantChanged += (_, _) => { if (_vm is not null) ShowConsoleOutput(_vm.ConsoleText); };
@@ -245,8 +251,19 @@ public partial class ToolsView : UserControl
 
     private async void OnCopyT55xxKey(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not ToolsViewModel vm || vm.T55xxFoundKeyText() is not { } text
-            || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        if (DataContext is not ToolsViewModel vm) return;
+        await CopyKeysToClipboardAsync(vm.T55xxFoundKeyText(), vm);
+    }
+
+    private async void OnCopyIronLogicKeys(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not ToolsViewModel vm) return;
+        await CopyKeysToClipboardAsync(vm.IronLogicConfirmedKeysText(), vm);
+    }
+
+    private async System.Threading.Tasks.Task CopyKeysToClipboardAsync(string? text, ToolsViewModel vm)
+    {
+        if (text is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         try { await clipboard.SetTextAsync(text); }
         catch { return; /* clipboard unavailable (browser without permission) */ }
         vm.NotifyKeysCopied(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
@@ -266,5 +283,11 @@ public partial class ToolsView : UserControl
             ToolTip.SetIsOpen(CopyFramesButton, false);
             ToolTip.SetTip(CopyFramesButton, Strings.Tools_CopyTheSelectedFramesOrAll);
         }, TimeSpan.FromSeconds(1.2));
+    }
+
+    private void OnIronLogicFolderTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control c && c.FindLogicalAncestorOfType<Button>() is { Flyout: { } flyout })
+            flyout.Hide();
     }
 }

@@ -55,4 +55,9 @@ public abstract class ViewModelBase : ReactiveObject
         else
             action();
     }
+
+    internal sealed class PostedProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => DispatchOrRun(() => report(value));
+    }
 }
