@@ -11,6 +11,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: add **Newest first** and **Oldest first** sort modes to both Cards and Dictionaries (persisting per-item creation timestamps across edits, manual reordering, and sync, and backfilling existing libraries on schema upgrade to v3).
  - ChameLab: rename the IronLogic key enrollment tool to "Классик под прописку".
  - Firmware & ChameLab: add PCF7931 (Philips PIT) 125 kHz read and bytewise write support on Chameleon Ultra (commands `3038-3039`, CLI `lf pcf7931 read/write`, and a PCF7931 tool in Tools with block summary, 8x16 hex editor, password/write-protection checks, and read-after-write verification).
+ - Firmware: restore stock ISO14443-A and MIFARE Classic emulation with upstream ChameleonUltra PR #576 (stay silent on SELECT after a 7-bit HALT probe), rolling back the streaming Crypto1 and MF3.2 timing/state changes that broke compatibility with other readers.
+ - Firmware: recover immediately in-field and on `FIELD_LOST` when the nRF52840 NFCT peripheral completes or aborts a TX without `TX_FRAMESTART`, re-arm RX after standalone `RXERROR` frames, and raise the default `FRAMEDELAYMAX` ceiling to 604 us so 18-byte encrypted MIFARE Classic reads do not time out locally.
 
 ## [v1.14.75][2026-12-08] · firmware v2.4.45-cl
 ### Summary
