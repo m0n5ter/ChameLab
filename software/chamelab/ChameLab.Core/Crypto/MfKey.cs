@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -347,17 +348,20 @@ public static class MfKey
 
         var ownsWorkspace = options.Workspace == null;
         var workspace = options.Workspace ?? new Crypto1RecoveryWorkspace();
+        var scratch = ArrayPool<uint>.Shared.Rent(Crypto1RecoveryWorkspace.Recovery32BufferLength);
         workspace.Enter();
         try
         {
             using var pipeline = new CandidateValidationPipeline(validator, options);
-            Crapto1.Recover32Core(ks2, 0, workspace, pipeline.Emit);
+            Crapto1.Recover32Core(ks2, 0, workspace, pipeline.Emit, scratch, ct: options.CancellationToken);
             pipeline.Finish();
             return pipeline.MatchCount == 1 ? pipeline.Key : ulong.MaxValue;
         }
         finally
         {
             workspace.Exit();
+            Array.Clear(scratch);
+            ArrayPool<uint>.Shared.Return(scratch);
             if (ownsWorkspace)
                 workspace.Dispose();
         }

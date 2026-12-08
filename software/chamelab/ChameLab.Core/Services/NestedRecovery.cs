@@ -225,7 +225,9 @@ internal static class NestedCore
 /// </summary>
 internal static class NestedKeyTransform
 {
-    private static readonly ulong[][] Tables = CreateTables();
+    private static readonly (ulong[][] Tables, ulong[][] ZeroStateTables) AllTables = CreateTables();
+    private static ulong[][] Tables => AllTables.Tables;
+    private static ulong[][] ZeroStateTables => AllTables.ZeroStateTables;
 
     internal static ulong GetInputContribution(uint input) =>
         Tables[6][(byte)input] ^ Tables[7][(byte)(input >> 8)] ^
@@ -237,10 +239,22 @@ internal static class NestedKeyTransform
         Tables[2][(byte)(state.Odd >> 16)] ^ Tables[3][(byte)state.Even] ^
         Tables[4][(byte)(state.Even >> 8)] ^ Tables[5][(byte)(state.Even >> 16)];
 
-    private static ulong[][] CreateTables()
+    /// <summary>Rolls back 32 plaintext zero bits in 6 table lookups, returning the LFSR halves.</summary>
+    internal static Crypto1State RollbackZeroWord(Crypto1State state)
+    {
+        var packed =
+            ZeroStateTables[0][(byte)state.Odd] ^ ZeroStateTables[1][(byte)(state.Odd >> 8)] ^
+            ZeroStateTables[2][(byte)(state.Odd >> 16)] ^ ZeroStateTables[3][(byte)state.Even] ^
+            ZeroStateTables[4][(byte)(state.Even >> 8)] ^ ZeroStateTables[5][(byte)(state.Even >> 16)];
+        return new Crypto1State((uint)packed & 0xffffffu, (uint)(packed >> 24) & 0xffffffu);
+    }
+
+    private static (ulong[][] Tables, ulong[][] ZeroStateTables) CreateTables()
     {
         var tables = new ulong[10][];
+        var zeroStateTables = new ulong[6][];
         Span<ulong> basis = stackalloc ulong[8];
+        Span<ulong> stateBasis = stackalloc ulong[8];
         for (var component = 0; component < tables.Length; component++)
         {
             for (var bit = 0; bit < 8; bit++)
@@ -252,12 +266,20 @@ internal static class NestedKeyTransform
                 else input = 1u << ((component - 6) * 8 + bit);
                 state.LfsrRollbackWord(input);
                 basis[bit] = state.Lfsr;
+                if (component < 6) stateBasis[bit] = state.Odd | ((ulong)state.Even << 24);
             }
             var table = tables[component] = new ulong[256];
             for (var value = 1; value < table.Length; value++)
                 table[value] = table[value & (value - 1)] ^
                     basis[System.Numerics.BitOperations.TrailingZeroCount((uint)value)];
+            if (component < 6)
+            {
+                var stateTable = zeroStateTables[component] = new ulong[256];
+                for (var value = 1; value < stateTable.Length; value++)
+                    stateTable[value] = stateTable[value & (value - 1)] ^
+                        stateBasis[System.Numerics.BitOperations.TrailingZeroCount((uint)value)];
+            }
         }
-        return tables;
+        return (tables, zeroStateTables);
     }
 }

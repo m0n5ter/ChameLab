@@ -146,6 +146,7 @@ public sealed partial class ToolsViewModel
             _ironLogicResultFolder = string.Empty;
             IronLogicCombinations = Array.Empty<IronLogicCombination>();
             IronLogicCombinationIndex = 0;
+            IronLogicCapture?.CancelRecovery();
             IronLogicCapture = null;
             if (IronLogicNewCard) RollIronLogicUid();
             IronLogicStep = IronLogicStep.Setup;
@@ -635,6 +636,7 @@ public sealed partial class ToolsViewModel
             }
             catch { /* Best effort when returning to setup. */ }
         }
+        IronLogicCapture?.CancelRecovery();
         IronLogicCapture = null;
         IronLogicStep = IronLogicStep.Setup;
         if (IsConnected) _ = RefreshIronLogicSlotsAsync();
@@ -663,7 +665,7 @@ public sealed partial class ToolsViewModel
             .Select(k => new IronLogicKeyEntry(k.Sector, k.KeyType, k.Key));
         var axes = IronLogicEnrollment.BuildAxes(entries);
 
-        CanProceedToIronLogicEmulate = capture.HasKeys && !capture.IsRecovering && axes.Count > 0;
+        CanProceedToIronLogicEmulate = capture.HasKeys && axes.Count > 0;
     }
 
     private Task ProceedToIronLogicEmulateAsync() => RunAwakeAsync(async () =>
@@ -672,6 +674,7 @@ public sealed partial class ToolsViewModel
         if (IronLogicCapture is not { } capture) return;
 
         StopIronLogicPolling();
+        capture.CancelRecovery();
 
         var entries = capture.RecoveredKeys
             .Select(k => new IronLogicKeyEntry(k.Sector, k.KeyType, k.Key));
@@ -995,6 +998,7 @@ public sealed partial class ToolsViewModel
     private void ResetIronLogicOnDisconnect()
     {
         StopIronLogicBackgroundWork();
+        IronLogicCapture?.CancelRecovery();
         IronLogicWriter?.CancelWrite();
         RebuildDefaultIronLogicSlots();
     }
@@ -1003,6 +1007,7 @@ public sealed partial class ToolsViewModel
     {
         var wasCollecting = IsIronLogicCollect;
         StopIronLogicBackgroundWork();
+        IronLogicCapture?.CancelRecovery();
         IronLogicWriter?.CancelWrite();
         if (wasCollecting && _device.Client is { } client)
         {

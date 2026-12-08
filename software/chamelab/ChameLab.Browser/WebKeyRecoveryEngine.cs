@@ -33,6 +33,7 @@ internal static partial class WebKeyRecoveryInterop
 public sealed class WebKeyRecoveryEngine : IKeyRecoveryEngine
 {
     private static readonly SemaphoreSlim RunLock = new(1, 1);
+    public bool SupportsBatchMfkey32 => true;
 
     public async Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
     {

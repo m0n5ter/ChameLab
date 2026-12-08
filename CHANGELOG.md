@@ -8,6 +8,8 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: fix BLE command timeouts (such as `GetAppVersion` timing out after leaving continuous HF/LF scan for the Chameleon tab) by serializing BLE writes and requests and keeping canceled requests gated until the firmware finishes the in-flight command.
+ - ChameLab: speed up multi-nonce mfkey32 recovery from quadratic pair brute-force to linear Bloom-filtered matching with incremental per-capture caching, and allow advancing in the Classic enrollment wizard as soon as at least one key is recovered while cancelling leftover background recovery on step exit.
  - ChameLab: add **Newest first** and **Oldest first** sort modes to both Cards and Dictionaries (persisting per-item creation timestamps across edits, manual reordering, and sync, and backfilling existing libraries on schema upgrade to v3).
  - ChameLab: rename the IronLogic key enrollment tool to "Классик под прописку".
  - Firmware & ChameLab: add PCF7931 (Philips PIT) 125 kHz read and bytewise write support on Chameleon Ultra (commands `3038-3039`, CLI `lf pcf7931 read/write`, and a PCF7931 tool in Tools with block summary, 8x16 hex editor, password/write-protection checks, and read-after-write verification).

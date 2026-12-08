@@ -40,8 +40,9 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
     private sealed class CaptureGroup
     {
         public required string Fingerprint { get; set; }
-        public required CancellationTokenSource Cancellation { get; init; }
+        public required CancellationTokenSource Cancellation { get; set; }
         public HashSet<string> Attempted { get; } = [];
+        public Mfkey32IncrementalState IncrementalState { get; } = new();
         public Dictionary<ulong, DetectionLog> Found { get; } = [];
         public IReadOnlyList<DetectionLog>? PendingLogs { get; set; }
         public IReadOnlyList<EmulatorCaptureKey> Rows { get; set; } = [];
@@ -178,6 +179,11 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
                     continue;
                 }
                 next.PendingLogs = null;
+                if (next.Cancellation.IsCancellationRequested)
+                {
+                    next.Cancellation.Dispose();
+                    next.Cancellation = new CancellationTokenSource();
+                }
                 next.IsRecovering = true;
             }
             else
@@ -207,7 +213,7 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
             while (IsCurrent(id, group))
             {
                 var found = await Mfkey32Recovery.RecoverAllAsync(logs, _engine, group.Cancellation.Token,
-                    group.Attempted, item => PublishRecoveredKey(id, group, item));
+                    group.Attempted, item => PublishRecoveredKey(id, group, item), group.IncrementalState);
                 if (!IsCurrent(id, group)) return;
                 if (_rememberKnownKeys && _dictionaries.IsReady)
                 {
@@ -287,6 +293,23 @@ public sealed class EmulatorCaptureViewModel : PageViewModelBase
         foreach (var group in _groups.Values) group.Cancellation.Cancel();
         _groups.Clear();
         _lastNonces = null;
+    }
+
+    /// <summary>Stops any background key recovery without discarding already captured counts or keys.</summary>
+    public void CancelRecovery()
+    {
+        var changed = false;
+        foreach (var (id, group) in _groups)
+        {
+            if (!group.IsRunning && !group.IsRecovering) continue;
+            group.Cancellation.Cancel();
+            group.PendingLogs = null;
+            group.IsRunning = false;
+            group.IsRecovering = false;
+            UpdateGroupRows(id, group);
+            changed = true;
+        }
+        if (changed) RebuildKeyRows();
     }
 
     private Task ClearCollectionAsync() => RunAwakeAsync(async () =>

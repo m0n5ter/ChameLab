@@ -8,7 +8,7 @@ using ChameLab.Protocol;
 
 namespace ChameLab.Services;
 
-public enum KeyRecoveryOperation { Nested, StaticNested, StaticEncryptedNested, FilterStaticEncrypted, Darkside, Mfkey32, MatchStaticEncrypted, OrderStaticEncrypted }
+public enum KeyRecoveryOperation { Nested, StaticNested, StaticEncryptedNested, FilterStaticEncrypted, Darkside, Mfkey32, Mfkey32Group, MatchStaticEncrypted, OrderStaticEncrypted }
 
 /// <summary>Serializable CPU work; device access and UI state stay in the calling runtime.</summary>
 public sealed record KeyRecoveryRequest(KeyRecoveryOperation Operation)
@@ -26,12 +26,15 @@ public sealed record KeyRecoveryRequest(KeyRecoveryOperation Operation)
 
 public interface IKeyRecoveryEngine
 {
+    bool SupportsBatchMfkey32 => false;
     Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct);
 }
 
 /// <summary>Native platforms use the thread pool; browsers register a Web Worker engine.</summary>
 public sealed class ManagedKeyRecoveryEngine : IKeyRecoveryEngine
 {
+    public bool SupportsBatchMfkey32 => true;
+
     public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct) =>
         Task.Run(() => Execute(request, ct), ct);
 
@@ -54,6 +57,7 @@ public sealed class ManagedKeyRecoveryEngine : IKeyRecoveryEngine
             KeyRecoveryOperation.Darkside => DarksideRecovery.Recover(request.Uid, request.Items, ct),
             KeyRecoveryOperation.Mfkey32 => Mfkey32Recovery.Recover(request.Logs[0], request.Logs[1], ct) is { } key
                 ? new[] { key } : Array.Empty<ulong>(),
+            KeyRecoveryOperation.Mfkey32Group => Mfkey32Recovery.RecoverGroupKeys(request.Logs, ct),
             _ => throw new ArgumentOutOfRangeException(nameof(request)),
         };
     }

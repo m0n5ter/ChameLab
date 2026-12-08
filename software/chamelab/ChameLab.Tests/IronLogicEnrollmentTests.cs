@@ -452,6 +452,76 @@ public class IronLogicEnrollmentTests
         await device.DisconnectAsync();
     }
 
+    [Fact]
+    public async Task ToolsViewModel_IronLogicWizard_AllowsProceedingWhileRemainingNoncesRecoverAndCancelsBackgroundWork()
+    {
+        var store = new MemoryKeyValueStore();
+        var cards = new CardLibrary(store);
+        var dictionaries = new DictionaryLibrary(store);
+        var transport = new CapturingTransport
+        {
+            Response = req => req.Command switch
+            {
+                Command.GetAppVersion => (Status.Success, [2, 4]),
+                Command.GetDeviceModel => (Status.Success, [0]),
+                Command.GetDeviceCapabilities => (Status.Success, Array.Empty<byte>()),
+                Command.GetActiveSlot => (Status.Success, [0]),
+                Command.GetSlotInfo => (Status.Success, new byte[16]),
+                Command.GetEnabledSlots => (Status.Success, new byte[16]),
+                Command.GetAllSlotNicks => (Status.Success, Array.Empty<byte>()),
+                Command.Mf1GetDetectionCount => (Status.Success, [0, 0, 0, 4]),
+                Command.Mf1GetDetectionLog => (Status.Success, BuildEightNonceLogs()[..72]),
+                _ => (Status.Success, Array.Empty<byte>()),
+            },
+        };
+
+        var device = new DeviceService([new FixedScanner(transport)]);
+        await device.ConnectAsync(new TransportCandidate(TransportKind.Tcp, "test-3", "Test Ultra", "127.0.0.1"));
+
+        var tools = new ToolsViewModel(device, dictionaries, cards);
+        tools.OpenIronLogicCommand.Execute(null);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareIronLogicSlotCommand).Execute();
+
+        var secondCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var engine = new FirstThenHangEngine(secondCancelled);
+        var capture = new EmulatorCaptureViewModel(() => device.Client, 1, isMifare: true, dictionaries,
+            engine, rememberKnownKeys: false)
+        {
+            CollectionEnabled = true,
+        };
+        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.IronLogicCapture))!
+            .SetValue(tools, capture);
+
+        await capture.RefreshAsync();
+        await WaitUntilAsync(() => capture.HasKeys && capture.IsRecovering);
+        Assert.True(tools.CanProceedToIronLogicEmulate);
+
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToIronLogicEmulateCommand).Execute();
+        Assert.True(tools.IsIronLogicEmulate);
+        Assert.False(capture.IsRecovering);
+        await secondCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await device.DisconnectAsync();
+    }
+
+    private sealed class FirstThenHangEngine(TaskCompletionSource secondCancelled) : IKeyRecoveryEngine
+    {
+        private int _calls;
+
+        public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+                return Task.FromResult<IReadOnlyList<ulong>>([0x112233445566UL]);
+            var tcs = new TaskCompletionSource<IReadOnlyList<ulong>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ct.Register(() =>
+            {
+                secondCancelled.TrySetResult();
+                tcs.TrySetCanceled(ct);
+            });
+            return tcs.Task;
+        }
+    }
+
     private static byte[] BuildEightNonceLogs()
     {
         var uid = Convert.FromHexString("DEADBEEF");
