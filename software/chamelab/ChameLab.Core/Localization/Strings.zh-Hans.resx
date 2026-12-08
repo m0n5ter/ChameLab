@@ -3810,13 +3810,27 @@
   <data name="Firmware_BootloaderNotPicked" xml:space="preserve">
     <value>未能及时选择引导程序。如果 LED 4 和 5 在闪烁，设备正在引导程序中等待：点击“重试”并选择它。</value>
   </data>
-  <data name="AutoRecovery_Label" xml:space="preserve"><value>自动</value></data>
-  <data name="AutoRecovery_Tip" xml:space="preserve"><value>先在其余扇区检查每个已恢复的密钥，再自动选择未知密钥的恢复方法。使用选定的密钥字典。</value></data>
-  <data name="AutoRecovery_Choosing" xml:space="preserve"><value>自动：正在选择下一步…</value></data>
-  <data name="AutoRecovery_Reusing" xml:space="preserve"><value>自动：正在其余扇区检查已恢复的密钥…</value></data>
-  <data name="AutoRecovery_NextMethod" xml:space="preserve"><value>下一种方法：{0}</value></data>
-  <data name="AutoRecovery_Incomplete" xml:space="preserve"><value>自动恢复已结束，仍有 {0} 个未知密钥。已恢复的密钥已保存。</value></data>
-  <data name="AutoRecovery_TryReader" xml:space="preserve"><value>请尝试其他字典，或使用原始读卡器运行 mfkey32，然后再次运行自动恢复。</value></data>
+  <data name="AutoRecovery_Label" xml:space="preserve">
+    <value>自动</value>
+  </data>
+  <data name="AutoRecovery_Tip" xml:space="preserve">
+    <value>先在其余扇区检查每个已恢复的密钥，再自动选择未知密钥的恢复方法。使用选定的密钥字典。</value>
+  </data>
+  <data name="AutoRecovery_Choosing" xml:space="preserve">
+    <value>自动：正在选择下一步…</value>
+  </data>
+  <data name="AutoRecovery_Reusing" xml:space="preserve">
+    <value>自动：正在其余扇区检查已恢复的密钥…</value>
+  </data>
+  <data name="AutoRecovery_NextMethod" xml:space="preserve">
+    <value>下一种方法：{0}</value>
+  </data>
+  <data name="AutoRecovery_Incomplete" xml:space="preserve">
+    <value>自动恢复已结束，仍有 {0} 个未知密钥。已恢复的密钥已保存。</value>
+  </data>
+  <data name="AutoRecovery_TryReader" xml:space="preserve">
+    <value>请尝试其他字典，或使用原始读卡器运行 mfkey32，然后再次运行自动恢复。</value>
+  </data>
   <data name="Recovery_SkipSector" xml:space="preserve">
     <value>跳过扇区</value>
   </data>
@@ -5247,5 +5261,152 @@ B - 导入</value>
   </data>
   <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
     <value>将访问控制位重置为默认值 (FF 07 80)</value>
+  </data>
+  <data name="Tools_Pcf7931AllowBlock0" xml:space="preserve">
+    <value>允许写入控制块 0</value>
+  </data>
+  <data name="Tools_Pcf7931Block0Warning" xml:space="preserve">
+    <value>块 0 包含 56 位密码、PAC 位和不可逆的块写保护 (BWP) 位。错误的位可能永久锁定块或禁止写入。是否继续？</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescBwp" xml:space="preserve">
+    <value>BWP（块写保护）</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescControl" xml:space="preserve">
+    <value>控制字节</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPac" xml:space="preserve">
+    <value>PAC（密码访问控制）</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPassword" xml:space="preserve">
+    <value>密码字节 {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRfb" xml:space="preserve">
+    <value>RFB / RB1</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRlb" xml:space="preserve">
+    <value>RLB</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescSync" xml:space="preserve">
+    <value>块 1 同步字节 {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescUser" xml:space="preserve">
+    <value>用户数据</value>
+  </data>
+  <data name="Tools_Pcf7931Cancelled" xml:space="preserve">
+    <value>已取消写入。</value>
+  </data>
+  <data name="Tools_Pcf7931ConfirmWrite" xml:space="preserve">
+    <value>写入块 0</value>
+  </data>
+  <data name="Tools_Pcf7931DataBlock" xml:space="preserve">
+    <value>块数据（16 字节）</value>
+  </data>
+  <data name="Tools_Pcf7931DataByte" xml:space="preserve">
+    <value>字节值（1 字节）</value>
+  </data>
+  <data name="Tools_Pcf7931ExportBin" xml:space="preserve">
+    <value>导出 .bin</value>
+  </data>
+  <data name="Tools_Pcf7931Hint" xml:space="preserve">
+    <value>125 kHz Philips PIT 读写</value>
+  </data>
+  <data name="Tools_Pcf7931Intro" xml:space="preserve">
+    <value>读取 PCF7931 (Philips PIT) 应答器的循环发送内容，并按字节或按块编程。每个写入的字节都会通过标签的写后回读应答进行校验。</value>
+  </data>
+  <data name="Tools_Pcf7931Memory" xml:space="preserve">
+    <value>内存 (8 x 16 字节)</value>
+  </data>
+  <data name="Tools_Pcf7931NumberedFromBlock1" xml:space="preserve">
+    <value>依据块 1 (RFB/RLB/RB1) 编号</value>
+  </data>
+  <data name="Tools_Pcf7931NumberingAssumed" xml:space="preserve">
+    <value>假定 RFB=0（未发送块 1）</value>
+  </data>
+  <data name="Tools_Pcf7931Password" xml:space="preserve">
+    <value>密码（可选，7 字节）</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordHelp" xml:space="preserve">
+    <value>当 PAC=1 时必填。14 个十六进制字符，每字节低位优先。</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordMissing" xml:space="preserve">
+    <value>此标签需要 7 字节密码 (PAC=1)。</value>
+  </data>
+  <data name="Tools_Pcf7931Progress" xml:space="preserve">
+    <value>正在写入第 {0}/{1} 字节...</value>
+  </data>
+  <data name="Tools_Pcf7931PwdHidden" xml:space="preserve">
+    <value>已隐藏（读取为零）</value>
+  </data>
+  <data name="Tools_Pcf7931PwdNotRequired" xml:space="preserve">
+    <value>无需密码</value>
+  </data>
+  <data name="Tools_Pcf7931PwdRequired" xml:space="preserve">
+    <value>需要密码</value>
+  </data>
+  <data name="Tools_Pcf7931Read" xml:space="preserve">
+    <value>读取标签</value>
+  </data>
+  <data name="Tools_Pcf7931ReadSuccess" xml:space="preserve">
+    <value>PCF7931 读取完成。</value>
+  </data>
+  <data name="Tools_Pcf7931SaveTitle" xml:space="preserve">
+    <value>保存 PCF7931 转储</value>
+  </data>
+  <data name="Tools_Pcf7931SkipUnchanged" xml:space="preserve">
+    <value>跳过未更改的字节（EEPROM 额定仅 100 次擦写）</value>
+  </data>
+  <data name="Tools_Pcf7931TagInfo" xml:space="preserve">
+    <value>标签摘要</value>
+  </data>
+  <data name="Tools_Pcf7931TargetBlock" xml:space="preserve">
+    <value>块</value>
+  </data>
+  <data name="Tools_Pcf7931TargetByte" xml:space="preserve">
+    <value>字节</value>
+  </data>
+  <data name="Tools_Pcf7931Title" xml:space="preserve">
+    <value>PCF7931</value>
+  </data>
+  <data name="Tools_Pcf7931UltraRequired" xml:space="preserve">
+    <value>PCF7931 读写需要支持 PCF7931 的 Chameleon Ultra 固件。</value>
+  </data>
+  <data name="Tools_Pcf7931WholeBlock" xml:space="preserve">
+    <value>整块（16 字节）</value>
+  </data>
+  <data name="Tools_Pcf7931Write" xml:space="preserve">
+    <value>写入</value>
+  </data>
+  <data name="Tools_Pcf7931WriteComplete" xml:space="preserve">
+    <value>写入完成（已写入 {0}，已跳过 {1}）。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteEdits" xml:space="preserve">
+    <value>写入更改 ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteFailed" xml:space="preserve">
+    <value>块 {0} 第 {1} 字节校验失败。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteProtected" xml:space="preserve">
+    <value>块 {0} 受写保护 (BWP=0x{1})。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteSection" xml:space="preserve">
+    <value>编程 EEPROM</value>
+  </data>
+  <data name="Tools_Pcf7931BlocksPerCycle" xml:space="preserve">
+    <value>每周期 {0} 个块</value>
+  </data>
+  <data name="Tools_Pcf7931CopyDump" xml:space="preserve">
+    <value>复制转储</value>
+  </data>
+  <data name="Tools_Pcf7931CycleLabel" xml:space="preserve">
+    <value>周期</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordLabel" xml:space="preserve">
+    <value>密码</value>
+  </data>
+  <data name="Tools_Pcf7931ProtectedLabel" xml:space="preserve">
+    <value>写保护</value>
+  </data>
+  <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
+    <value>同步码</value>
   </data>
 </root>

@@ -3810,13 +3810,27 @@
   <data name="Firmware_BootloaderNotPicked" xml:space="preserve">
     <value>Der Bootloader wurde nicht rechtzeitig ausgewählt. Wenn die LEDs 4 und 5 blinken, wartet das Gerät im Bootloader: Klicken Sie auf „Wiederholen“ und wählen Sie ihn aus.</value>
   </data>
-  <data name="AutoRecovery_Label" xml:space="preserve"><value>Auto</value></data>
-  <data name="AutoRecovery_Tip" xml:space="preserve"><value>Jeden gefundenen Schlüssel an den übrigen Sektoren prüfen und dann automatisch eine Methode für unbekannte Schlüssel wählen. Verwendet die ausgewählten Schlüsselwörterbücher.</value></data>
-  <data name="AutoRecovery_Choosing" xml:space="preserve"><value>Auto: Nächsten Schritt auswählen…</value></data>
-  <data name="AutoRecovery_Reusing" xml:space="preserve"><value>Auto: Gefundene Schlüssel an den übrigen Sektoren prüfen…</value></data>
-  <data name="AutoRecovery_NextMethod" xml:space="preserve"><value>Als Nächstes: {0}</value></data>
-  <data name="AutoRecovery_Incomplete" xml:space="preserve"><value>Automatische Wiederherstellung beendet. Noch unbekannte Schlüssel: {0}. Gefundene Schlüssel wurden gespeichert.</value></data>
-  <data name="AutoRecovery_TryReader" xml:space="preserve"><value>Weitere Wörterbücher oder mfkey32 mit dem ursprünglichen Lesegerät versuchen, dann Auto erneut starten.</value></data>
+  <data name="AutoRecovery_Label" xml:space="preserve">
+    <value>Auto</value>
+  </data>
+  <data name="AutoRecovery_Tip" xml:space="preserve">
+    <value>Jeden gefundenen Schlüssel an den übrigen Sektoren prüfen und dann automatisch eine Methode für unbekannte Schlüssel wählen. Verwendet die ausgewählten Schlüsselwörterbücher.</value>
+  </data>
+  <data name="AutoRecovery_Choosing" xml:space="preserve">
+    <value>Auto: Nächsten Schritt auswählen…</value>
+  </data>
+  <data name="AutoRecovery_Reusing" xml:space="preserve">
+    <value>Auto: Gefundene Schlüssel an den übrigen Sektoren prüfen…</value>
+  </data>
+  <data name="AutoRecovery_NextMethod" xml:space="preserve">
+    <value>Als Nächstes: {0}</value>
+  </data>
+  <data name="AutoRecovery_Incomplete" xml:space="preserve">
+    <value>Automatische Wiederherstellung beendet. Noch unbekannte Schlüssel: {0}. Gefundene Schlüssel wurden gespeichert.</value>
+  </data>
+  <data name="AutoRecovery_TryReader" xml:space="preserve">
+    <value>Weitere Wörterbücher oder mfkey32 mit dem ursprünglichen Lesegerät versuchen, dann Auto erneut starten.</value>
+  </data>
   <data name="Recovery_SkipSector" xml:space="preserve">
     <value>Sektor überspringen</value>
   </data>
@@ -5247,5 +5261,152 @@ B - importiert</value>
   </data>
   <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
     <value>Zugriffsbits auf Standard (FF 07 80) zuruecksetzen</value>
+  </data>
+  <data name="Tools_Pcf7931AllowBlock0" xml:space="preserve">
+    <value>Schreiben von Steuerblock 0 erlauben</value>
+  </data>
+  <data name="Tools_Pcf7931Block0Warning" xml:space="preserve">
+    <value>Block 0 enthaelt das 56-Bit-Passwort, das PAC-Bit und irreversible Schreibschutz-Bits (BWP). Falsche Bits koennen Bloecke oder Schreibzugriffe dauerhaft sperren. Fortfahren?</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescBwp" xml:space="preserve">
+    <value>BWP (Block-Schreibschutz)</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescControl" xml:space="preserve">
+    <value>Steuerbyte</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPac" xml:space="preserve">
+    <value>PAC (Passwort-Zugriffskontrolle)</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPassword" xml:space="preserve">
+    <value>Passwort-Byte {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRfb" xml:space="preserve">
+    <value>RFB / RB1</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRlb" xml:space="preserve">
+    <value>RLB</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescSync" xml:space="preserve">
+    <value>Block 1 Sync-Byte {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescUser" xml:space="preserve">
+    <value>Benutzerdaten</value>
+  </data>
+  <data name="Tools_Pcf7931Cancelled" xml:space="preserve">
+    <value>Schreibvorgang abgebrochen.</value>
+  </data>
+  <data name="Tools_Pcf7931ConfirmWrite" xml:space="preserve">
+    <value>Block 0 schreiben</value>
+  </data>
+  <data name="Tools_Pcf7931DataBlock" xml:space="preserve">
+    <value>Blockdaten (16 Bytes)</value>
+  </data>
+  <data name="Tools_Pcf7931DataByte" xml:space="preserve">
+    <value>Byte-Wert (1 Byte)</value>
+  </data>
+  <data name="Tools_Pcf7931ExportBin" xml:space="preserve">
+    <value>.bin exportieren</value>
+  </data>
+  <data name="Tools_Pcf7931Hint" xml:space="preserve">
+    <value>Philips PIT 125 kHz lesen/schreiben</value>
+  </data>
+  <data name="Tools_Pcf7931Intro" xml:space="preserve">
+    <value>Liest die zyklische Uebertragung eines PCF7931-Transponders (Philips PIT) und programmiert einzelne Bytes oder Bloecke. Jedes geschriebene Byte wird ueber die Read-after-Write-Antwort verifiziert.</value>
+  </data>
+  <data name="Tools_Pcf7931Memory" xml:space="preserve">
+    <value>Speicher (8 x 16 Bytes)</value>
+  </data>
+  <data name="Tools_Pcf7931NumberedFromBlock1" xml:space="preserve">
+    <value>nummeriert ab Block 1 (RFB/RLB/RB1)</value>
+  </data>
+  <data name="Tools_Pcf7931NumberingAssumed" xml:space="preserve">
+    <value>RFB=0 angenommen (Block 1 nicht gesendet)</value>
+  </data>
+  <data name="Tools_Pcf7931Password" xml:space="preserve">
+    <value>Passwort (optional, 7 Bytes)</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordHelp" xml:space="preserve">
+    <value>Erforderlich bei PAC=1. 14 Hex-Zeichen, LSB zuerst pro Byte.</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordMissing" xml:space="preserve">
+    <value>Dieser Tag erfordert ein 7-Byte-Passwort (PAC=1).</value>
+  </data>
+  <data name="Tools_Pcf7931Progress" xml:space="preserve">
+    <value>Schreibe Byte {0} von {1}...</value>
+  </data>
+  <data name="Tools_Pcf7931PwdHidden" xml:space="preserve">
+    <value>verborgen (liest sich als Null)</value>
+  </data>
+  <data name="Tools_Pcf7931PwdNotRequired" xml:space="preserve">
+    <value>kein Passwort erforderlich</value>
+  </data>
+  <data name="Tools_Pcf7931PwdRequired" xml:space="preserve">
+    <value>Passwort erforderlich</value>
+  </data>
+  <data name="Tools_Pcf7931Read" xml:space="preserve">
+    <value>Tag lesen</value>
+  </data>
+  <data name="Tools_Pcf7931ReadSuccess" xml:space="preserve">
+    <value>PCF7931 vollstaendig gelesen.</value>
+  </data>
+  <data name="Tools_Pcf7931SaveTitle" xml:space="preserve">
+    <value>PCF7931-Dump speichern</value>
+  </data>
+  <data name="Tools_Pcf7931SkipUnchanged" xml:space="preserve">
+    <value>Unveraenderte Bytes ueberspringen (EEPROM fuer 100 Zyklen ausgelegt)</value>
+  </data>
+  <data name="Tools_Pcf7931TagInfo" xml:space="preserve">
+    <value>Tag-Uebersicht</value>
+  </data>
+  <data name="Tools_Pcf7931TargetBlock" xml:space="preserve">
+    <value>Block</value>
+  </data>
+  <data name="Tools_Pcf7931TargetByte" xml:space="preserve">
+    <value>Byte</value>
+  </data>
+  <data name="Tools_Pcf7931Title" xml:space="preserve">
+    <value>PCF7931</value>
+  </data>
+  <data name="Tools_Pcf7931UltraRequired" xml:space="preserve">
+    <value>Das Lesen und Schreiben von PCF7931 erfordert einen Chameleon Ultra mit PCF7931-Firmwareunterstuetzung.</value>
+  </data>
+  <data name="Tools_Pcf7931WholeBlock" xml:space="preserve">
+    <value>Ganzer Block (16 Bytes)</value>
+  </data>
+  <data name="Tools_Pcf7931Write" xml:space="preserve">
+    <value>Schreiben</value>
+  </data>
+  <data name="Tools_Pcf7931WriteComplete" xml:space="preserve">
+    <value>Schreiben abgeschlossen ({0} geschrieben, {1} uebersprungen).</value>
+  </data>
+  <data name="Tools_Pcf7931WriteEdits" xml:space="preserve">
+    <value>Aenderungen schreiben ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteFailed" xml:space="preserve">
+    <value>Pruefung fehlgeschlagen bei Block {0}, Byte {1}.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteProtected" xml:space="preserve">
+    <value>Block {0} ist schreibgeschuetzt (BWP=0x{1}).</value>
+  </data>
+  <data name="Tools_Pcf7931WriteSection" xml:space="preserve">
+    <value>EEPROM programmieren</value>
+  </data>
+  <data name="Tools_Pcf7931BlocksPerCycle" xml:space="preserve">
+    <value>{0} Bloecke pro Zyklus</value>
+  </data>
+  <data name="Tools_Pcf7931CopyDump" xml:space="preserve">
+    <value>Dump kopieren</value>
+  </data>
+  <data name="Tools_Pcf7931CycleLabel" xml:space="preserve">
+    <value>Zyklus</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordLabel" xml:space="preserve">
+    <value>Passwort</value>
+  </data>
+  <data name="Tools_Pcf7931ProtectedLabel" xml:space="preserve">
+    <value>Schreibgeschuetzt</value>
+  </data>
+  <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
+    <value>Sync-Muster</value>
   </data>
 </root>

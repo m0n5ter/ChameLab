@@ -262,6 +262,25 @@
       <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
       <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
     </Style>
+    <!-- Two-line block chips stay narrow (~56 px), so all 8 fit in two rows on a phone. -->
+    <Style Selector="Button.pcfchip">
+      <Setter Property="MinWidth" Value="56" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Padding" Value="8,3" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.pcfchip.invalid">
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+    <Style Selector="Button.pcfchip.protected TextBlock.detail">
+      <Setter Property="Foreground" Value="{DynamicResource BrandAmberBrush}" />
+    </Style>
+    <Style Selector="Button.pcfchip.selected">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+      <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
+    </Style>
     <Style Selector="Border.fieldpill">
       <Setter Property="CornerRadius" Value="999" />
       <Setter Property="Padding" Value="10,4" />
@@ -272,7 +291,13 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid Classes="page tools" Classes.fullwidth="{Binding UsesFullWidth}" IsEnabled="{Binding !IsGen4Confirming}" RowDefinitions="Auto,*">
+  <Grid Classes="page tools" Classes.fullwidth="{Binding UsesFullWidth}" RowDefinitions="Auto,*">
+    <Grid.IsEnabled>
+      <MultiBinding Converter="{x:Static BoolConverters.And}">
+        <Binding Path="!IsGen4Confirming" />
+        <Binding Path="!IsPcf7931Confirming" />
+      </MultiBinding>
+    </Grid.IsEnabled>
 
     <!-- ==================== Header: stays put while the results scroll ==================== -->
     <StackPanel Grid.Row="0" Spacing="10">
@@ -336,6 +361,20 @@
             </StackPanel>
           </Grid>
         </Button>
+        <!-- PCF7931 needs a Chameleon Ultra, so the tile shows when connected. -->
+        <Button Classes="tile source" Command="{Binding OpenPcf7931Command}" IsVisible="{Binding IsConnected}"
+                ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931Hint}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Border Classes="iconwell amber" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource Icon.dump}" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Hint}" Classes="caption"
+                         TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Grid>
+        </Button>
         <Button Classes="tile source" Command="{Binding OpenConsoleCommand}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
             <Border Classes="iconwell" VerticalAlignment="Center">
@@ -391,6 +430,7 @@
             <PathIcon Data="{StaticResource Icon.key}" IsVisible="{Binding IsT55xx}" />
             <PathIcon Data="{StaticResource Icon.key}" IsVisible="{Binding IsIronLogic}" />
             <PathIcon Data="{StaticResource Icon.card}" IsVisible="{Binding IsGen4}" />
+            <PathIcon Data="{StaticResource Icon.dump}" IsVisible="{Binding IsPcf7931}" />
             <PathIcon Data="{StaticResource Icon.console}" IsVisible="{Binding IsConsole}" />
             <PathIcon Data="{StaticResource Icon.compare}" IsVisible="{Binding IsCompare}" />
           </Panel>
@@ -1340,6 +1380,224 @@
                                  Text="{Binding Gen4Status}"
                                  Classes.danger="{Binding Gen4Failed}"
                                  Classes.success="{Binding !Gen4Failed}" />
+          </Border>
+        </StackPanel>
+
+        <!-- ========== PCF7931 ========== -->
+        <StackPanel Spacing="12" IsVisible="{Binding IsPcf7931}">
+          <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_Pcf7931Intro}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsConnected}"
+                     Text="{x:Static loc:Strings.Common_ConnectFirst}" />
+          <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsPcf7931Unsupported}"
+                     Foreground="{DynamicResource BrandAmberBrush}" Text="{x:Static loc:Strings.Tools_Pcf7931UltraRequired}" />
+
+          <!-- Read + Password -->
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <Panel IsEnabled="{Binding !IsBusy}">
+                <c:FormColumns ColumnSpacing="14" RowSpacing="10" LabelSpacing="6">
+                  <TextBlock Classes="caption" VerticalAlignment="Center" TextWrapping="Wrap"
+                             Text="{x:Static loc:Strings.Tools_Pcf7931Password}" />
+                  <c:HexBox Text="{Binding Pcf7931Password}" ByteLengths="7" FixedLength="True"
+                            HorizontalAlignment="Left" TextWrapping="Wrap"
+                            PlaceholderText="{x:Static loc:Strings.Cards_Optional2}"
+                            AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931Password}" />
+                  <Panel />
+                  <StackPanel Spacing="2" Margin="0,-6,0,0" c:FormColumns.Free="True">
+                    <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                               Text="{x:Static loc:Strings.Tools_Pcf7931PasswordHelp}" />
+                    <TextBlock Classes="caption danger" TextWrapping="Wrap"
+                               Text="{Binding Pcf7931PasswordError}"
+                               IsVisible="{Binding Pcf7931PasswordError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </StackPanel>
+                </c:FormColumns>
+              </Panel>
+              <c:ActionRow>
+                <Button Classes="accent" Command="{Binding Pcf7931ReadCommand}" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931Read}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931Read}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.import}" />
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Read}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding Pcf7931SaveBinCommand}" IsVisible="{Binding CanUseFiles}"
+                        c:ActionRow.Priority="1"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931ExportBin}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931ExportBin}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.export}" />
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931ExportBin}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding Pcf7931WriteEditsCommand}" IsVisible="{Binding Pcf7931HasEdits}"
+                        c:ActionRow.Priority="2"
+                        ToolTip.Tip="{Binding Pcf7931WriteEditsLabel}"
+                        AutomationProperties.Name="{Binding Pcf7931WriteEditsLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.upload}" />
+                    <TextBlock Text="{Binding Pcf7931WriteEditsLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
+              <StackPanel Spacing="4" IsVisible="{Binding Pcf7931ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Pcf7931Progress}" />
+                <TextBlock Text="{Binding Pcf7931ProgressText}" Classes="caption" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- Tag summary & block chips -->
+          <Border Classes="card" IsVisible="{Binding Pcf7931HasDump}">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931TagInfo}" Classes="h2" TextWrapping="Wrap" />
+              <!-- Label/value pairs: two columns when wide, label above value when narrow. -->
+              <c:FormColumns ColumnSpacing="14" RowSpacing="8" LabelSpacing="2">
+                <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_Pcf7931CycleLabel}" />
+                <StackPanel Spacing="2">
+                  <c:CopyableTextBlock TextWrapping="Wrap" Text="{Binding Pcf7931CycleValue}" />
+                  <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{Binding Pcf7931NumberingText}" />
+                </StackPanel>
+
+                <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="PAC" IsVisible="{Binding Pcf7931HasBlock0}" />
+                <c:CopyableTextBlock TextWrapping="Wrap" Text="{Binding Pcf7931PacValue}"
+                                     IsVisible="{Binding Pcf7931HasBlock0}" />
+
+                <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_Pcf7931PasswordLabel}"
+                           IsVisible="{Binding Pcf7931HasBlock0}" />
+                <c:CopyableTextBlock TextWrapping="Wrap" Text="{Binding Pcf7931PasswordValue}"
+                                     Classes.mono="{Binding Pcf7931PasswordIsHex}"
+                                     IsVisible="{Binding Pcf7931HasBlock0}" />
+
+                <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_Pcf7931ProtectedLabel}"
+                           IsVisible="{Binding Pcf7931HasBlock0}" />
+                <c:CopyableTextBlock TextWrapping="Wrap" Text="{Binding Pcf7931ProtectedValue}"
+                                     IsVisible="{Binding Pcf7931HasBlock0}" />
+
+                <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_Pcf7931SyncLabel}"
+                           IsVisible="{Binding Pcf7931HasBlock1}" />
+                <c:CopyableTextBlock Classes="mono" TextWrapping="Wrap" Text="{Binding Pcf7931SyncValue}"
+                                     IsVisible="{Binding Pcf7931HasBlock1}" />
+
+                <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="RFB / RLB / RB1" IsVisible="{Binding Pcf7931HasBlock1}" />
+                <c:CopyableTextBlock Classes="mono" TextWrapping="Wrap" Text="{Binding Pcf7931LayoutValue}"
+                                     IsVisible="{Binding Pcf7931HasBlock1}" />
+              </c:FormColumns>
+              <ItemsControl ItemsSource="{Binding Pcf7931BlockChips}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:Pcf7931BlockChip">
+                    <Button Classes="pcfchip" Classes.selected="{Binding IsSelected}"
+                            Classes.invalid="{Binding !IsValid}" Classes.protected="{Binding IsProtected}"
+                            Command="{Binding SelectCommand}" AutomationProperties.Name="{Binding Title}">
+                      <StackPanel Spacing="0" HorizontalAlignment="Center">
+                        <TextBlock Classes="mono" FontSize="13" FontWeight="SemiBold" Text="{Binding Title}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Classes="mono caption detail" FontSize="11" Text="{Binding Detail}"
+                                   HorizontalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Interactive 8 x 16 memory dump -->
+          <Border Classes="card" IsVisible="{Binding Pcf7931HasDump}">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Memory}" Classes="h2" VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+                <Button Grid.Column="1" Classes="icon lfsmall" b:CopyToClipboard.Text="{Binding Pcf7931DumpText}"
+                        VerticalAlignment="Top"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931CopyDump}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931CopyDump}">
+                  <PathIcon Data="{StaticResource Icon.copy}" />
+                </Button>
+              </Grid>
+              <c:HexEditor Buffer="{Binding Pcf7931MemoryBuffer}" ShowGroupHeaders="False" />
+            </StackPanel>
+          </Border>
+
+          <!-- Program byte or whole block -->
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931WriteSection}" Classes="h2" TextWrapping="Wrap" />
+              <StackPanel Spacing="12" IsEnabled="{Binding !IsBusy}">
+                <WrapPanel ItemSpacing="14" LineSpacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Classes="caption" VerticalAlignment="Center"
+                               Text="{x:Static loc:Strings.Tools_Pcf7931TargetBlock}" />
+                    <ComboBox ItemsSource="{Binding Pcf7931BlockOptions}" SelectedItem="{Binding Pcf7931SelectedBlock}"
+                              MinWidth="76" />
+                  </StackPanel>
+                  <CheckBox IsChecked="{Binding Pcf7931WriteWholeBlock}" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931WholeBlock}" TextWrapping="Wrap" />
+                  </CheckBox>
+                </WrapPanel>
+
+                <StackPanel Spacing="4" IsVisible="{Binding Pcf7931IsByteMode}">
+                  <WrapPanel ItemSpacing="14" LineSpacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Classes="caption" VerticalAlignment="Center"
+                                 Text="{x:Static loc:Strings.Tools_Pcf7931TargetByte}" />
+                      <ComboBox ItemsSource="{Binding Pcf7931ByteOptions}" SelectedItem="{Binding Pcf7931ByteIndex}"
+                                MinWidth="76" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Classes="caption" VerticalAlignment="Center"
+                                 Text="{x:Static loc:Strings.Tools_Pcf7931DataByte}" />
+                      <c:HexBox Text="{Binding Pcf7931ByteData}" ByteLengths="1" FixedLength="True"
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931DataByte}" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <TextBlock Classes="caption danger" TextWrapping="Wrap"
+                             Text="{Binding Pcf7931ByteDataError}"
+                             IsVisible="{Binding Pcf7931ByteDataError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+
+                <StackPanel Spacing="6" IsVisible="{Binding Pcf7931WriteWholeBlock}">
+                  <TextBlock Classes="caption" TextWrapping="Wrap"
+                             Text="{x:Static loc:Strings.Tools_Pcf7931DataBlock}" />
+                  <Border Classes="inset" Padding="8,6">
+                    <c:HexEditor Buffer="{Binding Pcf7931SingleBlockBuffer}" ShowGroupHeaders="False" />
+                  </Border>
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                  <CheckBox IsChecked="{Binding Pcf7931SkipUnchanged}">
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931SkipUnchanged}" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <CheckBox IsChecked="{Binding Pcf7931AllowBlock0}">
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931AllowBlock0}" TextWrapping="Wrap" />
+                  </CheckBox>
+                </StackPanel>
+              </StackPanel>
+              <c:ActionRow>
+                <Button Classes="accent" Command="{Binding Pcf7931WriteCommand}" IsVisible="{Binding !IsPcf7931Running}"
+                        c:ActionRow.Priority="2"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931Write}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931Write}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.upload}" />
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Write}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="danger" Command="{Binding Pcf7931CancelCommand}" IsVisible="{Binding IsPcf7931Running}"
+                        b:DialogKeys.IsCancel="True" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{x:Static loc:Strings.Common_Stop}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Common_Stop}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.close}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Stop}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
+            </StackPanel>
           </Border>
         </StackPanel>
 

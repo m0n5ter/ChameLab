@@ -261,9 +261,12 @@ public sealed partial class ToolsViewModel
     public override async Task OnDeactivatedAsync()
     {
         CancelGen4Confirm();
+        CancelPcf7931Confirm();
         _t55xxCts?.Cancel();
+        _pcf7931Cts?.Cancel();
         StopIronLogicBackgroundWork();
         IronLogicWriter?.CancelWrite();
         await _t55xxRun;
+        await _pcf7931Run;
     }
 }

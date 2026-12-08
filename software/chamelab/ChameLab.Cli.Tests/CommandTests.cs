@@ -18,7 +18,7 @@ public class CommandTests
     {
         using var output = new StringWriter(); using var error = new StringWriter();
         await using var cli = new CliSession(output, error);
-        Assert.Equal(125, CommandCatalog.Commands.Count);
+        Assert.Equal(127, CommandCatalog.Commands.Count);
         Assert.Equal(CommandCatalog.Commands.Select(c => c.Name).Order(), cli.ImplementedCommands.Order());
         foreach (var command in CommandCatalog.Commands)
         {
@@ -513,6 +513,66 @@ public class CommandTests
         Assert.Contains(device.Requests, r => r.Command == Command.Mf0NtagSetSlotEmulatorConfig && r.Data[0] == 1);
         Assert.Contains(device.Requests, r => r.Command == Command.Hf14a4SlotStaticResp && r.Data[0] == 6);
         Assert.Equal([134_200], freqs);
+    }
+
+    [Fact]
+    public async Task LfPcf7931ReadAndWriteFormatSummaryAndEnforceOptions()
+    {
+        var mem = new byte[Pcf7931Dump.MemorySize];
+        mem[7] = 0x00;
+        mem[8] = 0x02; // block 1 protected
+        for (var i = 0; i < 8; i++) mem[16 + i] = (byte)(0xB0 + i);
+        mem[16 + 14] = 0x80; // RB1=1, RFB=0
+        mem[16 + 15] = 0x02; // RLB=2
+        for (var i = 0; i < 16; i++) mem[32 + i] = 0x11;
+
+        var readPayload = new byte[1 + Pcf7931Dump.MemorySize + 2 + Pcf7931Dump.BlockCount];
+        readPayload[0] = 0x07;
+        mem.CopyTo(readPayload, 1);
+        readPayload[1 + 128] = 4;
+        readPayload[2 + 128] = 1;
+        readPayload[3 + 128 + 2] = 2;
+
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        await using var cli = new CliSession(output, error);
+        var device = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.GetDeviceMode) return ScriptedTransport.Reply(r, [0]);
+            if (r.Command == Command.Pcf7931Read) return ScriptedTransport.Reply(r, (byte[])readPayload.Clone(), Status.LfTagOk);
+            if (r.Command == Command.Pcf7931Write)
+            {
+                var blk = r.Data[0];
+                var addr = r.Data[1];
+                mem[blk * 16 + addr] = r.Data[2];
+                mem.CopyTo(readPayload, 1);
+                var reply = new byte[30];
+                reply[0] = 1;
+                reply[1] = 1;
+                Array.Copy(mem, blk * 16, reply, 2, 16);
+                return ScriptedTransport.Reply(r, reply, Status.LfTagOk);
+            }
+            return ScriptedTransport.Reply(r);
+        });
+        await cli.AttachAsync(device);
+
+        Assert.Equal(0, await cli.ExecuteAsync("lf pcf7931 read"));
+        Assert.Contains("Blocks per cycle: 4, numbering from block 1 (RFB/RLB/RB1)", output.ToString());
+        Assert.Contains("write-protected blocks: 1", output.ToString());
+        Assert.Equal((ushort)1001, device.Requests.Last().RawCommand);
+        Assert.Equal(new byte[] { 0 }, device.Requests.Last().Data);
+
+        output.GetStringBuilder().Clear();
+        // Writing block 0 without --force fails with argument error (exit code 2).
+        Assert.Equal(2, await cli.ExecuteAsync("lf pcf7931 write -b 0 --byte 9 -d AA"));
+        // Writing protected block 1 fails.
+        Assert.Equal(1, await cli.ExecuteAsync("lf pcf7931 write -b 1 --byte 0 -d AA"));
+        // Writing block 2 byte 3 (others match 0x11 -> 15 skipped, 1 written).
+        var blockHex = "111111AA" + new string('1', 24);
+        Assert.Equal(0, await cli.ExecuteAsync($"lf pcf7931 write -b 2 --block-data {blockHex}"));
+        Assert.Contains("already set, skipped", output.ToString());
+        Assert.Contains("blk 2 byte  3 <= aa : OK", output.ToString());
+        Assert.Single(device.Requests, r => r.Command == Command.Pcf7931Write);
     }
 
 }

@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
@@ -24,6 +26,22 @@ public partial class App : Application
     private static readonly object ActivationGate = new();
     private static App? _desktopInstance;
     private static bool _activationPending;
+
+    static App()
+    {
+        // Actipro's TextBox template sets FontStyle=Italic as a local value on PART_Placeholder;
+        // override it on template application so watermarks stay upright everywhere.
+        TemplatedControl.TemplateAppliedEvent.AddClassHandler<TextBox>(OnTextBoxTemplateApplied);
+    }
+
+    private static void OnTextBoxTemplateApplied(TextBox _, TemplateAppliedEventArgs e)
+    {
+        if ((e.NameScope.Find<Control>("PART_Placeholder")
+             ?? e.NameScope.Find<Control>("PART_Watermark")) is { } placeholder)
+        {
+            placeholder.SetCurrentValue(TextElement.FontStyleProperty, FontStyle.Normal);
+        }
+    }
 
     private IClassicDesktopStyleApplicationLifetime? _desktop;
     private MainViewModel? _desktopVm;

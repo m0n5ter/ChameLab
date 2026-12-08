@@ -71,6 +71,33 @@ void stop_lf_125khz_radio(void) {
     TAG_FIELD_LED_OFF();
 }
 
+void lf_125khz_radio_play_sequence(const uint16_t *pre_val, uint32_t pre_repeats,
+                                   const uint16_t *seq, uint16_t len) {
+    nrfx_pwm_stop(&m_pwm, true);
+    nrf_pwm_decoder_set(m_pwm.p_registers, NRF_PWM_LOAD_COMMON, NRF_PWM_STEP_AUTO);
+
+    nrf_pwm_sequence_t const s0 = {
+        .values.p_common = pre_val,
+        .length          = 1,
+        .repeats         = pre_repeats,
+        .end_delay       = 0,
+    };
+    nrf_pwm_sequence_t const s1 = {
+        .values.p_common = seq,
+        .length          = len,
+        .repeats         = 0,
+        .end_delay       = 0,
+    };
+    TAG_FIELD_LED_ON();
+    nrfx_pwm_complex_playback(&m_pwm, &s0, &s1, 1, 0);
+}
+
+void lf_125khz_radio_stop_sequence(void) {
+    nrfx_pwm_stop(&m_pwm, true);
+    TAG_FIELD_LED_OFF();
+    nrf_pwm_decoder_set(m_pwm.p_registers, NRF_PWM_LOAD_INDIVIDUAL, NRF_PWM_STEP_AUTO);
+}
+
 static void pwm_init(void) {
     nrfx_pwm_config_t config = NRFX_PWM_DEFAULT_CONFIG;
     config.output_pins[0] = LF_ANT_DRIVER | NRFX_PWM_PIN_INVERTED;

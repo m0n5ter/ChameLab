@@ -43,6 +43,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         InitHf(idle, dictionaries ?? AppServices.Dictionaries, cards ?? AppServices.Cards);
         InitT55xx(dictionaries ?? AppServices.Dictionaries, idle);
         InitGen4(idle);
+        InitPcf7931(idle);
         InitConsole();
         InitCompare(cards ?? AppServices.Cards);
         InitIronLogic(dictionaries ?? AppServices.Dictionaries, cards ?? AppServices.Cards, idle);
@@ -60,12 +61,14 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             IsHfSupported = null;
             IsT55xxSupported = null;
             IsGen4Supported = null;
+            IsPcf7931Supported = null;
             if (IsConnected && IsIronLogic && IsIronLogicSetup)
                 _ = RefreshIronLogicSlotsAsync();
             if (!IsConnected)
             {
                 _t55xxCts?.Cancel();
                 ResetGen4OnDisconnect();
+                ResetPcf7931OnDisconnect();
                 ResetIronLogicOnDisconnect();
             }
         });
@@ -98,6 +101,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         private set
         {
             if (_tool == value) return;
+            ClearMessages();
             if (_tool == SniffTool.IronLogic && value != SniffTool.IronLogic)
                 _ = CleanupIronLogicOnLeaveAsync();
             this.RaiseAndSetIfChanged(ref _tool, value);
@@ -106,6 +110,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             this.RaisePropertyChanged(nameof(IsLf));
             this.RaisePropertyChanged(nameof(IsT55xx));
             this.RaisePropertyChanged(nameof(IsGen4));
+            this.RaisePropertyChanged(nameof(IsPcf7931));
             this.RaisePropertyChanged(nameof(IsConsole));
             this.RaisePropertyChanged(nameof(UsesFullWidth));
             this.RaisePropertyChanged(nameof(IsCompare));
@@ -121,11 +126,13 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     public bool UsesFullWidth => IsHf || IsLf || IsConsole;
     public bool IsT55xx => _tool == SniffTool.T55xx;
     public bool IsGen4 => _tool == SniffTool.Gen4;
+    public bool IsPcf7931 => _tool == SniffTool.Pcf7931;
     public string CurrentToolTitle => _tool switch
     {
         SniffTool.Hf => Strings.Tools_SniffHF,
         SniffTool.T55xx => Strings.Tools_T55xxPassword,
         SniffTool.Gen4 => Strings.Tools_Gen4Title,
+        SniffTool.Pcf7931 => Strings.Tools_Pcf7931Title,
         SniffTool.Console => Strings.Tools_Console,
         SniffTool.Compare => Strings.Compare_Title,
         SniffTool.IronLogic => Strings.Tools_IronLogic,
@@ -142,9 +149,12 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         RebuildT55xxKeySources();
         if (IsIronLogic && IsIronLogicSetup && IsConnected) _ = RefreshIronLogicSlotsAsync();
         if (IsIronLogic && IsIronLogicCollect && IsConnected) StartIronLogicPolling();
-        if (!IsConnected || IsSupported is not null && IsHfSupported is not null && IsT55xxSupported is not null && IsGen4Supported is not null || _device.Client is not { } client) return;
+        if (!IsConnected || IsSupported is not null && IsHfSupported is not null && IsT55xxSupported is not null && IsGen4Supported is not null && IsPcf7931Supported is not null || _device.Client is not { } client) return;
         if (_device.DeviceInfo?.Model == DeviceModel.Lite)
+        {
             IsGen4Supported = false;
+            IsPcf7931Supported = false;
+        }
         try
         {
             var capabilities = await client.GetCapabilitiesAsync();
@@ -154,7 +164,10 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             IsHfSupported = capabilities.Contains((ushort)Command.Hf14aSniff);
             IsT55xxSupported = capabilities.Contains((ushort)Command.LfT55xxWrite);
             if (_device.DeviceInfo?.Model != DeviceModel.Lite)
+            {
                 IsGen4Supported = capabilities.Contains((ushort)Command.Hf14aRaw);
+                IsPcf7931Supported = capabilities.Contains((ushort)Command.Pcf7931Read);
+            }
         }
         catch { /* unknown: just try */ }
     }
@@ -381,4 +394,4 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         };
 }
 
-public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Console, Compare, IronLogic }
+public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Pcf7931, Console, Compare, IronLogic }

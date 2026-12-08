@@ -3810,13 +3810,27 @@
   <data name="Firmware_BootloaderNotPicked" xml:space="preserve">
     <value>時間内にブートローダーが選択されませんでした。LED 4 と 5 が点滅している場合、デバイスはブートローダーで待機しています。「再試行」をクリックして選択してください。</value>
   </data>
-  <data name="AutoRecovery_Label" xml:space="preserve"><value>自動</value></data>
-  <data name="AutoRecovery_Tip" xml:space="preserve"><value>復元した各キーを残りのセクターで確認してから、不明なキーの復元方法を自動で選択します。選択したキー辞書を使用します。</value></data>
-  <data name="AutoRecovery_Choosing" xml:space="preserve"><value>自動：次の手順を選択中…</value></data>
-  <data name="AutoRecovery_Reusing" xml:space="preserve"><value>自動：復元したキーを残りのセクターで確認中…</value></data>
-  <data name="AutoRecovery_NextMethod" xml:space="preserve"><value>次の方法：{0}</value></data>
-  <data name="AutoRecovery_Incomplete" xml:space="preserve"><value>自動復元を終了しました。不明なキーは残り {0} 個です。復元したキーは保存されています。</value></data>
-  <data name="AutoRecovery_TryReader" xml:space="preserve"><value>別の辞書、または元のリーダーで mfkey32 を試してから、自動復元を再実行してください。</value></data>
+  <data name="AutoRecovery_Label" xml:space="preserve">
+    <value>自動</value>
+  </data>
+  <data name="AutoRecovery_Tip" xml:space="preserve">
+    <value>復元した各キーを残りのセクターで確認してから、不明なキーの復元方法を自動で選択します。選択したキー辞書を使用します。</value>
+  </data>
+  <data name="AutoRecovery_Choosing" xml:space="preserve">
+    <value>自動：次の手順を選択中…</value>
+  </data>
+  <data name="AutoRecovery_Reusing" xml:space="preserve">
+    <value>自動：復元したキーを残りのセクターで確認中…</value>
+  </data>
+  <data name="AutoRecovery_NextMethod" xml:space="preserve">
+    <value>次の方法：{0}</value>
+  </data>
+  <data name="AutoRecovery_Incomplete" xml:space="preserve">
+    <value>自動復元を終了しました。不明なキーは残り {0} 個です。復元したキーは保存されています。</value>
+  </data>
+  <data name="AutoRecovery_TryReader" xml:space="preserve">
+    <value>別の辞書、または元のリーダーで mfkey32 を試してから、自動復元を再実行してください。</value>
+  </data>
   <data name="Recovery_SkipSector" xml:space="preserve">
     <value>セクターをスキップ</value>
   </data>
@@ -5247,5 +5261,152 @@ B - インポート</value>
   </data>
   <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
     <value>アクセスビットをデフォルト (FF 07 80) にリセット</value>
+  </data>
+  <data name="Tools_Pcf7931AllowBlock0" xml:space="preserve">
+    <value>制御ブロック 0 の書き込みを許可</value>
+  </data>
+  <data name="Tools_Pcf7931Block0Warning" xml:space="preserve">
+    <value>ブロック 0 には 56 ビットパスワード、PAC ビット、不可逆な書き込み保護 (BWP) ビットが含まれます。誤った設定はブロックを永久ロックする可能性があります。続行しますか？</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescBwp" xml:space="preserve">
+    <value>BWP (ブロック書き込み保護)</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescControl" xml:space="preserve">
+    <value>制御バイト</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPac" xml:space="preserve">
+    <value>PAC (パスワードアクセス制御)</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPassword" xml:space="preserve">
+    <value>パスワードバイト {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRfb" xml:space="preserve">
+    <value>RFB / RB1</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRlb" xml:space="preserve">
+    <value>RLB</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescSync" xml:space="preserve">
+    <value>ブロック 1 同期バイト {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescUser" xml:space="preserve">
+    <value>ユーザーデータ</value>
+  </data>
+  <data name="Tools_Pcf7931Cancelled" xml:space="preserve">
+    <value>書き込みがキャンセルされました。</value>
+  </data>
+  <data name="Tools_Pcf7931ConfirmWrite" xml:space="preserve">
+    <value>ブロック 0 を書き込む</value>
+  </data>
+  <data name="Tools_Pcf7931DataBlock" xml:space="preserve">
+    <value>ブロックデータ (16 バイト)</value>
+  </data>
+  <data name="Tools_Pcf7931DataByte" xml:space="preserve">
+    <value>バイト値 (1 バイト)</value>
+  </data>
+  <data name="Tools_Pcf7931ExportBin" xml:space="preserve">
+    <value>.bin をエクスポート</value>
+  </data>
+  <data name="Tools_Pcf7931Hint" xml:space="preserve">
+    <value>125 kHz Philips PIT 読み書き</value>
+  </data>
+  <data name="Tools_Pcf7931Intro" xml:space="preserve">
+    <value>PCF7931 (Philips PIT) トランスポンダの循環送信を読み取り、バイトまたはブロック単位で書き込みます。書き込んだ各バイトはタグの書き込み後応答で確認されます。</value>
+  </data>
+  <data name="Tools_Pcf7931Memory" xml:space="preserve">
+    <value>メモリ (8 x 16 バイト)</value>
+  </data>
+  <data name="Tools_Pcf7931NumberedFromBlock1" xml:space="preserve">
+    <value>ブロック 1 (RFB/RLB/RB1) から採番</value>
+  </data>
+  <data name="Tools_Pcf7931NumberingAssumed" xml:space="preserve">
+    <value>RFB=0 と仮定 (ブロック 1 未送信)</value>
+  </data>
+  <data name="Tools_Pcf7931Password" xml:space="preserve">
+    <value>パスワード (任意、7 バイト)</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordHelp" xml:space="preserve">
+    <value>PAC=1 の場合に必要です。16進数 14 文字 (各バイト LSB ファースト)。</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordMissing" xml:space="preserve">
+    <value>このタグには 7 バイトのパスワードが必要です (PAC=1)。</value>
+  </data>
+  <data name="Tools_Pcf7931Progress" xml:space="preserve">
+    <value>バイト {0} / {1} を書き込み中...</value>
+  </data>
+  <data name="Tools_Pcf7931PwdHidden" xml:space="preserve">
+    <value>非表示 (0 として読み取り)</value>
+  </data>
+  <data name="Tools_Pcf7931PwdNotRequired" xml:space="preserve">
+    <value>パスワード不要</value>
+  </data>
+  <data name="Tools_Pcf7931PwdRequired" xml:space="preserve">
+    <value>パスワード必須</value>
+  </data>
+  <data name="Tools_Pcf7931Read" xml:space="preserve">
+    <value>タグを読む</value>
+  </data>
+  <data name="Tools_Pcf7931ReadSuccess" xml:space="preserve">
+    <value>PCF7931 の読み取りが完了しました。</value>
+  </data>
+  <data name="Tools_Pcf7931SaveTitle" xml:space="preserve">
+    <value>PCF7931 ダンプを保存</value>
+  </data>
+  <data name="Tools_Pcf7931SkipUnchanged" xml:space="preserve">
+    <value>同じ値のバイトをスキップ (EEPROM の書き換え耐性は 100 回)</value>
+  </data>
+  <data name="Tools_Pcf7931TagInfo" xml:space="preserve">
+    <value>タグ概要</value>
+  </data>
+  <data name="Tools_Pcf7931TargetBlock" xml:space="preserve">
+    <value>ブロック</value>
+  </data>
+  <data name="Tools_Pcf7931TargetByte" xml:space="preserve">
+    <value>バイト</value>
+  </data>
+  <data name="Tools_Pcf7931Title" xml:space="preserve">
+    <value>PCF7931</value>
+  </data>
+  <data name="Tools_Pcf7931UltraRequired" xml:space="preserve">
+    <value>PCF7931 の読み書きには PCF7931 対応ファームウェアを搭載した Chameleon Ultra が必要です。</value>
+  </data>
+  <data name="Tools_Pcf7931WholeBlock" xml:space="preserve">
+    <value>ブロック全体 (16 バイト)</value>
+  </data>
+  <data name="Tools_Pcf7931Write" xml:space="preserve">
+    <value>書き込み</value>
+  </data>
+  <data name="Tools_Pcf7931WriteComplete" xml:space="preserve">
+    <value>書き込み完了 ({0} バイト書き込み、{1} バイトスキップ)。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteEdits" xml:space="preserve">
+    <value>変更を書き込む ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteFailed" xml:space="preserve">
+    <value>ブロック {0} バイト {1} の検証に失敗しました。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteProtected" xml:space="preserve">
+    <value>ブロック {0} は書き込み保護されています (BWP=0x{1})。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteSection" xml:space="preserve">
+    <value>EEPROM に書き込む</value>
+  </data>
+  <data name="Tools_Pcf7931BlocksPerCycle" xml:space="preserve">
+    <value>1 サイクルあたり {0} ブロック</value>
+  </data>
+  <data name="Tools_Pcf7931CopyDump" xml:space="preserve">
+    <value>ダンプをコピー</value>
+  </data>
+  <data name="Tools_Pcf7931CycleLabel" xml:space="preserve">
+    <value>サイクル</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordLabel" xml:space="preserve">
+    <value>パスワード</value>
+  </data>
+  <data name="Tools_Pcf7931ProtectedLabel" xml:space="preserve">
+    <value>書き込み保護</value>
+  </data>
+  <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
+    <value>同期パターン</value>
   </data>
 </root>

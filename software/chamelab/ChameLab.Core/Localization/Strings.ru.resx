@@ -5262,4 +5262,151 @@ B - импортируемый объект</value>
   <data name="Cards_ResetAccessBitsTip" xml:space="preserve">
     <value>Сбросить биты доступа по умолчанию (FF 07 80)</value>
   </data>
+  <data name="Tools_Pcf7931AllowBlock0" xml:space="preserve">
+    <value>Разрешить запись управляющего блока 0</value>
+  </data>
+  <data name="Tools_Pcf7931Block0Warning" xml:space="preserve">
+    <value>Блок 0 содержит 56-битный пароль, бит PAC и необратимые биты защиты от записи (BWP). Ошибки могут навсегда заблокировать блоки. Продолжить?</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescBwp" xml:space="preserve">
+    <value>BWP (защита блоков от записи)</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescControl" xml:space="preserve">
+    <value>Управляющий байт</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPac" xml:space="preserve">
+    <value>PAC (контроль доступа по паролю)</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescPassword" xml:space="preserve">
+    <value>Байт пароля {0}</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRfb" xml:space="preserve">
+    <value>RFB / RB1</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescRlb" xml:space="preserve">
+    <value>RLB</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescSync" xml:space="preserve">
+    <value>Байт синхронизации {0} блока 1</value>
+  </data>
+  <data name="Tools_Pcf7931ByteDescUser" xml:space="preserve">
+    <value>Данные пользователя</value>
+  </data>
+  <data name="Tools_Pcf7931Cancelled" xml:space="preserve">
+    <value>Запись отменена.</value>
+  </data>
+  <data name="Tools_Pcf7931ConfirmWrite" xml:space="preserve">
+    <value>Записать блок 0</value>
+  </data>
+  <data name="Tools_Pcf7931DataBlock" xml:space="preserve">
+    <value>Данные блока (16 байт)</value>
+  </data>
+  <data name="Tools_Pcf7931DataByte" xml:space="preserve">
+    <value>Значение байта (1 байт)</value>
+  </data>
+  <data name="Tools_Pcf7931ExportBin" xml:space="preserve">
+    <value>Экспорт .bin</value>
+  </data>
+  <data name="Tools_Pcf7931Hint" xml:space="preserve">
+    <value>Чтение и запись Philips PIT</value>
+  </data>
+  <data name="Tools_Pcf7931Intro" xml:space="preserve">
+    <value>Читает циклическую передачу метки PCF7931 (Philips PIT) и программирует отдельные байты или блоки. Каждый записанный байт проверяется по ответу метки после записи.</value>
+  </data>
+  <data name="Tools_Pcf7931Memory" xml:space="preserve">
+    <value>Память (8 x 16 байт)</value>
+  </data>
+  <data name="Tools_Pcf7931NumberedFromBlock1" xml:space="preserve">
+    <value>нумерация по блоку 1 (RFB/RLB/RB1)</value>
+  </data>
+  <data name="Tools_Pcf7931NumberingAssumed" xml:space="preserve">
+    <value>предположено RFB=0 (блок 1 не передаётся)</value>
+  </data>
+  <data name="Tools_Pcf7931Password" xml:space="preserve">
+    <value>Пароль (необязательно, 7 байт)</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordHelp" xml:space="preserve">
+    <value>Требуется при PAC=1. 14 hex-символов, младший бит первым в каждом байте.</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordMissing" xml:space="preserve">
+    <value>Этой метке требуется 7-байтный пароль (PAC=1).</value>
+  </data>
+  <data name="Tools_Pcf7931Progress" xml:space="preserve">
+    <value>Запись байта {0} из {1}...</value>
+  </data>
+  <data name="Tools_Pcf7931PwdHidden" xml:space="preserve">
+    <value>скрыт (читается нулями)</value>
+  </data>
+  <data name="Tools_Pcf7931PwdNotRequired" xml:space="preserve">
+    <value>пароль не требуется</value>
+  </data>
+  <data name="Tools_Pcf7931PwdRequired" xml:space="preserve">
+    <value>требуется пароль</value>
+  </data>
+  <data name="Tools_Pcf7931Read" xml:space="preserve">
+    <value>Прочитать метку</value>
+  </data>
+  <data name="Tools_Pcf7931ReadSuccess" xml:space="preserve">
+    <value>Чтение PCF7931 завершено.</value>
+  </data>
+  <data name="Tools_Pcf7931SaveTitle" xml:space="preserve">
+    <value>Сохранить дамп PCF7931</value>
+  </data>
+  <data name="Tools_Pcf7931SkipUnchanged" xml:space="preserve">
+    <value>Пропускать неизменённые байты (ресурс EEPROM 100 циклов)</value>
+  </data>
+  <data name="Tools_Pcf7931TagInfo" xml:space="preserve">
+    <value>Сводка метки</value>
+  </data>
+  <data name="Tools_Pcf7931TargetBlock" xml:space="preserve">
+    <value>Блок</value>
+  </data>
+  <data name="Tools_Pcf7931TargetByte" xml:space="preserve">
+    <value>Байт</value>
+  </data>
+  <data name="Tools_Pcf7931Title" xml:space="preserve">
+    <value>PCF7931</value>
+  </data>
+  <data name="Tools_Pcf7931UltraRequired" xml:space="preserve">
+    <value>Для чтения и записи PCF7931 требуется Chameleon Ultra с поддержкой PCF7931 в прошивке.</value>
+  </data>
+  <data name="Tools_Pcf7931WholeBlock" xml:space="preserve">
+    <value>Весь блок (16 байт)</value>
+  </data>
+  <data name="Tools_Pcf7931Write" xml:space="preserve">
+    <value>Записать</value>
+  </data>
+  <data name="Tools_Pcf7931WriteComplete" xml:space="preserve">
+    <value>Запись завершена (записано: {0}, пропущено: {1}).</value>
+  </data>
+  <data name="Tools_Pcf7931WriteEdits" xml:space="preserve">
+    <value>Записать изменения ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteFailed" xml:space="preserve">
+    <value>Ошибка проверки в блоке {0}, байт {1}.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteProtected" xml:space="preserve">
+    <value>Блок {0} защищён от записи (BWP=0x{1}).</value>
+  </data>
+  <data name="Tools_Pcf7931WriteSection" xml:space="preserve">
+    <value>Запись EEPROM</value>
+  </data>
+  <data name="Tools_Pcf7931BlocksPerCycle" xml:space="preserve">
+    <value>Блоков в цикле: {0}</value>
+  </data>
+  <data name="Tools_Pcf7931CopyDump" xml:space="preserve">
+    <value>Скопировать дамп</value>
+  </data>
+  <data name="Tools_Pcf7931CycleLabel" xml:space="preserve">
+    <value>Цикл</value>
+  </data>
+  <data name="Tools_Pcf7931PasswordLabel" xml:space="preserve">
+    <value>Пароль</value>
+  </data>
+  <data name="Tools_Pcf7931ProtectedLabel" xml:space="preserve">
+    <value>Защита записи</value>
+  </data>
+  <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
+    <value>Синхрослово</value>
+  </data>
 </root>

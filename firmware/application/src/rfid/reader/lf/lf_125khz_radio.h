@@ -26,3 +26,6 @@ void lf_125khz_radio_gpiote_disable(void);
 
 void start_lf_125khz_radio(void);
 void stop_lf_125khz_radio(void);
+void lf_125khz_radio_play_sequence(const uint16_t *pre_val, uint32_t pre_repeats,
+                                   const uint16_t *seq, uint16_t len);
+void lf_125khz_radio_stop_sequence(void);

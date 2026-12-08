@@ -375,4 +375,45 @@ public class HexBoxTests
         TypeText(box, "4A1B2C3");
         Assert.Equal("4", counter.Text);
     }
+
+    [Fact]
+    public void WatermarkIsUprightAndLiftedOnlyWhenUnderscorePlaceholdersExist()
+    {
+        TextBlock? watermark = null;
+        var template = new Avalonia.Controls.Templates.FuncControlTemplate<HexBox>((_, scope) =>
+        {
+            watermark = new TextBlock
+            {
+                Name = "PART_Placeholder",
+                FontStyle = Avalonia.Media.FontStyle.Italic,
+            };
+            scope.Register("PART_Placeholder", watermark);
+            var presenter = new Avalonia.Controls.Presenters.TextPresenter { Name = "PART_TextPresenter" };
+            scope.Register("PART_TextPresenter", presenter);
+            return new Panel { Children = { watermark, presenter } };
+        });
+
+        var box = new HexBox
+        {
+            Template = template,
+            ByteLengths = "7",
+            FixedLength = true,
+            PlaceholderText = "Optional",
+        };
+        box.ApplyTemplate();
+
+        Assert.NotNull(watermark);
+        Assert.Equal(Avalonia.Media.FontStyle.Normal, watermark.FontStyle);
+        Assert.True(watermark.Margin.Top < 0);
+        Assert.Equal(-watermark.Margin.Top, watermark.Margin.Bottom);
+
+        // Multi-length disables "_" placeholders, so watermark returns to normal baseline.
+        box.ByteLengths = "4,7,10";
+        Assert.Equal(default, watermark.Margin);
+        Assert.Equal(Avalonia.Media.FontStyle.Normal, watermark.FontStyle);
+
+        // Restoring a single fixed length brings "_" placeholders and the lift back.
+        box.ByteLengths = "4";
+        Assert.True(watermark.Margin.Top < 0);
+    }
 }

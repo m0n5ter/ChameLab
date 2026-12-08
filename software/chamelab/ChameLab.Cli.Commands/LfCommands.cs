@@ -127,6 +127,128 @@ public sealed partial class CliSession
             await client.SetEm4x05PasswordAsync(a.Hex("pwd", 4), a.Has("new_pwd") ? a.Hex("new_pwd", 4) : null, ct);
             Print(a.Flag("clear_pwd") ? "Password protection removed; stored password unchanged." : "Password set and verified.");
         });
+        Add("lf pcf7931 read", async (a, ct) =>
+        {
+            if (a.Has("rawenv"))
+            {
+                var path = FilePath(a.Text("rawenv"));
+                var env = await Client.CapturePcf7931RawAsync(lastWrite: false, ct);
+                await File.WriteAllBytesAsync(path, env, ct);
+                Print($"Captured {env.Length} envelope samples -> {path}");
+                return;
+            }
+            var dump = await Client.ReadPcf7931Async(ct);
+            var numbering = dump.NumberedFromBlock1
+                ? "from block 1 (RFB/RLB/RB1)"
+                : "assumed RFB=0 (block 1 not transmitted)";
+            Print($"Blocks per cycle: {dump.Period}, numbering {numbering}");
+            for (var blk = 0; blk < Pcf7931Dump.BlockCount; blk++)
+            {
+                if (!dump.IsBlockValid(blk))
+                {
+                    Print($" blk {blk}: not transmitted / not decoded");
+                    continue;
+                }
+                var chunk = dump.GetBlock(blk);
+                var ascii = new string(chunk.Select(b => b is >= 32 and < 127 ? (char)b : '.').ToArray());
+                Print($" blk {blk}: {Hex.Spaced(chunk)}  |{ascii}|  x{dump.Copies[blk]}");
+            }
+            if (dump.HasBlock0)
+            {
+                var prot = Enumerable.Range(0, Pcf7931Dump.BlockCount).Where(dump.IsBlockWriteProtected).ToArray();
+                var pwdText = dump.PasswordRequired ? "hidden (reads as zero)" : Hex.Spaced(dump.Password);
+                var protText = prot.Length > 0 ? string.Join(", ", prot) : "none";
+                Print($" Block 0: PAC={(dump.PasswordRequired ? 1 : 0)} (password {(dump.PasswordRequired ? "required" : "not required")}), password {pwdText}, write-protected blocks: {protText}");
+            }
+            if (dump.HasBlock1)
+            {
+                Print($" Block 1: sync {Hex.Spaced(dump.SyncPattern)}, RFB={dump.Rfb}, RLB={dump.Rlb}, RB1={(dump.Rb1 ? 1 : 0)}");
+            }
+        });
+        Add("lf pcf7931 write", async (a, ct) =>
+        {
+            var block = B(Range(a.Int("block"), 0, Pcf7931Dump.BlockCount - 1, "block"));
+            var pwd = a.Has("pwd") ? a.Hex("pwd", Pcf7931Dump.PasswordLength) : null;
+            List<Pcf7931ByteWrite> writes;
+            if (a.Has("block_data"))
+            {
+                var blkBytes = a.Hex("block_data", Pcf7931Dump.BlockSize);
+                writes = blkBytes.Select((v, i) => new Pcf7931ByteWrite(block, (byte)i, v)).ToList();
+            }
+            else if (a.Has("byte") && a.Has("data"))
+            {
+                var byteAddr = B(Range(a.Int("byte"), 0, Pcf7931Dump.BlockSize - 1, "byte"));
+                var val = a.Hex("data", 1)[0];
+                writes = [new Pcf7931ByteWrite(block, byteAddr, val)];
+            }
+            else
+            {
+                throw new ArgumentException("Provide either --byte/--data or --block-data.");
+            }
+
+            var force = a.Flag("force");
+            if (block == 0 && !force)
+                throw new ArgumentException("Refusing to write control block 0 without --force.");
+
+            var debugPath = a.Has("debug") ? FilePath(a.Text("debug")) : null;
+            var noSkip = a.Flag("no_skip");
+            var client = Client;
+            var initial = await client.TryReadPcf7931Async(tries: 2, ct)
+                ?? throw new IOException("Could not read the tag; nothing written.");
+            if (initial.HasBlock0)
+            {
+                if (initial.IsBlockWriteProtected(block))
+                    throw new IOException($"Block {block} is write-protected (BWP=0x{initial.WriteProtectionMask:x2}); the tag will refuse it.");
+                if (initial.PasswordRequired && pwd is null)
+                    throw new ArgumentException("The tag requires a password (PAC=1): pass --pwd.");
+            }
+
+            var failed = false;
+            await client.WritePcf7931BytesAsync(
+                writes,
+                pwd,
+                force,
+                noSkip,
+                debug: debugPath is not null,
+                currentDump: initial,
+                onOutcome: async o =>
+                {
+                    var label = $" blk {o.Block} byte {o.ByteAddress,2} <= {o.Value:x2} :";
+                    if (o.Skipped)
+                    {
+                        Print($"{label} already set, skipped");
+                        return;
+                    }
+                    if (debugPath is not null && o.Result is { } dbg)
+                    {
+                        var env = await client.CapturePcf7931RawAsync(lastWrite: true, ct);
+                        var path = writes.Count == 1 ? debugPath : $"{debugPath}.{o.ByteAddress}";
+                        await File.WriteAllBytesAsync(path, env, ct);
+                        Print($"   debug: {env.Length} samples from T0 {dbg.RawStart} -> {path} (PMC pulse at T0 {dbg.PulseAt}, frame end at T0 {dbg.TxEnd})");
+                    }
+                    if (o.Verified)
+                    {
+                        var detail = o.ConfirmedByReadBack ? "confirmed by read-back" : "tag echoed";
+                        Print($"{label} OK ({detail} {Hex.Spaced(o.BlockData ?? Array.Empty<byte>())})");
+                        return;
+                    }
+                    failed = true;
+                    Print($"{label} NOT VERIFIED");
+                    if (o.Result is { } r)
+                    {
+                        if (r.ReadBackBlock is not null)
+                            Print($"   tag echoed {Hex.Spaced(r.ReadBackBlock)} {r.RbOffset} T0 after the frame");
+                        else
+                            Print("   no read-after-write block: the tag did not enter program mode, or rejected the frame (password, protection, parity)");
+                        Print($"   power-up timing: probe {r.FirstRiseA} T0, write session {r.FirstRiseB} T0");
+                    }
+                },
+                ct: ct);
+
+            if (failed)
+                throw new IOException("PCF7931 write verification failed.");
+            Print("Write complete.");
+        });
         Add("lf generic adcread", async (_, ct) => Print(await Wire(3009, null, ct)));
         Add("lf clone", async (a, ct) =>
         {

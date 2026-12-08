@@ -50,6 +50,8 @@ void lf_125khz_radio_gpiote_capture_enable(void);
 uint32_t lf_125khz_radio_edge_interval(void);
 bool lf_125khz_radio_capture_bits(uint8_t *, size_t, uint32_t);
 void lf_125khz_radio_gpiote_disable(void);
+void lf_125khz_radio_play_sequence(const uint16_t *, uint32_t, const uint16_t *, uint16_t);
+void lf_125khz_radio_stop_sequence(void);
 """,
     }
     with tempfile.TemporaryDirectory(prefix="chamelab-em410x-") as temp:
@@ -127,6 +129,14 @@ void lf_125khz_radio_gpiote_disable(void);
                         *[str(src / "rfid/nfctag/lf/protocols" / name) for name in ("hidprox.c", "wiegand.c", "ioprox.c")],
                         str(src / "rfid/nfctag/lf/utils/fskdemod.c"), str(src / "rfid/parity.c"), str(src / "rfid/hex_utils.c"),
                         "-lm", "-o", str(binary)], check=True)
+        subprocess.run([str(binary)], check=True)
+        pcf_sources = []
+        for name in ("lf_pcf7931_data.c", "lf_reader_generic.c"):
+            (temp / name).write_bytes((src / "rfid/reader/lf" / name).read_bytes())
+            pcf_sources.append(str(temp / name))
+        subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
+                        "-DPROJECT_CHAMELEON_ULTRA", *[f"-I{p}" for p in includes], "-I", str(src),
+                        str(firmware / "tests/test_lf_pcf7931.c"), *pcf_sources, "-o", str(binary)], check=True)
         subprocess.run([str(binary)], check=True)
 
 

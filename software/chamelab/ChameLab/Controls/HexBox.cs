@@ -34,6 +34,12 @@ namespace ChameLab.Controls;
 [PseudoClasses(":invalid")]
 public class HexBox : TextBox
 {
+    private static readonly string[] TemplatePartNames =
+    [
+        "PART_Placeholder",
+        "PART_Watermark",
+        "PART_FloatingPlaceholder",
+    ];
     private const double SpaceScale = 0.5;
     private const int DefaultUnboundedBytes = 8;
 
@@ -112,7 +118,7 @@ public class HexBox : TextBox
         _watermark = e.NameScope.Find<Control>("PART_Placeholder")
             ?? e.NameScope.Find<Control>("PART_Watermark");
         base.OnApplyTemplate(e);
-        UpdateWatermarkVisibility();
+        UpdateWatermark();
     }
 
     private HexTextPresenter? AttachPresenter(TextPresenter old)
@@ -288,7 +294,7 @@ public class HexBox : TextBox
                     .Select(s => int.TryParse(s, out var n) ? n : 0).Where(n => n > 0).ToArray();
             }
             _chromeWidth = 0;
-            UpdateWatermarkVisibility();
+            UpdateWatermark();
             Normalize();
             _presenter?.RefreshLayout();
             _placeholderOverlay?.InvalidateMeasure();
@@ -327,13 +333,12 @@ public class HexBox : TextBox
         }
     }
 
-    private void UpdateWatermarkVisibility()
+    private void UpdateWatermark()
     {
         if (_watermark is null) return;
-        // Keep PART_Watermark's template-bound IsVisible untouched; hide and collapse via Opacity/MaxWidth.
-        var hide = IsFixedMode;
-        _watermark.Opacity = hide ? 0 : 1;
-        _watermark.MaxWidth = hide ? 0 : double.PositiveInfinity;
+        // Keep the watermark upright and lift it clear of the "_" underscores when shown.
+        _watermark.SetCurrentValue(TextElement.FontStyleProperty, FontStyle.Normal);
+        _watermark.Margin = IsFixedMode ? new Thickness(0, -3, 0, 3) : default;
     }
 
     protected override void OnTextInput(TextInputEventArgs e)
@@ -692,6 +697,13 @@ public class HexBox : TextBox
                     }
                     if (scope.Find("PART_TextPresenter") is null)
                         scope.Register("PART_TextPresenter", presenter);
+                    // Inner ScrollContentPresenter children aren't in the visual tree yet during Build(),
+                    // so copy named placeholder parts directly from the inner NameScope.
+                    foreach (var partName in TemplatePartNames)
+                    {
+                        if (scope.Find(partName) is null && result.NameScope.Find(partName) is { } target)
+                            scope.Register(partName, target);
+                    }
                     scope.Complete();
                     return new TemplateResult<Control>(result.Result, scope);
                 }

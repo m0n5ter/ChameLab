@@ -263,5 +263,7 @@
 #define DATA_CMD_EM4X05_READ_WORD               (3036)
 #define DATA_CMD_LF_AUTO_SCAN                   (3037)
 #define DATA_CMD_LF_SNIFF_CHUNK                 (3032)
+#define DATA_CMD_PCF7931_READ                   (3038)
+#define DATA_CMD_PCF7931_WRITE                  (3039)
 
 #endif

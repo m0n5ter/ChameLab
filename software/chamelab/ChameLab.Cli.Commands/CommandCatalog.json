@@ -7101,5 +7101,154 @@
     "reader": true,
     "device": true,
     "scopedSlot": false
+  },
+  {
+    "name": "lf pcf7931 read",
+    "description": "Read a PCF7931 (Philips PIT) transponder and dump the blocks it transmits",
+    "options": [
+      {
+        "names": [
+          "--rawenv"
+        ],
+        "dest": "rawenv",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "DEBUG: save the raw envelope after power-up (1 byte per carrier period) to FILE"
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf pcf7931 write",
+    "description": "Program a PCF7931 (Philips PIT) byte or block and verify via read-after-write",
+    "options": [
+      {
+        "names": [
+          "-b",
+          "--block"
+        ],
+        "dest": "block",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Target block 0-7"
+      },
+      {
+        "names": [
+          "--byte"
+        ],
+        "dest": "byte",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Target byte 0-15 (with --data)"
+      },
+      {
+        "names": [
+          "-d",
+          "--data"
+        ],
+        "dest": "data",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "One byte to write, hex e.g. AA (with --byte)"
+      },
+      {
+        "names": [
+          "--block-data"
+        ],
+        "dest": "block_data",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "Whole 16-byte block as 32 hex chars"
+      },
+      {
+        "names": [
+          "-p",
+          "--pwd"
+        ],
+        "dest": "pwd",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "7-byte (56-bit) password as 14 hex chars"
+      },
+      {
+        "names": [
+          "--force"
+        ],
+        "dest": "force",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": true,
+        "choices": null,
+        "help": "Allow writing block 0 (password, PAC, write protection)"
+      },
+      {
+        "names": [
+          "--no-skip"
+        ],
+        "dest": "no_skip",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": true,
+        "choices": null,
+        "help": "Program bytes even if they already hold the value"
+      },
+      {
+        "names": [
+          "--debug"
+        ],
+        "dest": "debug",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "const": null,
+        "choices": null,
+        "help": "DEBUG: save the envelope of each programming session to FILE"
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
   }
 ]

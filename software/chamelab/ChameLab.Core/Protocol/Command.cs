@@ -111,6 +111,8 @@ public enum Command : ushort
     Em4x05ReadWord = 3036,
     LfAutoScan = 3037,
     LfSniffChunk = 3032,
+    Pcf7931Read = 3038,
+    Pcf7931Write = 3039,
 
     Mf1WriteEmuBlockData = 4000,
     Hf14aSetAntiCollData = 4001,
