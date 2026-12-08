@@ -46,7 +46,7 @@ internal static partial class DesktopPackaging
                 await Program.Run("codesign", ["--force", "--sign", "-", "--timestamp=none", app]);
                 await Program.Run("codesign", ["--verify", "--deep", "--strict", app]);
                 await Program.Run("hdiutil", ["create", "-volname", "ChameLab", "-srcfolder", Path.Combine(stage, "root"),
-                    "-format", "UDZO", "-ov", Path.Combine(output, $"chamelab-{rid}.dmg")]);
+                    "-format", "UDZO", "-size", "2g", "-ov", Path.Combine(output, $"chamelab-{rid}.dmg")]);
             }
             finally { Directory.Delete(stage, true); }
         }

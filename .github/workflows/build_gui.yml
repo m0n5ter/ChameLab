@@ -161,11 +161,6 @@ jobs:
             linux-x64) cmp native-installers/chamelab-linux-x64.deb "$RUNNER_TEMP/chamelab-setup-export/package.deb" ;;
             *) cmp 'native-installers/chamelab-${{ matrix.rid }}.pkg' "$RUNNER_TEMP/chamelab-setup-export/package.pkg" ;;
           esac
-      - name: Free macOS packaging space
-        if: matrix.rid == 'osx-x64'
-        run: |
-          sudo rm -rf /Applications/Xcode*.app
-          df -h /
       - name: Package the universal app
         shell: bash
         run: |
