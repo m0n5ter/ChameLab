@@ -155,7 +155,7 @@
           <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8"
                 IsVisible="{Binding !IsEmpty}">
             <ComboBox Grid.Column="0" ItemsSource="{Binding SortModes}" SelectedItem="{Binding Sort}"
-                      VerticalAlignment="Center"
+                      VerticalAlignment="Center" MaxDropDownHeight="400"
                       ToolTip.Tip="{x:Static loc:Strings.Dictionaries_OrderOfTheListInManual}">
               <ComboBox.ItemTemplate>
                 <DataTemplate>
