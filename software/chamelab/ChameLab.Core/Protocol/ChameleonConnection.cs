@@ -112,14 +112,7 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
         if (_closed) throw new ChameleonDisconnectedException();
         var shared = !ReferenceEquals(ExclusiveOwner.Value, this);
         if (shared) await EnterSharedAsync(ct);
-        try
-        {
-            return await SendCoreAsync(cmd, data, status, timeoutMs, ct);
-        }
-        finally
-        {
-            if (shared) ExitShared();
-        }
+        return await SendCoreAsync(cmd, data, status, timeoutMs, ct, shared);
     }
 
     /// <summary>
@@ -224,13 +217,19 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
         }
     }
 
-    private async Task<ChameleonFrame> SendCoreAsync(Command cmd, byte[]? data, ushort status, int timeoutMs, CancellationToken ct)
+    private async Task<ChameleonFrame> SendCoreAsync(
+        Command cmd, byte[]? data, ushort status, int timeoutMs, CancellationToken ct, bool shared)
     {
         var turn = _commandLocks.GetOrAdd(cmd, _ => new SemaphoreSlim(1, 1));
-        await turn.WaitAsync(ct);
+        var hasTurn = false;
         var gated = false;
+        var handedOff = false;
+        CancellationTokenSource? timeoutCts = null;
+        CancellationTokenRegistration reg = default;
         try
         {
+            await turn.WaitAsync(ct);
+            hasTurn = true;
             // The timeout starts once the request may go out: waiting behind a long command
             // (a nested attack, an LF scan) must not use it up.
             if (transport.OneRequestAtATime)
@@ -239,45 +238,84 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
                 gated = true;
             }
             if (_closed) throw new ChameleonDisconnectedException();
+
+            var frame = FrameCodec.Encode(cmd, data ?? Array.Empty<byte>(), status);
+            // The firmware cannot cancel a command in flight. Once we write a request, keep its
+            // command lock, gate, and shared slot active until the reply arrives or timeoutMs
+            // elapses, even if the caller stops waiting via ct.
+            timeoutCts = new CancellationTokenSource(timeoutMs);
+            try
+            {
+                await _writeLock.WaitAsync(timeoutCts.Token).WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                throw new TimeoutException(string.Format(Strings.Device_CommandTimeout, cmd, timeoutMs));
+            }
+
             var tcs = new TaskCompletionSource<ChameleonFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
             _pending[cmd] = tcs;
-
-            // The timeout covers the write too: a write to an unplugged port may never complete.
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(timeoutMs);
-            await using var reg = timeoutCts.Token.Register(() =>
+            reg = timeoutCts.Token.Register(() =>
             {
                 // Only this request's entry: a later one for the same command must not be failed.
                 _pending.TryRemove(new KeyValuePair<Command, TaskCompletionSource<ChameleonFrame>>(cmd, tcs));
-                if (ct.IsCancellationRequested) tcs.TrySetCanceled(ct);
-                else tcs.TrySetException(new TimeoutException(string.Format(Strings.Device_CommandTimeout, cmd, timeoutMs)));
+                tcs.TrySetException(new TimeoutException(string.Format(Strings.Device_CommandTimeout, cmd, timeoutMs)));
             });
 
-            var frame = FrameCodec.Encode(cmd, data ?? Array.Empty<byte>(), status);
-            await _writeLock.WaitAsync(timeoutCts.Token);
+            var writeTask = WriteAsyncUnderLock(cmd, frame, timeoutMs, tcs, timeoutCts.Token);
             try
             {
-                await transport.WriteAsync(frame, timeoutCts.Token);
+                await writeTask.WaitAsync(ct);
+                return await tcs.Task.WaitAsync(ct);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                _pending.TryRemove(new KeyValuePair<Command, TaskCompletionSource<ChameleonFrame>>(cmd, tcs));
-                // A write timing out (or failing) on its own: report it like a reply that never came.
-                if (_closed || ex is IOException or InvalidOperationException or ObjectDisposedException)
-                    throw new ChameleonDisconnectedException(ex);
-                throw new TimeoutException(string.Format(Strings.Device_CommandTimeout, cmd, timeoutMs), ex);
+                handedOff = true;
+                var ctsRef = timeoutCts;
+                var regRef = reg;
+                _ = Task.WhenAll(writeTask, tcs.Task).ContinueWith(completed =>
+                {
+                    _ = completed.Exception;
+                    regRef.Dispose();
+                    ctsRef.Dispose();
+                    if (gated) _requestGate.Release();
+                    turn.Release();
+                    if (shared) ExitShared();
+                }, TaskScheduler.Default);
+                throw;
             }
-            finally
-            {
-                _writeLock.Release();
-            }
-
-            return await tcs.Task;
         }
         finally
         {
-            if (gated) _requestGate.Release();
-            turn.Release();
+            if (!handedOff)
+            {
+                reg.Dispose();
+                timeoutCts?.Dispose();
+                if (gated) _requestGate.Release();
+                if (hasTurn) turn.Release();
+                if (shared) ExitShared();
+            }
+        }
+    }
+
+    private async Task WriteAsyncUnderLock(
+        Command cmd, byte[] frame, int timeoutMs,
+        TaskCompletionSource<ChameleonFrame> tcs, CancellationToken timeoutToken)
+    {
+        try
+        {
+            await transport.WriteAsync(frame, timeoutToken);
+            _writeLock.Release();
+        }
+        catch (Exception ex)
+        {
+            _writeLock.Release();
+            _pending.TryRemove(new KeyValuePair<Command, TaskCompletionSource<ChameleonFrame>>(cmd, tcs));
+            // A write timing out (or failing) on its own: report it like a reply that never came.
+            if (_closed || ex is IOException or InvalidOperationException or ObjectDisposedException)
+                tcs.TrySetException(new ChameleonDisconnectedException(ex));
+            else
+                tcs.TrySetException(new TimeoutException(string.Format(Strings.Device_CommandTimeout, cmd, timeoutMs), ex));
         }
     }
 

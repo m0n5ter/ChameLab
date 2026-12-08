@@ -39,9 +39,8 @@ public interface ITransport : IAsyncDisposable
 
     /// <summary>
     /// The device must not get a request before the reply to the previous one has been read.
-    /// The firmware holds one USB reply at a time and resets if another comes while the host has
-    /// not collected it yet. A desktop OS reads USB serial continuously; the Android USB Host API
-    /// reads only as often as the app asks, so commands sent back to back can catch it busy.
+    /// The firmware keeps a single RX frame buffer and drops incoming BLE packets received
+    /// while a command is still running (or resets on USB when a reply goes uncollected).
     /// </summary>
     bool OneRequestAtATime => false;
 

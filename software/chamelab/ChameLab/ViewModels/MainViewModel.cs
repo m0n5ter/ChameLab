@@ -182,7 +182,7 @@ public sealed class MainViewModel : ViewModelBase
             _liveRefreshTimer.Stop();
             return;
         }
-        if (CurrentPage.HasActivity || Slots.HasActivity || Slots.IsApplying || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
+        if (CurrentPage.HasActivity || Cards.ContinuousScan.IsRunning || Slots.HasActivity || Slots.IsApplying || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
         _liveRefreshing = true;
         try
         {

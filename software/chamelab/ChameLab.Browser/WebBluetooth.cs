@@ -90,6 +90,7 @@ public sealed class WebBluetoothTransport(string id, string name) : ITransport
     public TransportKind Kind => TransportKind.Ble;
     public string DisplayName => name;
     public bool IsConnected => _open && WebBluetoothInterop.IsConnected(id);
+    public bool OneRequestAtATime => true;
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {

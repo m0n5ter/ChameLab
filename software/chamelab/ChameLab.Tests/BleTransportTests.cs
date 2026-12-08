@@ -152,6 +152,49 @@ public class BleTransportTests
         Assert.Contains("DisconnectDevice", calls);
     }
 
+    [Fact]
+    public async Task UsesOneRequestAtATimeAndSerializesWritesAfterCancellation()
+    {
+        var calls = new List<string>();
+        var firstChunkStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstChunk = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writtenChunks = new List<byte[]>();
+        var chunkIndex = 0;
+
+        var (adapter, device, _, rx) = CreateRigWithRx(calls, reportedMtu: 23, writeFunc: bytes =>
+        {
+            writtenChunks.Add(bytes);
+            if (++chunkIndex == 1)
+            {
+                firstChunkStarted.TrySetResult();
+                return releaseFirstChunk.Task;
+            }
+            return Task.FromResult(0);
+        });
+
+        await using var transport = new BleTransport(
+            device.Object.Id, "Chameleon Ultra", adapter.Object, device.Object,
+            waitForScan: _ => Task.CompletedTask,
+            isApple: false);
+
+        Assert.True(((ChameLab.Transport.ITransport)transport).OneRequestAtATime);
+        await transport.ConnectAsync();
+
+        using var cts = new CancellationTokenSource();
+        var firstWrite = transport.WriteAsync(new byte[25], cts.Token);
+        await firstChunkStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstWrite);
+
+        var secondWrite = transport.WriteAsync(new byte[10]);
+        await Task.Delay(50);
+        Assert.Single(writtenChunks);
+
+        releaseFirstChunk.SetResult(0);
+        await secondWrite.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal([20, 5, 10], writtenChunks.ConvertAll(c => c.Length));
+    }
+
     private static (Handle<IAdapter> Adapter, Handle<IDevice> Device, Handle<ICharacteristic> Tx) CreateRig(
         List<string> calls,
         int reportedMtu = 247,
@@ -162,6 +205,22 @@ public class BleTransportTests
         Task? disconnectTask = null,
         Task<IService>? serviceTask = null)
     {
+        var (adapter, device, tx, _) = CreateRigWithRx(
+            calls, reportedMtu, connectTask, startUpdatesTask, requestMtuTask, stopUpdatesTask, disconnectTask, serviceTask);
+        return (adapter, device, tx);
+    }
+
+    private static (Handle<IAdapter> Adapter, Handle<IDevice> Device, Handle<ICharacteristic> Tx, Handle<ICharacteristic> Rx) CreateRigWithRx(
+        List<string> calls,
+        int reportedMtu = 247,
+        Task? connectTask = null,
+        Task? startUpdatesTask = null,
+        Task<int>? requestMtuTask = null,
+        Task? stopUpdatesTask = null,
+        Task? disconnectTask = null,
+        Task<IService>? serviceTask = null,
+        Func<byte[], Task<int>>? writeFunc = null)
+    {
         var adapter = FakeProxy.Create<IAdapter>();
         var device = FakeProxy.Create<IDevice>();
         var service = FakeProxy.Create<IService>();
@@ -171,6 +230,17 @@ public class BleTransportTests
         device.Values["Id"] = Guid.NewGuid();
         device.Values["Name"] = "Chameleon Ultra";
         device.Values["State"] = DeviceState.Connected;
+
+        rx.OnMethod = (name, args) =>
+        {
+            if (name == "WriteAsync")
+            {
+                calls.Add("Write");
+                var bytes = (byte[])args[0]!;
+                return writeFunc?.Invoke(bytes) ?? Task.FromResult(0);
+            }
+            return null;
+        };
 
         tx.OnMethod = (name, _) =>
         {
@@ -240,6 +310,6 @@ public class BleTransportTests
             return null;
         };
 
-        return (adapter, device, tx);
+        return (adapter, device, tx, rx);
     }
 }

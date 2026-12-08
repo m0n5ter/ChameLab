@@ -129,6 +129,105 @@ public sealed class ContinuousScanTests
         Assert.Equal("01 02 03 04", scan.Cards.Single().UidHex);
     }
 
+    [Theory]
+    [InlineData(CardBand.Hf)]
+    [InlineData(CardBand.Lf)]
+    public async Task StoppingMidScanHoldsNextCommandUntilDeviceFinishesInFlightScan(CardBand band)
+    {
+        var transport = new StrictFirmwareBleTransport(band == CardBand.Hf ? Command.Hf14aScan : Command.LfAutoScan);
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        using var cts = new CancellationTokenSource();
+        var scan = new ContinuousScanViewModel(new DeviceService([]), _ => null, _ => { });
+
+        var running = scan.ScanAsync(client, cts, band);
+        await transport.ScanInFlight.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Stop continuous scan while the firmware is still busy processing the scan command,
+        // then immediately query the app version (as ChameleonViewModel.OnActivatedAsync does).
+        cts.Cancel();
+        await running.WaitAsync(TimeSpan.FromSeconds(2));
+
+        var versionTask = client.GetAppVersionAsync();
+        await Task.Delay(100);
+        Assert.False(transport.DroppedOverlappingFrame);
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.GetAppVersion);
+
+        transport.CompleteScan();
+        Assert.Equal("2.4", await versionTask.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.False(transport.DroppedOverlappingFrame);
+    }
+
+    private sealed class StrictFirmwareBleTransport(Command heldScan) : ITransport
+    {
+        private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();
+        private readonly FrameParser _parser = new();
+        private volatile bool _busy;
+        public TaskCompletionSource ScanInFlight { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public List<ChameleonFrame> Requests { get; } = [];
+        public bool DroppedOverlappingFrame { get; private set; }
+        public TransportKind Kind => TransportKind.Ble;
+        public string DisplayName => "Strict firmware BLE mock";
+        public bool IsConnected => true;
+        public bool OneRequestAtATime => true;
+        public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct = default)
+        {
+            foreach (var request in _parser.Push(data))
+            {
+                if (_busy)
+                {
+                    // Mirrors firmware dataframe.c dropping frames while m_data_completed is true.
+                    DroppedOverlappingFrame = true;
+                    continue;
+                }
+                Requests.Add(request);
+                if (request.Command == heldScan)
+                {
+                    _busy = true;
+                    ScanInFlight.TrySetResult();
+                }
+                else if (request.Command == Command.GetDeviceCapabilities)
+                {
+                    var caps = new byte[2];
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(caps, (ushort)Command.LfAutoScan);
+                    _replies.Writer.TryWrite(FrameCodec.Encode(request.Command, caps, (ushort)Status.Success));
+                }
+                else if (request.Command == Command.GetAppVersion)
+                {
+                    _replies.Writer.TryWrite(FrameCodec.Encode(request.Command, [2, 4], (ushort)Status.Success));
+                }
+                else
+                {
+                    _replies.Writer.TryWrite(FrameCodec.Encode(request.Command, [], (ushort)Status.Success));
+                }
+            }
+            return Task.CompletedTask;
+        }
+
+        public void CompleteScan()
+        {
+            _busy = false;
+            var status = heldScan == Command.Hf14aScan ? Status.HfTagNo : Status.LfTagNoFound;
+            _replies.Writer.TryWrite(FrameCodec.Encode(heldScan, [], (ushort)status));
+        }
+
+        public async Task<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            var reply = await _replies.Reader.ReadAsync(ct);
+            reply.CopyTo(buffer);
+            return reply.Length;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            _replies.Writer.TryComplete();
+            return ValueTask.CompletedTask;
+        }
+    }
+
     private sealed class BccThenCardTransport : ITransport
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();

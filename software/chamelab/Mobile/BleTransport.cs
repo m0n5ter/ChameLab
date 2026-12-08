@@ -66,6 +66,8 @@ public sealed class BleTransport : ITransport
 
     private readonly Channel<byte[]> _incoming =
         Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly CancellationTokenSource _disposeCts = new();
     private byte[] _pending = Array.Empty<byte>();
     private int _pendingOffset;
 
@@ -103,6 +105,7 @@ public sealed class BleTransport : ITransport
     public TransportKind Kind => TransportKind.Ble;
     public string DisplayName => _displayName;
     public bool IsConnected => _device?.State == DeviceState.Connected;
+    public bool OneRequestAtATime => true;
     internal int MtuPayload => _mtuPayload;
 
     public async Task ConnectAsync(CancellationToken ct = default)
@@ -246,12 +249,36 @@ public sealed class BleTransport : ITransport
     public async Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken ct = default)
     {
         if (_rx is null) throw new InvalidOperationException(Strings.Tcp_NotConnected);
+        await _writeLock.WaitAsync(ct);
+        Task write;
+        try
+        {
+            write = WriteChunksAsync(_rx, data, _disposeCts.Token);
+        }
+        catch
+        {
+            _writeLock.Release();
+            throw;
+        }
+        // Keep the GATT write lock until the native write finishes so a canceled caller cannot
+        // overlap Android BluetoothGatt writes or leave a half-written frame in the firmware buffer.
+        _ = write.ContinueWith(t =>
+        {
+            _ = t.Exception;
+            _writeLock.Release();
+        }, TaskScheduler.Default);
+        await write.WaitAsync(ct);
+    }
+
+    private async Task WriteChunksAsync(ICharacteristic rx, ReadOnlyMemory<byte> data, CancellationToken ct)
+    {
         var offset = 0;
         while (offset < data.Length)
         {
+            ct.ThrowIfCancellationRequested();
             var len = Math.Min(_mtuPayload, data.Length - offset);
             var chunk = data.Slice(offset, len).ToArray();
-            await _rx.WriteAsync(chunk, ct).WaitAsync(ct);
+            await rx.WriteAsync(chunk, ct);
             offset += len;
         }
     }
@@ -287,6 +314,7 @@ public sealed class BleTransport : ITransport
 
     public async ValueTask DisposeAsync()
     {
+        _disposeCts.Cancel();
         _adapter.DeviceDisconnected -= OnDeviceDisconnected;
         _adapter.DeviceConnectionLost -= OnDeviceConnectionLost;
         if (_tx is not null)
@@ -301,6 +329,7 @@ public sealed class BleTransport : ITransport
             try { await _adapter.DisconnectDeviceAsync(_device).WaitAsync(discCts.Token); } catch { /* ignore */ }
         }
         _incoming.Writer.TryComplete();
+        _disposeCts.Dispose();
     }
 }
 
