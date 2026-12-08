@@ -5077,7 +5077,7 @@ B - импортируемый объект</value>
     <value>Текущая карта цикла в этом слоте на устройстве</value>
   </data>
   <data name="Tools_IronLogic" xml:space="preserve">
-    <value>Прописка ключа в IronLogic</value>
+    <value>Классик под прописку</value>
   </data>
   <data name="Tools_IronLogicHint" xml:space="preserve">
     <value>Прописка MFC 1K в IronLogic</value>

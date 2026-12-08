@@ -8,6 +8,7 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+ - ChameLab: rename the IronLogic key enrollment tool to "Классик под прописку".
  - Firmware & ChameLab: add PCF7931 (Philips PIT) 125 kHz read and bytewise write support on Chameleon Ultra (commands `3038-3039`, CLI `lf pcf7931 read/write`, and a PCF7931 tool in Tools with block summary, 8x16 hex editor, password/write-protection checks, and read-after-write verification).
 
 ## [v1.14.75][2026-12-08] · firmware v2.4.45-cl
