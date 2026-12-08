@@ -100,6 +100,10 @@ public sealed partial class LibraryStore
                 "(tag = 0) ASC, tag ASC, CASE WHEN trim(name) = '' THEN @noName ELSE name END COLLATE CHAMELAB_NAT ASC, id ASC",
             CardSortOrder.TypeDesc =>
                 "(tag = 0) ASC, tag DESC, CASE WHEN trim(name) = '' THEN @noName ELSE name END COLLATE CHAMELAB_NAT ASC, id ASC",
+            CardSortOrder.AddedDesc =>
+                "added_at DESC, id DESC",
+            CardSortOrder.AddedAsc =>
+                "added_at ASC, id ASC",
             _ => "position ASC, id ASC",
         };
 
@@ -228,8 +232,7 @@ public sealed partial class LibraryStore
         {
             var existingIds = (await _conn.QueryAsync("SELECT id FROM cards;", ct: ct).ConfigureAwait(false))
                 .Select(r => r.GetString(0)).ToHashSet(StringComparer.Ordinal);
-            var maxPosRows = await _conn.QueryAsync("SELECT COALESCE(MAX(position), 0) FROM cards;", ct: ct).ConfigureAwait(false);
-            var nextPos = maxPosRows[0].GetInt32(0) + 1;
+            var (nextPos, nextAddedAt) = await NextPositionAndAddedAtAsync("cards", ct).ConfigureAwait(false);
 
             var folderStatements = new List<SqliteStatement>();
             var pendingFolders = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -258,7 +261,7 @@ public sealed partial class LibraryStore
             foreach (var card in list)
             {
                 long? fid = card.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(card.Folder), out var id) ? id : null;
-                insertRows.Add(LibraryHelpers.ToCardRow(card, fid, nextPos++));
+                insertRows.Add(LibraryHelpers.ToCardRow(card, fid, nextPos++, nextAddedAt++));
                 AppendRevisionBump(changeStatements, 0, card.Id, changeKind: 0, source: 0);
             }
 
@@ -299,8 +302,7 @@ public sealed partial class LibraryStore
             var existingById = existingRows.ToDictionary(r => r.GetString(0), r => r.GetString(1), StringComparer.Ordinal);
             var taken = existingRows.Select(r => r.GetString(2).Trim()).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
 
-            var maxPos = (await _conn.QueryAsync("SELECT COALESCE(MAX(position), 0) FROM cards;", ct: ct).ConfigureAwait(false))[0].GetInt32(0);
-            var nextPos = maxPos + 1;
+            var (nextPos, nextAddedAt) = await NextPositionAndAddedAtAsync("cards", ct).ConfigureAwait(false);
 
             var cardList = cards.ToList();
             var toAdd = new List<CardSave>();
@@ -363,7 +365,7 @@ public sealed partial class LibraryStore
                 foreach (var card in toAdd)
                 {
                     long? fid = card.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(card.Folder), out var fVal) ? fVal : null;
-                    insertRows.Add(LibraryHelpers.ToCardRow(card, fid, nextPos++));
+                    insertRows.Add(LibraryHelpers.ToCardRow(card, fid, nextPos++, nextAddedAt++));
                     AppendRevisionBump(statements, 0, card.Id, changeKind: 0, source: 0);
                 }
                 await _conn.BulkInsertCardsAsync("cards", "card_payloads", insertRows, ct).ConfigureAwait(false);
@@ -402,21 +404,27 @@ public sealed partial class LibraryStore
             var existingRows = await _conn.QueryAsync("SELECT position FROM cards WHERE id = @id;",
                 [SqliteParam.Text("@id", card.Id)], ct).ConfigureAwait(false);
             int position;
+            long addedAt;
             if (existingRows.Count == 1)
+            {
                 position = existingRows[0].GetInt32(0);
+                addedAt = 0; // preserved by ON CONFLICT DO UPDATE
+            }
             else
-                position = (await _conn.QueryAsync("SELECT COALESCE(MAX(position), 0) FROM cards;", ct: ct).ConfigureAwait(false))[0].GetInt32(0) + 1;
+            {
+                (position, addedAt) = await NextPositionAndAddedAtAsync("cards", ct).ConfigureAwait(false);
+            }
 
             var folderIds = await LoadFolderIdMapAsync(0, ct).ConfigureAwait(false);
             long? fid = canonicalFolder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(canonicalFolder), out var fVal) ? fVal : null;
-            var row = LibraryHelpers.ToCardRow(card, fid, position);
+            var row = LibraryHelpers.ToCardRow(card, fid, position, addedAt);
 
             var statements = new List<SqliteStatement>
             {
                 new(
                     """
-                    INSERT INTO cards (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash)
-                    VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @uid, @uhex, @tag, @stag, @sense, @hdata, @hash, @khash)
+                    INSERT INTO cards (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash, added_at)
+                    VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @uid, @uhex, @tag, @stag, @sense, @hdata, @hash, @khash, @added_at)
                     ON CONFLICT(id) DO UPDATE SET
                         folder_id = excluded.folder_id,
                         folder_path = excluded.folder_path,
@@ -448,6 +456,7 @@ public sealed partial class LibraryStore
                         SqliteParam.Int("@hdata", row.HasData),
                         SqliteParam.Text("@hash", row.ContentHash),
                         SqliteParam.Text("@khash", row.IdentityKeysHash),
+                        SqliteParam.Int("@added_at", row.AddedAt),
                     ]),
                 new(
                     """

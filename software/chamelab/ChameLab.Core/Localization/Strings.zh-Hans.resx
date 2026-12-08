@@ -1365,6 +1365,12 @@
   <data name="Common_SortNameZa" xml:space="preserve">
     <value>名称 Z-A</value>
   </data>
+  <data name="Common_SortNewest" xml:space="preserve">
+    <value>最新优先</value>
+  </data>
+  <data name="Common_SortOldest" xml:space="preserve">
+    <value>最早优先</value>
+  </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>正在启动…</value>
   </data>

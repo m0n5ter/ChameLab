@@ -1869,6 +1869,12 @@
   <data name="Common_SortNameZa" xml:space="preserve">
     <value>Имя Я-А</value>
   </data>
+  <data name="Common_SortNewest" xml:space="preserve">
+    <value>Сначала новые</value>
+  </data>
+  <data name="Common_SortOldest" xml:space="preserve">
+    <value>Сначала старые</value>
+  </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>Запуск…</value>
   </data>

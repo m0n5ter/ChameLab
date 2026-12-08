@@ -25,7 +25,7 @@ public sealed record ScanResultRow(string Field, string Value);
 public enum CardsPane { None, Add, Scan, Card }
 
 /// <summary>Order of the card list; <see cref="Manual"/> is the library's own order, changed by dragging.</summary>
-public enum CardSort { Manual, Name, NameDesc, Type, TypeDesc }
+public enum CardSort { Manual, Name, NameDesc, Type, TypeDesc, AddedDesc, AddedAsc }
 
 public static class CardSortExtensions
 {
@@ -35,6 +35,8 @@ public static class CardSortExtensions
         CardSort.NameDesc => Strings.Common_SortNameZa,
         CardSort.Type => Strings.Cards_SortTypeUp,
         CardSort.TypeDesc => Strings.Cards_SortTypeDown,
+        CardSort.AddedDesc => Strings.Common_SortNewest,
+        CardSort.AddedAsc => Strings.Common_SortOldest,
         _ => Strings.Common_SortManual,
     };
 }
@@ -1007,6 +1009,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         CardSort.NameDesc => CardSortOrder.NameDesc,
         CardSort.Type => CardSortOrder.Type,
         CardSort.TypeDesc => CardSortOrder.TypeDesc,
+        CardSort.AddedDesc => CardSortOrder.AddedDesc,
+        CardSort.AddedAsc => CardSortOrder.AddedAsc,
         _ => CardSortOrder.Manual,
     };
 

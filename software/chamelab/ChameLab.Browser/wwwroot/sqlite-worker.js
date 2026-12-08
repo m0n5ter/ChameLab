@@ -337,8 +337,8 @@ function handleBulkInsertCards({ cardsTable, payloadsTable, packed }) {
 
     db.transaction(() => {
         const cardStmt = db.prepare(
-            `INSERT INTO ${cardsTable} (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash) ` +
-            `VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @uid, @uhex, @tag, @stag, @sense, @hdata, @hash, @khash);`
+            `INSERT INTO ${cardsTable} (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash, added_at) ` +
+            `VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @uid, @uhex, @tag, @stag, @sense, @hdata, @hash, @khash, @added_at);`
         );
         const payloadStmt = db.prepare(
             `INSERT INTO ${payloadsTable} (card_id, payload_json) VALUES (@id, @json);`
@@ -362,6 +362,10 @@ function handleBulkInsertCards({ cardsTable, payloadsTable, packed }) {
                 const hdata = view.getInt32(offset, true); offset += 4;
                 const hash = readStr();
                 const keysHash = readStr();
+                const addedAtRaw = view.getBigInt64(offset, true); offset += 8;
+                const addedAt = (addedAtRaw >= -9007199254740991n && addedAtRaw <= 9007199254740991n)
+                    ? Number(addedAtRaw)
+                    : addedAtRaw;
                 const payloadJson = readStr();
 
                 cardStmt.bind({
@@ -380,6 +384,7 @@ function handleBulkInsertCards({ cardsTable, payloadsTable, packed }) {
                     "@hdata": hdata,
                     "@hash": hash,
                     "@khash": keysHash || null,
+                    "@added_at": addedAt,
                 });
                 while (cardStmt.step()) {}
                 cardStmt.reset();

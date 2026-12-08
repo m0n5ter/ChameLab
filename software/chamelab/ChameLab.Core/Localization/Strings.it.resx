@@ -1365,6 +1365,12 @@
   <data name="Common_SortNameZa" xml:space="preserve">
     <value>Nome Z-A</value>
   </data>
+  <data name="Common_SortNewest" xml:space="preserve">
+    <value>Più recenti</value>
+  </data>
+  <data name="Common_SortOldest" xml:space="preserve">
+    <value>Meno recenti</value>
+  </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>Avvio…</value>
   </data>

@@ -127,6 +127,7 @@ public sealed partial class LibraryStore
                 await _conn.ExecuteBatchAsync(statements, transactional: true, ct).ConfigureAwait(false);
 
             var folderIds = await LoadFolderIdMapAsync(0, ct).ConfigureAwait(false);
+            var (_, nextAddedAt) = await NextPositionAndAddedAtAsync("cards", ct).ConfigureAwait(false);
             var updateStatements = new List<SqliteStatement>();
             var newInserts = new List<CardBulkInsertRow>();
 
@@ -135,9 +136,10 @@ public sealed partial class LibraryStore
                 var card = items[idx];
                 var pos = idx + 1;
                 long? fid = card.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(card.Folder), out var fVal) ? fVal : null;
-                var row = LibraryHelpers.ToCardRow(card, fid, pos);
+                var isExisting = existingPayloads.TryGetValue(card.Id, out var prev);
+                var row = LibraryHelpers.ToCardRow(card, fid, pos, isExisting ? 0 : nextAddedAt++);
 
-                if (existingPayloads.TryGetValue(card.Id, out var prev))
+                if (isExisting)
                 {
                     if (prev.Json == row.PayloadJson && prev.Pos == pos)
                     {
@@ -215,6 +217,11 @@ public sealed partial class LibraryStore
                 dict.Folder = folderList.FirstOrDefault(f => FolderPath.Same(f, norm)) ?? norm;
             }
 
+            var existingAddedAt = (await _conn.QueryAsync("SELECT id, added_at FROM dictionaries;", ct: ct).ConfigureAwait(false))
+                .ToDictionary(r => r.GetString(0), r => r.GetInt64(1), StringComparer.Ordinal);
+            var maxAddedAt = existingAddedAt.Count > 0 ? existingAddedAt.Values.Max() : 0;
+            var nextAddedAt = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), maxAddedAt + 1);
+
             var statements = new List<SqliteStatement>
             {
                 new("DELETE FROM library_folders WHERE section = 1;"),
@@ -230,7 +237,8 @@ public sealed partial class LibraryStore
             {
                 var dict = items[i];
                 long? fid = dict.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(dict.Folder), out var fVal) ? fVal : null;
-                await UpsertDictionaryInternalAsync(dict, fid, i + 1, source: 1, ct).ConfigureAwait(false);
+                var addedAt = existingAddedAt.TryGetValue(dict.Id, out var prevAddedAt) ? prevAddedAt : nextAddedAt++;
+                await UpsertDictionaryInternalAsync(dict, fid, i + 1, source: 1, ct, addedAt: addedAt).ConfigureAwait(false);
             }
 
             var rev = new List<SqliteStatement>();

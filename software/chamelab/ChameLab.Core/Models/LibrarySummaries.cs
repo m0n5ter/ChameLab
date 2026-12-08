@@ -13,6 +13,8 @@ public enum CardSortOrder
     NameDesc,
     Type,
     TypeDesc,
+    AddedDesc,
+    AddedAsc,
 }
 
 public enum DictionarySortOrder
@@ -22,6 +24,8 @@ public enum DictionarySortOrder
     NameDesc,
     Size,
     SizeAsc,
+    AddedDesc,
+    AddedAsc,
 }
 
 /// <summary>

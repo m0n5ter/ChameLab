@@ -117,7 +117,7 @@ internal static class LibraryHelpers
         return bestLen;
     }
 
-    public static CardBulkInsertRow ToCardRow(CardSave card, long? folderId, int position)
+    public static CardBulkInsertRow ToCardRow(CardSave card, long? folderId, int position, long addedAt = 0)
     {
         var uidHex = Hex.Compact(card.Uid);
         var hasData = card.Data.Any(d => d.Length > 0) ? 1 : 0;
@@ -138,7 +138,8 @@ internal static class LibraryHelpers
             HasData: hasData,
             ContentHash: card.ContentHash(),
             PayloadJson: payloadJson,
-            IdentityKeysHash: card.IdentityKeysHash());
+            IdentityKeysHash: card.IdentityKeysHash(),
+            AddedAt: addedAt);
     }
 
     public static string? CleanHexQuery(string? filter)

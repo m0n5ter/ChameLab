@@ -249,9 +249,9 @@ public sealed class NativeSqliteConnection : ISqliteConnection
             cardCmd.Transaction = tx;
             cardCmd.CommandText = $"""
                 INSERT INTO {cardsTable}
-                    (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash)
+                    (id, folder_id, folder_path, position, name, name_fold, color, uid, uid_hex, tag, slot_tag, sense, has_data, content_hash, identity_keys_hash, added_at)
                 VALUES
-                    (@id, @folder_id, @folder_path, @position, @name, @name_fold, @color, @uid, @uid_hex, @tag, @slot_tag, @sense, @has_data, @content_hash, @identity_keys_hash);
+                    (@id, @folder_id, @folder_path, @position, @name, @name_fold, @color, @uid, @uid_hex, @tag, @slot_tag, @sense, @has_data, @content_hash, @identity_keys_hash, @added_at);
                 """;
             var pId = cardCmd.Parameters.Add("@id", SqliteType.Text);
             var pFolderId = cardCmd.Parameters.Add("@folder_id", SqliteType.Integer);
@@ -268,6 +268,7 @@ public sealed class NativeSqliteConnection : ISqliteConnection
             var pHasData = cardCmd.Parameters.Add("@has_data", SqliteType.Integer);
             var pHash = cardCmd.Parameters.Add("@content_hash", SqliteType.Text);
             var pKeysHash = cardCmd.Parameters.Add("@identity_keys_hash", SqliteType.Text);
+            var pAddedAt = cardCmd.Parameters.Add("@added_at", SqliteType.Integer);
             cardCmd.Prepare();
 
             using var payloadCmd = conn.CreateCommand();
@@ -294,6 +295,7 @@ public sealed class NativeSqliteConnection : ISqliteConnection
                 pHasData.Value = row.HasData;
                 pHash.Value = row.ContentHash;
                 pKeysHash.Value = (object?)row.IdentityKeysHash ?? DBNull.Value;
+                pAddedAt.Value = row.AddedAt;
                 cardCmd.ExecuteNonQuery();
 
                 ppId.Value = row.Id;

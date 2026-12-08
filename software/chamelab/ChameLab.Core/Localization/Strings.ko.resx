@@ -1365,6 +1365,12 @@
   <data name="Common_SortNameZa" xml:space="preserve">
     <value>이름 Z-A</value>
   </data>
+  <data name="Common_SortNewest" xml:space="preserve">
+    <value>최신순</value>
+  </data>
+  <data name="Common_SortOldest" xml:space="preserve">
+    <value>오래된순</value>
+  </data>
   <data name="Common_Starting" xml:space="preserve">
     <value>시작하는 중…</value>
   </data>

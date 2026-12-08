@@ -443,7 +443,7 @@ public sealed record KnownDictionarySection(string Title, IReadOnlyList<KnownDic
 
 /// <summary>Order of the dictionary list; <see cref="Manual"/> is the library's own order, changed by dragging.</summary>
 /// <remarks><see cref="Size"/> is largest first, <see cref="SizeAsc"/> smallest first.</remarks>
-public enum DictionarySort { Manual, Name, NameDesc, Size, SizeAsc }
+public enum DictionarySort { Manual, Name, NameDesc, Size, SizeAsc, AddedDesc, AddedAsc }
 
 public static class KeyDictionaryTypeExtensions
 {
@@ -466,6 +466,8 @@ public static class DictionarySortExtensions
         DictionarySort.NameDesc => Strings.Common_SortNameZa,
         DictionarySort.Size => Strings.Dictionaries_SortMostKeys,
         DictionarySort.SizeAsc => Strings.Dictionaries_SortFewestKeys,
+        DictionarySort.AddedDesc => Strings.Common_SortNewest,
+        DictionarySort.AddedAsc => Strings.Common_SortOldest,
         _ => Strings.Common_SortManual,
     };
 }
@@ -694,6 +696,8 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         DictionarySort.NameDesc => DictionarySortOrder.NameDesc,
         DictionarySort.Size => DictionarySortOrder.Size,
         DictionarySort.SizeAsc => DictionarySortOrder.SizeAsc,
+        DictionarySort.AddedDesc => DictionarySortOrder.AddedDesc,
+        DictionarySort.AddedAsc => DictionarySortOrder.AddedAsc,
         _ => DictionarySortOrder.Manual,
     };
 

@@ -720,4 +720,147 @@ public sealed class LibrarySqliteTests : IDisposable
         Assert.Equal("AA BB CC DD EE", vm.Form!.Uid);
         Assert.False(vm.Form.IsDirty);
     }
+
+    [Fact]
+    public async Task AddedAtSorting_CardsAndDictionaries_OrdersNewestAndOldestAndPreservesOnEditAndReorder()
+    {
+        var dir = CreateTempDir();
+        await using var store = new LibraryStore(new FileKeyValueStore(dir));
+        await store.OpenAndMigrateAsync();
+        var cards = new CardLibrary(store, ensureReadySync: false);
+        var dicts = new DictionaryLibrary(store, ensureReadySync: false);
+
+        cards.Add(MakeCard("c1", "Bravo", TagSpecificType.Mifare1024, [1, 2, 3, 1]));
+        cards.Add(MakeCard("c2", "Alpha", TagSpecificType.Mifare1024, [1, 2, 3, 2]));
+        cards.Add(MakeCard("c3", "Charlie", TagSpecificType.Mifare1024, [1, 2, 3, 3]));
+
+        dicts.Add(new KeyDictionary { Id = "d1", Name = "Zulu", Keys = [[1, 2, 3, 4, 5, 1]] });
+        dicts.Add(new KeyDictionary { Id = "d2", Name = "Alpha", Keys = [[1, 2, 3, 4, 5, 2]] });
+        dicts.Add(new KeyDictionary { Id = "d3", Name = "Mike", Keys = [[1, 2, 3, 4, 5, 3]] });
+
+        var cardsVm = new CardsViewModel(new DeviceService([]), cards, dicts);
+        await cardsVm.PendingRefresh;
+        cardsVm.Sort = CardSort.AddedDesc;
+        await cardsVm.PendingRefresh;
+        Assert.Equal(["c3", "c2", "c1"], cardsVm.Cards.Select(c => c.Id));
+
+        cardsVm.Sort = CardSort.AddedAsc;
+        await cardsVm.PendingRefresh;
+        Assert.Equal(["c1", "c2", "c3"], cardsVm.Cards.Select(c => c.Id));
+
+        // Manual reorder and updating a card must not alter added_at order.
+        await cards.ReorderAsync(["c2", "c3", "c1"]);
+        var c1 = cards.Cards.Single(c => c.Id == "c1");
+        c1.Name = "Updated Bravo";
+        await cards.UpdateAsync(c1);
+
+        cardsVm.Sort = CardSort.AddedDesc;
+        await cardsVm.PendingRefresh;
+        Assert.Equal(["c3", "c2", "c1"], cardsVm.Cards.Select(c => c.Id));
+
+        var dictsVm = new DictionariesViewModel(dicts, cards);
+        await dictsVm.PendingRefresh;
+        dictsVm.Sort = DictionarySort.AddedDesc;
+        await dictsVm.PendingRefresh;
+        Assert.Equal(["d3", "d2", "d1"], dictsVm.Dictionaries.Select(d => d.Id));
+
+        dictsVm.Sort = DictionarySort.AddedAsc;
+        await dictsVm.PendingRefresh;
+        Assert.Equal(["d1", "d2", "d3"], dictsVm.Dictionaries.Select(d => d.Id));
+
+        // Manual reorder, updating, and appending keys must not alter added_at order.
+        await dicts.ReorderAsync(["d2", "d3", "d1"]);
+        var d1 = dicts.Dictionaries.Single(d => d.Id == "d1");
+        d1.Name = "Updated Zulu";
+        await dicts.UpdateAsync(d1);
+        await dicts.AppendKeysAsync("d1", [[0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]]);
+
+        dictsVm.Sort = DictionarySort.AddedDesc;
+        await dictsVm.PendingRefresh;
+        Assert.Equal(["d3", "d2", "d1"], dictsVm.Dictionaries.Select(d => d.Id));
+    }
+
+    [Fact]
+    public async Task VersionTwoUpgradeAddsAddedAtFromRowOrderAndPreservesSyncRevision()
+    {
+        var kv = new MemoryKeyValueStore();
+        long revision;
+        await using (var seed = new LibraryStore(kv))
+        {
+            await seed.OpenAndMigrateAsync();
+            await seed.AddCardsAsync([
+                MakeCard("c1", "First", TagSpecificType.Mifare1024, [1, 2, 3, 1]),
+                MakeCard("c2", "Second", TagSpecificType.Mifare1024, [1, 2, 3, 2]),
+            ]);
+            await seed.AddDictionariesAsync([
+                new KeyDictionary { Id = "d1", Name = "First Dict", Keys = [[1, 2, 3, 4, 5, 1]] },
+                new KeyDictionary { Id = "d2", Name = "Second Dict", Keys = [[1, 2, 3, 4, 5, 2]] },
+            ]);
+            revision = (await seed.GetSyncStateAsync()).LibraryRev;
+        }
+
+        var conn = new NativeSqliteConnectionFactory().Create(kv);
+        await conn.OpenAsync("en-US");
+        await conn.ExecuteBatchAsync([
+            new("DROP INDEX ix_cards_added_at;"),
+            new("ALTER TABLE cards DROP COLUMN added_at;"),
+            new("DROP INDEX ix_dictionaries_added_at;"),
+            new("ALTER TABLE dictionaries DROP COLUMN added_at;"),
+            new("UPDATE library_metadata SET value = '2' WHERE key = 'schema_version';"),
+        ]);
+
+        await using var upgraded = new LibraryStore(kv, conn);
+        await upgraded.OpenAndMigrateAsync();
+        Assert.True(upgraded.IsReady, upgraded.ErrorMessage);
+        Assert.Equal(revision, (await upgraded.GetSyncStateAsync()).LibraryRev);
+
+        var cardsOldest = await upgraded.QueryCardsPageAsync(new CardQuery(Sort: CardSortOrder.AddedAsc), 0, 10);
+        Assert.Equal(["c1", "c2"], cardsOldest.Items.Select(c => c.Id));
+
+        var dictsOldest = await upgraded.QueryDictionariesPageAsync(new DictionaryQuery(Sort: DictionarySortOrder.AddedAsc), 0, 10);
+        Assert.Equal(["d1", "d2"], dictsOldest.Items.Select(d => d.Id));
+
+        await upgraded.AddCardsAsync([MakeCard("c3", "Third", TagSpecificType.Mifare1024, [1, 2, 3, 3])]);
+        await upgraded.AddDictionariesAsync([new KeyDictionary { Id = "d3", Name = "Third Dict", Keys = [[1, 2, 3, 4, 5, 3]] }]);
+
+        var cardsNewest = await upgraded.QueryCardsPageAsync(new CardQuery(Sort: CardSortOrder.AddedDesc), 0, 10);
+        Assert.Equal(["c3", "c2", "c1"], cardsNewest.Items.Select(c => c.Id));
+
+        var dictsNewest = await upgraded.QueryDictionariesPageAsync(new DictionaryQuery(Sort: DictionarySortOrder.AddedDesc), 0, 10);
+        Assert.Equal(["d3", "d2", "d1"], dictsNewest.Items.Select(d => d.Id));
+    }
+
+    [Fact]
+    public async Task SyncReplacePreservesAddedAtForExistingCardsAndDictionaries()
+    {
+        var kv = new MemoryKeyValueStore();
+        await using var store = new LibraryStore(kv);
+        await store.OpenAndMigrateAsync();
+
+        var c1 = MakeCard("c1", "Card 1", TagSpecificType.Mifare1024, [1, 2, 3, 1]);
+        var c2 = MakeCard("c2", "Card 2", TagSpecificType.Mifare1024, [1, 2, 3, 2]);
+        await store.AddCardsAsync([c1, c2]);
+
+        var d1 = new KeyDictionary { Id = "d1", Name = "Dict 1", Keys = [[1, 2, 3, 4, 5, 1]] };
+        var d2 = new KeyDictionary { Id = "d2", Name = "Dict 2", Keys = [[1, 2, 3, 4, 5, 2]] };
+        await store.AddDictionariesAsync([d1, d2]);
+
+        var c1Modified = c1.Clone();
+        c1Modified.Id = c1.Id;
+        c1Modified.Name = "Card 1 Synced";
+        var c3 = MakeCard("c3", "Card 3", TagSpecificType.Mifare1024, [1, 2, 3, 3]);
+        await store.ReplaceCardsFromSyncAsync([c2, c1Modified, c3], []);
+
+        var d1Modified = d1.Clone();
+        d1Modified.Id = d1.Id;
+        d1Modified.Name = "Dict 1 Synced";
+        var d3 = new KeyDictionary { Id = "d3", Name = "Dict 3", Keys = [[1, 2, 3, 4, 5, 3]] };
+        await store.ReplaceDictionariesFromSyncAsync([d2, d1Modified, d3], []);
+
+        var cardsOldest = await store.QueryCardsPageAsync(new CardQuery(Sort: CardSortOrder.AddedAsc), 0, 10);
+        Assert.Equal(["c1", "c2", "c3"], cardsOldest.Items.Select(c => c.Id));
+
+        var dictsOldest = await store.QueryDictionariesPageAsync(new DictionaryQuery(Sort: DictionarySortOrder.AddedAsc), 0, 10);
+        Assert.Equal(["d1", "d2", "d3"], dictsOldest.Items.Select(d => d.Id));
+    }
 }

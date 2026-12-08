@@ -158,6 +158,21 @@ public sealed partial class LibraryStore : IAsyncDisposable
                 schemaVersion = "2";
             }
 
+            if (migrationState == LibraryDatabaseSchema.StateReady && schemaVersion == "2")
+            {
+                var upgrade = new List<SqliteStatement>();
+                if (!await HasColumnAsync("cards", "added_at", ct).ConfigureAwait(false))
+                    upgrade.Add(new("ALTER TABLE cards ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0;"));
+                if (!await HasColumnAsync("dictionaries", "added_at", ct).ConfigureAwait(false))
+                    upgrade.Add(new("ALTER TABLE dictionaries ADD COLUMN added_at INTEGER NOT NULL DEFAULT 0;"));
+                upgrade.Add(new("UPDATE cards SET added_at = rowid WHERE added_at = 0;"));
+                upgrade.Add(new("UPDATE dictionaries SET added_at = rowid WHERE added_at = 0;"));
+                upgrade.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, '3');",
+                    [SqliteParam.Text("@k", LibraryDatabaseSchema.SchemaVersionKey)]));
+                await _conn.ExecuteBatchAsync(upgrade, transactional: true, ct).ConfigureAwait(false);
+                schemaVersion = "3";
+            }
+
             if (migrationState == LibraryDatabaseSchema.StateReady
                 && schemaVersion == LibraryDatabaseSchema.CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture))
             {
@@ -257,6 +272,22 @@ public sealed partial class LibraryStore : IAsyncDisposable
             if (stream is not null) return true;
         }
         return false;
+    }
+
+    private async Task<bool> HasColumnAsync(string table, string column, CancellationToken ct)
+    {
+        var rows = await _conn.QueryAsync($"PRAGMA table_info({table});", ct: ct).ConfigureAwait(false);
+        return rows.Any(r => string.Equals(r.GetString(1), column, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<(int NextPosition, long NextAddedAt)> NextPositionAndAddedAtAsync(string table, CancellationToken ct)
+    {
+        var rows = await _conn.QueryAsync(
+            $"SELECT COALESCE(MAX(position), 0), COALESCE(MAX(added_at), 0) FROM {table};",
+            ct: ct).ConfigureAwait(false);
+        var nextPos = rows[0].GetInt32(0) + 1;
+        var nextAddedAt = Math.Max(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), rows[0].GetInt64(1) + 1);
+        return (nextPos, nextAddedAt);
     }
 
     private async Task<Dictionary<string, string>> ReadMetadataAsync(CancellationToken ct)

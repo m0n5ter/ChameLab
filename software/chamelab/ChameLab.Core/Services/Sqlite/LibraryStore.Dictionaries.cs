@@ -147,6 +147,10 @@ public sealed partial class LibraryStore
                 "d.key_count DESC, CASE WHEN trim(d.name) = '' THEN @noName ELSE d.name END COLLATE CHAMELAB_NAT ASC, d.id ASC",
             DictionarySortOrder.SizeAsc =>
                 "d.key_count ASC, CASE WHEN trim(d.name) = '' THEN @noName ELSE d.name END COLLATE CHAMELAB_NAT ASC, d.id ASC",
+            DictionarySortOrder.AddedDesc =>
+                "d.added_at DESC, d.id DESC",
+            DictionarySortOrder.AddedAsc =>
+                "d.added_at ASC, d.id ASC",
             _ => "d.position ASC, d.id ASC",
         };
 
@@ -423,8 +427,7 @@ public sealed partial class LibraryStore
         {
             var existingIds = (await _conn.QueryAsync("SELECT id FROM dictionaries;", ct: ct).ConfigureAwait(false))
                 .Select(r => r.GetString(0)).ToHashSet(StringComparer.Ordinal);
-            var maxPos = (await _conn.QueryAsync("SELECT COALESCE(MAX(position), 0) FROM dictionaries;", ct: ct).ConfigureAwait(false))[0].GetInt32(0);
-            var nextPos = maxPos + 1;
+            var (nextPos, nextAddedAt) = await NextPositionAndAddedAtAsync("dictionaries", ct).ConfigureAwait(false);
 
             var folderStatements = new List<SqliteStatement>();
             var pendingFolders = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -448,7 +451,7 @@ public sealed partial class LibraryStore
             foreach (var dict in list)
             {
                 long? fid = dict.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(dict.Folder), out var fVal) ? fVal : null;
-                await UpsertDictionaryInternalAsync(dict, fid, nextPos++, source: 0, ct).ConfigureAwait(false);
+                await UpsertDictionaryInternalAsync(dict, fid, nextPos++, source: 0, ct, addedAt: nextAddedAt++).ConfigureAwait(false);
             }
         }
         finally { _writeGate.Release(); }
@@ -478,13 +481,21 @@ public sealed partial class LibraryStore
 
             var posRows = await _conn.QueryAsync("SELECT position FROM dictionaries WHERE id = @id;",
                 [SqliteParam.Text("@id", dict.Id)], ct).ConfigureAwait(false);
-            var pos = posRows.Count == 1
-                ? posRows[0].GetInt32(0)
-                : (await _conn.QueryAsync("SELECT COALESCE(MAX(position), 0) FROM dictionaries;", ct: ct).ConfigureAwait(false))[0].GetInt32(0) + 1;
+            int pos;
+            long addedAt;
+            if (posRows.Count == 1)
+            {
+                pos = posRows[0].GetInt32(0);
+                addedAt = 0; // preserved by ON CONFLICT DO UPDATE
+            }
+            else
+            {
+                (pos, addedAt) = await NextPositionAndAddedAtAsync("dictionaries", ct).ConfigureAwait(false);
+            }
 
             var folderIds = await LoadFolderIdMapAsync(1, ct).ConfigureAwait(false);
             long? fid = dict.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(dict.Folder), out var fVal) ? fVal : null;
-            await UpsertDictionaryInternalAsync(dict, fid, pos, source: 0, ct).ConfigureAwait(false);
+            await UpsertDictionaryInternalAsync(dict, fid, pos, source: 0, ct, addedAt: addedAt).ConfigureAwait(false);
         }
         finally { _writeGate.Release(); }
 
@@ -774,7 +785,7 @@ public sealed partial class LibraryStore
         return null;
     }
 
-    private async Task UpsertDictionaryInternalAsync(KeyDictionary dict, long? folderId, int position, int source, CancellationToken ct)
+    private async Task UpsertDictionaryInternalAsync(KeyDictionary dict, long? folderId, int position, int source, CancellationToken ct, long addedAt = 0)
     {
         var emptyLen = dict.EmptyKeyLength;
         var lengthStats = new Dictionary<int, (int Count, int FirstPos)>();
@@ -800,8 +811,8 @@ public sealed partial class LibraryStore
             new("DELETE FROM dictionary_hex_pairs WHERE dictionary_id = @id;", [SqliteParam.Text("@id", dict.Id)]),
             new(
                 """
-                INSERT INTO dictionaries (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length)
-                VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @elen, @kcnt, @klen)
+                INSERT INTO dictionaries (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length, added_at)
+                VALUES (@id, @fid, @fpath, @pos, @name, @nfold, @color, @elen, @kcnt, @klen, @added_at)
                 ON CONFLICT(id) DO UPDATE SET
                     folder_id = excluded.folder_id,
                     folder_path = excluded.folder_path,
@@ -824,6 +835,7 @@ public sealed partial class LibraryStore
                     SqliteParam.Int("@elen", emptyLen),
                     SqliteParam.Int("@kcnt", dict.Keys.Count),
                     SqliteParam.Int("@klen", predominant),
+                    SqliteParam.Int("@added_at", addedAt),
                 ]),
         };
 

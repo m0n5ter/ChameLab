@@ -4,7 +4,7 @@ namespace ChameLab.Services.Sqlite;
 
 internal static class LibraryDatabaseSchema
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     public const string MigrationStateKey = "migration_state";
     public const string SchemaVersionKey = "schema_version";
@@ -84,7 +84,8 @@ internal static class LibraryDatabaseSchema
                 sense INTEGER NOT NULL CHECK (sense IN (0, 1, 2)),
                 has_data INTEGER NOT NULL CHECK (has_data IN (0, 1)),
                 content_hash TEXT NOT NULL,
-                identity_keys_hash TEXT NULL
+                identity_keys_hash TEXT NULL,
+                added_at INTEGER NOT NULL DEFAULT 0
             );
             """));
 
@@ -106,7 +107,8 @@ internal static class LibraryDatabaseSchema
                 color TEXT NOT NULL,
                 empty_key_length INTEGER NOT NULL CHECK (empty_key_length BETWEEN 4 AND 16),
                 key_count INTEGER NOT NULL CHECK (key_count >= 0),
-                key_length INTEGER NOT NULL CHECK (key_length BETWEEN 4 AND 16)
+                key_length INTEGER NOT NULL CHECK (key_length BETWEEN 4 AND 16),
+                added_at INTEGER NOT NULL DEFAULT 0
             );
             """));
 
@@ -200,10 +202,12 @@ internal static class LibraryDatabaseSchema
         new("CREATE INDEX IF NOT EXISTS ix_cards_identity_keys_hash ON cards(identity_keys_hash, position, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_cards_slot_uid ON cards(slot_tag, uid, position, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_cards_name_fold ON cards(name_fold);"),
+        new("CREATE INDEX IF NOT EXISTS ix_cards_added_at ON cards(folder_path, added_at, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_dictionaries_folder_pos ON dictionaries(folder_path, position, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_dictionaries_pos ON dictionaries(position, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_dictionaries_name_fold ON dictionaries(name_fold);"),
         new("CREATE INDEX IF NOT EXISTS ix_dictionaries_key_count ON dictionaries(key_count, id);"),
+        new("CREATE INDEX IF NOT EXISTS ix_dictionaries_added_at ON dictionaries(folder_path, added_at, id);"),
         new("CREATE INDEX IF NOT EXISTS ix_dict_keys_len ON dictionary_keys(dictionary_id, key_length, position);"),
         new("CREATE INDEX IF NOT EXISTS ix_dict_keys_val ON dictionary_keys(dictionary_id, key);"),
         new("CREATE INDEX IF NOT EXISTS ix_dict_key_lengths_len ON dictionary_key_lengths(key_length, dictionary_id);"),

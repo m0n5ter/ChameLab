@@ -167,7 +167,7 @@ internal static class LibraryMigration
                 if (!seenIds.Add(card.Id)) card.Id = Guid.NewGuid().ToString();
                 var folderId = await folders.EnsurePathAsync(card.Folder, ct).ConfigureAwait(false);
                 card.Folder = folders.CanonicalPath(card.Folder);
-                batch.Add(LibraryHelpers.ToCardRow(card, folderId, count + 1));
+                batch.Add(LibraryHelpers.ToCardRow(card, folderId, count + 1, addedAt: count + 1));
                 count++;
                 first ??= card;
                 last = card;
@@ -285,14 +285,15 @@ internal static class LibraryMigration
             await conn.ExecuteAsync(
                 """
                 INSERT INTO stg_dictionaries
-                    (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length)
+                    (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length, added_at)
                 VALUES
-                    (@id, NULL, '', @pos, '', '', @color, 6, 0, 6);
+                    (@id, NULL, '', @pos, '', '', @color, 6, 0, 6, @added_at);
                 """,
                 [
                     SqliteParam.Text("@id", activeId),
                     SqliteParam.Int("@pos", position),
                     SqliteParam.Text("@color", CardSave.DefaultColor),
+                    SqliteParam.Int("@added_at", position),
                 ], ct).ConfigureAwait(false);
         }
 
@@ -419,9 +420,9 @@ internal static class LibraryMigration
             statements.Add(new(
                 """
                 INSERT INTO stg_dictionaries
-                    (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length)
+                    (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length, added_at)
                 VALUES
-                    (@id, @folder_id, @folder_path, @pos, @name, @name_fold, @color, @empty_len, @key_count, @key_len);
+                    (@id, @folder_id, @folder_path, @pos, @name, @name_fold, @color, @empty_len, @key_count, @key_len, @added_at);
                 """,
                 [
                     SqliteParam.Text("@id", finalId),
@@ -434,6 +435,7 @@ internal static class LibraryMigration
                     SqliteParam.Int("@empty_len", emptyKeyLength),
                     SqliteParam.Int("@key_count", keyCount),
                     SqliteParam.Int("@key_len", predominantLength),
+                    SqliteParam.Int("@added_at", position),
                 ]));
         }
         else
@@ -444,9 +446,9 @@ internal static class LibraryMigration
                 statements.Add(new(
                     """
                     INSERT INTO stg_dictionaries
-                        (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length)
+                        (id, folder_id, folder_path, position, name, name_fold, color, empty_key_length, key_count, key_length, added_at)
                     VALUES
-                        (@id, @folder_id, @folder_path, @pos, @name, @name_fold, @color, @empty_len, @key_count, @key_len);
+                        (@id, @folder_id, @folder_path, @pos, @name, @name_fold, @color, @empty_len, @key_count, @key_len, @added_at);
                     """,
                     [
                         SqliteParam.Text("@id", finalId),
@@ -459,6 +461,7 @@ internal static class LibraryMigration
                         SqliteParam.Int("@empty_len", emptyKeyLength),
                         SqliteParam.Int("@key_count", keyCount),
                         SqliteParam.Int("@key_len", predominantLength),
+                        SqliteParam.Int("@added_at", position),
                     ]));
                 statements.Add(new("UPDATE stg_dictionary_keys SET dictionary_id = @new_id WHERE dictionary_id = @old_id;",
                     [SqliteParam.Text("@new_id", finalId), SqliteParam.Text("@old_id", activeId)]));
