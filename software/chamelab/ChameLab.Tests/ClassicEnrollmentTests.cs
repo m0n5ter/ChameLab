@@ -346,7 +346,7 @@ public class ClassicEnrollmentEnrollmentTests
     }
 
     [Fact]
-    public void ToolsViewModel_ClassicEnrollmentVisibility_OnlyChineseCulture()
+    public void ToolsViewModel_ClassicEnrollmentVisibility_HiddenForEveryCulture()
     {
         var store = new MemoryKeyValueStore();
         var tools = new ToolsViewModel(new DeviceService([]), new DictionaryLibrary(store), new CardLibrary(store));
@@ -360,7 +360,7 @@ public class ClassicEnrollmentEnrollmentTests
             Assert.False(tools.IsClassicEnrollmentVisible);
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-Hans");
-            Assert.True(tools.IsClassicEnrollmentVisible);
+            Assert.False(tools.IsClassicEnrollmentVisible);
         }
         finally
         {

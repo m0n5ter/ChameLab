@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -162,7 +161,7 @@ public sealed partial class ToolsViewModel
         RebuildClassicEnrollmentKeysTargets();
     }
 
-    public bool IsClassicEnrollmentVisible => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
+    public bool IsClassicEnrollmentVisible => false;
     public bool IsClassicEnrollment => _tool == SniffTool.ClassicEnrollment;
     public MifareWriteViewModel ClassicEnrollmentWriter { get; private set; } = null!;
 

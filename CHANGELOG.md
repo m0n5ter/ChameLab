@@ -24,6 +24,13 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - Firmware v2.4.46-cl: restore stock ISO14443-A and MIFARE Classic emulation with upstream ChameleonUltra PR #576 (stay silent on SELECT after a 7-bit HALT probe), rolling back the streaming Crypto1 and MF3.2 timing/state changes that broke compatibility with other readers.
  - Firmware v2.4.46-cl: recover immediately in-field and on `FIELD_LOST` when the nRF52840 NFCT peripheral completes or aborts a TX without `TX_FRAMESTART`, re-arm RX after standalone `RXERROR` frames, and raise the default `FRAMEDELAYMAX` ceiling to 604 us so 18-byte encrypted MIFARE Classic reads do not time out locally.
 
+## [v1.14.77][2026-12-09] · firmware v2.4.46-cl
+### Summary
+ - ChameLab: **Routine maintenance** - internal UI and resource refinements
+
+### Details
+ - ChameLab: streamline internal UI resource handling.
+
 ## [v1.14.76][2026-12-09] · firmware v2.4.46-cl
 ### Summary
  - ChameLab: **Routine maintenance** - internal code and resource cleanup
