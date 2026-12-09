@@ -52,11 +52,6 @@ public partial class ToolsView : UserControl
             if (e.Property == IsVisibleProperty && ComparePickerDialog.IsVisible)
                 ComparePicker.FocusFilter();
         };
-        ClassicEnrollmentPickerDialog.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == IsVisibleProperty && ClassicEnrollmentPickerDialog.IsVisible)
-                ClassicEnrollmentPicker.FocusFilter();
-        };
         // The typed lines' color comes from the theme.
         ActualThemeVariantChanged += (_, _) => { if (_vm is not null) ShowConsoleOutput(_vm.ConsoleText); };
         // Tunnel: Tab would move focus and Up/Down move the caret before the box sees them.
@@ -255,12 +250,6 @@ public partial class ToolsView : UserControl
         await CopyKeysToClipboardAsync(vm.T55xxFoundKeyText(), vm);
     }
 
-    private async void OnCopyClassicEnrollmentKeys(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is not ToolsViewModel vm) return;
-        await CopyKeysToClipboardAsync(vm.ClassicEnrollmentConfirmedKeysText(), vm);
-    }
-
     private async System.Threading.Tasks.Task CopyKeysToClipboardAsync(string? text, ToolsViewModel vm)
     {
         if (text is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
@@ -283,16 +272,5 @@ public partial class ToolsView : UserControl
             ToolTip.SetIsOpen(CopyFramesButton, false);
             ToolTip.SetTip(CopyFramesButton, Strings.Tools_CopyTheSelectedFramesOrAll);
         }, TimeSpan.FromSeconds(1.2));
-    }
-
-    private void OnClassicEnrollmentFolderTapped(object? sender, TappedEventArgs e)
-    {
-        if (sender is Control c && c.FindLogicalAncestorOfType<Button>() is { Flyout: { } flyout })
-            flyout.Hide();
-    }
-
-    private void OnClassicEnrollmentAutoAdvanceTapped(object? sender, TappedEventArgs e)
-    {
-        if (_vm is not null) _vm.ClassicEnrollmentAutoAdvance = !_vm.ClassicEnrollmentAutoAdvance;
     }
 }

@@ -264,8 +264,6 @@ public sealed partial class ToolsViewModel
         CancelPcf7931Confirm();
         _t55xxCts?.Cancel();
         _pcf7931Cts?.Cancel();
-        StopClassicEnrollmentBackgroundWork();
-        ClassicEnrollmentWriter?.CancelWrite();
         await _t55xxRun;
         await _pcf7931Run;
     }
