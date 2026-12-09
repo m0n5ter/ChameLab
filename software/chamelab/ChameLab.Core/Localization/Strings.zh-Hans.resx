@@ -5082,130 +5082,130 @@ B - 导入</value>
   <data name="Slots_CurrentCardTip" xml:space="preserve">
     <value>设备上此卡槽循环中的当前卡片</value>
   </data>
-  <data name="Tools_IronLogic" xml:space="preserve">
-    <value>IronLogic 密钥注册</value>
+  <data name="Tools_ClassicEnrollment" xml:space="preserve">
+    <value>MIFARE Classic 密钥注册</value>
   </data>
-  <data name="Tools_IronLogicHint" xml:space="preserve">
-    <value>将 MFC 1K 注册到 IronLogic</value>
+  <data name="Tools_ClassicEnrollmentHint" xml:space="preserve">
+    <value>将 MFC 1K 注册到读卡器</value>
   </data>
-  <data name="IronLogic_StepSetup" xml:space="preserve">
+  <data name="ClassicEnrollment_StepSetup" xml:space="preserve">
     <value>1/4 卡片与卡槽</value>
   </data>
-  <data name="IronLogic_StepCollect" xml:space="preserve">
+  <data name="ClassicEnrollment_StepCollect" xml:space="preserve">
     <value>2/4 收集 Nonce</value>
   </data>
-  <data name="IronLogic_StepEmulate" xml:space="preserve">
+  <data name="ClassicEnrollment_StepEmulate" xml:space="preserve">
     <value>3/4 匹配密钥</value>
   </data>
-  <data name="IronLogic_StepResult" xml:space="preserve">
+  <data name="ClassicEnrollment_StepResult" xml:space="preserve">
     <value>4/4 保存与写入</value>
   </data>
-  <data name="IronLogic_CardHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_CardHeader" xml:space="preserve">
     <value>卡片 (MIFARE Classic 1K)</value>
   </data>
-  <data name="IronLogic_NewRandomCard" xml:space="preserve">
+  <data name="ClassicEnrollment_NewRandomCard" xml:space="preserve">
     <value>新卡片</value>
   </data>
-  <data name="IronLogic_ExistingCard" xml:space="preserve">
+  <data name="ClassicEnrollment_ExistingCard" xml:space="preserve">
     <value>已有卡片</value>
   </data>
-  <data name="IronLogic_ChooseCard" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseCard" xml:space="preserve">
     <value>选择 MFC 1K 卡片</value>
   </data>
-  <data name="IronLogic_ChooseCardTitle" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseCardTitle" xml:space="preserve">
     <value>选择 MIFARE Classic 1K 卡片</value>
   </data>
-  <data name="IronLogic_NoMfc1kCards" xml:space="preserve">
+  <data name="ClassicEnrollment_NoMfc1kCards" xml:space="preserve">
     <value>暂无已保存的 MIFARE Classic 1K 卡片。</value>
   </data>
-  <data name="IronLogic_RandomUidTip" xml:space="preserve">
+  <data name="ClassicEnrollment_RandomUidTip" xml:space="preserve">
     <value>生成随机 UID</value>
   </data>
-  <data name="IronLogic_Block1Note" xml:space="preserve">
-    <value>卡槽将写入空白 MFC 1K 数据，并在块 1 开头复制 UID (IronLogic 读卡器要求)。</value>
+  <data name="ClassicEnrollment_Block1Note" xml:space="preserve">
+    <value>卡槽将写入空白 MFC 1K 数据，并在块 1 开头复制 UID (读卡器要求)。</value>
   </data>
-  <data name="IronLogic_SlotHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_SlotHeader" xml:space="preserve">
     <value>目标卡槽</value>
   </data>
-  <data name="IronLogic_PrepareAndStart" xml:space="preserve">
+  <data name="ClassicEnrollment_PrepareAndStart" xml:space="preserve">
     <value>写入卡槽并开始</value>
   </data>
-  <data name="IronLogic_UidLengthError" xml:space="preserve">
+  <data name="ClassicEnrollment_UidLengthError" xml:space="preserve">
     <value>请输入 4 字节或 7 字节 UID。</value>
   </data>
-  <data name="IronLogic_ChooseSourceCardFirst" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseSourceCardFirst" xml:space="preserve">
     <value>请先选择一张 MIFARE Classic 1K 卡片。</value>
   </data>
-  <data name="IronLogic_TapToCollect" xml:space="preserve">
-    <value>将 Chameleon 贴近 IronLogic 读卡器，收集 Nonce 并计算候选密钥。</value>
+  <data name="ClassicEnrollment_TapToCollect" xml:space="preserve">
+    <value>将 Chameleon 贴近读卡器，收集 Nonce 并计算候选密钥。</value>
   </data>
-  <data name="IronLogic_CollectSummary" xml:space="preserve">
+  <data name="ClassicEnrollment_CollectSummary" xml:space="preserve">
     <value>已找到 {0} 个密钥位置 - 共 {1} 组待测组合</value>
   </data>
-  <data name="IronLogic_NextToEmulate" xml:space="preserve">
+  <data name="ClassicEnrollment_NextToEmulate" xml:space="preserve">
     <value>下一步</value>
   </data>
-  <data name="IronLogic_NoKeysCollected" xml:space="preserve">
+  <data name="ClassicEnrollment_NoKeysCollected" xml:space="preserve">
     <value>请先获取至少一个密钥。</value>
   </data>
-  <data name="IronLogic_KeepTapping" xml:space="preserve">
+  <data name="ClassicEnrollment_KeepTapping" xml:space="preserve">
     <value>持续将 Chameleon 贴近读卡器直到门打开。每次刷卡后会自动切换到下一组密钥。</value>
   </data>
-  <data name="IronLogic_CombinationProgress" xml:space="preserve">
+  <data name="ClassicEnrollment_CombinationProgress" xml:space="preserve">
     <value>组合 {0} / {1}</value>
   </data>
-  <data name="IronLogic_AutoAdvance" xml:space="preserve">
+  <data name="ClassicEnrollment_AutoAdvance" xml:space="preserve">
     <value>刷卡后自动切换下一组</value>
   </data>
-  <data name="IronLogic_AutoAdvanceUnavailable" xml:space="preserve">
+  <data name="ClassicEnrollment_AutoAdvanceUnavailable" xml:space="preserve">
     <value>当前固件不上报射频场事件，请在每次刷卡后点击“下一组”。</value>
   </data>
-  <data name="IronLogic_FieldActive" xml:space="preserve">
+  <data name="ClassicEnrollment_FieldActive" xml:space="preserve">
     <value>读卡场活跃</value>
   </data>
-  <data name="IronLogic_WaitingTap" xml:space="preserve">
+  <data name="ClassicEnrollment_WaitingTap" xml:space="preserve">
     <value>等待刷卡</value>
   </data>
-  <data name="IronLogic_PrevCombo" xml:space="preserve">
+  <data name="ClassicEnrollment_PrevCombo" xml:space="preserve">
     <value>上一组</value>
   </data>
-  <data name="IronLogic_NextCombo" xml:space="preserve">
+  <data name="ClassicEnrollment_NextCombo" xml:space="preserve">
     <value>下一组</value>
   </data>
-  <data name="IronLogic_OkOpened" xml:space="preserve">
+  <data name="ClassicEnrollment_OkOpened" xml:space="preserve">
     <value>好了，已开门</value>
   </data>
-  <data name="IronLogic_CycledCombinations" xml:space="preserve">
+  <data name="ClassicEnrollment_CycledCombinations" xml:space="preserve">
     <value>所有组合已尝试完毕 - 从第 1 组重新开始。</value>
   </data>
-  <data name="IronLogic_ConfirmedKeysHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_ConfirmedKeysHeader" xml:space="preserve">
     <value>已确认的密钥组合</value>
   </data>
-  <data name="IronLogic_KnownKeysSaved" xml:space="preserve">
+  <data name="ClassicEnrollment_KnownKeysSaved" xml:space="preserve">
     <value>已写入 Known Card Keys</value>
   </data>
-  <data name="IronLogic_CardNameHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_CardNameHeader" xml:space="preserve">
     <value>卡片名称</value>
   </data>
-  <data name="IronLogic_FolderHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_FolderHeader" xml:space="preserve">
     <value>文件夹</value>
   </data>
-  <data name="IronLogic_SaveNewCard" xml:space="preserve">
+  <data name="ClassicEnrollment_SaveNewCard" xml:space="preserve">
     <value>保存卡片</value>
   </data>
-  <data name="IronLogic_UpdateCard" xml:space="preserve">
+  <data name="ClassicEnrollment_UpdateCard" xml:space="preserve">
     <value>更新卡片</value>
   </data>
-  <data name="IronLogic_CardSaved" xml:space="preserve">
+  <data name="ClassicEnrollment_CardSaved" xml:space="preserve">
     <value>卡片“{0}”已保存。</value>
   </data>
-  <data name="IronLogic_WriteToBlankHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_WriteToBlankHeader" xml:space="preserve">
     <value>写入白卡</value>
   </data>
-  <data name="IronLogic_StartOver" xml:space="preserve">
+  <data name="ClassicEnrollment_StartOver" xml:space="preserve">
     <value>重新开始</value>
   </data>
-  <data name="IronLogic_Back" xml:space="preserve">
+  <data name="ClassicEnrollment_Back" xml:space="preserve">
     <value>返回</value>
   </data>
   <data name="Chameleon_DeviceDataHeader" xml:space="preserve">

@@ -5082,130 +5082,130 @@ B - importado</value>
   <data name="Slots_CurrentCardTip" xml:space="preserve">
     <value>Cartão atual do ciclo neste slot no dispositivo</value>
   </data>
-  <data name="Tools_IronLogic" xml:space="preserve">
-    <value>Cadastro de chave IronLogic</value>
+  <data name="Tools_ClassicEnrollment" xml:space="preserve">
+    <value>Cadastro de chave Classic</value>
   </data>
-  <data name="Tools_IronLogicHint" xml:space="preserve">
-    <value>Cadastrar MFC 1K no IronLogic</value>
+  <data name="Tools_ClassicEnrollmentHint" xml:space="preserve">
+    <value>Cadastrar MFC 1K em um leitor</value>
   </data>
-  <data name="IronLogic_StepSetup" xml:space="preserve">
+  <data name="ClassicEnrollment_StepSetup" xml:space="preserve">
     <value>1/4 Cartao e slot</value>
   </data>
-  <data name="IronLogic_StepCollect" xml:space="preserve">
+  <data name="ClassicEnrollment_StepCollect" xml:space="preserve">
     <value>2/4 Coletar nonces</value>
   </data>
-  <data name="IronLogic_StepEmulate" xml:space="preserve">
+  <data name="ClassicEnrollment_StepEmulate" xml:space="preserve">
     <value>3/4 Testar chaves</value>
   </data>
-  <data name="IronLogic_StepResult" xml:space="preserve">
+  <data name="ClassicEnrollment_StepResult" xml:space="preserve">
     <value>4/4 Salvar e gravar</value>
   </data>
-  <data name="IronLogic_CardHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_CardHeader" xml:space="preserve">
     <value>Cartao (MIFARE Classic 1K)</value>
   </data>
-  <data name="IronLogic_NewRandomCard" xml:space="preserve">
+  <data name="ClassicEnrollment_NewRandomCard" xml:space="preserve">
     <value>Novo cartao</value>
   </data>
-  <data name="IronLogic_ExistingCard" xml:space="preserve">
+  <data name="ClassicEnrollment_ExistingCard" xml:space="preserve">
     <value>Existente</value>
   </data>
-  <data name="IronLogic_ChooseCard" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseCard" xml:space="preserve">
     <value>Escolher cartao MFC 1K</value>
   </data>
-  <data name="IronLogic_ChooseCardTitle" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseCardTitle" xml:space="preserve">
     <value>Escolher um cartao MIFARE Classic 1K</value>
   </data>
-  <data name="IronLogic_NoMfc1kCards" xml:space="preserve">
+  <data name="ClassicEnrollment_NoMfc1kCards" xml:space="preserve">
     <value>Nenhum cartao MIFARE Classic 1K salvo ainda.</value>
   </data>
-  <data name="IronLogic_RandomUidTip" xml:space="preserve">
+  <data name="ClassicEnrollment_RandomUidTip" xml:space="preserve">
     <value>Gerar UID aleatorio</value>
   </data>
-  <data name="IronLogic_Block1Note" xml:space="preserve">
-    <value>Uma imagem MFC 1K vazia com uma copia do UID no inicio do bloco 1 e carregada no slot (exigencia dos leitores IronLogic).</value>
+  <data name="ClassicEnrollment_Block1Note" xml:space="preserve">
+    <value>Uma imagem MFC 1K vazia com uma copia do UID no inicio do bloco 1 e carregada no slot (exigencia dos leitores).</value>
   </data>
-  <data name="IronLogic_SlotHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_SlotHeader" xml:space="preserve">
     <value>Slot de destino</value>
   </data>
-  <data name="IronLogic_PrepareAndStart" xml:space="preserve">
+  <data name="ClassicEnrollment_PrepareAndStart" xml:space="preserve">
     <value>Preparar slot e iniciar</value>
   </data>
-  <data name="IronLogic_UidLengthError" xml:space="preserve">
+  <data name="ClassicEnrollment_UidLengthError" xml:space="preserve">
     <value>Informe um UID de 4 ou 7 bytes.</value>
   </data>
-  <data name="IronLogic_ChooseSourceCardFirst" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseSourceCardFirst" xml:space="preserve">
     <value>Escolha primeiro um cartao MIFARE Classic 1K.</value>
   </data>
-  <data name="IronLogic_TapToCollect" xml:space="preserve">
-    <value>Aproxime o Chameleon do leitor IronLogic para coletar nonces e recuperar as chaves candidatas.</value>
+  <data name="ClassicEnrollment_TapToCollect" xml:space="preserve">
+    <value>Aproxime o Chameleon do leitor para coletar nonces e recuperar as chaves candidatas.</value>
   </data>
-  <data name="IronLogic_CollectSummary" xml:space="preserve">
+  <data name="ClassicEnrollment_CollectSummary" xml:space="preserve">
     <value>{0} posicao(oes) encontrada(s) - {1} combinacao(oes) para testar</value>
   </data>
-  <data name="IronLogic_NextToEmulate" xml:space="preserve">
+  <data name="ClassicEnrollment_NextToEmulate" xml:space="preserve">
     <value>Avancar</value>
   </data>
-  <data name="IronLogic_NoKeysCollected" xml:space="preserve">
+  <data name="ClassicEnrollment_NoKeysCollected" xml:space="preserve">
     <value>Colete pelo menos uma chave primeiro.</value>
   </data>
-  <data name="IronLogic_KeepTapping" xml:space="preserve">
+  <data name="ClassicEnrollment_KeepTapping" xml:space="preserve">
     <value>Continue aproximando o Chameleon do leitor ate abrir. Cada toque avanca para a proxima combinacao de chaves.</value>
   </data>
-  <data name="IronLogic_CombinationProgress" xml:space="preserve">
+  <data name="ClassicEnrollment_CombinationProgress" xml:space="preserve">
     <value>Combinacao {0} de {1}</value>
   </data>
-  <data name="IronLogic_AutoAdvance" xml:space="preserve">
+  <data name="ClassicEnrollment_AutoAdvance" xml:space="preserve">
     <value>Avancar automaticamente apos leitura</value>
   </data>
-  <data name="IronLogic_AutoAdvanceUnavailable" xml:space="preserve">
+  <data name="ClassicEnrollment_AutoAdvanceUnavailable" xml:space="preserve">
     <value>Este firmware nao informa eventos de campo RF; use Proxima combinacao apos cada leitura.</value>
   </data>
-  <data name="IronLogic_FieldActive" xml:space="preserve">
+  <data name="ClassicEnrollment_FieldActive" xml:space="preserve">
     <value>Campo ativo</value>
   </data>
-  <data name="IronLogic_WaitingTap" xml:space="preserve">
+  <data name="ClassicEnrollment_WaitingTap" xml:space="preserve">
     <value>Aguardando</value>
   </data>
-  <data name="IronLogic_PrevCombo" xml:space="preserve">
+  <data name="ClassicEnrollment_PrevCombo" xml:space="preserve">
     <value>Anterior</value>
   </data>
-  <data name="IronLogic_NextCombo" xml:space="preserve">
+  <data name="ClassicEnrollment_NextCombo" xml:space="preserve">
     <value>Proxima combinacao</value>
   </data>
-  <data name="IronLogic_OkOpened" xml:space="preserve">
+  <data name="ClassicEnrollment_OkOpened" xml:space="preserve">
     <value>OK, abriu</value>
   </data>
-  <data name="IronLogic_CycledCombinations" xml:space="preserve">
+  <data name="ClassicEnrollment_CycledCombinations" xml:space="preserve">
     <value>Todas as combinacoes testadas - recomecando da #1.</value>
   </data>
-  <data name="IronLogic_ConfirmedKeysHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_ConfirmedKeysHeader" xml:space="preserve">
     <value>Combinacao de chaves confirmada</value>
   </data>
-  <data name="IronLogic_KnownKeysSaved" xml:space="preserve">
+  <data name="ClassicEnrollment_KnownKeysSaved" xml:space="preserve">
     <value>Salvo em Known Card Keys</value>
   </data>
-  <data name="IronLogic_CardNameHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_CardNameHeader" xml:space="preserve">
     <value>Nome do cartao</value>
   </data>
-  <data name="IronLogic_FolderHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_FolderHeader" xml:space="preserve">
     <value>Pasta</value>
   </data>
-  <data name="IronLogic_SaveNewCard" xml:space="preserve">
+  <data name="ClassicEnrollment_SaveNewCard" xml:space="preserve">
     <value>Salvar cartao</value>
   </data>
-  <data name="IronLogic_UpdateCard" xml:space="preserve">
+  <data name="ClassicEnrollment_UpdateCard" xml:space="preserve">
     <value>Atualizar cartao</value>
   </data>
-  <data name="IronLogic_CardSaved" xml:space="preserve">
+  <data name="ClassicEnrollment_CardSaved" xml:space="preserve">
     <value>Cartao "{0}" salvo.</value>
   </data>
-  <data name="IronLogic_WriteToBlankHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_WriteToBlankHeader" xml:space="preserve">
     <value>Gravar em cartao virgem</value>
   </data>
-  <data name="IronLogic_StartOver" xml:space="preserve">
+  <data name="ClassicEnrollment_StartOver" xml:space="preserve">
     <value>Recomecar</value>
   </data>
-  <data name="IronLogic_Back" xml:space="preserve">
+  <data name="ClassicEnrollment_Back" xml:space="preserve">
     <value>Voltar</value>
   </data>
   <data name="Chameleon_DeviceDataHeader" xml:space="preserve">

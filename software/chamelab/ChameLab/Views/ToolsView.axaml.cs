@@ -52,10 +52,10 @@ public partial class ToolsView : UserControl
             if (e.Property == IsVisibleProperty && ComparePickerDialog.IsVisible)
                 ComparePicker.FocusFilter();
         };
-        IronLogicPickerDialog.PropertyChanged += (_, e) =>
+        ClassicEnrollmentPickerDialog.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty && IronLogicPickerDialog.IsVisible)
-                IronLogicPicker.FocusFilter();
+            if (e.Property == IsVisibleProperty && ClassicEnrollmentPickerDialog.IsVisible)
+                ClassicEnrollmentPicker.FocusFilter();
         };
         // The typed lines' color comes from the theme.
         ActualThemeVariantChanged += (_, _) => { if (_vm is not null) ShowConsoleOutput(_vm.ConsoleText); };
@@ -255,10 +255,10 @@ public partial class ToolsView : UserControl
         await CopyKeysToClipboardAsync(vm.T55xxFoundKeyText(), vm);
     }
 
-    private async void OnCopyIronLogicKeys(object? sender, RoutedEventArgs e)
+    private async void OnCopyClassicEnrollmentKeys(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not ToolsViewModel vm) return;
-        await CopyKeysToClipboardAsync(vm.IronLogicConfirmedKeysText(), vm);
+        await CopyKeysToClipboardAsync(vm.ClassicEnrollmentConfirmedKeysText(), vm);
     }
 
     private async System.Threading.Tasks.Task CopyKeysToClipboardAsync(string? text, ToolsViewModel vm)
@@ -285,14 +285,14 @@ public partial class ToolsView : UserControl
         }, TimeSpan.FromSeconds(1.2));
     }
 
-    private void OnIronLogicFolderTapped(object? sender, TappedEventArgs e)
+    private void OnClassicEnrollmentFolderTapped(object? sender, TappedEventArgs e)
     {
         if (sender is Control c && c.FindLogicalAncestorOfType<Button>() is { Flyout: { } flyout })
             flyout.Hide();
     }
 
-    private void OnIronLogicAutoAdvanceTapped(object? sender, TappedEventArgs e)
+    private void OnClassicEnrollmentAutoAdvanceTapped(object? sender, TappedEventArgs e)
     {
-        if (_vm is not null) _vm.IronLogicAutoAdvance = !_vm.IronLogicAutoAdvance;
+        if (_vm is not null) _vm.ClassicEnrollmentAutoAdvance = !_vm.ClassicEnrollmentAutoAdvance;
     }
 }

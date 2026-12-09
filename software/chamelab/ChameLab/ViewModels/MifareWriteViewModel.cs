@@ -18,7 +18,7 @@ namespace ChameLab.ViewModels;
 
 /// <summary>
 /// Shared MIFARE Classic magic-card write options, target key recovery, detection, and write execution,
-/// used by both the Cards write view and the IronLogic enrollment wizard.
+/// used by both the Cards write view and the ClassicEnrollment enrollment wizard.
 /// </summary>
 public sealed class MifareWriteViewModel : ViewModelBase
 {

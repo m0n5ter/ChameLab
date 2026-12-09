@@ -5082,130 +5082,130 @@ B - импортируемый объект</value>
   <data name="Slots_CurrentCardTip" xml:space="preserve">
     <value>Текущая карта цикла в этом слоте на устройстве</value>
   </data>
-  <data name="Tools_IronLogic" xml:space="preserve">
+  <data name="Tools_ClassicEnrollment" xml:space="preserve">
     <value>Классик под прописку</value>
   </data>
-  <data name="Tools_IronLogicHint" xml:space="preserve">
-    <value>Прописка MFC 1K в IronLogic</value>
+  <data name="Tools_ClassicEnrollmentHint" xml:space="preserve">
+    <value>Прописка MFC 1K в считывателе</value>
   </data>
-  <data name="IronLogic_StepSetup" xml:space="preserve">
+  <data name="ClassicEnrollment_StepSetup" xml:space="preserve">
     <value>1/4 Карта и слот</value>
   </data>
-  <data name="IronLogic_StepCollect" xml:space="preserve">
+  <data name="ClassicEnrollment_StepCollect" xml:space="preserve">
     <value>2/4 Сбор нонсов</value>
   </data>
-  <data name="IronLogic_StepEmulate" xml:space="preserve">
+  <data name="ClassicEnrollment_StepEmulate" xml:space="preserve">
     <value>3/4 Подбор комбинации</value>
   </data>
-  <data name="IronLogic_StepResult" xml:space="preserve">
+  <data name="ClassicEnrollment_StepResult" xml:space="preserve">
     <value>4/4 Сохранение и запись</value>
   </data>
-  <data name="IronLogic_CardHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_CardHeader" xml:space="preserve">
     <value>Карта (MIFARE Classic 1K)</value>
   </data>
-  <data name="IronLogic_NewRandomCard" xml:space="preserve">
+  <data name="ClassicEnrollment_NewRandomCard" xml:space="preserve">
     <value>Новая карта</value>
   </data>
-  <data name="IronLogic_ExistingCard" xml:space="preserve">
+  <data name="ClassicEnrollment_ExistingCard" xml:space="preserve">
     <value>Выбрать карту</value>
   </data>
-  <data name="IronLogic_ChooseCard" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseCard" xml:space="preserve">
     <value>Выбрать карту MFC 1K</value>
   </data>
-  <data name="IronLogic_ChooseCardTitle" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseCardTitle" xml:space="preserve">
     <value>Выберите карту MIFARE Classic 1K</value>
   </data>
-  <data name="IronLogic_NoMfc1kCards" xml:space="preserve">
+  <data name="ClassicEnrollment_NoMfc1kCards" xml:space="preserve">
     <value>Нет сохраненных карт MIFARE Classic 1K.</value>
   </data>
-  <data name="IronLogic_RandomUidTip" xml:space="preserve">
+  <data name="ClassicEnrollment_RandomUidTip" xml:space="preserve">
     <value>Сгенерировать случайный UID</value>
   </data>
-  <data name="IronLogic_Block1Note" xml:space="preserve">
-    <value>В слот записывается пустая карта MFC 1K с копией UID в начале блока 1 (требование считывателей IronLogic).</value>
+  <data name="ClassicEnrollment_Block1Note" xml:space="preserve">
+    <value>В слот записывается пустая карта MFC 1K с копией UID в начале блока 1 (требование считывателей).</value>
   </data>
-  <data name="IronLogic_SlotHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_SlotHeader" xml:space="preserve">
     <value>Слот</value>
   </data>
-  <data name="IronLogic_PrepareAndStart" xml:space="preserve">
+  <data name="ClassicEnrollment_PrepareAndStart" xml:space="preserve">
     <value>Записать в слот и начать</value>
   </data>
-  <data name="IronLogic_UidLengthError" xml:space="preserve">
+  <data name="ClassicEnrollment_UidLengthError" xml:space="preserve">
     <value>Введите 4-байтный или 7-байтный UID.</value>
   </data>
-  <data name="IronLogic_ChooseSourceCardFirst" xml:space="preserve">
+  <data name="ClassicEnrollment_ChooseSourceCardFirst" xml:space="preserve">
     <value>Сначала выберите карту MIFARE Classic 1K.</value>
   </data>
-  <data name="IronLogic_TapToCollect" xml:space="preserve">
-    <value>Приложите хамелеон к считывателю IronLogic для сбора нонсов и подбора возможных ключей.</value>
+  <data name="ClassicEnrollment_TapToCollect" xml:space="preserve">
+    <value>Приложите хамелеон к считывателю для сбора нонсов и подбора возможных ключей.</value>
   </data>
-  <data name="IronLogic_CollectSummary" xml:space="preserve">
+  <data name="ClassicEnrollment_CollectSummary" xml:space="preserve">
     <value>Найдено позиций: {0} - комбинаций для проверки: {1}</value>
   </data>
-  <data name="IronLogic_NextToEmulate" xml:space="preserve">
+  <data name="ClassicEnrollment_NextToEmulate" xml:space="preserve">
     <value>Далее</value>
   </data>
-  <data name="IronLogic_NoKeysCollected" xml:space="preserve">
+  <data name="ClassicEnrollment_NoKeysCollected" xml:space="preserve">
     <value>Сначала получите хотя бы один ключ.</value>
   </data>
-  <data name="IronLogic_KeepTapping" xml:space="preserve">
+  <data name="ClassicEnrollment_KeepTapping" xml:space="preserve">
     <value>Прикладывайте хамелеон к считывателю, пока дверь не откроется. После каждого прикладывания подставляется следующая комбинация ключей.</value>
   </data>
-  <data name="IronLogic_CombinationProgress" xml:space="preserve">
+  <data name="ClassicEnrollment_CombinationProgress" xml:space="preserve">
     <value>Комбинация {0} из {1}</value>
   </data>
-  <data name="IronLogic_AutoAdvance" xml:space="preserve">
+  <data name="ClassicEnrollment_AutoAdvance" xml:space="preserve">
     <value>Переключать автоматически после прикладывания</value>
   </data>
-  <data name="IronLogic_AutoAdvanceUnavailable" xml:space="preserve">
+  <data name="ClassicEnrollment_AutoAdvanceUnavailable" xml:space="preserve">
     <value>Эта прошивка не передает события поля считывателя; нажимайте Следующая после прикладывания.</value>
   </data>
-  <data name="IronLogic_FieldActive" xml:space="preserve">
+  <data name="ClassicEnrollment_FieldActive" xml:space="preserve">
     <value>Поле активно</value>
   </data>
-  <data name="IronLogic_WaitingTap" xml:space="preserve">
+  <data name="ClassicEnrollment_WaitingTap" xml:space="preserve">
     <value>Ожидание</value>
   </data>
-  <data name="IronLogic_PrevCombo" xml:space="preserve">
+  <data name="ClassicEnrollment_PrevCombo" xml:space="preserve">
     <value>Предыдущая</value>
   </data>
-  <data name="IronLogic_NextCombo" xml:space="preserve">
+  <data name="ClassicEnrollment_NextCombo" xml:space="preserve">
     <value>Следующая</value>
   </data>
-  <data name="IronLogic_OkOpened" xml:space="preserve">
+  <data name="ClassicEnrollment_OkOpened" xml:space="preserve">
     <value>Ок, открылось</value>
   </data>
-  <data name="IronLogic_CycledCombinations" xml:space="preserve">
+  <data name="ClassicEnrollment_CycledCombinations" xml:space="preserve">
     <value>Все комбинации пройдены - начинаем заново с N1.</value>
   </data>
-  <data name="IronLogic_ConfirmedKeysHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_ConfirmedKeysHeader" xml:space="preserve">
     <value>Найденная комбинация ключей</value>
   </data>
-  <data name="IronLogic_KnownKeysSaved" xml:space="preserve">
+  <data name="ClassicEnrollment_KnownKeysSaved" xml:space="preserve">
     <value>Ключи записаны в Known Card Keys</value>
   </data>
-  <data name="IronLogic_CardNameHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_CardNameHeader" xml:space="preserve">
     <value>Имя карты</value>
   </data>
-  <data name="IronLogic_FolderHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_FolderHeader" xml:space="preserve">
     <value>Папка</value>
   </data>
-  <data name="IronLogic_SaveNewCard" xml:space="preserve">
+  <data name="ClassicEnrollment_SaveNewCard" xml:space="preserve">
     <value>Сохранить карту</value>
   </data>
-  <data name="IronLogic_UpdateCard" xml:space="preserve">
+  <data name="ClassicEnrollment_UpdateCard" xml:space="preserve">
     <value>Обновить карту</value>
   </data>
-  <data name="IronLogic_CardSaved" xml:space="preserve">
+  <data name="ClassicEnrollment_CardSaved" xml:space="preserve">
     <value>Карта "{0}" сохранена.</value>
   </data>
-  <data name="IronLogic_WriteToBlankHeader" xml:space="preserve">
+  <data name="ClassicEnrollment_WriteToBlankHeader" xml:space="preserve">
     <value>Запись на болванку</value>
   </data>
-  <data name="IronLogic_StartOver" xml:space="preserve">
+  <data name="ClassicEnrollment_StartOver" xml:space="preserve">
     <value>Начать заново</value>
   </data>
-  <data name="IronLogic_Back" xml:space="preserve">
+  <data name="ClassicEnrollment_Back" xml:space="preserve">
     <value>Назад</value>
   </data>
   <data name="Chameleon_DeviceDataHeader" xml:space="preserve">

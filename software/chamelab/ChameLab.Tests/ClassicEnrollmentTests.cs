@@ -18,7 +18,7 @@ using Xunit;
 namespace ChameLab.Tests;
 
 [Collection(AppSettingsCollection.Name)]
-public class IronLogicEnrollmentTests
+public class ClassicEnrollmentEnrollmentTests
 {
     private sealed class CapturingTransport : ITransport
     {
@@ -28,7 +28,7 @@ public class IronLogicEnrollmentTests
         public List<ChameleonFrame> Requests { get; } = new();
         public Func<ChameleonFrame, (Status Status, byte[] Payload)?>? Response { get; set; }
         public TransportKind Kind => TransportKind.Tcp;
-        public string DisplayName => "IronLogic test device";
+        public string DisplayName => "ClassicEnrollment test device";
         public bool IsConnected => true;
 
         public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -88,7 +88,7 @@ public class IronLogicEnrollmentTests
     public void CreateSlotBlankCard_CopiesUidToStartOfBlock1(string uidHex)
     {
         var uid = Convert.FromHexString(uidHex);
-        var card = IronLogicEnrollment.CreateSlotBlankCard(uid, name: "Door");
+        var card = ClassicEnrollmentEnrollment.CreateSlotBlankCard(uid, name: "Door");
 
         Assert.Equal(TagSpecificType.Mifare1024, card.Tag);
         Assert.Equal(64, card.Data.Count);
@@ -102,27 +102,27 @@ public class IronLogicEnrollmentTests
     {
         var entries = new[]
         {
-            new IronLogicKeyEntry(14, MfKeyType.A, Convert.FromHexString("FFEEDDCCBBAA")),
-            new IronLogicKeyEntry(0, MfKeyType.A, Convert.FromHexString("AABBCCDDEEFF")),
-            new IronLogicKeyEntry(0, MfKeyType.A, Convert.FromHexString("112233445566")),
-            new IronLogicKeyEntry(0, MfKeyType.A, Convert.FromHexString("112233445566")), // duplicate
-            new IronLogicKeyEntry(14, MfKeyType.A, Convert.FromHexString("001122334455")),
-            new IronLogicKeyEntry(14, MfKeyType.A, Convert.FromHexString("998877665544")),
+            new ClassicEnrollmentKeyEntry(14, MfKeyType.A, Convert.FromHexString("FFEEDDCCBBAA")),
+            new ClassicEnrollmentKeyEntry(0, MfKeyType.A, Convert.FromHexString("AABBCCDDEEFF")),
+            new ClassicEnrollmentKeyEntry(0, MfKeyType.A, Convert.FromHexString("112233445566")),
+            new ClassicEnrollmentKeyEntry(0, MfKeyType.A, Convert.FromHexString("112233445566")), // duplicate
+            new ClassicEnrollmentKeyEntry(14, MfKeyType.A, Convert.FromHexString("001122334455")),
+            new ClassicEnrollmentKeyEntry(14, MfKeyType.A, Convert.FromHexString("998877665544")),
         };
 
-        var axes = IronLogicEnrollment.BuildAxes(entries);
+        var axes = ClassicEnrollmentEnrollment.BuildAxes(entries);
         Assert.Equal(2, axes.Count);
         Assert.Equal((0, MfKeyType.A), (axes[0].Sector, axes[0].KeyType));
         Assert.Equal(2, axes[0].Keys.Count);
         Assert.Equal((14, MfKeyType.A), (axes[1].Sector, axes[1].KeyType));
         Assert.Equal(3, axes[1].Keys.Count);
 
-        var combinations = IronLogicEnrollment.BuildCombinations(axes);
+        var combinations = ClassicEnrollmentEnrollment.BuildCombinations(axes);
         Assert.Equal(6, combinations.Count);
         Assert.Equal("S0A: 112233445566, S14A: 001122334455", combinations[0].Summary);
         Assert.Equal("S0A: AABBCCDDEEFF, S14A: FFEEDDCCBBAA", combinations[^1].Summary);
 
-        var trailers = IronLogicEnrollment.BuildSlotTrailers(combinations[0]);
+        var trailers = ClassicEnrollmentEnrollment.BuildSlotTrailers(combinations[0]);
         Assert.Equal(2, trailers.Count);
         Assert.Equal(3, trailers[0].Block);
         Assert.Equal(Convert.FromHexString("112233445566FF078069FFFFFFFFFFFF"), trailers[0].Data);
@@ -146,10 +146,10 @@ public class IronLogicEnrollmentTests
         card.Extra.UnknownKeyA.Add(0);
         card.Extra.UnknownKeyB.Add(14);
 
-        var known = IronLogicEnrollment.ApplyWinningKeysToCard(card,
+        var known = ClassicEnrollmentEnrollment.ApplyWinningKeysToCard(card,
         [
-            new IronLogicKeyEntry(0, MfKeyType.A, Convert.FromHexString("111111111111")),
-            new IronLogicKeyEntry(14, MfKeyType.B, Convert.FromHexString("222222222222")),
+            new ClassicEnrollmentKeyEntry(0, MfKeyType.A, Convert.FromHexString("111111111111")),
+            new ClassicEnrollmentKeyEntry(14, MfKeyType.B, Convert.FromHexString("222222222222")),
         ]);
 
         Assert.Equal(64, card.Data.Count);
@@ -205,7 +205,7 @@ public class IronLogicEnrollmentTests
     }
 
     [Fact]
-    public async Task ToolsViewModel_IronLogicWizard_FullFlow_AutoAdvancesAndSaves()
+    public async Task ToolsViewModel_ClassicEnrollmentWizard_FullFlow_AutoAdvancesAndSaves()
     {
         var store = new MemoryKeyValueStore();
         var cards = new CardLibrary(store);
@@ -233,18 +233,18 @@ public class IronLogicEnrollmentTests
         await device.ConnectAsync(new TransportCandidate(TransportKind.Tcp, "test-1", "Test Ultra", "127.0.0.1"));
 
         var tools = new ToolsViewModel(device, dictionaries, cards);
-        tools.OpenIronLogicCommand.Execute(null);
-        Assert.Equal(SniffTool.IronLogic, tools.Tool);
-        Assert.True(tools.IsIronLogicSetup);
+        tools.OpenClassicEnrollmentCommand.Execute(null);
+        Assert.Equal(SniffTool.ClassicEnrollment, tools.Tool);
+        Assert.True(tools.IsClassicEnrollmentSetup);
 
         var chosenUid = Convert.FromHexString("DEADBEEF");
-        tools.IronLogicNewCard = true;
-        tools.IronLogicUidHex = "DE AD BE EF";
-        tools.IronLogicSlotOptions[2].SelectCommand.Execute(null); // Select slot 3
-        Assert.Equal(3, tools.IronLogicSelectedSlot);
+        tools.ClassicEnrollmentNewCard = true;
+        tools.ClassicEnrollmentUidHex = "DE AD BE EF";
+        tools.ClassicEnrollmentSlotOptions[2].SelectCommand.Execute(null); // Select slot 3
+        Assert.Equal(3, tools.ClassicEnrollmentSelectedSlot);
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareIronLogicSlotCommand).Execute();
-        Assert.True(tools.IsIronLogicCollect);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareClassicEnrollmentSlotCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentCollect);
 
         // Verify block 1 received a copy of UID and detection was enabled.
         var emuWrites = transport.Requests.Where(r => r.Command == Command.Mf1WriteEmuBlockData).ToList();
@@ -254,9 +254,9 @@ public class IronLogicEnrollmentTests
         // Feed stub recovery keys on capture VM directly by replacing logs recovery or refreshing with stub engine:
         // Wait for polling to read the 8 nonces first, then drive EmulatorCaptureViewModel with known candidate keys.
         var deadline = DateTime.UtcNow.AddSeconds(3);
-        while (tools.IronLogicCapture?.Count is not 8 && DateTime.UtcNow < deadline)
+        while (tools.ClassicEnrollmentCapture?.Count is not 8 && DateTime.UtcNow < deadline)
             await Task.Delay(25);
-        Assert.Equal(8, tools.IronLogicCapture!.Count);
+        Assert.Equal(8, tools.ClassicEnrollmentCapture!.Count);
 
         // Inject a stub capture instance with deterministic multi-key candidates across sectors 0 and 14.
         var stubEngine = new StubRecoveryEngine(new Dictionary<(int, byte), ulong>
@@ -274,61 +274,61 @@ public class IronLogicEnrollmentTests
         await stubCapture.RefreshAsync();
         await WaitUntilAsync(() => stubCapture.RecoveredKeys.Count == 4 && !stubCapture.IsRecovering);
 
-        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.IronLogicCapture))!
+        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.ClassicEnrollmentCapture))!
             .SetValue(tools, stubCapture);
-        Assert.True(tools.CanProceedToIronLogicEmulate);
+        Assert.True(tools.CanProceedToClassicEnrollmentEmulate);
 
         transport.Requests.Clear();
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToIronLogicEmulateCommand).Execute();
-        Assert.True(tools.IsIronLogicEmulate);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToClassicEnrollmentEmulateCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentEmulate);
 
-        Assert.Equal(4, tools.IronLogicCombinations.Count);
-        Assert.Equal(0, tools.IronLogicCombinationIndex);
+        Assert.Equal(4, tools.ClassicEnrollmentCombinations.Count);
+        Assert.Equal(0, tools.ClassicEnrollmentCombinationIndex);
         Assert.Contains(transport.Requests, r => r.Command == Command.Mf1SetDetectionEnable && r.Data.SequenceEqual(new byte[] { 0 }));
         Assert.Contains(transport.Requests, r => r.Command == Command.Mf1SetWriteMode && r.Data.SequenceEqual(new byte[] { (byte)EmulatorWriteMode.Normal }));
 
         // Simulate reader tap via DeviceStateChanged events -> FieldActive = true then false -> auto-advance to index 1.
         transport.Requests.Clear();
         transport.PushUnsolicited(Command.DeviceStateChanged, [1, 2, 0, 1, 0, 15, 0, 90, 0]);
-        await WaitUntilAsync(() => tools.IronLogicFieldActive);
+        await WaitUntilAsync(() => tools.ClassicEnrollmentFieldActive);
         transport.PushUnsolicited(Command.DeviceStateChanged, [1, 2, 0, 0, 0, 15, 0, 90, 0]);
-        await WaitUntilAsync(() => tools.IronLogicCombinationIndex == 1, timeoutMs: 4000);
+        await WaitUntilAsync(() => tools.ClassicEnrollmentCombinationIndex == 1, timeoutMs: 4000);
 
-        Assert.Equal("S0A: 111111111111, S14A: BBBBBBBBBBBB", tools.IronLogicCurrentCombination!.Summary);
+        Assert.Equal("S0A: 111111111111, S14A: BBBBBBBBBBBB", tools.ClassicEnrollmentCurrentCombination!.Summary);
         var stepTrailers = transport.Requests.Where(r => r.Command == Command.Mf1WriteEmuBlockData).ToList();
         Assert.Contains(stepTrailers, r => r.Data[0] == 3 && r.Data[1..7].SequenceEqual(Convert.FromHexString("111111111111")));
         Assert.Contains(stepTrailers, r => r.Data[0] == 59 && r.Data[1..7].SequenceEqual(Convert.FromHexString("BBBBBBBBBBBB")));
 
         // User confirms the door opened -> Step 4, KnownCardKeys saved, SlotConfig saved.
         transport.Requests.Clear();
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ConfirmIronLogicOpenedCommand).Execute();
-        Assert.True(tools.IsIronLogicResult);
-        Assert.StartsWith("4/4", tools.IronLogicStepLabel);
-        Assert.Equal("IL DEADBEEF", tools.IronLogicResultName);
-        Assert.False(tools.IsIronLogicWriteOpen);
-        ((System.Windows.Input.ICommand)tools.ToggleIronLogicWriteCommand).Execute(null);
-        Assert.True(tools.IsIronLogicWriteOpen);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ConfirmClassicEnrollmentOpenedCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentResult);
+        Assert.StartsWith("4/4", tools.ClassicEnrollmentStepLabel);
+        Assert.Equal("IL DEADBEEF", tools.ClassicEnrollmentResultName);
+        Assert.False(tools.IsClassicEnrollmentWriteOpen);
+        ((System.Windows.Input.ICommand)tools.ToggleClassicEnrollmentWriteCommand).Execute(null);
+        Assert.True(tools.IsClassicEnrollmentWriteOpen);
 
-        Assert.True(tools.IronLogicKnownKeysSaved);
+        Assert.True(tools.ClassicEnrollmentKnownKeysSaved);
         var remembered = await dictionaries.KnownKeys.ForUidAsync(chosenUid);
         Assert.Contains(remembered, k => k.AsSpan().SequenceEqual(Convert.FromHexString("111111111111")));
         Assert.Contains(remembered, k => k.AsSpan().SequenceEqual(Convert.FromHexString("BBBBBBBBBBBB")));
         Assert.Contains(transport.Requests, r => r.Command == Command.SlotDataConfigSave);
-        Assert.True(tools.IronLogicWriter.WriteGen2Block0);
+        Assert.True(tools.ClassicEnrollmentWriter.WriteGen2Block0);
 
         // Save new card with custom name and selected folder.
-        tools.IronLogicResultName = "Front Gate";
-        tools.IronLogicSelectedFolderOption = new FolderOption("Work/Doors", "Doors");
-        Assert.True(tools.CanSaveIronLogicKeys);
-        Assert.Equal("111111111111\nBBBBBBBBBBBB\n", tools.IronLogicConfirmedKeysText());
+        tools.ClassicEnrollmentResultName = "Front Gate";
+        tools.ClassicEnrollmentSelectedFolderOption = new FolderOption("Work/Doors", "Doors");
+        Assert.True(tools.CanSaveClassicEnrollmentKeys);
+        Assert.Equal("111111111111\nBBBBBBBBBBBB\n", tools.ClassicEnrollmentConfirmedKeysText());
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.SaveIronLogicKeysToNewDictionaryCommand).Execute();
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.SaveClassicEnrollmentKeysToNewDictionaryCommand).Execute();
         var dicts = await dictionaries.GetAllSummariesAsync();
         var createdDict = Assert.Single(dicts);
         Assert.Equal("Front Gate", createdDict.Name);
         Assert.Equal(2, createdDict.KeyCount);
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.SaveIronLogicCardCommand).Execute();
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.SaveClassicEnrollmentCardCommand).Execute();
         Assert.Single(cards.Cards);
 
         var saved = Assert.Single(cards.Cards);
@@ -346,7 +346,7 @@ public class IronLogicEnrollmentTests
     }
 
     [Fact]
-    public void ToolsViewModel_IronLogicVisibility_OnlyRussianCulture()
+    public void ToolsViewModel_ClassicEnrollmentVisibility_OnlyChineseCulture()
     {
         var store = new MemoryKeyValueStore();
         var tools = new ToolsViewModel(new DeviceService([]), new DictionaryLibrary(store), new CardLibrary(store));
@@ -354,10 +354,13 @@ public class IronLogicEnrollmentTests
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
-            Assert.False(tools.IsIronLogicVisible);
+            Assert.False(tools.IsClassicEnrollmentVisible);
 
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru-RU");
-            Assert.True(tools.IsIronLogicVisible);
+            Assert.False(tools.IsClassicEnrollmentVisible);
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-Hans");
+            Assert.True(tools.IsClassicEnrollmentVisible);
         }
         finally
         {
@@ -366,7 +369,7 @@ public class IronLogicEnrollmentTests
     }
 
     [Fact]
-    public async Task ToolsViewModel_IronLogicWizard_ExistingCard_UpdatesCardWithoutDuplicating()
+    public async Task ToolsViewModel_ClassicEnrollmentWizard_ExistingCard_UpdatesCardWithoutDuplicating()
     {
         var store = new MemoryKeyValueStore();
         var cards = new CardLibrary(store);
@@ -405,17 +408,17 @@ public class IronLogicEnrollmentTests
         await device.ConnectAsync(new TransportCandidate(TransportKind.Tcp, "test-2", "Test Ultra", "127.0.0.1"));
 
         var tools = new ToolsViewModel(device, dictionaries, cards);
-        tools.OpenIronLogicCommand.Execute(null);
-        tools.IronLogicExistingCardMode = true;
-        tools.OpenIronLogicCardPickerCommand.Execute(null);
-        await WaitUntilAsync(() => tools.IronLogicPickerCards.Count == 1);
+        tools.OpenClassicEnrollmentCommand.Execute(null);
+        tools.ClassicEnrollmentExistingCardMode = true;
+        tools.OpenClassicEnrollmentCardPickerCommand.Execute(null);
+        await WaitUntilAsync(() => tools.ClassicEnrollmentPickerCards.Count == 1);
 
-        tools.IronLogicPickerSelected = tools.IronLogicPickerCards[0];
-        await WaitUntilAsync(() => !tools.IsIronLogicPicking && tools.HasIronLogicSourceCard);
-        Assert.Equal("Office Pass", tools.IronLogicSourceCardName);
+        tools.ClassicEnrollmentPickerSelected = tools.ClassicEnrollmentPickerCards[0];
+        await WaitUntilAsync(() => !tools.IsClassicEnrollmentPicking && tools.HasClassicEnrollmentSourceCard);
+        Assert.Equal("Office Pass", tools.ClassicEnrollmentSourceCardName);
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareIronLogicSlotCommand).Execute();
-        Assert.True(tools.IsIronLogicCollect);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareClassicEnrollmentSlotCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentCollect);
 
         var stubEngine = new StubRecoveryEngine(new Dictionary<(int, byte), ulong>
         {
@@ -428,19 +431,19 @@ public class IronLogicEnrollmentTests
         };
         await stubCapture.RefreshAsync();
         await WaitUntilAsync(() => stubCapture.RecoveredKeys.Count == 1 && !stubCapture.IsRecovering);
-        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.IronLogicCapture))!
+        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.ClassicEnrollmentCapture))!
             .SetValue(tools, stubCapture);
-        Assert.True(tools.CanProceedToIronLogicEmulate);
+        Assert.True(tools.CanProceedToClassicEnrollmentEmulate);
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToIronLogicEmulateCommand).Execute();
-        Assert.True(tools.IsIronLogicEmulate);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToClassicEnrollmentEmulateCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentEmulate);
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ConfirmIronLogicOpenedCommand).Execute();
-        Assert.True(tools.IsIronLogicResult);
-        Assert.False(tools.ShowIronLogicFolderPicker);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ConfirmClassicEnrollmentOpenedCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentResult);
+        Assert.False(tools.ShowClassicEnrollmentFolderPicker);
 
-        tools.IronLogicResultName = "Office Pass Enrolled";
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.SaveIronLogicCardCommand).Execute();
+        tools.ClassicEnrollmentResultName = "Office Pass Enrolled";
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.SaveClassicEnrollmentCardCommand).Execute();
         Assert.Equal("Office Pass Enrolled", cards.Cards[0].Name);
 
         var updated = Assert.Single(cards.Cards);
@@ -453,7 +456,7 @@ public class IronLogicEnrollmentTests
     }
 
     [Fact]
-    public async Task ToolsViewModel_IronLogicWizard_AllowsProceedingWhileRemainingNoncesRecoverAndCancelsBackgroundWork()
+    public async Task ToolsViewModel_ClassicEnrollmentWizard_AllowsProceedingWhileRemainingNoncesRecoverAndCancelsBackgroundWork()
     {
         var store = new MemoryKeyValueStore();
         var cards = new CardLibrary(store);
@@ -479,8 +482,8 @@ public class IronLogicEnrollmentTests
         await device.ConnectAsync(new TransportCandidate(TransportKind.Tcp, "test-3", "Test Ultra", "127.0.0.1"));
 
         var tools = new ToolsViewModel(device, dictionaries, cards);
-        tools.OpenIronLogicCommand.Execute(null);
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareIronLogicSlotCommand).Execute();
+        tools.OpenClassicEnrollmentCommand.Execute(null);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.PrepareClassicEnrollmentSlotCommand).Execute();
 
         var secondCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var engine = new FirstThenHangEngine(secondCancelled);
@@ -489,15 +492,15 @@ public class IronLogicEnrollmentTests
         {
             CollectionEnabled = true,
         };
-        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.IronLogicCapture))!
+        typeof(ToolsViewModel).GetProperty(nameof(ToolsViewModel.ClassicEnrollmentCapture))!
             .SetValue(tools, capture);
 
         await capture.RefreshAsync();
         await WaitUntilAsync(() => capture.HasKeys && capture.IsRecovering);
-        Assert.True(tools.CanProceedToIronLogicEmulate);
+        Assert.True(tools.CanProceedToClassicEnrollmentEmulate);
 
-        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToIronLogicEmulateCommand).Execute();
-        Assert.True(tools.IsIronLogicEmulate);
+        await ((ReactiveCommand<RxVoid, RxVoid>)tools.ProceedToClassicEnrollmentEmulateCommand).Execute();
+        Assert.True(tools.IsClassicEnrollmentEmulate);
         Assert.False(capture.IsRecovering);
         await secondCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
 

@@ -7,34 +7,34 @@ using ChameLab.Services;
 namespace ChameLab.Models;
 
 /// <summary>One recovered MIFARE Classic key candidate at a specific sector and key slot.</summary>
-public sealed record IronLogicKeyEntry(int Sector, MfKeyType KeyType, byte[] Key)
+public sealed record ClassicEnrollmentKeyEntry(int Sector, MfKeyType KeyType, byte[] Key)
 {
     public string KeyHex => Convert.ToHexString(Key);
     public string PositionLabel => $"S{Sector:D2} {(KeyType == MfKeyType.A ? 'A' : 'B')}";
 }
 
 /// <summary>All candidate keys recovered for a single (sector, key type) position.</summary>
-public sealed record IronLogicKeyAxis(int Sector, MfKeyType KeyType, IReadOnlyList<byte[]> Keys);
+public sealed record ClassicEnrollmentKeyAxis(int Sector, MfKeyType KeyType, IReadOnlyList<byte[]> Keys);
 
 /// <summary>One combination assigning one candidate key to every captured (sector, key type) position.</summary>
-public sealed class IronLogicCombination
+public sealed class ClassicEnrollmentCombination
 {
-    public IronLogicCombination(IReadOnlyList<IronLogicKeyEntry> entries)
+    public ClassicEnrollmentCombination(IReadOnlyList<ClassicEnrollmentKeyEntry> entries)
     {
         Entries = entries;
         Summary = string.Join(", ", entries.Select(e =>
             $"S{e.Sector}{(e.KeyType == MfKeyType.A ? 'A' : 'B')}: {e.KeyHex}"));
     }
 
-    public IReadOnlyList<IronLogicKeyEntry> Entries { get; }
+    public IReadOnlyList<ClassicEnrollmentKeyEntry> Entries { get; }
     public string Summary { get; }
 }
 
 /// <summary>
-/// Pure-logic helpers for IronLogic intercom key enrollment: preparing the blank MFC 1K slot image
+/// Pure-logic helpers for ClassicEnrollment intercom key enrollment: preparing the blank MFC 1K slot image
 /// (with UID copied into block 1), enumerating recovered-key combinations, and applying the confirmed keys.
 /// </summary>
-public static class IronLogicEnrollment
+public static class ClassicEnrollmentEnrollment
 {
     public const int MaxCombinations = 256;
     private static readonly byte[] DefaultAtqa = [0x04, 0x00];
@@ -42,7 +42,7 @@ public static class IronLogicEnrollment
 
     /// <summary>
     /// Creates a blank MIFARE Classic 1K card with the specified UID/ATQA/SAK and writes a copy
-    /// of the UID to the start of block 1 as required by IronLogic readers.
+    /// of the UID to the start of block 1 as required by ClassicEnrollment readers.
     /// </summary>
     public static CardSave CreateSlotBlankCard(byte[] uid, byte? sak = null, byte[]? atqa = null,
         string name = "", string folder = "", string? color = null)
@@ -78,7 +78,7 @@ public static class IronLogicEnrollment
     /// <summary>
     /// Groups recovered keys by (Sector, KeyType), deduplicates per position, and orders deterministically.
     /// </summary>
-    public static IReadOnlyList<IronLogicKeyAxis> BuildAxes(IEnumerable<IronLogicKeyEntry> recoveredKeys)
+    public static IReadOnlyList<ClassicEnrollmentKeyAxis> BuildAxes(IEnumerable<ClassicEnrollmentKeyEntry> recoveredKeys)
     {
         ArgumentNullException.ThrowIfNull(recoveredKeys);
         return recoveredKeys
@@ -93,14 +93,14 @@ public static class IronLogicEnrollment
                     .DistinctBy(Convert.ToHexString)
                     .OrderBy(Convert.ToHexString, StringComparer.Ordinal)
                     .ToArray();
-                return new IronLogicKeyAxis(g.Key.Sector, g.Key.KeyType, distinct);
+                return new ClassicEnrollmentKeyAxis(g.Key.Sector, g.Key.KeyType, distinct);
             })
             .Where(a => a.Keys.Count > 0)
             .ToArray();
     }
 
     /// <summary>Computes the Cartesian product count, capped at <paramref name="maxCombinations"/>.</summary>
-    public static int CountCombinations(IReadOnlyList<IronLogicKeyAxis> axes, int maxCombinations = MaxCombinations)
+    public static int CountCombinations(IReadOnlyList<ClassicEnrollmentKeyAxis> axes, int maxCombinations = MaxCombinations)
     {
         if (axes.Count == 0 || maxCombinations <= 0) return 0;
         long total = 1;
@@ -114,28 +114,28 @@ public static class IronLogicEnrollment
     }
 
     /// <summary>Builds the Cartesian product of candidate keys across all axes.</summary>
-    public static IReadOnlyList<IronLogicCombination> BuildCombinations(
-        IReadOnlyList<IronLogicKeyAxis> axes, int maxCombinations = MaxCombinations)
+    public static IReadOnlyList<ClassicEnrollmentCombination> BuildCombinations(
+        IReadOnlyList<ClassicEnrollmentKeyAxis> axes, int maxCombinations = MaxCombinations)
     {
         if (axes.Count == 0 || maxCombinations <= 0) return [];
         foreach (var axis in axes)
             if (axis.Keys.Count == 0) return [];
 
-        var result = new List<IronLogicCombination>();
-        var current = new IronLogicKeyEntry[axes.Count];
+        var result = new List<ClassicEnrollmentCombination>();
+        var current = new ClassicEnrollmentKeyEntry[axes.Count];
 
         void Recurse(int depth)
         {
             if (result.Count >= maxCombinations) return;
             if (depth == axes.Count)
             {
-                result.Add(new IronLogicCombination(current.ToArray()));
+                result.Add(new ClassicEnrollmentCombination(current.ToArray()));
                 return;
             }
             var axis = axes[depth];
             foreach (var key in axis.Keys)
             {
-                current[depth] = new IronLogicKeyEntry(axis.Sector, axis.KeyType, key);
+                current[depth] = new ClassicEnrollmentKeyEntry(axis.Sector, axis.KeyType, key);
                 Recurse(depth + 1);
                 if (result.Count >= maxCombinations) return;
             }
@@ -150,7 +150,7 @@ public static class IronLogicEnrollment
     /// inside a blank MIFARE Classic 1K slot without altering block 0 or block 1.
     /// </summary>
     public static IReadOnlyList<(int Block, byte[] Data)> BuildSlotTrailers(
-        IronLogicCombination combination, IReadOnlyList<byte[]>? baseData = null)
+        ClassicEnrollmentCombination combination, IReadOnlyList<byte[]>? baseData = null)
     {
         ArgumentNullException.ThrowIfNull(combination);
         var result = new List<(int Block, byte[] Data)>();
@@ -176,7 +176,7 @@ public static class IronLogicEnrollment
     /// and returns the corresponding <see cref="KnownMifareKey"/> records for known-keys persistence.
     /// </summary>
     public static IReadOnlyList<KnownMifareKey> ApplyWinningKeysToCard(
-        CardSave target, IReadOnlyList<IronLogicKeyEntry> winningKeys)
+        CardSave target, IReadOnlyList<ClassicEnrollmentKeyEntry> winningKeys)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(winningKeys);

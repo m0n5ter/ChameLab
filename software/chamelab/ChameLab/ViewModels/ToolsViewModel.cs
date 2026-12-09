@@ -46,7 +46,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         InitPcf7931(idle);
         InitConsole();
         InitCompare(cards ?? AppServices.Cards);
-        InitIronLogic(dictionaries ?? AppServices.Dictionaries, cards ?? AppServices.Cards, idle);
+        InitClassicEnrollment(dictionaries ?? AppServices.Dictionaries, cards ?? AppServices.Cards, idle);
         OpenHfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Hf; });
         OpenLfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Lf; });
         BackCommand = ReactiveCommand.Create(() =>
@@ -62,14 +62,14 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             IsT55xxSupported = null;
             IsGen4Supported = null;
             IsPcf7931Supported = null;
-            if (IsConnected && IsIronLogic && IsIronLogicSetup)
-                _ = RefreshIronLogicSlotsAsync();
+            if (IsConnected && IsClassicEnrollment && IsClassicEnrollmentSetup)
+                _ = RefreshClassicEnrollmentSlotsAsync();
             if (!IsConnected)
             {
                 _t55xxCts?.Cancel();
                 ResetGen4OnDisconnect();
                 ResetPcf7931OnDisconnect();
-                ResetIronLogicOnDisconnect();
+                ResetClassicEnrollmentOnDisconnect();
             }
         });
     }
@@ -102,8 +102,8 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         {
             if (_tool == value) return;
             ClearMessages();
-            if (_tool == SniffTool.IronLogic && value != SniffTool.IronLogic)
-                _ = CleanupIronLogicOnLeaveAsync();
+            if (_tool == SniffTool.ClassicEnrollment && value != SniffTool.ClassicEnrollment)
+                _ = CleanupClassicEnrollmentOnLeaveAsync();
             this.RaiseAndSetIfChanged(ref _tool, value);
             this.RaisePropertyChanged(nameof(IsHome));
             this.RaisePropertyChanged(nameof(IsHf));
@@ -114,7 +114,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             this.RaisePropertyChanged(nameof(IsConsole));
             this.RaisePropertyChanged(nameof(UsesFullWidth));
             this.RaisePropertyChanged(nameof(IsCompare));
-            this.RaisePropertyChanged(nameof(IsIronLogic));
+            this.RaisePropertyChanged(nameof(IsClassicEnrollment));
             this.RaisePropertyChanged(nameof(CurrentToolTitle));
             this.RaisePropertyChanged(nameof(HasActivity));
         }
@@ -135,7 +135,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         SniffTool.Pcf7931 => Strings.Tools_Pcf7931Title,
         SniffTool.Console => Strings.Tools_Console,
         SniffTool.Compare => Strings.Compare_Title,
-        SniffTool.IronLogic => Strings.Tools_IronLogic,
+        SniffTool.ClassicEnrollment => Strings.Tools_ClassicEnrollment,
         _ => Strings.Tools_SniffLF,
     };
 
@@ -147,8 +147,8 @@ public sealed partial class ToolsViewModel : PageViewModelBase
     public override async Task OnActivatedAsync()
     {
         RebuildT55xxKeySources();
-        if (IsIronLogic && IsIronLogicSetup && IsConnected) _ = RefreshIronLogicSlotsAsync();
-        if (IsIronLogic && IsIronLogicCollect && IsConnected) StartIronLogicPolling();
+        if (IsClassicEnrollment && IsClassicEnrollmentSetup && IsConnected) _ = RefreshClassicEnrollmentSlotsAsync();
+        if (IsClassicEnrollment && IsClassicEnrollmentCollect && IsConnected) StartClassicEnrollmentPolling();
         if (!IsConnected || IsSupported is not null && IsHfSupported is not null && IsT55xxSupported is not null && IsGen4Supported is not null && IsPcf7931Supported is not null || _device.Client is not { } client) return;
         if (_device.DeviceInfo?.Model == DeviceModel.Lite)
         {
@@ -394,4 +394,4 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         };
 }
 
-public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Pcf7931, Console, Compare, IronLogic }
+public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Pcf7931, Console, Compare, ClassicEnrollment }
