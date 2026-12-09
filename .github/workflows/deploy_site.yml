@@ -50,9 +50,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           pick='{tag_name,name,body,html_url,assets:[.assets[]|{name,browser_download_url,size,digest}]}'
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq "$pick" || echo null)
-          dev_pick=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/dev" --jq "$pick" 2>/dev/null || printf 'null')
-          jq -n --argjson latest "$latest" --argjson dev "$dev_pick" '{latest:$latest,dev:$dev}' > _site/version.json
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq "$pick" > "$RUNNER_TEMP/latest.json" || printf 'null\n' > "$RUNNER_TEMP/latest.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/dev" --jq "$pick" > "$RUNNER_TEMP/dev.json" 2>/dev/null || printf 'null\n' > "$RUNNER_TEMP/dev.json"
+          jq -n --slurpfile latest "$RUNNER_TEMP/latest.json" --slurpfile dev "$RUNNER_TEMP/dev.json" '{latest:$latest[0],dev:$dev[0]}' > _site/version.json
 
           alt_pick='{tag_name,name,body,html_url,prerelease,draft,published_at,created_at,assets:[.assets[]|{name,browser_download_url,size,digest}]}'
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq "[.[]|$alt_pick]" > "$RUNNER_TEMP/releases.json" || echo '[]' > "$RUNNER_TEMP/releases.json"
