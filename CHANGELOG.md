@@ -8,13 +8,21 @@ The firmware has its own version in `firmware/VERSION` (v2.3.2-cl on), bumped on
 Each release (v1.4.35 on) opens with `### Summary`, up to three of its most important changes, followed by `### Details`, the full list. The release announcements in Telegram and Discord and the download page show the summary with a link to this file.
 
 ## [unreleased][unreleased]
+
+## [v1.15.76][2026-12-09] · firmware v2.4.46-cl
+### Summary
+ - Firmware v2.4.46-cl: **Reliable HF emulation** - restore stock 14A/MFC emulation with PR #576 (7-bit HALT probe), add NFCT recovery, and raise FDT cap to 604 us
+ - Firmware v2.4.46-cl & ChameLab: **PCF7931 support** - read and bytewise-write 125 kHz PCF7931 tags across CLI and Tools
+ - ChameLab: **BLE & mfkey32 fixes, sorting** - linear multi-nonce matching, serialized BLE scan exit, and Newest/Oldest sorting
+
+### Details
  - ChameLab: fix BLE command timeouts (such as `GetAppVersion` timing out after leaving continuous HF/LF scan for the Chameleon tab) by serializing BLE writes and requests and keeping canceled requests gated until the firmware finishes the in-flight command.
  - ChameLab: speed up multi-nonce mfkey32 recovery from quadratic pair brute-force to linear Bloom-filtered matching with incremental per-capture caching, and allow advancing in the Classic enrollment wizard as soon as at least one key is recovered while cancelling leftover background recovery on step exit.
  - ChameLab: add **Newest first** and **Oldest first** sort modes to both Cards and Dictionaries (persisting per-item creation timestamps across edits, manual reordering, and sync, and backfilling existing libraries on schema upgrade to v3).
  - ChameLab: rename the IronLogic key enrollment tool to "Классик под прописку".
- - Firmware & ChameLab: add PCF7931 (Philips PIT) 125 kHz read and bytewise write support on Chameleon Ultra (commands `3038-3039`, CLI `lf pcf7931 read/write`, and a PCF7931 tool in Tools with block summary, 8x16 hex editor, password/write-protection checks, and read-after-write verification).
- - Firmware: restore stock ISO14443-A and MIFARE Classic emulation with upstream ChameleonUltra PR #576 (stay silent on SELECT after a 7-bit HALT probe), rolling back the streaming Crypto1 and MF3.2 timing/state changes that broke compatibility with other readers.
- - Firmware: recover immediately in-field and on `FIELD_LOST` when the nRF52840 NFCT peripheral completes or aborts a TX without `TX_FRAMESTART`, re-arm RX after standalone `RXERROR` frames, and raise the default `FRAMEDELAYMAX` ceiling to 604 us so 18-byte encrypted MIFARE Classic reads do not time out locally.
+ - Firmware v2.4.46-cl & ChameLab: add PCF7931 (Philips PIT) 125 kHz read and bytewise write support on Chameleon Ultra (commands `3038-3039`, CLI `lf pcf7931 read/write`, and a PCF7931 tool in Tools with block summary, 8x16 hex editor, password/write-protection checks, and read-after-write verification).
+ - Firmware v2.4.46-cl: restore stock ISO14443-A and MIFARE Classic emulation with upstream ChameleonUltra PR #576 (stay silent on SELECT after a 7-bit HALT probe), rolling back the streaming Crypto1 and MF3.2 timing/state changes that broke compatibility with other readers.
+ - Firmware v2.4.46-cl: recover immediately in-field and on `FIELD_LOST` when the nRF52840 NFCT peripheral completes or aborts a TX without `TX_FRAMESTART`, re-arm RX after standalone `RXERROR` frames, and raise the default `FRAMEDELAYMAX` ceiling to 604 us so 18-byte encrypted MIFARE Classic reads do not time out locally.
 
 ## [v1.14.75][2026-12-08] · firmware v2.4.45-cl
 ### Summary
