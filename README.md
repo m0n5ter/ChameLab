@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="website/chameleon-ultra.png" alt="ChameleonUltra" height="160">
+  <img src="website/chamelab-logo.svg" alt="ChameLab" height="160">
 </p>
 
 <h1 align="center">ChameLab</h1>
@@ -15,6 +15,14 @@
   <a href="CHANGELOG.md">Changelog</a> (<a href="CHANGELOG.ru.md">на русском</a>)
 </p>
 
+## Authorized use
+
+ChameLab is intended for RFID/NFC research, diagnostics, education and compatibility testing.
+Use it only with cards, readers, data and systems that you own or have explicit permission to
+test. Key recovery, sniffing, emulation and card writing without authorization may violate
+applicable laws and site rules. Read [Authorized use](docs/authorized-use.md)
+([на русском](docs/authorized-use.ru.md)) before using these features.
+
 ## The app
 
 One app for Windows, macOS, Linux, Android, iOS and the browser. USB on desktop and in
@@ -24,7 +32,8 @@ the browser, Bluetooth on phones and in Chrome / Edge, TCP everywhere.
   reorder, tap to activate, edit HF and LF separately.
 - **Multi-card LF** - one LF slot can hold up to eight LF cards of any emulated type, mixed
   freely, and send the next one on each tap of a reader, or cycle through them while the device
-  stays at the reader, so you can walk through them until the right card opens. No other Chameleon firmware or app can do this; see
+  stays at the reader. This makes it easy to compare saved cards on your own or an explicitly
+  authorized test reader. No other Chameleon firmware or app can do this; see
   [LF card cycling](docs/lf-card-cycle.md).
 - **Read and dump** - ISO14443-A and LF scans. MIFARE Classic Mini, 1K and 4K dumps with
   your key dictionaries, edited as hex and emulated in one tap.

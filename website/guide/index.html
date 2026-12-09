@@ -38,6 +38,7 @@
       Linux, Android and the web app look and work the same way.</p>
     <nav class="toc" aria-label="Guide contents" data-i18n-attr="aria-label:guide.toc.1.aria-label">
       <ol>
+        <li data-i18n="guide.toc.authorized"><a href="#authorized">Authorized use</a></li>
         <li data-i18n="guide.toc.2"><a href="#connect">Install and connect</a></li>
         <li data-i18n="guide.toc.3"><a href="#device">The Chameleon page</a></li>
         <li data-i18n="guide.toc.4"><a href="#cards">Your card library</a></li>
@@ -50,6 +51,14 @@
       </ol>
     </nav>
   </header>
+
+  <section id="authorized">
+    <p class="eyebrow" data-i18n="guide.authorized.1">Before you start</p>
+    <h2 data-i18n="guide.authorized.2">Use ChameLab with permission</h2>
+    <p data-i18n="guide.authorized.3">ChameLab is for RFID/NFC research, diagnostics, education and compatibility testing. Use it only with cards, readers, data and systems that you own or have explicit permission to test.</p>
+    <p data-i18n="guide.authorized.4">Key recovery, sniffing, emulation and card writing without authorization may violate applicable laws and site rules. For an assessment of someone else's system, agree on the equipment, locations, timing, permitted actions and handling of data in writing.</p>
+    <p class="note" data-i18n="guide.authorized.5">Read <a href="../authorized-use/">Authorized use</a> before reading or cloning cards, recovering keys, capturing traffic or testing access.</p>
+  </section>
 
   <section id="connect">
     <p class="eyebrow" data-i18n="guide.connect.1">01 / First steps</p>
@@ -117,6 +126,7 @@
     <p data-i18n="guide.cards.4">Select a card to open it in the editor. From there you can change its details and memory,
       <b>Duplicate</b> or <b>Export</b> it, <b>Assign to slot</b> to emulate it, or <b>Write</b> it
       to a blank: LF IDs to T55xx, MIFARE Classic to Gen1a / Gen2 magic cards.</p>
+    <p class="note" data-i18n="guide.cards.authorized">Write only to cards and tags that you own or have explicit permission to modify. Do not use someone else's dumps, keys or identifiers without authorization. See <a href="../authorized-use/">Authorized use</a>.</p>
     <figure class="shot">
       <a href="card-editor.webp"><img src="card-editor.webp" alt="The Office folder with three cards; the Office door MIFARE Classic 1K card is open in the editor with its memory map" width="1386" height="1099" loading="lazy" data-i18n-attr="alt:guide.cards.5.alt"></a>
       <figcaption data-i18n="guide.cards.6">A MIFARE Classic 1K card in the editor. The grid shows the state of each sector; the hex view below shows the selected sector.</figcaption>
@@ -159,6 +169,7 @@
       <figcaption data-i18n="guide.read.10">Trying dictionary keys. Red sectors have no matching key, blue is the sector being searched.</figcaption>
     </figure>
     <h3 data-i18n="guide.read.11">Recovering keys</h3>
+    <p class="note" data-i18n="guide.read.authorized">Recover keys only from your own cards or within an explicitly authorized assessment. Stay within the agreed scope and protect recovered credentials. See <a href="../authorized-use/">Authorized use</a>.</p>
     <p data-i18n="guide.read.12">The memory header shows what ChameLab found out about the card, here
       <i>PRNG Static (fixed nonces)</i>, and the toolbar offers the attacks that fit:
       darkside, nested, static nested, static encrypted nested or hardnested. To sniff keys from
@@ -209,8 +220,8 @@
     <h2 data-i18n="guide.multi-lf.2">Multi-card LF</h2>
     <p data-i18n="guide.multi-lf.3">One LF slot can hold up to eight LF cards of any emulated type, in any mix: EM410x,
       Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK and Pyramid. Each time the reader's
-      field appears, the slot sends the next card in the list. Tap again and again until the right
-      card opens the door.</p>
+      field appears, the slot sends the next card in the list. This lets you compare how your own
+      or an explicitly authorized test reader handles each saved card.</p>
     <ol class="steps">
       <li data-i18n="guide.multi-lf.4">Select a slot and add the first card with <b>Choose saved</b> under LF.</li>
       <li data-i18n="guide.multi-lf.5">Press <b>Add saved</b> for each additional card. The counter shows how many of the eight
@@ -246,6 +257,7 @@
     <p class="eyebrow" data-i18n="guide.tools.1">08 / Tools</p>
     <h2 data-i18n="guide.tools.2">Sniffing</h2>
     <p data-i18n="guide.tools.3"><b>Tools</b> shows what goes over the air between readers and cards.</p>
+    <p class="note" data-i18n="guide.tools.authorized">Capture traffic only on your own isolated test setup or within an explicitly authorized assessment. Captures can contain identifiers, keys and other sensitive data. See <a href="../authorized-use/">Authorized use</a>.</p>
     <ul class="changes">
       <li data-i18n="guide.tools.4"><b>Sniff HF</b>: the Chameleon answers a reader as the card in its active slot and
         records both sides. Every frame is labelled, and MIFARE Classic keys are recovered from the
@@ -284,6 +296,7 @@
       <a href="https://github.com/m0n5ter/ChameLab">source code</a> ·
       <a href="https://github.com/m0n5ter/ChameLab/releases">all releases</a> ·
       <a href="https://github.com/m0n5ter/ChameLab/blob/main/CHANGELOG.md">changelog</a></p>
+    <p><a href="../authorized-use/" data-i18n="footer.authorized">Authorized use</a> · <a href="../privacy/" data-i18n="footer.privacy">Privacy</a></p>
     <!-- Support: Patreon, Boosty instead on the Russian page. Community: Telegram and MAX only on the
          Russian page, Discord everywhere. i18n.js shows and hides them by language. -->
     <p class="social">

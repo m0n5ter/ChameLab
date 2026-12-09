@@ -14,6 +14,10 @@ so we can agree on the approach before you spend time on it.
   into [CHANGELOG.ru.md](CHANGELOG.ru.md) in Russian (the maintainers translate it if you
   can't); release announcements in the Russian channels are taken from it.
 - Test on a real device where you can, and say in the PR what you tested on.
+- Follow [Authorized use](docs/authorized-use.md). Do not include real card dumps, keys, UIDs,
+  access credentials or captures from third-party systems in issues, screenshots or pull requests.
+  Use synthetic or anonymized fixtures, and do not provide instructions for attacking a specific
+  third-party site or system.
 
 ## The app
 

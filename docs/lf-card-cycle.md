@@ -1,5 +1,8 @@
 # LF card cycling
 
+Use card cycling only with your own cards and readers or within an explicitly authorized test.
+See [Authorized use](authorized-use.md).
+
 An LF slot can hold its own card plus up to seven additional cards, in order. Cards of every
 emulated LF type can be mixed freely in one list: EM410x, EM410x Electra, HID Prox, ioProx,
 Viking, PAC, Jablotron, IDTECK and Farpointe Pyramid. This is supported by both Ultra and Lite
@@ -8,8 +11,8 @@ firmware. The slot's **Switch cards** setting picks how the device moves through
 - **Each tap** (the default): on each appearance of a reader's field the device emulates the
   next card in the list, one steady card per presentation: tap the reader, it sends one card;
   tap again, it sends the next. After the last card it wraps back to the first. Each
-  presentation is a clean "card appeared" transition, which every reader detects, and the wrong
-  cards are simply the ones you tap past on the way to the one that opens.
+  presentation is a clean "card appeared" transition, which every reader detects. This is useful
+  for checking how an authorized test reader handles each saved card in turn.
 - **In the field**: while a reader's field is present the device sends the cards in turn,
   without taking it away from the reader, wrapping back to the first after the last. **Time
   per card** is 1-10 bursts, **silence between cards** 0-3 seconds (see below).
@@ -124,7 +127,7 @@ at 0, 0.1 and 3 seconds (removing the field during a pause, then resuming from t
 the pause), resuming from the last card sent after removal and after sleep, switching between
 the two modes, lists mixing protocols (including IDTECK next to 125 kHz-clock types and
 two cards of one protocol in a row), field removal/reapplication advancing to the next card,
-and that the accepted card opens its reader when reached. Check that the position is kept
+and that an authorized test reader accepts the expected card when reached. Check that the position is kept
 across sleep (tap, wait for the device to sleep, tap again - the next card should follow),
 restarts at the first card after a battery pull, and restarts at the first card when switching
 to another slot and back. Also check restart persistence of the list itself, slot swaps, and

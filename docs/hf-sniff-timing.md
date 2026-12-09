@@ -1,5 +1,8 @@
 # HF sniff timing
 
+Capture radio traffic only on your own isolated test setup or within an explicitly authorized
+assessment. See [Authorized use](authorized-use.md).
+
 `HF14A_SNIFF` (2020) accepts a big-endian 16-bit capture timeout in milliseconds,
 up to 30000. An optional third byte of `1` requests timed format v1. A two-byte
 request retains the original `[bits:be16][data...]` response. Firmware predating

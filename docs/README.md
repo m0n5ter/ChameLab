@@ -3,6 +3,7 @@
 The overview, firmware updates and downloads are in the [main README](../README.md) and
 on the [website](https://m0n5ter.github.io/ChameLab/).
 
+- [Authorized use](authorized-use.md) ([на русском](authorized-use.ru.md))
 - [Building and flashing firmware locally](firmware-build-flash.md)
 - [HF sniff timing and Proxmark3 trace compatibility](hf-sniff-timing.md)
 - [Live device state events and slot revisions](device-state-events.md)

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="authorized.page.1">Authorized use - ChameLab</title>
+  <meta name="description" content="Rules for using ChameLab with your own or explicitly authorized RFID/NFC cards, readers, data and systems." data-i18n-attr="content:authorized.description">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#101112">
+  <link rel="icon" href="../favicon.ico">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="../i18n.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+<nav aria-label="Main navigation" data-i18n-attr="aria-label:nav.1.aria-label"><div class="nav-inner">
+  <a class="brand" href="../" aria-label="ChameLab home" data-i18n-attr="aria-label:nav.2.aria-label"><img class="brand-mark" src="../chamelab-mark.svg" alt="" width="33" height="34">ChameLab</a>
+  <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links" data-i18n="nav.3">Menu <span aria-hidden="true">☰</span></button>
+  <div class="nav-links" id="nav-links">
+    <a href="../#app" data-i18n="nav.4">The app</a>
+    <a href="../#why" data-i18n="nav.5">Features</a>
+    <a href="../#firmware" data-i18n="nav.6">Firmware</a>
+    <a href="../guide/" data-i18n="nav.7">Guide</a>
+    <a href="https://github.com/m0n5ter/ChameLab" data-i18n="nav.8">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="nav-download" href="../download/" data-i18n="nav.9">Download <span aria-hidden="true">↓</span></a>
+    <select class="lang-select" id="lang-select" aria-label="Language" data-i18n-attr="aria-label:lang.label"></select>
+  </div>
+</div></nav>
+
+<main id="main" class="guide">
+  <header class="guide-hero">
+    <p class="eyebrow" data-i18n="authorized.hero.1">Responsible research</p>
+    <h1 data-i18n="authorized.hero.2">Authorized use</h1>
+    <p class="meta" data-i18n="authorized.hero.3">ChameLab is intended for RFID/NFC research, diagnostics, education and compatibility testing. Use it only with cards, readers, data and systems that you own or have explicit permission to test.</p>
+  </header>
+
+  <section>
+    <h2 data-i18n="authorized.allowed.1">Appropriate uses</h2>
+    <ul class="changes">
+      <li data-i18n="authorized.allowed.2">Reading, writing and emulating your own cards and tags on your own equipment.</li>
+      <li data-i18n="authorized.allowed.3">Testing readers and other infrastructure that you own.</li>
+      <li data-i18n="authorized.allowed.4">Working in an isolated lab with test cards, test credentials and no production systems.</li>
+      <li data-i18n="authorized.allowed.5">Teaching and learning with lab materials supplied for that purpose.</li>
+      <li data-i18n="authorized.allowed.6">Assessing a system within the limits of permission granted by its owner.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-i18n="authorized.permission.1">Before testing someone else's system</h2>
+    <p data-i18n="authorized.permission.2">Get the owner's explicit permission before reading, recovering keys, capturing radio traffic, emulating credentials, writing cards or testing access. For a security assessment, agree in writing on:</p>
+    <ul class="changes">
+      <li data-i18n="authorized.permission.3">the equipment, cards, readers, systems and locations covered;</li>
+      <li data-i18n="authorized.permission.4">the dates and times of testing;</li>
+      <li data-i18n="authorized.permission.5">the permitted actions and any excluded techniques;</li>
+      <li data-i18n="authorized.permission.6">how credentials, dumps, keys and captures must be stored, shared and deleted;</li>
+      <li data-i18n="authorized.permission.7">the contacts and conditions for stopping the test.</li>
+    </ul>
+    <p data-i18n="authorized.permission.8">Owning a Chameleon device or possessing a card does not by itself grant unlimited permission. Do not treat silence or a general request to check security as authorization for every action. Stay within the agreed scope.</p>
+  </section>
+
+  <section>
+    <h2 data-i18n="authorized.prohibited.1">Unacceptable uses</h2>
+    <p data-i18n="authorized.prohibited.2">Do not use ChameLab to:</p>
+    <ul class="changes">
+      <li data-i18n="authorized.prohibited.3">read or clone another person's card without authorization;</li>
+      <li data-i18n="authorized.prohibited.4">bypass access controls, enter restricted premises or obtain services without permission;</li>
+      <li data-i18n="authorized.prohibited.5">intercept or collect communications, credentials or personal data of third parties without authorization;</li>
+      <li data-i18n="authorized.prohibited.6">use, publish or share dumps, keys, identifiers or captures that you have no right to possess or disclose;</li>
+      <li data-i18n="authorized.prohibited.7">disrupt readers, access systems or other equipment;</li>
+      <li data-i18n="authorized.prohibited.8">conceal unauthorized testing as an authorized assessment.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2 data-i18n="authorized.data.1">Protect the data</h2>
+    <p data-i18n="authorized.data.2">Collect only what the task requires. Protect saved cards, dumps, keys, dictionaries and traces, and delete them when they are no longer needed or when the owner requires it. Use synthetic or anonymized data in examples, screenshots, issue reports and test fixtures. Do not publish real credentials or instructions for attacking a specific third-party site or system.</p>
+    <p class="note" data-i18n="authorized.responsibility.1">These rules do not make an otherwise unauthorized action lawful and do not replace legal advice. You are responsible for your actions and for complying with applicable laws, contracts and site rules. If you are unsure whether an action is authorized, do not perform it until you have clarified the permission and any legal requirements.</p>
+    <p class="meta" data-i18n="authorized.docs">Technical documentation: <a href="https://github.com/m0n5ter/ChameLab/blob/main/docs/authorized-use.md">Authorized use</a> · <a href="https://github.com/m0n5ter/ChameLab/blob/main/docs/authorized-use.ru.md">Правила на русском</a>.</p>
+  </section>
+
+  <footer>
+    <p data-i18n="footer">Free software under the GNU GPL v3: <a href="https://github.com/m0n5ter/ChameLab">source code</a> · <a href="https://github.com/m0n5ter/ChameLab/releases">all releases</a> · <a href="https://github.com/m0n5ter/ChameLab/blob/main/CHANGELOG.md">changelog</a></p>
+    <p><a href="./" data-i18n="footer.authorized">Authorized use</a> · <a href="../privacy/" data-i18n="footer.privacy">Privacy</a></p>
+  </footer>
+</main>
+
+<script>
+  const menuToggle = document.querySelector('.menu-toggle');
+  const navLinks = document.getElementById('nav-links');
+  function closeMenu() { menuToggle.setAttribute('aria-expanded', 'false'); }
+  menuToggle.addEventListener('click', () => {
+    menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+  });
+  navLinks.addEventListener('click', event => { if (event.target.closest('a')) closeMenu(); });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
+      closeMenu();
+      menuToggle.focus();
+    }
+  });
+  document.addEventListener('click', event => { if (!event.target.closest('nav')) closeMenu(); });
+</script>
+</body>
+</html>

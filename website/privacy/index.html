@@ -3,118 +3,123 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ChameLab Privacy Policy</title>
-  <meta name="description" content="What the ChameLab app and website do and do not collect.">
+  <title data-i18n="privacy.page.1">ChameLab Privacy Policy</title>
+  <meta name="description" content="How ChameLab stores card data and what information update services, relays and the website may process." data-i18n-attr="content:privacy.description">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#101112">
   <link rel="icon" href="../favicon.ico">
   <link rel="stylesheet" href="../styles.css">
+  <script src="../i18n.js"></script>
 </head>
 <body>
-<a class="skip-link" href="#main">Skip to content</a>
-<nav aria-label="Main navigation"><div class="nav-inner">
-  <a class="brand" href="../" aria-label="ChameLab home"><img class="brand-mark" src="../chamelab-mark.svg" alt="" width="33" height="34">ChameLab</a>
+<a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
+<nav aria-label="Main navigation" data-i18n-attr="aria-label:nav.1.aria-label"><div class="nav-inner">
+  <a class="brand" href="../" aria-label="ChameLab home" data-i18n-attr="aria-label:nav.2.aria-label"><img class="brand-mark" src="../chamelab-mark.svg" alt="" width="33" height="34">ChameLab</a>
+  <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links" data-i18n="nav.3">Menu <span aria-hidden="true">☰</span></button>
   <div class="nav-links" id="nav-links">
-    <a href="../guide/">Guide</a>
-    <a href="https://github.com/m0n5ter/ChameLab">GitHub <span aria-hidden="true">↗</span></a>
-    <a class="nav-download" href="../download/">Download <span aria-hidden="true">↓</span></a>
+    <a href="../#app" data-i18n="nav.4">The app</a>
+    <a href="../#why" data-i18n="nav.5">Features</a>
+    <a href="../#firmware" data-i18n="nav.6">Firmware</a>
+    <a href="../guide/" data-i18n="nav.7">Guide</a>
+    <a href="https://github.com/m0n5ter/ChameLab" data-i18n="nav.8">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="nav-download" href="../download/" data-i18n="nav.9">Download <span aria-hidden="true">↓</span></a>
+    <select class="lang-select" id="lang-select" aria-label="Language" data-i18n-attr="aria-label:lang.label"></select>
   </div>
 </div></nav>
 
-<main id="main">
+<main id="main" class="guide">
   <header class="guide-hero">
-    <p class="eyebrow">PRIVACY</p>
-    <h1>Privacy policy</h1>
-    <p class="meta">Last updated: November 13, 2026. This policy covers the ChameLab app on every platform
-      (Windows, macOS, Linux, Android, iOS and the web app) and this website.</p>
+    <p class="eyebrow" data-i18n="privacy.hero.1">PRIVACY</p>
+    <h1 data-i18n="privacy.hero.2">Privacy policy</h1>
+    <p class="meta" data-i18n="privacy.hero.3">Last updated: December 9, 2026. This policy covers the ChameLab app on Windows, macOS, Linux, Android, iOS and the web, and this website.</p>
   </header>
 
   <section>
-    <h2>In short</h2>
-    <p>ChameLab has no accounts, no ads, no analytics and no tracking in the app. Everything you read,
-      save or edit stays on your device and on your ChameleonUltra or ChameleonLite. The only exception
-      is device sharing, which you start yourself: then the data exchanged with the device passes through
-      a ChameLab relay server, which forwards it and keeps none of it.</p>
+    <h2 data-i18n="privacy.summary.1">In short</h2>
+    <p data-i18n="privacy.summary.2">ChameLab has no accounts, ads, analytics or tracking in the app. Your library stays on your device unless you export or share it, enable library synchronization or share a device. Online features and this website involve the technical data described below.</p>
   </section>
 
   <section>
-    <h2>Data on your device</h2>
+    <h2 data-i18n="privacy.local.1">Data on your device</h2>
     <ul class="changes">
-      <li>Saved cards, dumps, key dictionaries, sniffed traces and settings are stored only in the app's
-        own storage on your device, or in the browser's storage for the web app.</li>
-      <li>Files leave the app only when you export or share them yourself.</li>
-      <li>Uninstalling the app, or clearing the site's data in the browser, deletes them.</li>
+      <li data-i18n="privacy.local.2">The app stores saved cards and identifiers, memory dumps, recovered keys and passwords, key dictionaries, sniff captures, settings and synchronization metadata in its local storage or the browser's storage. This information can be sensitive.</li>
+      <li data-i18n="privacy.local.3">Files leave the app when you export or share them, when you enable synchronization or when you grant remote access to a device. You choose where exported files and backups go.</li>
+      <li data-i18n="privacy.local.4">The desktop uninstaller may ask whether to keep or delete personal data. Clearing the site's data in a browser removes the web app's local library. Copies on a Chameleon, other synchronized devices and exported files are separate and are not deleted by uninstalling the app.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Network requests</h2>
-    <p>The app connects to the internet only to:</p>
+    <h2 data-i18n="privacy.network.1">Network requests</h2>
+    <p data-i18n="privacy.network.2">Depending on the features you use and your settings, the app can connect to:</p>
     <ul class="changes">
-      <li>check GitHub (<code>api.github.com</code>) for a newer app or firmware release, and download a
-        firmware update from GitHub when you install one;</li>
-      <li>open links you tap, such as the release page or the guide, in your browser;</li>
-      <li>share a device or join a shared one, described below.</li>
+      <li data-i18n="privacy.network.3">GitHub to check for app or firmware releases and download updates. Google Play manages app updates in copies installed from Google Play.</li>
+      <li data-i18n="privacy.network.4">ChameLab relay servers to measure availability, share a device or synchronize a library. Custom relay settings can select different servers.</li>
+      <li data-i18n="privacy.network.5">External sites that you choose to open, such as documentation, releases and community links.</li>
     </ul>
-    <p>These requests carry no personal data. GitHub sees your IP address, as with any web request,
-      under the <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub
-      privacy statement</a>. The app copy installed from Google Play does not check GitHub for app
-      updates: Google Play updates it.</p>
+    <p data-i18n="privacy.network.6">Network providers and destination services can receive your IP address, request time, requested address and standard technical information such as the application or browser version. GitHub processes data under its <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a>. Do not put private keys, dumps or other sensitive information in public links or issue reports.</p>
   </section>
 
   <section>
-    <h2>Device sharing</h2>
-    <p>Sharing lets someone else use your Chameleon remotely with a one-time code. It runs only while you
-      share or join, and never in the background.</p>
+    <h2 data-i18n="privacy.sync.1">Library synchronization</h2>
+    <p data-i18n="privacy.sync.2">If you create or join a synchronization group, your saved cards and key dictionaries can be exchanged with the other devices in that group over the local network or a ChameLab relay.</p>
     <ul class="changes">
-      <li>The app measures the response time of the ChameLab relay servers (in Turkey, Bulgaria, Germany,
-        Russia and the USA) and uses the fastest one.</li>
-      <li>The relay forwards the bytes between the device and the person who joined, over an encrypted
-        (TLS) connection. It does not store them, does not look into them and does not log them.</li>
-      <li>The relay sees the IP addresses of both sides. It uses them only in memory, to limit how often
-        codes can be tried, and does not keep them. Its log holds only when a share opened and closed and
-        how long it lasted.</li>
-      <li>The person you give the code to can send any command to your device while connected, including
-        reading and changing its slots. Share codes only with people you trust, and stop sharing when done.</li>
+      <li data-i18n="privacy.sync.3">Card and dictionary content is encrypted end to end before it is sent through a relay. The relay does not receive the group's content encryption keys. Devices already in the group can receive the synchronized content; removing a device does not erase copies it already received.</li>
+      <li data-i18n="privacy.sync.4">A relay can see IP addresses, room identifiers, connection times and technical metadata such as message sizes and timing. End-to-end encryption of content does not hide this metadata. The current relay implementation keeps room state and forwarded payloads in memory while peers are connected and does not maintain a message history. Infrastructure providers may have separate operational logs and retention practices.</li>
+      <li data-i18n="privacy.sync.5">The default relay list includes servers in Turkey, Bulgaria, Germany, Russia and the USA. The selected server can be outside your country, so using synchronization can involve cross-border transfer of IP addresses and technical metadata. A synchronization group selects a relay from its configured list rather than letting you choose a storage region.</li>
     </ul>
   </section>
 
   <section>
-    <h2>Permissions</h2>
+    <h2 data-i18n="privacy.sharing.1">Remote device sharing</h2>
+    <p data-i18n="privacy.sharing.2">Sharing lets another person send commands to your Chameleon with a one-time code. It runs only while you share or join.</p>
     <ul class="changes">
-      <li><b>Bluetooth</b> (nearby devices): to find and connect to your Chameleon. The app does not use
-        Bluetooth scanning to work out your location. On Android 11 and older the system calls this
-        permission location; the app never reads your location.</li>
-      <li><b>USB</b>: to talk to a Chameleon plugged in by cable.</li>
-      <li><b>Vibration</b>: an optional buzz when a scan finishes.</li>
-      <li><b>Internet</b>: for the update checks and device sharing above.</li>
+      <li data-i18n="privacy.sharing.3">The app measures relay response times and normally uses the fastest available server. The relay can see both IP addresses, the sharing code, connection events and the volume and timing of forwarded traffic.</li>
+      <li data-i18n="privacy.sharing.4">TLS protects each connection between an app and the relay. Unlike library synchronization, device sharing is not end-to-end encrypted by ChameLab: the relay forwards device protocol bytes and can technically access them while relaying. The current implementation does not intentionally write those payload bytes to its application logs. The application logs session open and close events, duration, connection counts and close reasons; hosting infrastructure may keep additional logs.</li>
+      <li data-i18n="privacy.sharing.5">A person with the sharing code can send commands to your device, including reading or changing its slots and card data. Share codes only with people you trust and stop sharing when finished.</li>
     </ul>
   </section>
 
   <section>
-    <h2>This website</h2>
-    <p>The website uses Cloudflare Web Analytics, which counts page visits without cookies and without
-      identifying visitors. The web app itself sends nothing anywhere except the GitHub requests and
-      device sharing above.</p>
+    <h2 data-i18n="privacy.permissions.1">Permissions</h2>
+    <p data-i18n="privacy.permissions.2">Bluetooth and nearby-device access connects to your Chameleon, USB communicates over a cable, the camera can scan card and synchronization QR codes, vibration provides optional scan feedback, and internet access supports updates, sharing and synchronization. Android can label Bluetooth scanning as location permission on older versions; ChameLab does not use it to determine your location.</p>
   </section>
 
   <section>
-    <h2>Children</h2>
-    <p>ChameLab is a tool for working with RFID hardware and is not aimed at children. It collects no
-      personal data from anyone.</p>
+    <h2 data-i18n="privacy.website.1">This website</h2>
+    <p data-i18n="privacy.website.2">The informational website uses Cloudflare Web Analytics and loads release information from GitHub. These providers may process IP addresses and technical request data under their own policies, including the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare privacy policy</a>. The web app stores its library in your browser and uses the network features described above when you invoke them.</p>
   </section>
 
   <section>
-    <h2>Changes and contact</h2>
-    <p>Changes to this policy are published on this page and in the
-      <a href="https://github.com/m0n5ter/ChameLab">source repository</a>. Questions go to
-      <a href="https://github.com/m0n5ter/ChameLab/issues">GitHub issues</a>.</p>
+    <h2 data-i18n="privacy.children.1">Children</h2>
+    <p data-i18n="privacy.children.2">ChameLab is a technical RFID/NFC tool and is not directed at children. It has no accounts and does not ask for a user's age. Children should use it only with appropriate supervision and test materials.</p>
+  </section>
+
+  <section>
+    <h2 data-i18n="privacy.changes.1">Changes and contact</h2>
+    <p data-i18n="privacy.changes.2">Changes to this policy are published on this page and in the <a href="https://github.com/m0n5ter/ChameLab">source repository</a>. Questions can be raised in <a href="https://github.com/m0n5ter/ChameLab/issues">GitHub issues</a>; do not include private credentials or card data in a public issue.</p>
   </section>
 
   <footer>
-    <p>Free software under the GNU GPL v3:
-      <a href="https://github.com/m0n5ter/ChameLab">source code</a></p>
+    <p data-i18n="footer">Free software under the GNU GPL v3: <a href="https://github.com/m0n5ter/ChameLab">source code</a> · <a href="https://github.com/m0n5ter/ChameLab/releases">all releases</a> · <a href="https://github.com/m0n5ter/ChameLab/blob/main/CHANGELOG.md">changelog</a></p>
+    <p><a href="../authorized-use/" data-i18n="footer.authorized">Authorized use</a> · <a href="./" data-i18n="footer.privacy">Privacy</a></p>
   </footer>
 </main>
+
+<script>
+  const menuToggle = document.querySelector('.menu-toggle');
+  const navLinks = document.getElementById('nav-links');
+  function closeMenu() { menuToggle.setAttribute('aria-expanded', 'false'); }
+  menuToggle.addEventListener('click', () => {
+    menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+  });
+  navLinks.addEventListener('click', event => { if (event.target.closest('a')) closeMenu(); });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menuToggle.getAttribute('aria-expanded') === 'true') {
+      closeMenu();
+      menuToggle.focus();
+    }
+  });
+  document.addEventListener('click', event => { if (!event.target.closest('nav')) closeMenu(); });
+</script>
 </body>
 </html>

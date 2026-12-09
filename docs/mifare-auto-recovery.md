@@ -1,5 +1,8 @@
 # MIFARE Classic Auto recovery
 
+Use key recovery only to analyze your own cards or within an explicitly authorized assessment.
+See [Authorized use](authorized-use.md).
+
 The CLI command `hf mf autopwn` uses the same automatic recovery planner as the
 UI's **Auto** button. It supplies the built-in factory dictionary and an optional
 `-k` / `--key` candidate; the candidate is confirmed on the card before reuse.
