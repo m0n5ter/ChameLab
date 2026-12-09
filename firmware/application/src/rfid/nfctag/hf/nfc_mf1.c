@@ -4,14 +4,13 @@
 #include "nfc_mf1.h"
 #include "nfc_14a.h"
 #include "hex_utils.h"
-#include "parity.h"
 #include "mf1_crapto1.h"  // for prng_successor - real MFC LFSR PRNG
 #include "fds_util.h"
 #include "tag_persistence.h"
 
+#ifdef NFC_MF1_FAST_SIM
 #include "mf1_crypto1.h"
-#include "crc_utils.h"
-#ifndef NFC_MF1_FAST_SIM
+#else
 #include "crypto1_helper.h"
 #endif
 
@@ -262,94 +261,8 @@ static uint8_t CardResponse[4];
 static uint8_t ReaderResponse[4];
 static uint8_t CurrentAddress;
 static uint8_t KeyInUse;
-static uint8_t AuthenticatedSector = 0xff;
-static bool m_value_buffer_valid = false;
+static uint8_t AuthenticatedSector;
 static uint8_t m_data_block_buffer[MEM_BYTES_PER_BLOCK];
-
-// MF3.2 / Fudan hardware-measured TX response delays (us before TASKS_STARTTX).
-// WINDOWGRID snaps the final start to the ISO14443-A bit grid (~135-140 us for AUTH).
-#define MF1_DELAY_AUTH_US         72u    // ~1828-1892 carrier cycles (n+6)
-#define MF1_DELAY_NESTED_AUTH_US  16u    // Crypto1SetupNested + wrap_frame run before TX
-#define MF1_DELAY_VALUE_OP_US     163u   // ~3364 cycles (~248 us) for DEC/INC/RESTORE ACK1
-#define MF1_DELAY_WRITE_ACK_US    2530u  // ~36772 cycles (~2.71 ms) EEPROM write delay
-#define MF1_DELAY_TRANSFER_ACK_US 2880u  // ~40292 cycles (~2.97 ms) EEPROM write delay
-
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-/* RX-streaming preprocessor. Consumes ready bytes as they land during RX airtime
- * so the crypto1 work overlaps the air time instead of running entirely after RXFRAMEEND.
- */
-static uint8_t m_rx_pre_consumed;
-static uint8_t m_rx_pre_cache[NFC_TAG_MF1_FRAME_SIZE];
-static uint8_t m_rx_pre_auth_ar[4];
-static uint16_t m_rx_pre_crc;
-static bool m_rx_pre_parity_ok = true;
-
-static void nfc_tag_mf1_rx_stream_reset(void) {
-    m_rx_pre_consumed = 0;
-    m_rx_pre_crc = crc_14a_init();
-    m_rx_pre_parity_ok = true;
-}
-
-static void nfc_tag_mf1_rx_stream_preprocess(const uint8_t *data, uint16_t ready_bits, bool is_final) {
-    if (is_final && ready_bits < 9) {
-        nfc_tag_mf1_rx_stream_reset();
-        return;
-    }
-    if (is_final && (ready_bits % 9u) != 0) {
-        m_rx_pre_parity_ok = false;
-    }
-
-    // At RX_FRAMEEND a complete last data byte can arrive without its parity bit.
-    // During reception only consume bytes whose full nine-bit group is ready.
-    uint16_t ready_decoded = is_final ? (ready_bits - ready_bits / 9) / 8 : ready_bits / 9;
-    bool authenticating = m_mf1_state == MF1_STATE_AUTHENTICATING;
-
-    if (ready_decoded > sizeof(m_rx_pre_cache)) {
-        ready_decoded = sizeof(m_rx_pre_cache);
-    }
-    if (ready_decoded <= m_rx_pre_consumed) {
-        if (is_final && ready_decoded == 0) {
-            nfc_tag_mf1_rx_stream_reset();
-        }
-        return;
-    }
-    if (authenticating && ready_decoded < 4) {
-        return; // NR not fully in yet
-    }
-
-    uint8_t scratch[sizeof(m_rx_pre_cache)];
-    uint8_t par_scratch[sizeof(m_rx_pre_cache)];
-    uint16_t raw_bits = ready_decoded * 9;
-    if (raw_bits > ready_bits) raw_bits = ready_bits;
-    nfc_tag_14a_unwrap_frame(data, raw_bits, scratch, par_scratch);
-
-    if (authenticating && m_rx_pre_consumed < 4) {
-        memcpy(m_rx_pre_cache, scratch, 4);
-        if (!Crypto1AuthCheckParity(scratch, par_scratch)) {
-            m_rx_pre_parity_ok = false;
-        }
-        m_rx_pre_consumed = 4;
-    }
-
-    for (uint8_t i = m_rx_pre_consumed; i < ready_decoded; i++) {
-        uint8_t b = scratch[i];
-        // Preserve raw wire AR bytes (indices 4..7) before decrypting so detection logs
-        // record valid encrypted (nr, ar) even when the slot key does not match the reader.
-        if (authenticating && i < 8) {
-            m_rx_pre_auth_ar[i - 4] = b;
-        }
-        Crypto1ByteArray(&b, 1);
-        if ((oddparity8(b) ^ Crypto1FilterOutput()) != (par_scratch[i] & 1)) {
-            m_rx_pre_parity_ok = false;
-        }
-        m_rx_pre_cache[i] = b;
-        if (!authenticating) {
-            m_rx_pre_crc = crc_14a_update(m_rx_pre_crc, b);
-        }
-    }
-    m_rx_pre_consumed = (uint8_t)ready_decoded;
-}
-#endif
 
 // MifareClassic crypto1 setup use fixed uid by cascade level
 #define UID_BY_CASCADE_LEVEL (m_shadow_coll_res.uid + (*m_shadow_coll_res.size - NFC_TAG_14A_UID_SINGLE_SIZE))
@@ -696,143 +609,51 @@ void mf1_response_4bit_auto_encrypt(uint8_t value) {
 #endif
 }
 
-/** @brief MF1 state machine
+#ifndef NFC_MF1_FAST_SIM
+void mf1_prng_by_bytes(uint8_t *nonces, uint32_t n) {
+    uint32_t nonces_u32 = bytes_to_num(nonces, 4);
+    nonces_u32 = prng_successor(nonces_u32, n);
+    num_to_bytes(nonces_u32, 4, nonces);
+}
+#endif
+
+/** @brief MF1 status machine
  * @param data      From reading head data
  * @param szBits    length of data
  * @param state     Finite State Machine
  */
 void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
-    // Special instructions, such as compatible with MiFare Gen1a label
+    //Special instructions, such as compatible with MiFare Gen1a label
     if (szDataBits <= 8) {
         // Only when the Gen1A mode is enabled, the response of the back door instruction is allowed
-        if (m_tag_information->config.mode_gen1a_magic && szDataBits == 7 && p_data[0] == CMD_CHINESE_UNLOCK
-            && (nfc_tag_14a_get_state() == NFC_TAG_STATE_14A_IDLE || nfc_tag_14a_get_state() == NFC_TAG_STATE_14A_HALTED)
-        ) {
-            // The first step back door card verification
-            // NRF_LOG_INFO("MIFARE_MAGICWUPC1 received.\n");
-            nfc_tag_14a_set_state(NFC_TAG_STATE_14A_ACTIVE);  // Update the state machine of the external 14A
-            m_gen1a_state = GEN1A_STATE_UNLOCKING;
-            nfc_tag_14a_tx_nbit(ACK_VALUE, 4);
-        } else if (szDataBits == 8 && m_gen1a_state == GEN1A_STATE_UNLOCKING && p_data[0] == CMD_CHINESE_UNLOCK_RW) {
-            // The second back door card verification
-            // NRF_LOG_INFO("MIFARE_MAGICWUPC2 received.\n");
-            m_gen1a_state = GEN1A_STATE_UNLOCKED_RW_WAIT;     // Update the Gen1A state machine
-            m_mf1_state = MF1_STATE_UNAUTHENTICATED;          // Update MF1 state machine
-            nfc_tag_14a_tx_nbit(ACK_VALUE, 4);                // Reply to the card reader Gen1a label unlock the back door success
+        if (m_tag_information->config.mode_gen1a_magic) {
+            if (szDataBits == 7 && p_data[0] == CMD_CHINESE_UNLOCK) {
+                // The first step back door card verification
+                // NRF_LOG_INFO("MIFARE_MAGICWUPC1 received.\n");
+                m_gen1a_state = GEN1A_STATE_UNLOCKING;
+                nfc_tag_14a_tx_nbit(ACK_VALUE, 4);
+            } else if (szDataBits == 8 && p_data[0] == CMD_CHINESE_UNLOCK_RW) {
+                // The second back door card verification
+                if (m_gen1a_state == GEN1A_STATE_UNLOCKING) {
+                    // NRF_LOG_INFO("MIFARE_MAGICWUPC2 received.\n");
+                    nfc_tag_14a_set_state(NFC_TAG_STATE_14A_ACTIVE);    //Update the status machine of the external 14A
+                    m_gen1a_state = GEN1A_STATE_UNLOCKED_RW_WAIT;       // Update the Gen1A status machine
+                    m_mf1_state = MF1_STATE_UNAUTHENTICATED;                     // Update MF1 status machine
+                    nfc_tag_14a_tx_nbit(ACK_VALUE, 4);     //Reply to the card reader Gen1a label unlock the back door success
 #ifndef NFC_MF1_FAST_SIM
-            crypto1_deinit(pcs);                              // Reset crypto1 handler
+                    crypto1_deinit(pcs);                                // Reset crypto1 handler
 #endif
-        } else if (nfc_tag_14a_get_state() == NFC_TAG_STATE_14A_HALTED) {
-            // Keep HALTED tags halted on REQA(7) or other short frames (only WUPA wakes via 14A).
-        } else if (szDataBits == 7 && p_data[0] == 0x50) {
-            // Protected/Fudan reader 7-bit HALT probe: enter proprietary HALT, reply ATQA once,
-            // then drop the following probe SELECT silently back to IDLE.
-            nfc_tag_mf1_reset_handler();
-            m_mf1_state = MF1_STATE_FUDAN_HALT;
-            nfc_tag_14a_set_state(NFC_TAG_STATE_14A_PROPRIETARY);
-        } else if (szDataBits == 7 && m_mf1_state == MF1_STATE_FUDAN_HALT &&
-                   (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
-            nfc_tag_14a_coll_res_reference_t *coll = get_mifare_coll_res();
-            memcpy(m_tag_tx_buffer.tx_raw_buffer, coll->atqa, 2);
-            nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, 2, false);
-            m_mf1_state = MF1_STATE_FUDAN_ACTIVE;
-        } else if (m_mf1_state == MF1_STATE_FUDAN_HALT) {
-            // Ignore short frames (e.g. 40(7)) while waiting for REQA/WUPA in FUDAN_HALT.
-        } else if (m_mf1_state == MF1_STATE_FUDAN_ACTIVE) {
-            // Reader skipped probe SELECT: reset cleanly and serve ATQA if REQA/WUPA arrived.
-            nfc_tag_mf1_reset_handler();
-            if (szDataBits == 7 && (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
-                nfc_tag_14a_coll_res_reference_t *coll = get_mifare_coll_res();
-                memcpy(m_tag_tx_buffer.tx_raw_buffer, coll->atqa, 2);
-                nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, 2, false);
-                nfc_tag_14a_set_state(NFC_TAG_STATE_14A_READY);
+                } else {
+                    m_gen1a_state = GEN1A_STATE_DISABLE;                // If you find that you have not taken the first step, directly reset the Gen1a status machine
+                }
             }
-        } else if (m_mf1_state == MF1_STATE_AUTHENTICATED && szDataBits == 7 &&
-                   (p_data[0] == NFC_TAG_14A_CMD_REQA || p_data[0] == NFC_TAG_14A_CMD_WUPA)) {
-            // MF3.2 drops auth back to IDLE on REQA/WUPA (silent here, answers ATQA on the next REQA).
-            nfc_tag_mf1_reset_handler();
-        } else {
-            nfc_tag_mf1_reset_handler();                      // Reset the state machine
         }
         // Remember, no matter what the byte frame is processed here, it will end directly after processing
         // Do not transfer non -byte frames to the logic below
         return;
     }
 
-    // Processing Gen1A state machine
-    if (m_gen1a_state != GEN1A_STATE_DISABLE) {
-        switch (m_gen1a_state) {
-            case GEN1A_STATE_UNLOCKING: {
-                // Only 8 bit CMD_CHINESE_UNLOCK_RW allowed in this state
-                nfc_tag_mf1_reset_handler();
-                break;
-            }
-            case GEN1A_STATE_UNLOCKED_RW_WAIT: {
-                if (szDataBits == 32) {
-                    if (nfc_tag_14a_checks_crc(p_data, 4)) {
-                        switch (p_data[0]) {
-                            case CMD_READ: {
-                                CurrentAddress = p_data[1];
-                                if (check_block_max_overflow(CurrentAddress)) {
-                                    nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
-                                    break;
-                                }
-                                memcpy(m_tag_tx_buffer.tx_raw_buffer, m_tag_information->memory[CurrentAddress], NFC_TAG_MF1_DATA_SIZE);
-                                nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, NFC_TAG_MF1_DATA_SIZE, true);
-                                break;
-                            }
-                            case CMD_WRITE: {
-                                CurrentAddress = p_data[1];
-                                if (check_block_max_overflow(CurrentAddress)) {
-                                    nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
-                                    break;
-                                }
-                                m_gen1a_state = GEN1A_STATE_WRITING;
-                                // Responsive ACK, let the read head continue the next step data to come over
-                                nfc_tag_14a_tx_nbit(ACK_VALUE, 4);
-                                break;
-                            }
-                            default: {
-                                nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
-                                nfc_tag_mf1_reset_handler();
-                                break;
-                            }
-                        }
-                    } else {
-                        nfc_tag_14a_tx_nbit(NAK_CRC_PARITY_ERROR_TBIV, 4);
-                        nfc_tag_mf1_reset_handler();
-                    }
-                }
-                break;
-            }
-            case GEN1A_STATE_WRITING: {
-                if (szDataBits == 144) {
-                    if (nfc_tag_14a_checks_crc(p_data, NFC_TAG_MF1_FRAME_SIZE)) {
-                        // The data verification passes, we need to put the data sent in RAM
-                        memcpy(m_tag_information->memory[CurrentAddress], p_data, NFC_TAG_MF1_DATA_SIZE);
-                        device_state_active_changed();
-                        // Restore the Gen1A special state machine for waiting operation status
-                        m_gen1a_state = GEN1A_STATE_UNLOCKED_RW_WAIT;
-                        // Reply to read head ACK, complete the writing operation
-                        nfc_tag_14a_tx_nbit(ACK_VALUE, 4);
-                    } else {
-                        // The transmitted CRC verification is abnormal, and you cannot continue writing
-                        nfc_tag_14a_tx_nbit(NAK_CRC_PARITY_ERROR_TBIV, 4);
-                        nfc_tag_mf1_reset_handler();
-                    }
-                }
-                break;
-            }
-            default: {
-                // Unknown state
-                NRF_LOG_INFO("Unknown GEN1A State");
-                break;
-            }
-        }
-        return;
-    }
-
-    // Processing MiFare's state machine
+    // Processing MiFare's status machine
     switch (m_mf1_state) {
         case MF1_STATE_UNAUTHENTICATED: {    // Unparalleled state, communication is open
             if (szDataBits == 32) {    // 32 -bit, may be instructions
@@ -843,18 +664,10 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             uint8_t BlockAuth = p_data[1];
                             uint8_t CardNonce[4];
 
-                            // Block out of range for current card type: MF3.2 replies NACK 0x05 and resets.
+                            // The type of current emulation card is not enough to support the access of the card reader
                             if (check_block_max_overflow(BlockAuth)) {
-                                nfc_tag_14a_tx_nbit(NAK_CRC_PARITY_ERROR_TBIV, 4);
-                                nfc_tag_mf1_reset_handler();
                                 break;
                             }
-
-                            m_value_buffer_valid = false;
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                            nfc_tag_mf1_rx_stream_reset();
-                            nfc_tag_14a_set_rx_stream_cb(nfc_tag_mf1_rx_stream_preprocess);
-#endif
 
                             // Determine the last block number of the authenticated sector
                             AuthenticatedSector = blockToSector(BlockAuth);
@@ -873,15 +686,21 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             for (uint8_t i = 0; i < sizeof(ReaderResponse); i++) {
                                 ReaderResponse[i] = CardNonce[i];
                             }
-                            // Both backends use the byte-oriented PRNG, which folds each
-                            // 32-clock advance into 11 + 11 + 10 instead of clocking every bit.
+#ifdef NFC_MF1_FAST_SIM
                             Crypto1PRNG(ReaderResponse, 64);
+#else
+                            mf1_prng_by_bytes(ReaderResponse, 64);
+#endif
 
                             // Calculate our response based on the response from the card reader
                             for (uint8_t i = 0; i < sizeof(CardResponse); i++) {
                                 CardResponse[i] = ReaderResponse[i];
                             }
+#ifdef NFC_MF1_FAST_SIM
                             Crypto1PRNG(CardResponse, 32);
+#else
+                            mf1_prng_by_bytes(CardResponse, 32);
+#endif
 
                             // Record verification log
                             append_mf1_auth_log_step1(KeyInUse, false, BlockAuth, CardNonce);
@@ -894,12 +713,6 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             m_tag_tx_buffer.tx_raw_buffer[1] = CardNonce[1];
                             m_tag_tx_buffer.tx_raw_buffer[2] = CardNonce[2];
                             m_tag_tx_buffer.tx_raw_buffer[3] = CardNonce[3];
-
-                            // Arm the clear nonce response before setting up the cipher. NFCT copies
-                            // the TX bytes, so Crypto1Setup may then mutate CardNonce safely.
-                            // Use MF3.2 AUTH FDT (~135-140 us) instead of default ~80 us.
-                            nfc_tag_14a_set_tx_delay_us(MF1_DELAY_AUTH_US);
-                            nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, 4, false);
 
 #ifdef NFC_MF1_FAST_SIM
                             Crypto1Setup(
@@ -921,11 +734,40 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             // Set key flow
                             crypto1_word(pcs, bytes_to_num(UID_BY_CASCADE_LEVEL, 4) ^ bytes_to_num(CardNonce, 4), 0);
 #endif
+                            // Responsible for clear -scale random number to read the card reader
+                            nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, 4, false);
+                            break;
+                        }
+                        case CMD_READ: {
+                            // I received a block -related reading instruction without verification.
+                            if (m_gen1a_state == GEN1A_STATE_UNLOCKED_RW_WAIT) {
+                                CurrentAddress = p_data[1];
+                                memcpy(m_tag_tx_buffer.tx_raw_buffer, m_tag_information->memory[CurrentAddress], NFC_TAG_MF1_DATA_SIZE);
+                                nfc_tag_14a_tx_bytes(m_tag_tx_buffer.tx_raw_buffer, NFC_TAG_MF1_DATA_SIZE, true);
+                            } else {
+                                nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
+                                nfc_tag_mf1_reset_handler();
+                            }
+                            break;
+                        }
+                        case CMD_WRITE: {
+                            // Explanation
+                            if (m_gen1a_state == GEN1A_STATE_UNLOCKED_RW_WAIT) {
+                                //Save the block and update status machine to be written
+                                CurrentAddress = p_data[1];
+                                m_gen1a_state = GEN1A_STATE_WRITING;
+                                // Responsive ACK, let the read head continue the next step data to come over
+                                nfc_tag_14a_tx_nbit(ACK_VALUE, 4);
+                            } else {
+                                nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
+                                nfc_tag_mf1_reset_handler();
+                            }
                             break;
                         }
                         default: {
-                            // MF3.2 replies unencrypted NACK 0x05 on unsupported 4-byte commands (e.g. 64 00, E0 80, 30 00) and resets.
-                            nfc_tag_14a_tx_nbit(NAK_CRC_PARITY_ERROR_TBIV, 4);
+                            // When the state is not verified, read and write cards directly when the back door mode is turned on
+                            // In addition to initiating verification instructions, the others can do nothing
+                            nfc_tag_14a_tx_nbit(NAK_INVALID_OPERATION_TBIV, 4);
                             nfc_tag_mf1_reset_handler();
                             break;
                         }
@@ -937,7 +779,26 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                     return;
                 }
             } else {
-                nfc_tag_mf1_reset_handler();
+                if (szDataBits == 144 && m_gen1a_state == GEN1A_STATE_WRITING) {
+                    // Determine that we are written into the block operation under the Gen1a mode
+                    if (nfc_tag_14a_checks_crc(p_data, NFC_TAG_MF1_FRAME_SIZE)) {
+                        // The data verification passes, we need to put the data sent in RAM
+                        memcpy(m_tag_information->memory[CurrentAddress], p_data, NFC_TAG_MF1_DATA_SIZE);
+                        device_state_active_changed();
+                        // Restore the Gen1A special state machine for waiting operation status
+                        m_gen1a_state = GEN1A_STATE_UNLOCKED_RW_WAIT;
+                        // Reply to read head ACK, complete the writing operation
+                        nfc_tag_14a_tx_nbit(ACK_VALUE, 4);
+                    } else {
+                        // The transmitted CRC verification is abnormal, and you cannot continue writing
+                        nfc_tag_14a_tx_nbit(NAK_CRC_PARITY_ERROR_TBIV, 4);
+                        nfc_tag_mf1_reset_handler();
+                    }
+                } else {
+                    // If you wait for the instruction status to the non -4BYTE instruction, it is considered abnormal
+                    // At this time, you need to reset the state machine
+                    nfc_tag_mf1_reset_handler();
+                }
             }
             break;
         }
@@ -945,21 +806,12 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
         case MF1_STATE_AUTHENTICATING: {
             if (szDataBits == 64) {
                 //NR + AR responded to the card reader
-                bool parity_ok = true;
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                parity_ok = m_rx_pre_parity_ok;
-                uint8_t auth_ar_enc[4];
-                memcpy(p_data, m_rx_pre_cache, 8);
-                memcpy(auth_ar_enc, m_rx_pre_auth_ar, 4);
-                nfc_tag_mf1_rx_stream_reset();
-                append_mf1_auth_log_step2(p_data, auth_ar_enc);
-#elif defined(NFC_MF1_FAST_SIM)
                 append_mf1_auth_log_step2(p_data, &p_data[4]);
+#ifdef NFC_MF1_FAST_SIM
                 // Reader delivers an encrypted nonce. We use it to setup the crypto1 LFSR in nonlinear feedback mode. Furthermore it delivers an encrypted answer. Decrypt and check it
                 Crypto1Auth(&p_data[0]);
                 Crypto1ByteArray(&p_data[4], 4);
 #else
-                append_mf1_auth_log_step2(p_data, &p_data[4]);
                 // NR, a random number generated by a card reader
                 uint32_t nr = bytes_to_num(p_data, 4);
                 // AR, is the encrypted data that we responded in the first step of the card encryption
@@ -968,45 +820,38 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                 crypto1_word(pcs, nr, 1);
                 num_to_bytes(ar ^ crypto1_word(pcs, 0, 0), 4, &p_data[4]);
 #endif
-                // Was the random number returned by the card reader valid?
-                // Like MF3.2/Fudan, allow Key B authentication even when Key B is readable (e.g. FF 07 80 69).
-                if (parity_ok && (p_data[4] == ReaderResponse[0]) && (p_data[5] == ReaderResponse[1]) && (p_data[6] == ReaderResponse[2]) && (p_data[7] == ReaderResponse[3])) {
+                uint8_t Acc = abTrailerAccessConditions[ GetAccessCondition(3) ][ KEY_A ];
+                // Was the random number of the return of the card reader was sent by us
+                // Also prevent authentication with Key B if it is readable using Key A
+                if ((p_data[4] == ReaderResponse[0]) && (p_data[5] == ReaderResponse[1]) && (p_data[6] == ReaderResponse[2]) && (p_data[7] == ReaderResponse[3])
+                    && (KeyInUse != KEY_B || (Acc & ACC_TRAILER_READ_KEYB) == 0)
+                ) {
                     // The reader has passed the authentication.The estimated calculation card response data and generating the puppet test position.
                     m_tag_tx_buffer.tx_raw_buffer[0] = CardResponse[0];
                     m_tag_tx_buffer.tx_raw_buffer[1] = CardResponse[1];
                     m_tag_tx_buffer.tx_raw_buffer[2] = CardResponse[2];
                     m_tag_tx_buffer.tx_raw_buffer[3] = CardResponse[3];
+                    //Encryption and calculation of the puppet school inspection
+#ifdef NFC_MF1_FAST_SIM
+                    Crypto1ByteArrayWithParity(m_tag_tx_buffer.tx_raw_buffer, m_tag_tx_buffer.tx_bit_parity, 4);
+#else
+                    mf_crypto1_encrypt(pcs, m_tag_tx_buffer.tx_raw_buffer, 4, m_tag_tx_buffer.tx_bit_parity);
+#endif
                     // The verification is successful, and you need to enter the state that has been successfully verified
                     m_mf1_state = MF1_STATE_AUTHENTICATED;
                     nfc_tag_14a_set_state(NFC_TAG_STATE_14A_PROPRIETARY);
-#if defined(NFC_MF1_FAST_TX) && defined(NFC_MF1_FAST_SIM)
-                    uint8_t *tx_buf = nfc_tag_14a_tx_buffer();
-                    const uint32_t total_bits = 4 * 9;
-                    memset(tx_buf, 0, (total_bits + 7) / 8);
-                    m_tag_tx_buffer.tx_frame_bit_size = Crypto1EncryptToFrame(
-                        tx_buf, m_tag_tx_buffer.tx_raw_buffer, 4, 0,
-                        NFC_MF1_FAST_TX, nfc_tag_14a_tx_bits_direct);
-#elif defined(NFC_MF1_FAST_SIM)
-                    memset(m_tag_tx_buffer.tx_warp_frame, 0, sizeof(m_tag_tx_buffer.tx_warp_frame));
-                    m_tag_tx_buffer.tx_frame_bit_size = Crypto1EncryptToFrame(
-                        m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_raw_buffer, 4, 0,
-                        0, NULL);
-                    nfc_tag_14a_tx_bits(m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_frame_bit_size);
-#else
-                    mf_crypto1_encrypt(pcs, m_tag_tx_buffer.tx_raw_buffer, 4, m_tag_tx_buffer.tx_bit_parity);
                     // Package, stitch the Qiqi school inspection, return
                     m_tag_tx_buffer.tx_frame_bit_size = nfc_tag_14a_wrap_frame(m_tag_tx_buffer.tx_raw_buffer, 32, m_tag_tx_buffer.tx_bit_parity, m_tag_tx_buffer.tx_warp_frame);
                     nfc_tag_14a_tx_bits(m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_frame_bit_size);
-#endif
                 } else {
                     // Temporary only stored verification failed logs
                     append_mf1_auth_log_step3(false);
-                    // Verification failure, reset the state machine
+                    // Verification failure, reset the status machine
                     nfc_tag_mf1_reset_handler();
                 }
             } else {
                 // The length of the data sent by the reading head during the verification process is wrong, it must be a problem
-                // We can only reset the state machine and wait for the operation instructions to re -initiate
+                // We can only reset the status machine and wait for the operation instructions to re -initiate
                 nfc_tag_mf1_reset_handler();
             }
             break;
@@ -1015,28 +860,13 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
         case MF1_STATE_AUTHENTICATED: {
             if (szDataBits == 32) {
                 // In this state, all communication is encrypted.Therefore, we must first decrypt the data sent by the read head.
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                // Already decrypted in the background by the RX streaming preprocessor during RX airtime.
-                bool parity_ok = m_rx_pre_parity_ok;
-                memcpy(p_data, m_rx_pre_cache, 4);
-                uint16_t rx_crc = m_rx_pre_crc;
-                nfc_tag_mf1_rx_stream_reset();
-                if (!parity_ok) {
-                    nfc_tag_mf1_reset_handler();
-                    break;
-                }
-#elif defined(NFC_MF1_FAST_SIM)
+#ifdef NFC_MF1_FAST_SIM
                 Crypto1ByteArray(p_data, 4);
 #else
                 mf_crypto1_decryptEx(pcs, p_data, 4, p_data);
 #endif
                 // After the decryption is completed, check whether the CRC is correct, and we must ensure that the data coming over is correct!
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                // CRC was accumulated byte-by-byte alongside decryption during RX airtime
-                if (rx_crc == 0) {
-#else
                 if (nfc_tag_14a_checks_crc(p_data, 4)) {
-#endif
                     switch (p_data[0]) {
                         case CMD_READ: {
                             // Save the block address of the current operation
@@ -1044,7 +874,7 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
 
                             // Reject if the requested block is outside the authenticated sector
                             if (blockToSector(CurrentAddress) != AuthenticatedSector) {
-                                mf1_response_4bit_auto_encrypt(NAK_CRC_PARITY_ERROR_TBIV);
+                                mf1_response_4bit_auto_encrypt(NAK_INVALID_OPERATION_TBIV);
                                 nfc_tag_mf1_reset_handler();
                                 return;
                             }
@@ -1072,34 +902,24 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                                     // For data, just return to the corresponding location sector
                                     memcpy(m_tag_tx_buffer.tx_raw_buffer, m_tag_information->memory[CurrentAddress], 16);
                                 } else {
-                                    mf1_response_4bit_auto_encrypt(NAK_CRC_PARITY_ERROR_TBIV);
+                                    mf1_response_4bit_auto_encrypt(NAK_INVALID_OPERATION_TBIV);
                                     nfc_tag_mf1_reset_handler();
                                     return;
                                 }
                             }
 
-#if defined(NFC_MF1_FAST_TX) && defined(NFC_MF1_FAST_SIM)
-                            uint8_t *tx_buf = nfc_tag_14a_tx_buffer();
-                            const uint32_t total_bits = NFC_TAG_MF1_FRAME_SIZE * 9;
-                            memset(tx_buf, 0, (total_bits + 7) / 8);
-                            m_tag_tx_buffer.tx_frame_bit_size = Crypto1EncryptToFrame(
-                                tx_buf, m_tag_tx_buffer.tx_raw_buffer, NFC_TAG_MF1_FRAME_SIZE, NFC_TAG_MF1_DATA_SIZE,
-                                NFC_MF1_FAST_TX, nfc_tag_14a_tx_bits_direct);
-#elif defined(NFC_MF1_FAST_SIM)
-                            memset(m_tag_tx_buffer.tx_warp_frame, 0, sizeof(m_tag_tx_buffer.tx_warp_frame));
-                            m_tag_tx_buffer.tx_frame_bit_size = Crypto1EncryptToFrame(
-                                m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_raw_buffer, NFC_TAG_MF1_FRAME_SIZE,
-                                NFC_TAG_MF1_DATA_SIZE, 0, NULL);
-                            nfc_tag_14a_tx_bits(m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_frame_bit_size);
-#else
                             // In any case, the data of the reply must be calculated CRC
                             nfc_tag_14a_append_crc(m_tag_tx_buffer.tx_raw_buffer, NFC_TAG_MF1_DATA_SIZE);
+                            // Reply and calculate the coupling school inspection to reply to the card reader
+#ifdef NFC_MF1_FAST_SIM
+                            Crypto1ByteArrayWithParity(m_tag_tx_buffer.tx_raw_buffer, m_tag_tx_buffer.tx_bit_parity, NFC_TAG_MF1_FRAME_SIZE);
+#else
                             mf_crypto1_encrypt(pcs, m_tag_tx_buffer.tx_raw_buffer, NFC_TAG_MF1_FRAME_SIZE, m_tag_tx_buffer.tx_bit_parity);
+#endif
                             // Combined Qiqi School Check Data Frame
                             m_tag_tx_buffer.tx_frame_bit_size = nfc_tag_14a_wrap_frame(m_tag_tx_buffer.tx_raw_buffer, 144, m_tag_tx_buffer.tx_bit_parity, m_tag_tx_buffer.tx_warp_frame);
                             // Start sending
                             nfc_tag_14a_tx_bits(m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_frame_bit_size);
-#endif
                             return;
                         }
                         case CMD_WRITE: {
@@ -1110,18 +930,18 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
 
                             if (blockToSector(CurrentAddress) != AuthenticatedSector) {
                                 // Reject if the requested block is outside the authenticated sector
-                                status = NAK_CRC_PARITY_ERROR_TBIV;
+                                status = NAK_INVALID_OPERATION_TBIV;
                             } else if (p_data[1] == 0x00 && !m_tag_information->config.mode_gen2_magic) {
                                 // Normal cards are not allowed to write block0, otherwise it will be recognized by CUID firewall
-                                status = NAK_CRC_PARITY_ERROR_TBIV;
+                                status = NAK_INVALID_OPERATION_TBIV;
                             } else if (isSectorTrailer(CurrentAddress)) {
                                 // Sector trailer write command.
                                 Acc = abTrailerAccessConditions[ Acc ][ KeyInUse ];
-                                status = (Acc & (ACC_TRAILER_WRITE_ACC | ACC_TRAILER_WRITE_KEYA | ACC_TRAILER_WRITE_KEYB)) ? ACK_VALUE : NAK_CRC_PARITY_ERROR_TBIV;
+                                status = (Acc & (ACC_TRAILER_WRITE_ACC | ACC_TRAILER_WRITE_KEYA | ACC_TRAILER_WRITE_KEYB)) ? ACK_VALUE : NAK_INVALID_OPERATION_TBIV;
                             } else {
                                 // Normally write command.
                                 Acc = abDataAccessConditions[ Acc ][ KeyInUse ];
-                                status = (Acc & ACC_BLOCK_WRITE) ? ACK_VALUE : NAK_CRC_PARITY_ERROR_TBIV;
+                                status = (Acc & ACC_BLOCK_WRITE) ? ACK_VALUE : NAK_INVALID_OPERATION_TBIV;
                             }
 
                             m_mf1_state = MF1_STATE_WRITE;
@@ -1132,43 +952,59 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             }
                             return;
                         }
-                        case CMD_DECREMENT:
-                        case CMD_INCREMENT:
-                        case CMD_RESTORE: {
+                        // Although I think the following three case code is a bit stupid. Except for the different other ones, the space is the same, but the space is changed (psychological comfort)
+                        case CMD_DECREMENT: {
+                            uint8_t status = ACK_VALUE;
                             CurrentAddress = p_data[1];
-                            uint8_t needed_acc = (p_data[0] == CMD_INCREMENT) ? ACC_BLOCK_INCREMENT : ACC_BLOCK_DECREMENT;
                             uint8_t Acc = abDataAccessConditions[ GetAccessCondition(CurrentAddress) ][ KeyInUse ];
-                            if (blockToSector(CurrentAddress) != AuthenticatedSector ||
-                                isSectorTrailer(CurrentAddress) ||
-                                (Acc & needed_acc) == 0 ||
-                                !CheckValueIntegrity(m_tag_information->memory[CurrentAddress])) {
-                                mf1_response_4bit_auto_encrypt(NAK_CRC_PARITY_ERROR_TBIV);
+                            if (blockToSector(CurrentAddress) != AuthenticatedSector || isSectorTrailer(CurrentAddress) || (Acc & ACC_BLOCK_DECREMENT) == 0) {
+                                status = NAK_INVALID_OPERATION_TBIV;
+                            }
+                            m_mf1_state = MF1_STATE_DECREMENT;
+                            mf1_response_4bit_auto_encrypt(status);
+                            if (status != ACK_VALUE) {
                                 nfc_tag_mf1_reset_handler();
-                                break;
                             }
-                            if (p_data[0] == CMD_DECREMENT) {
-                                m_mf1_state = MF1_STATE_DECREMENT;
-                            } else if (p_data[0] == CMD_INCREMENT) {
-                                m_mf1_state = MF1_STATE_INCREMENT;
-                            } else {
-                                m_mf1_state = MF1_STATE_RESTORE;
+                            break;
+                        }
+                        case CMD_INCREMENT: {
+                            uint8_t status = ACK_VALUE;
+                            CurrentAddress = p_data[1];
+                            uint8_t Acc = abDataAccessConditions[ GetAccessCondition(CurrentAddress) ][ KeyInUse ];
+                            if (blockToSector(CurrentAddress) != AuthenticatedSector || isSectorTrailer(CurrentAddress) || (Acc & ACC_BLOCK_INCREMENT) == 0) {
+                                status = NAK_INVALID_OPERATION_TBIV;
                             }
-                            nfc_tag_14a_set_tx_delay_us(MF1_DELAY_VALUE_OP_US);
-                            mf1_response_4bit_auto_encrypt(ACK_VALUE);
+                            m_mf1_state = MF1_STATE_INCREMENT;
+                            mf1_response_4bit_auto_encrypt(status);
+                            if (status != ACK_VALUE) {
+                                nfc_tag_mf1_reset_handler();
+                            }
+                            break;
+                        }
+                        case CMD_RESTORE: {
+                            uint8_t status = ACK_VALUE;
+                            CurrentAddress = p_data[1];
+                            uint8_t Acc = abDataAccessConditions[ GetAccessCondition(CurrentAddress) ][ KeyInUse ];
+                            if (blockToSector(CurrentAddress) != AuthenticatedSector || isSectorTrailer(CurrentAddress) || (Acc & ACC_BLOCK_DECREMENT) == 0) {
+                                status = NAK_INVALID_OPERATION_TBIV;
+                            }
+                            m_mf1_state = MF1_STATE_RESTORE;
+                            mf1_response_4bit_auto_encrypt(status);
+                            if (status != ACK_VALUE) {
+                                nfc_tag_mf1_reset_handler();
+                            }
                             break;
                         }
                         case CMD_TRANSFER: {
                             uint8_t status;
                             CurrentAddress = p_data[1];
                             uint8_t Acc = abDataAccessConditions[ GetAccessCondition(CurrentAddress) ][ KeyInUse ];
-                            if (!m_value_buffer_valid ||
-                                blockToSector(CurrentAddress) != AuthenticatedSector ||
-                                isSectorTrailer(CurrentAddress) ||
-                                (Acc & ACC_BLOCK_DECREMENT) == 0) {
-                                status = NAK_CRC_PARITY_ERROR_TBIV;
+                            if (blockToSector(CurrentAddress) != AuthenticatedSector || isSectorTrailer(CurrentAddress) || (Acc & ACC_BLOCK_DECREMENT) == 0) {
+                                status = NAK_INVALID_OPERATION_TBIV;
                             } else if (m_tag_information->config.mode_block_write == NFC_TAG_MF1_WRITE_DENIED) {
+                                // Do not judge the current writing mode here to control the writing mode
                                 // Under this mode directly reject operation
-                                status = NAK_CRC_PARITY_ERROR_TBIV;
+                                status = NAK_INVALID_OPERATION_TBIV;
                             } else if (m_tag_information->config.mode_block_write == NFC_TAG_MF1_WRITE_DECEIVE) {
                                 // This mode responds to ACK, but it is not written in RAM
                                 status = ACK_VALUE;
@@ -1177,9 +1013,6 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                                 memcpy(m_tag_information->memory[CurrentAddress], m_data_block_buffer, MEM_BYTES_PER_BLOCK);
                                 device_state_active_changed();
                                 status = ACK_VALUE;
-                            }
-                            if (status == ACK_VALUE) {
-                                nfc_tag_14a_set_tx_delay_us(MF1_DELAY_TRANSFER_ACK_US);
                             }
                             mf1_response_4bit_auto_encrypt(status);
                             if (status != ACK_VALUE) {
@@ -1193,14 +1026,10 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             uint8_t BlockAuth = p_data[1];
                             uint8_t CardNonce[4];
 
-                            // Block out of range for current card type: MF3.2 replies NACK 0x05 and resets.
+                            // The type of current emulation card is not enough to support the access of the card reader
                             if (check_block_max_overflow(BlockAuth)) {
-                                mf1_response_4bit_auto_encrypt(NAK_CRC_PARITY_ERROR_TBIV);
-                                nfc_tag_mf1_reset_handler();
                                 break;
                             }
-
-                            m_value_buffer_valid = false;
 
                             // Determine the last block number of the authenticated sector
                             AuthenticatedSector = blockToSector(BlockAuth);
@@ -1219,13 +1048,21 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                             for (uint8_t i = 0; i < sizeof(ReaderResponse); i++) {
                                 ReaderResponse[i] = CardNonce[i];
                             }
+#ifdef NFC_MF1_FAST_SIM
                             Crypto1PRNG(ReaderResponse, 64);
+#else
+                            mf1_prng_by_bytes(ReaderResponse, 64);
+#endif
 
                             // Calculate our response based on the response from the card reader
                             for (uint8_t i = 0; i < sizeof(CardResponse); i++) {
                                 CardResponse[i] = ReaderResponse[i];
                             }
+#ifdef NFC_MF1_FAST_SIM
                             Crypto1PRNG(CardResponse, 32);
+#else
+                            mf1_prng_by_bytes(CardResponse, 32);
+#endif
 
                             // Record nested verification information
                             append_mf1_auth_log_step1(KeyInUse, true, BlockAuth, CardNonce);
@@ -1269,7 +1106,6 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
 #endif
                             // In the case of nested verification, after the frame is set up, a encrypted random number is replied, and the puppet school inspection does not bring CRC
                             m_tag_tx_buffer.tx_frame_bit_size = nfc_tag_14a_wrap_frame(m_tag_tx_buffer.tx_raw_buffer, 32, m_tag_tx_buffer.tx_bit_parity, m_tag_tx_buffer.tx_warp_frame);
-                            nfc_tag_14a_set_tx_delay_us(MF1_DELAY_NESTED_AUTH_US);
                             nfc_tag_14a_tx_bits(m_tag_tx_buffer.tx_warp_frame, m_tag_tx_buffer.tx_frame_bit_size);
                             break;
                         }
@@ -1280,14 +1116,15 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                                 nfc_tag_mf1_reset_handler();
                                 nfc_tag_14a_set_state(NFC_TAG_STATE_14A_HALTED);
                             } else {
-                                // Stay silent on a malformed HALT frame.
+                                mf1_response_4bit_auto_encrypt(NAK_INVALID_OPERATION_TBIV);
                                 nfc_tag_mf1_reset_handler();
                             }
                             break;
                         }
                         default: {
-                            // MF3.2 replies NACK 0x05 on unsupported 4-byte authenticated commands (e.g. 64 00, E0 80) and resets.
-                            mf1_response_4bit_auto_encrypt(NAK_CRC_PARITY_ERROR_TBIV);
+                            // If you read your hair, you don't know what ghost instructions, we can't handle it,
+                            // Therefore, the task is abnormal, and the status needs to be reset, and the response to the reading head will not support this instruction
+                            mf1_response_4bit_auto_encrypt(NAK_INVALID_OPERATION_TBIV);
                             nfc_tag_mf1_reset_handler();
                             break;
                         }
@@ -1299,7 +1136,7 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                     break;
                 }
             } else {
-                // It has been verified that the secrets are idle but did not receive the normal 4BYTE instructions, we need to reset the state machine
+                // It has been verified that the secrets are idle but did not receive the normal 4BYTE instructions, we need to reset the status machine
                 nfc_tag_mf1_reset_handler();
                 break;
             }
@@ -1308,36 +1145,20 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
 
         case MF1_STATE_WRITE: {
             uint8_t status;
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-            bool parity_ok = m_rx_pre_parity_ok;
-            uint16_t rx_crc = m_rx_pre_crc;
-            if (szDataBits == 144) {
-                memcpy(p_data, m_rx_pre_cache, 18);
-            }
-            nfc_tag_mf1_rx_stream_reset();
-            if (!parity_ok) {
-                nfc_tag_mf1_reset_handler();
-                break;
-            }
-#endif
             //It is currently in a state machine, we need to ensure that the received data is sufficient length
             if (szDataBits == 144) {
-#if !defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
+                // Decrypted the 16 -byte to be written in data and 2 -byte CRCA
+#ifdef NFC_MF1_FAST_SIM
                 Crypto1ByteArray(p_data, NFC_TAG_MF1_FRAME_SIZE);
-#elif !defined(NFC_MF1_FAST_SIM)
+#else
                 mf_crypto1_decryptEx(pcs, p_data, NFC_TAG_MF1_FRAME_SIZE, p_data);
 #endif
                 //The CRC that checks the data, ensure that the data received again is correct
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                // CRC was accumulated byte-by-byte alongside decryption during RX airtime
-                if (rx_crc == 0) {
-#else
                 if (nfc_tag_14a_checks_crc(p_data, NFC_TAG_MF1_FRAME_SIZE)) {
-#endif
                     // Do not judge the current writing mode here to control the writing mode
                     if (m_tag_information->config.mode_block_write == NFC_TAG_MF1_WRITE_DENIED) {
                         // Under this mode directly reject operation
-                        status = NAK_CRC_PARITY_ERROR_TBIV;
+                        status = NAK_INVALID_OPERATION_TBIV;
                     } else if (m_tag_information->config.mode_block_write == NFC_TAG_MF1_WRITE_DECEIVE) {
                         // This mode responds to ACK, but it is not written in RAM
                         status = ACK_VALUE;
@@ -1362,16 +1183,13 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                         status = ACK_VALUE;
                     }
                 } else {
-                    status = NAK_CRC_PARITY_ERROR_TBV;
+                    status = NAK_CRC_PARITY_ERROR_TBIV;
                 }
             } else {
-                status = NAK_CRC_PARITY_ERROR_TBV;
+                status = NAK_CRC_PARITY_ERROR_TBIV;
             }
             // In any case, after the operation, the label will be allowed to return to the verification idle state
             m_mf1_state = MF1_STATE_AUTHENTICATED;
-            if (status == ACK_VALUE) {
-                nfc_tag_14a_set_tx_delay_us(MF1_DELAY_WRITE_ACK_US);
-            }
             mf1_response_4bit_auto_encrypt(status);
             if (status != ACK_VALUE) {
                 nfc_tag_mf1_reset_handler();
@@ -1383,33 +1201,17 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
         case MF1_STATE_INCREMENT:
         case MF1_STATE_RESTORE: {
             uint8_t status;
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-            bool parity_ok = m_rx_pre_parity_ok;
-            uint16_t rx_crc = m_rx_pre_crc;
-            if (szDataBits == (MEM_VALUE_SIZE + NFC_TAG_14A_CRC_LENGTH) * 8) {
-                memcpy(p_data, m_rx_pre_cache, MEM_VALUE_SIZE + NFC_TAG_14A_CRC_LENGTH);
-            }
-            nfc_tag_mf1_rx_stream_reset();
-            if (!parity_ok) {
-                nfc_tag_mf1_reset_handler();
-                break;
-            }
-#endif
             if (szDataBits == (MEM_VALUE_SIZE + NFC_TAG_14A_CRC_LENGTH) * 8) {
                 //When we arrived here, we have issued a decrease, increasing or recovery command, and the reader is now sending data.
                 // First, decrypt the data and check the CRC.Read the data in the requested block address into the global block buffer and check the integrity.
                 // Then, if necessary, add or decrease according to the command issued, and store the block back to the global block buffer.
-#if !defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
+#ifdef NFC_MF1_FAST_SIM
                 Crypto1ByteArray(p_data, MEM_VALUE_SIZE + NFC_TAG_14A_CRC_LENGTH);
-#elif !defined(NFC_MF1_FAST_SIM)
+#else
                 mf_crypto1_decryptEx(pcs, p_data, MEM_VALUE_SIZE + NFC_TAG_14A_CRC_LENGTH, p_data);
 #endif
                 // After decomposition, CRC must be verified to avoid using error data
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-                if (rx_crc == 0) {
-#else
                 if (nfc_tag_14a_checks_crc(p_data, MEM_VALUE_SIZE + NFC_TAG_14A_CRC_LENGTH)) {
-#endif
                     // Copy a piece of data first to the global buffer zone
                     memcpy(m_data_block_buffer, m_tag_information->memory[CurrentAddress], MEM_BYTES_PER_BLOCK);
                     // Check whether the value block is valid
@@ -1428,30 +1230,22 @@ void nfc_tag_mf1_state_handler(uint8_t *p_data, uint16_t szDataBits) {
                         }
                         // Convert the value to Block data
                         ValueToBlock(m_data_block_buffer, value_block);
-                        m_value_buffer_valid = true;
                         // No ACK response on value commands part 2
                         m_mf1_state = MF1_STATE_AUTHENTICATED;
                         break;
                     } else {
-                        status = NAK_CRC_PARITY_ERROR_TBV;
+                        // The answers here may be wrong, or maybe no answer is required at all
+                        status = NAK_OTHER_ERROR;
                     }
                 } else {
                     // CRC error
-                    status = NAK_CRC_PARITY_ERROR_TBV;
+                    status = NAK_CRC_PARITY_ERROR_TBIV;
                 }
             } else {
-                // Wrong operand length: MF3.2 returns 0x01
-                status = NAK_CRC_PARITY_ERROR_TBV;
+                // The length is wrong, but it is counted in the CRC error
+                status = NAK_CRC_PARITY_ERROR_TBIV;
             }
             mf1_response_4bit_auto_encrypt(status);
-            nfc_tag_mf1_reset_handler();
-            break;
-        }
-
-        case MF1_STATE_FUDAN_HALT:
-        case MF1_STATE_FUDAN_ACTIVE: {
-            // First byte frame after 50(7)+REQA (probe SELECT): stay silent and return to IDLE
-            // so the reader's next REQA + SELECT completes normally.
             nfc_tag_mf1_reset_handler();
             break;
         }
@@ -1506,14 +1300,7 @@ nfc_tag_14a_coll_res_reference_t *get_saved_mifare_coll_res() {
 void nfc_tag_mf1_reset_handler() {
     m_mf1_state = MF1_STATE_UNAUTHENTICATED;
     m_gen1a_state = GEN1A_STATE_DISABLE;
-    AuthenticatedSector = 0xFF;
-    m_value_buffer_valid = false;
     nfc_tag_14a_set_state(NFC_TAG_STATE_14A_IDLE);
-
-#if defined(NFC_MF1_FAST_RX) && defined(NFC_MF1_FAST_SIM)
-    nfc_tag_14a_clear_rx_stream_cb();
-    nfc_tag_mf1_rx_stream_reset();
-#endif
 
 #ifndef NFC_MF1_FAST_SIM
     // Must to reset pcs handler
