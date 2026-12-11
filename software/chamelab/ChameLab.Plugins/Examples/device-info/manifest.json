@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.device-info",
+  "name": "Device information",
+  "version": "1.0.0",
+  "description": "Read device information and the active slot through the shared connection.",
+  "permissions": ["device.read"],
+  "actions": [{ "id": "inspect", "name": "Inspect device" }]
+}

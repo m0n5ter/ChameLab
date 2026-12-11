@@ -5,6 +5,7 @@
     <Project Path="ChameLab.Cli/ChameLab.Cli.csproj" />
   </Folder>
   <Folder Name="/Common/">
+    <Project Path="ChameLab.Plugins/ChameLab.Plugins.csproj" />
     <Project Path="ChameLab.Core/ChameLab.Core.csproj" />
     <Project Path="ChameLab.Serial/ChameLab.Serial.csproj" />
     <Project Path="ChameLab.Sqlite/ChameLab.Sqlite.csproj" />

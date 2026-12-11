@@ -1,0 +1,8 @@
+{
+  "id": "chamelab.offline-nested",
+  "name": "Offline nested recovery",
+  "version": "1.0.0",
+  "description": "Calculate candidate keys from a captured nested test fixture without a device.",
+  "permissions": ["recovery.offline"],
+  "actions": [{ "id": "recover", "name": "Recover fixture keys", "timeoutSeconds": 300 }]
+}

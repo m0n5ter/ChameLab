@@ -205,7 +205,7 @@ public sealed partial class ToolsViewModel
                 Dispatcher.UIThread.Post(() => ShowConsoleCapture(samples, offset));
                 return Task.CompletedTask;
             },
-            () => ConsoleFolder));
+            () => ConsoleFolder, PluginDialogs));
 
     /// <summary>
     /// Enter: hands the line to the running command that asked for one (blank answers too), or runs it. A blank
@@ -257,6 +257,7 @@ public sealed partial class ToolsViewModel
             _consoleLine = null;
             IsConsoleRunning = false;
             IsConsoleStopping = false;
+            ApplyPluginPreferences();
         }
     }
 

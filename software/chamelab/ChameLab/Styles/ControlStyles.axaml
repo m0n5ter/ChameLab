@@ -435,6 +435,9 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
   </Style>
+  <Style Selector="c|ChoiceSelector RadioButton.choice-pill /template/ Border#PART_Bg">
+    <Setter Property="CornerRadius" Value="20" />
+  </Style>
   <Style Selector="RadioButton.segment:pointerover /template/ Border#PART_Bg">
     <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
   </Style>
@@ -1440,20 +1443,20 @@
   <Style Selector="Border.dialog c|ActionRow">
     <Setter Property="Wrap" Value="False" />
   </Style>
-  <Style Selector="Border.dialog Button.dialog-default">
+  <Style Selector="Border.dialog Button.dialog-default:not(.accent)">
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Border.dialog Button.dialog-default:not(.danger)">
+  <Style Selector="Border.dialog Button.dialog-default:not(.danger):not(.accent)">
     <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
   </Style>
-  <Style Selector="Border.dialog Button.dialog-default:not(.danger):pointerover /template/ ContentPresenter">
+  <Style Selector="Border.dialog Button.dialog-default:not(.danger):not(.accent):pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPointerOver}" />
     <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
   </Style>
-  <Style Selector="Border.dialog Button.dialog-default:not(.danger):pressed /template/ ContentPresenter">
+  <Style Selector="Border.dialog Button.dialog-default:not(.danger):not(.accent):pressed /template/ ContentPresenter">
     <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPressed}" />
     <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />

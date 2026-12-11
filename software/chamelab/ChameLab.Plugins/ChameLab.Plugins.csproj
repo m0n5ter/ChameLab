@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible Condition="'$(RuntimeIdentifier)' == ''">true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ChameLab.Core/ChameLab.Core.csproj" />
+    <PackageReference Include="LuaCSharp" />
+    <EmbeddedResource Include="NOTICE.md" LogicalName="ChameLab.Plugins.Notice" />
+    <None Update="NOTICE.md" Link="notices/lua.md" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="ChameLab.Cli.Tests" />
+  </ItemGroup>
+</Project>

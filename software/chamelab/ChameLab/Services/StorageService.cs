@@ -29,7 +29,12 @@ public static class StorageService
         ?? throw new InvalidOperationException(Strings.Storage_NoWindow);
 
     /// <summary>Shows an open dialog and returns the chosen file's bytes, or null if canceled.</summary>
-    public static async Task<PickedFile?> OpenAsync(string title, params string[] extensions)
+    public static Task<PickedFile?> OpenAsync(string title, params string[] extensions) => OpenCoreAsync(title, null, extensions);
+
+    public static Task<PickedFile?> OpenLimitedAsync(string title, int maxBytes, params string[] extensions) =>
+        OpenCoreAsync(title, maxBytes, extensions);
+
+    private static async Task<PickedFile?> OpenCoreAsync(string title, int? maxBytes, string[] extensions)
     {
         var files = await Provider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
@@ -43,7 +48,14 @@ public static class StorageService
 
         await using var stream = await file.OpenReadAsync();
         using var ms = new MemoryStream();
-        await stream.CopyToAsync(ms);
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(buffer)) > 0)
+        {
+            if (maxBytes is { } limit && ms.Length + read > limit)
+                throw new InvalidOperationException(Strings.Plugins_PackageTooLarge);
+            await ms.WriteAsync(buffer.AsMemory(0, read));
+        }
         return new PickedFile(file.Name, ms.ToArray());
     }
 

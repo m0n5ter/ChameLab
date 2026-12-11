@@ -47,6 +47,7 @@ public sealed partial class CliSession : IAsyncDisposable
         RegisterMifare();
         RegisterUltralight();
         RegisterIso14443();
+        RegisterPlugins();
     }
 
     private void Add(string name, Func<CliArguments, CancellationToken, Task> action) => _handlers.Add(name, action);
@@ -82,7 +83,8 @@ public sealed partial class CliSession : IAsyncDisposable
             await RunAsync(spec, parsed, handler, offline, ct);
             return 0;
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { Error.WriteLine("Cancelled."); return 130; }
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested || ex is ChameLab.Plugins.PluginDialogCancelledException)
+        { Error.WriteLine("Cancelled."); return 130; }
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         { Error.WriteLine(ex.Message); return 2; }
         catch (Exception ex) { Error.WriteLine(ex.Message); return 1; }

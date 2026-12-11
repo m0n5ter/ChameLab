@@ -64,6 +64,9 @@ internal static class Program
         };
         var invalid = files.Where(f => File.Exists(System.IO.Path.Combine(root, f)) && otherLanguages.Contains(System.IO.Path.GetExtension(f))
             && !supportScripts.Contains(f)
+            // Lua files here are plugin examples, not an alternative client implementation.
+            && !(f.StartsWith("software/chamelab/ChameLab.Plugins/Examples/", StringComparison.Ordinal)
+                && System.IO.Path.GetExtension(f) == ".lua")
             && !f.StartsWith("firmware/", StringComparison.Ordinal) && !f.StartsWith("website/", StringComparison.Ordinal)
             && !f.StartsWith("software/chamelab/ChameLab.Browser/wwwroot/", StringComparison.Ordinal)
             && !f.StartsWith("software/chamelab/ChameLab.Browser/tests/", StringComparison.Ordinal)

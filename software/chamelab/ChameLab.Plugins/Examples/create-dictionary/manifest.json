@@ -1,0 +1,16 @@
+{
+  "id": "chamelab.create-dictionary",
+  "name": "Create a key dictionary",
+  "version": "1.0.0",
+  "description": "Create a saved MIFARE key dictionary from six-byte keys in a hex editor.",
+  "permissions": ["library.write"],
+  "actions": [{
+    "id": "create",
+    "name": "Save dictionary",
+    "inputs": [
+      { "name": "name", "label": "Dictionary name", "default": "Plugin example keys" },
+      { "name": "keys", "label": "Six-byte keys", "type": "bytes", "maxBytes": 4092,
+        "required": true, "default": "FFFFFFFFFFFFA0A1A2A3A4A5" }
+    ]
+  }]
+}

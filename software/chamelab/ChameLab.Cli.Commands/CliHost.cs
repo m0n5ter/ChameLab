@@ -1,6 +1,7 @@
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ChameLab.Transport;
+using ChameLab.Plugins;
 
 namespace ChameLab.Cli;
 
@@ -11,6 +12,11 @@ namespace ChameLab.Cli;
 /// </summary>
 public abstract class CliHost : IAsyncDisposable
 {
+    public virtual PluginManager Plugins => PluginManager.Shared;
+    public virtual IPluginDialogs? PluginDialogs => null;
+    public virtual bool PreservePluginDeviceStateSubscription => false;
+    public virtual bool CanFinishPluginProgress => false;
+    public virtual bool TryFinishPluginProgress() => false;
     /// <summary>The link commands talk over; null while nothing is connected.</summary>
     public abstract ChameleonConnection? Connection { get; }
 

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:ChameLab.Controls" xmlns:vm="using:ChameLab.ViewModels"
+             x:Class="ChameLab.Controls.SlotPicker" x:Name="Root" x:DataType="c:SlotPicker">
+  <UserControl.Styles>
+    <Style Selector="Button.slottarget">
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="MinHeight" Value="0" />
+    </Style>
+  </UserControl.Styles>
+  <ItemsControl ItemsSource="{Binding #Root.ItemsSource}" VerticalAlignment="Top">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="6" RowSpacing="6" /></ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:SlotTargetViewModel">
+        <Button Classes="slottarget" Height="52" Command="{Binding $parent[c:SlotPicker].SelectCommand}"
+                CommandParameter="{Binding}" ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}" IsEmpty="{Binding IsSlotEmpty}"
+                         IsSlotEnabled="{Binding IsSlotEnabled}" LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
+            <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
+          </Grid>
+        </Button>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

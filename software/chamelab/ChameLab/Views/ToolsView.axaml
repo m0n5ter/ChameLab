@@ -5,6 +5,8 @@
              xmlns:b="using:ChameLab.Behaviors"
              xmlns:c="using:ChameLab.Controls"
              xmlns:m="using:ChameLab.Models"
+             xmlns:p="using:ChameLab.Plugins"
+             xmlns:conv="using:ChameLab.Converters"
              xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              x:Class="ChameLab.Views.ToolsView"
              x:DataType="vm:ToolsViewModel">
@@ -271,6 +273,7 @@
     </Style>
   </UserControl.Styles>
 
+  <Grid>
   <Grid Classes="page tools" Classes.fullwidth="{Binding UsesFullWidth}" RowDefinitions="Auto,*">
     <Grid.IsEnabled>
       <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -282,105 +285,25 @@
     <!-- ==================== Header: stays put while the results scroll ==================== -->
     <StackPanel Grid.Row="0" Spacing="10">
       <!-- The list of tools -->
-      <StackPanel Spacing="2" IsVisible="{Binding IsHome}">
-        <TextBlock Text="{x:Static loc:Strings.Tools_Tools}" Classes="h1" />
-        <TextBlock Classes="caption hint" TextWrapping="Wrap"
-                   Text="{x:Static loc:Strings.Tools_LookAtWhatGoesOverThe}" />
-      </StackPanel>
-      <!-- Two tiles to a row while both fit untrimmed, else one under the other. -->
-      <c:FitGrid Columns="2" ColumnSpacing="8" RowSpacing="8" IsVisible="{Binding IsHome}">
-        <Button Classes="tile source" Command="{Binding OpenHfCommand}"
-                ToolTip.Tip="{x:Static loc:Strings.Tools_AnswerAReaderAsACard}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell blue" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.sniff}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Tools_SniffHF}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Tools_1356MHzISO14443A}" Classes="caption" TextWrapping="NoWrap"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding IsHome}">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{x:Static loc:Strings.Tools_Tools}" Classes="h1" />
+          <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                     Text="{x:Static loc:Strings.Tools_LookAtWhatGoesOverThe}" />
+        </StackPanel>
+        <Button Grid.Column="1" VerticalAlignment="Top">
+          <Button.Flyout>
+            <MenuFlyout>
+              <MenuItem Header="{x:Static loc:Strings.Tools_ImportFile}" Command="{Binding ImportPluginCommand}" IsEnabled="{Binding CanUseFiles}" />
+              <MenuItem Header="{x:Static loc:Strings.Tools_NewTool}" Command="{Binding CreatePluginCommand}" />
+            </MenuFlyout>
+          </Button.Flyout>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource Icon.add}" />
+            <TextBlock Text="{x:Static loc:Strings.Tools_AddTool}" VerticalAlignment="Center" />
+          </StackPanel>
         </Button>
-        <Button Classes="tile source" Command="{Binding OpenLfCommand}"
-                ToolTip.Tip="{x:Static loc:Strings.Tools_RecordTheRawSignalAtThe}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell amber" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.sniff}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Tools_SniffLF}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Tools_125KHzRawSignal}" Classes="caption" TextWrapping="NoWrap"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-        </Button>
-        <!-- Gen4 configuration needs a Chameleon Ultra, so the tile shows only with a device connected. -->
-        <Button Classes="tile source" Command="{Binding OpenGen4Command}" IsVisible="{Binding IsConnected}"
-                ToolTip.Tip="{x:Static loc:Strings.Tools_Gen4Hint}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell blue" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.card}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Tools_Gen4Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Tools_Gen4Hint}" Classes="caption" TextWrapping="NoWrap"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-        </Button>
-        <!-- T55xx recovery needs a device, so the tile shows only with one connected. -->
-        <Button Classes="tile source" Command="{Binding OpenT55xxCommand}" IsVisible="{Binding IsConnected}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell amber" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.key}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Tools_T55xxPassword}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Tools_T55xxDictionaryHint}" Classes="caption" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-        </Button>
-        <!-- PCF7931 needs a Chameleon Ultra, so the tile shows when connected. -->
-        <Button Classes="tile source" Command="{Binding OpenPcf7931Command}" IsVisible="{Binding IsConnected}"
-                ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931Hint}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell amber" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.dump}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931Hint}" Classes="caption"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-        </Button>
-        <Button Classes="tile source" Command="{Binding OpenConsoleCommand}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.console}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Tools_Console}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Tools_ConsoleHint}" Classes="caption" TextWrapping="NoWrap"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-        </Button>
-        <Button Classes="tile source" Command="{Binding OpenCompareCommand}"
-                ToolTip.Tip="{x:Static loc:Strings.Compare_Hint}">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Classes="iconwell blue" VerticalAlignment="Center">
-              <PathIcon Data="{StaticResource Icon.compare}" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-              <TextBlock Text="{x:Static loc:Strings.Compare_Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{x:Static loc:Strings.Compare_TileHint}" Classes="caption" TextWrapping="NoWrap"
-                         TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-          </Grid>
-        </Button>
-      </c:FitGrid>
+      </Grid>
 
       <!-- A tool: Back to the list, as in Add card. -->
       <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10" IsVisible="{Binding !IsHome}">
@@ -397,6 +320,10 @@
             <PathIcon Data="{StaticResource Icon.card}" IsVisible="{Binding IsGen4}" />
             <PathIcon Data="{StaticResource Icon.dump}" IsVisible="{Binding IsPcf7931}" />
             <PathIcon Data="{StaticResource Icon.console}" IsVisible="{Binding IsConsole}" />
+            <Panel IsVisible="{Binding IsPlugin}">
+              <PathIcon Data="{StaticResource Icon.tools}" IsVisible="{Binding !HasSelectedPluginIcon}" Width="16" Height="16" />
+              <Image Source="{Binding SelectedPluginIcon}" IsVisible="{Binding HasSelectedPluginIcon}" Width="24" Height="24" Stretch="Uniform" />
+            </Panel>
             <PathIcon Data="{StaticResource Icon.compare}" IsVisible="{Binding IsCompare}" />
           </Panel>
         </Border>
@@ -544,6 +471,33 @@
     <!-- Fills the height so the console can take what the window has. -->
     <ScrollViewer Name="ResultsScroll" Grid.Row="1" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
       <c:FillStack Classes="panestack">
+        <!-- Built-in and imported tools share one scrolling, responsive grid. -->
+        <ItemsControl ItemsSource="{Binding ToolTiles}" IsVisible="{Binding IsHome}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <c:FitGrid Columns="2" ColumnSpacing="8" RowSpacing="8" MinColumnWidth="280" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ToolTileViewModel">
+              <Button Classes="tile source" Command="{Binding Command}" ToolTip.Tip="{Binding Hint}" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <Border Classes="iconwell" Classes.blue="{Binding IsBlue}" Classes.amber="{Binding IsAmber}" VerticalAlignment="Center">
+                    <Panel>
+                      <PathIcon Data="{Binding IconKey, Converter={x:Static conv:IconGeometryConverter.Instance}}"
+                                IsVisible="{Binding !HasImage}" Width="16" Height="16" />
+                      <Image Source="{Binding Image}" IsVisible="{Binding HasImage}" Width="24" Height="24" Stretch="Uniform" />
+                    </Panel>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Description}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
         <StackPanel Spacing="12" IsVisible="{Binding IsT55xx}">
           <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_T55xxDescription}" />
@@ -1751,11 +1705,94 @@
             </Border>
           </Grid>
         </StackPanel>
+        <StackPanel Spacing="12" IsVisible="{Binding IsPlugin}">
+          <TextBlock Text="{Binding PluginDescription}" Classes="caption" TextWrapping="Wrap" />
+          <Expander Header="{x:Static loc:Strings.Tools_ToolDetails}" IsExpanded="{Binding PluginDetailsExpanded}" IsEnabled="{Binding !IsPluginRunning}">
+            <StackPanel Spacing="10" Margin="12">
+              <SelectableTextBlock Text="{Binding PluginDetails}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding PluginPermissionBreadcrumbs}" FontSize="11" Classes="caption" TextWrapping="Wrap"
+                         IsVisible="{Binding HasPluginPermissions}" ToolTip.Tip="{x:Static loc:Strings.Plugins_Permissions}"
+                         AutomationProperties.Name="{x:Static loc:Strings.Plugins_Permissions}" />
+              <TextBlock Text="{x:Static loc:Strings.Plugins_TrustNote}" Classes="caption" TextWrapping="Wrap" />
+              <CheckBox IsChecked="{Binding PluginTrusted}" IsVisible="{Binding !CanDisablePlugin}">
+                <TextBlock Text="{x:Static loc:Strings.Plugins_Trust}" TextWrapping="Wrap" />
+              </CheckBox>
+              <c:ActionRow KeepPrimaryLabel="True">
+                <Button Command="{Binding EnablePluginCommand}" IsVisible="{Binding !CanDisablePlugin}" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{x:Static loc:Strings.Plugins_Enable}" AutomationProperties.Name="{x:Static loc:Strings.Plugins_Enable}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.check}" />
+                    <TextBlock Text="{x:Static loc:Strings.Plugins_Enable}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding DisablePluginCommand}" IsVisible="{Binding CanDisablePlugin}" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{x:Static loc:Strings.Plugins_Disable}" AutomationProperties.Name="{x:Static loc:Strings.Plugins_Disable}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.power}" />
+                    <TextBlock Text="{x:Static loc:Strings.Plugins_Disable}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding EditPluginCommand}" c:ActionRow.Priority="1"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_EditLua}" AutomationProperties.Name="{x:Static loc:Strings.Tools_EditLua}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.edit}" />
+                    <TextBlock Text="{x:Static loc:Strings.Tools_EditLua}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Command="{Binding UpdatePluginCommand}" c:ActionRow.Priority="1"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_UpdateTool}" AutomationProperties.Name="{x:Static loc:Strings.Tools_UpdateTool}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.refresh}" />
+                    <TextBlock Text="{x:Static loc:Strings.Tools_UpdateTool}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="danger solid" Command="{Binding RemovePluginCommand}"
+                        ToolTip.Tip="{x:Static loc:Strings.Tools_DeleteTool}" AutomationProperties.Name="{x:Static loc:Strings.Tools_DeleteTool}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.delete}" />
+                    <TextBlock Text="{x:Static loc:Strings.Tools_DeleteTool}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
+            </StackPanel>
+          </Expander>
+          <StackPanel Spacing="10" IsEnabled="{Binding !IsPluginRunning}">
+            <TextBlock Text="{x:Static loc:Strings.Plugins_Action}" Classes="caption" IsVisible="{Binding HasMultiplePluginActions}" />
+            <ComboBox ItemsSource="{Binding PluginActions}" SelectedItem="{Binding SelectedPluginAction}"
+                      IsVisible="{Binding HasMultiplePluginActions}" HorizontalAlignment="Stretch">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="p:PluginAction"><TextBlock Text="{Binding Name}" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ItemsControl ItemsSource="{Binding PluginInputs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PluginInputValue">
+                  <StackPanel Spacing="4" Margin="0,0,0,10">
+                    <TextBlock Text="{Binding Label}" Classes="caption" />
+                    <TextBox Text="{Binding Value}" IsVisible="{Binding IsText}" />
+                    <c:ChoiceSelector Options="{Binding Choices}" SelectedValue="{Binding Value}" Presentation="{Binding Presentation}" IsVisible="{Binding IsChoice}" />
+                    <c:HexBox Text="{Binding Value}" ByteLengths="{Binding ByteLengths}" FixedLength="True" IsVisible="{Binding IsHexBox}" />
+                    <ScrollViewer MaxHeight="320" IsVisible="{Binding IsHexDump}" HorizontalScrollBarVisibility="Disabled">
+                      <c:HexEditor Buffer="{Binding Dump}" ShowGroupHeaders="False" MinHeight="100" />
+                    </ScrollViewer>
+                    <CheckBox IsChecked="{Binding BooleanValue}" IsVisible="{Binding IsBoolean}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="accent" Content="{x:Static loc:Strings.Plugins_Run}" Command="{Binding RunPluginCommand}" Margin="0,0,8,0" />
+            <Button Content="{x:Static loc:Strings.Common_Cancel}" Command="{Binding CancelPluginCommand}" IsVisible="{Binding IsPluginRunning}" />
+          </WrapPanel>
+          <TextBox Text="{Binding PluginOutput}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="180" MaxHeight="480" />
+        </StackPanel>
       </c:FillStack>
     </ScrollViewer>
+  </Grid>
     <!-- Choosing the card of one side: search, then click one, or open a dump file. -->
-    <Border Grid.Row="0" Grid.RowSpan="2" Classes="lightbox" Classes.on="{Binding IsComparePicking}" CornerRadius="12" />
-    <Border Grid.Row="0" Grid.RowSpan="2" Name="ComparePickerDialog" Classes="savebar dialog picker"
+    <Border Classes="lightbox" Classes.on="{Binding IsComparePicking}" />
+    <Border Name="ComparePickerDialog" Classes="savebar dialog picker"
             IsVisible="{Binding IsComparePicking}">
       <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
         <c:DialogHeader Title="{Binding ComparePickerTitle}" Icon="{StaticResource Icon.cards}" />
@@ -1781,5 +1818,84 @@
         </c:ActionRow>
       </Grid>
     </Border>
+    <Panel IsVisible="{Binding PluginEditor.IsOpen}" Background="#80000000">
+      <c:PluginEditorView DataContext="{Binding PluginEditor}" />
+    </Panel>
+    <Border Classes="lightbox" Classes.on="{Binding PluginDialogs.IsOpen}" />
+    <ContentControl Name="PluginDialogHost" Content="{Binding PluginDialogs.Active}"
+                    IsVisible="{Binding PluginDialogs.IsOpen}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+      <ContentControl.ContentTemplate>
+        <DataTemplate x:DataType="vm:PluginDialogViewModel">
+          <Border Classes="savebar dialog picker" VerticalAlignment="{Binding DialogVerticalAlignment}"
+                  Focusable="True" KeyboardNavigation.TabNavigation="Cycle">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+              <StackPanel Spacing="4">
+                <c:DialogHeader Title="{Binding Title}" Icon="{StaticResource Icon.console}" IsVisible="{Binding !IsCard}" />
+                <c:DialogHeader Title="{Binding Title}" Icon="{StaticResource Icon.cards}" IsVisible="{Binding IsCard}" />
+                <TextBlock Text="{Binding PluginName}" Classes="caption" TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBlock Grid.Row="1" Text="{Binding Message}" TextWrapping="Wrap" />
+              <c:CardPicker Grid.Row="2" ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}"
+                            IsVisible="{Binding IsCard}" EmptyText="{x:Static loc:Strings.Cards_NoCardsMatchTheSearchAnd}" />
+              <StackPanel Grid.Row="2" Spacing="10" MaxHeight="420" IsVisible="{Binding !IsCard}">
+                <StackPanel IsVisible="{Binding IsCombinationTrial}" Spacing="6">
+                  <TextBlock Text="{Binding TrialStatus}" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBox Text="{Binding Value}" MaxLength="8192" IsVisible="{Binding IsInput}" />
+                <ScrollViewer MaxHeight="300" IsVisible="{Binding IsChoice}" HorizontalScrollBarVisibility="Disabled">
+                  <c:ChoiceSelector Options="{Binding Options}" SelectedValue="{Binding SelectedChoice}" Presentation="{Binding Presentation}" />
+                </ScrollViewer>
+                <c:SlotPicker ItemsSource="{Binding Slots}" SelectCommand="{Binding SelectSlotCommand}" IsVisible="{Binding IsSlot}" />
+                <c:DictionarySelector ItemsSource="{Binding Dictionaries}" CountText="{Binding DictionaryCountText}" AllowMultiple="False" IsVisible="{Binding IsDictionary}" />
+                <ProgressBar IsVisible="{Binding IsProgress}" IsIndeterminate="{Binding IsIndeterminate}" Value="{Binding ProgressValue}" Maximum="100" />
+                <StackPanel Spacing="8" IsVisible="{Binding IsNonceCollection}">
+                  <TextBlock Text="{Binding NonceStatus}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding TimeRemaining}" Classes="caption" />
+                  <ScrollViewer MaxHeight="240">
+                    <ItemsControl ItemsSource="{Binding NonceGroups}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PluginNonceRowViewModel">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,3">
+                            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding Count}" FontWeight="SemiBold" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </StackPanel>
+              </StackPanel>
+              <c:ActionRow Grid.Row="3" HorizontalAlignment="Right">
+                <Button Command="{Binding CancelCommand}" b:DialogKeys.IsCancel="True" c:ActionRow.Priority="0"
+                        ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}" AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.close}" />
+                    <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes.accent="{Binding !IsDestructive}" Classes.danger="{Binding IsDestructive}" Classes.solid="{Binding IsDestructive}"
+                        Command="{Binding AcceptCommand}" IsVisible="{Binding ShowAccept}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{Binding AcceptLabel}" AutomationProperties.Name="{Binding AcceptLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.check}" IsVisible="{Binding !IsDestructive}" />
+                    <PathIcon Data="{StaticResource Icon.delete}" IsVisible="{Binding IsDestructive}" />
+                    <TextBlock Text="{Binding AcceptLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="accent" Command="{Binding FinishCommand}" IsVisible="{Binding HasFinishAction}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{Binding FinishLabel}" AutomationProperties.Name="{Binding FinishLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.check}" />
+                    <TextBlock Text="{Binding FinishLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ContentControl.ContentTemplate>
+    </ContentControl>
   </Grid>
 </UserControl>

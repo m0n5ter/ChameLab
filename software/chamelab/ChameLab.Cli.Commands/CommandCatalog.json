@@ -1,5 +1,320 @@
 [
   {
+    "name": "plugin list",
+    "description": "List installed Lua plugins.",
+    "options": [],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin info",
+    "description": "Inspect a plugin's manifest, actions, permissions, and SHA-256 fingerprint.",
+    "options": [
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Installed plugin ID",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin pack",
+    "description": "Validate a development folder and create a ZIP plugin package.",
+    "options": [
+      {
+        "names": [
+          "--folder"
+        ],
+        "dest": "folder",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Development folder",
+        "const": null
+      },
+      {
+        "names": [
+          "--out"
+        ],
+        "dest": "out",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Output ZIP path",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin install",
+    "description": "Install or update a local Lua plugin. Changed packages are disabled until reviewed and enabled.",
+    "options": [
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "ZIP package path",
+        "const": null
+      },
+      {
+        "names": [
+          "--folder"
+        ],
+        "dest": "folder",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Development folder to snapshot",
+        "const": null
+      }
+    ],
+    "groups": [
+      {
+        "required": true,
+        "members": [
+          0,
+          1
+        ]
+      }
+    ],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin enable",
+    "description": "Trust this exact package fingerprint and grant its declared permissions. Plugins execute in the app process.",
+    "options": [
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Installed plugin ID",
+        "const": null
+      },
+      {
+        "names": [
+          "--sha256"
+        ],
+        "dest": "sha256",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Reviewed package SHA-256 fingerprint",
+        "const": null
+      },
+      {
+        "names": [
+          "--grant"
+        ],
+        "dest": "grant",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Comma-separated permissions matching the manifest exactly; omit for no permissions",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin disable",
+    "description": "Disable a plugin and cancel its current run.",
+    "options": [
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Installed plugin ID",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin remove",
+    "description": "Remove a plugin, rollback package, and all of its stored data.",
+    "options": [
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Installed plugin ID",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin rollback",
+    "description": "Restore the previous package, disabled until reviewed and enabled. Plugin data is kept.",
+    "options": [
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Installed plugin ID",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
+    "name": "plugin run",
+    "description": "Run a plugin action with validated JSON inputs. Available in the terminal and GUI console.",
+    "options": [
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Installed plugin ID",
+        "const": null
+      },
+      {
+        "names": [
+          "--action"
+        ],
+        "dest": "action",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Action ID from the manifest",
+        "const": null
+      },
+      {
+        "names": [
+          "--args"
+        ],
+        "dest": "args",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "JSON input object (defaults to {})",
+        "const": null
+      },
+      {
+        "names": [
+          "--args-file"
+        ],
+        "dest": "args_file",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "JSON input file",
+        "const": null
+      }
+    ],
+    "groups": [
+      {
+        "required": false,
+        "members": [
+          2,
+          3
+        ]
+      }
+    ],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
     "name": "hw slot list",
     "description": "Get information about slots",
     "options": [

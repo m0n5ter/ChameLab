@@ -5289,4 +5289,142 @@ B - импортируемый объект</value>
   <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
     <value>Синхрослово</value>
   </data>
+  <data name="Plugins_Title" xml:space="preserve">
+    <value>Плагины Lua</value>
+  </data>
+  <data name="Plugins_Hint" xml:space="preserve">
+    <value>Инструменты и автоматизация</value>
+  </data>
+  <data name="Plugins_Import" xml:space="preserve">
+    <value>Импорт ZIP</value>
+  </data>
+  <data name="Plugins_Refresh" xml:space="preserve">
+    <value>Обновить</value>
+  </data>
+  <data name="Plugins_Permissions" xml:space="preserve">
+    <value>Разрешения</value>
+  </data>
+  <data name="Plugins_Trust" xml:space="preserve">
+    <value>Я проверил этот плагин и доверяю ему</value>
+  </data>
+  <data name="Plugins_TrustNote" xml:space="preserve">
+    <value>Плагины выполняются внутри ChameLab. Включайте только те пакеты и разрешения, которым доверяете.</value>
+  </data>
+  <data name="Plugins_Enable" xml:space="preserve">
+    <value>Включить</value>
+  </data>
+  <data name="Plugins_Disable" xml:space="preserve">
+    <value>Отключить</value>
+  </data>
+  <data name="Plugins_Rollback" xml:space="preserve">
+    <value>Предыдущая версия</value>
+  </data>
+  <data name="Plugins_Remove" xml:space="preserve">
+    <value>Удалить вместе с данными</value>
+  </data>
+  <data name="Plugins_Action" xml:space="preserve">
+    <value>Действие</value>
+  </data>
+  <data name="Plugins_Run" xml:space="preserve">
+    <value>Запустить</value>
+  </data>
+  <data name="Plugins_PackageTooLarge" xml:space="preserve">
+    <value>Пакет плагина превышает лимит 1 МиБ.</value>
+  </data>
+  <data name="Plugins_SelectSlot" xml:space="preserve">
+    <value>Выберите слот</value>
+  </data>
+  <data name="Plugins_Confirm" xml:space="preserve">
+    <value>Подтверждение</value>
+  </data>
+  <data name="Plugins_Input" xml:space="preserve">
+    <value>Введите значение</value>
+  </data>
+  <data name="Plugins_Choose" xml:space="preserve">
+    <value>Выберите вариант</value>
+  </data>
+  <data name="Plugins_CollectNonces" xml:space="preserve">
+    <value>Сбор аутентификаций считывателя</value>
+  </data>
+  <data name="Plugins_Progress" xml:space="preserve">
+    <value>Выполнение</value>
+  </data>
+  <data name="Plugins_NonceStatus" xml:space="preserve">
+    <value>Аутентификаций: {0}, групп для восстановления: {1}</value>
+  </data>
+  <data name="Plugins_TimeRemaining" xml:space="preserve">
+    <value>Осталось секунд: {0}</value>
+  </data>
+  <data name="Plugins_DistinctNonces" xml:space="preserve">
+    <value>Уникальных: {0}</value>
+  </data>
+  <data name="Plugins_FinishCollection" xml:space="preserve">
+    <value>Завершить сбор</value>
+  </data>
+  <data name="Plugins_NonceInstructions" xml:space="preserve">
+    <value>Прикладывайте Chameleon к считывателю несколько раз, убирая его из поля между попытками.</value>
+  </data>
+  <data name="Tools_AddTool" xml:space="preserve">
+    <value>Добавить инструмент</value>
+  </data>
+  <data name="Tools_UpdateTool" xml:space="preserve">
+    <value>Обновить инструмент</value>
+  </data>
+  <data name="Tools_UpdateToolMismatch" xml:space="preserve">
+    <value>Этот пакет относится к другому инструменту. Импортируйте его через «Добавить инструмент».</value>
+  </data>
+  <data name="Tools_ToolReviewRequired" xml:space="preserve">
+    <value>Проверьте и включите для запуска</value>
+  </data>
+  <data name="Tools_ToolDetails" xml:space="preserve">
+    <value>Сведения об инструменте</value>
+  </data>
+  <data name="Tools_DeleteTool" xml:space="preserve">
+    <value>Удалить инструмент</value>
+  </data>
+  <data name="Tools_DeleteToolNamed" xml:space="preserve">
+    <value>Удалить {0}</value>
+  </data>
+  <data name="Tools_DeleteToolConfirm" xml:space="preserve">
+    <value>Удалить «{0}» и все сохранённые данные этого инструмента?</value>
+  </data>
+  <data name="Plugins_TrialCombination" xml:space="preserve">
+    <value>Комбинация {0} из {1}</value>
+  </data>
+  <data name="Plugins_TrialWaiting" xml:space="preserve">
+    <value>Поднесите Chameleon к считывателю, затем уберите его из поля.</value>
+  </data>
+  <data name="Plugins_TrialRemove" xml:space="preserve">
+    <value>Обнаружено RF-поле. Уберите Chameleon после ответа считывателя.</value>
+  </data>
+  <data name="Plugins_TrialSucceeded" xml:space="preserve">
+    <value>Эта комбинация сработала</value>
+  </data>
+  <data name="Tools_ImportFile" xml:space="preserve">
+    <value>Импортировать ZIP</value>
+  </data>
+  <data name="Tools_NewTool" xml:space="preserve">
+    <value>Новый инструмент</value>
+  </data>
+  <data name="Tools_EditLua" xml:space="preserve">
+    <value>Редактировать Lua</value>
+  </data>
+  <data name="Tools_LuaEditor" xml:space="preserve">
+    <value>Редактор Lua</value>
+  </data>
+  <data name="Tools_EditorFile" xml:space="preserve">
+    <value>Исходный файл</value>
+  </data>
+  <data name="Tools_CheckSyntax" xml:space="preserve">
+    <value>Проверить синтаксис</value>
+  </data>
+  <data name="Tools_EditorHint" xml:space="preserve">
+    <value>Редактируйте Lua или manifest.json. Сохраните инструмент, затем включите его в сведениях об инструменте.</value>
+  </data>
+  <data name="Tools_EditorKeepId" xml:space="preserve">
+    <value>При редактировании сохраняйте ID установленного инструмента.</value>
+  </data>
+  <data name="Tools_EditorValid" xml:space="preserve">
+    <value>Манифест и синтаксис Lua корректны.</value>
+  </data>
 </root>

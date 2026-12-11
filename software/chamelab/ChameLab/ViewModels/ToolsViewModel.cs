@@ -45,17 +45,21 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         InitGen4(idle);
         InitPcf7931(idle);
         InitConsole();
+        InitPlugins();
         InitCompare(cards ?? AppServices.Cards);
         OpenHfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Hf; });
         OpenLfCommand = ReactiveCommand.Create(() => { Tool = SniffTool.Lf; });
         BackCommand = ReactiveCommand.Create(() =>
         {
             Tool = SniffTool.None;
+            RefreshPlugins(null);
             OnContentClosed();
         }, idle);
+        RefreshPlugins();
         _device.StateChanged += state => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             this.RaisePropertyChanged(nameof(IsConnected));
+            RebuildToolTiles();
             IsSupported = null;
             IsHfSupported = null;
             IsT55xxSupported = null;
@@ -106,6 +110,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             this.RaisePropertyChanged(nameof(IsGen4));
             this.RaisePropertyChanged(nameof(IsPcf7931));
             this.RaisePropertyChanged(nameof(IsConsole));
+            this.RaisePropertyChanged(nameof(IsPlugin));
             this.RaisePropertyChanged(nameof(UsesFullWidth));
             this.RaisePropertyChanged(nameof(IsCompare));
             this.RaisePropertyChanged(nameof(CurrentToolTitle));
@@ -128,6 +133,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         SniffTool.Pcf7931 => Strings.Tools_Pcf7931Title,
         SniffTool.Console => Strings.Tools_Console,
         SniffTool.Compare => Strings.Compare_Title,
+        SniffTool.Plugin => SelectedPlugin?.Manifest.Name ?? Strings.Tools_Tools,
         _ => Strings.Tools_SniffLF,
     };
 
@@ -138,6 +144,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
 
     public override async Task OnActivatedAsync()
     {
+        RefreshPlugins();
         RebuildT55xxKeySources();
         if (!IsConnected || IsSupported is not null && IsHfSupported is not null && IsT55xxSupported is not null && IsGen4Supported is not null && IsPcf7931Supported is not null || _device.Client is not { } client) return;
         if (_device.DeviceInfo?.Model == DeviceModel.Lite)
@@ -384,4 +391,4 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         };
 }
 
-public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Pcf7931, Console, Compare }
+public enum SniffTool { None, Hf, Lf, T55xx, Gen4, Pcf7931, Console, Compare, Plugin }

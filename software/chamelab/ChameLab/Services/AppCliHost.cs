@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using ChameLab.Cli;
 using ChameLab.Protocol;
 using ChameLab.Transport;
+using ChameLab.Plugins;
 
 namespace ChameLab.Services;
 
@@ -20,7 +21,8 @@ public sealed class AppCliHost(
     Func<CancellationToken, Task<string?>> readLine,
     Action clear,
     Func<byte[], int, Task> showWaveform,
-    Func<string> folder) : CliHost
+    Func<string> folder,
+    IPluginDialogs? pluginDialogs = null) : CliHost
 {
     /// <summary>Where relative file names in commands point unless another folder is chosen: Documents/ChameLab.</summary>
     public static string DefaultFolder { get; } = Path.Combine(
@@ -30,6 +32,8 @@ public sealed class AppCliHost(
         "ChameLab");
 
     public override ChameleonConnection? Connection => device.Client?.Connection;
+    public override IPluginDialogs? PluginDialogs => pluginDialogs;
+    public override bool PreservePluginDeviceStateSubscription => true;
 
     public override async Task<string> ConnectAsync(string? port, string? code, CancellationToken ct)
     {

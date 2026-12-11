@@ -5289,4 +5289,142 @@ B - 导入</value>
   <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
     <value>同步码</value>
   </data>
+  <data name="Plugins_Title" xml:space="preserve">
+    <value>Lua 插件</value>
+  </data>
+  <data name="Plugins_Hint" xml:space="preserve">
+    <value>运行工具和自动化任务</value>
+  </data>
+  <data name="Plugins_Import" xml:space="preserve">
+    <value>导入 ZIP</value>
+  </data>
+  <data name="Plugins_Refresh" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+  <data name="Plugins_Permissions" xml:space="preserve">
+    <value>权限</value>
+  </data>
+  <data name="Plugins_Trust" xml:space="preserve">
+    <value>我已检查并信任此插件</value>
+  </data>
+  <data name="Plugins_TrustNote" xml:space="preserve">
+    <value>插件在 ChameLab 内部运行。请仅启用您信任的软件包和权限。</value>
+  </data>
+  <data name="Plugins_Enable" xml:space="preserve">
+    <value>启用</value>
+  </data>
+  <data name="Plugins_Disable" xml:space="preserve">
+    <value>禁用</value>
+  </data>
+  <data name="Plugins_Rollback" xml:space="preserve">
+    <value>上一版本</value>
+  </data>
+  <data name="Plugins_Remove" xml:space="preserve">
+    <value>删除插件及其数据</value>
+  </data>
+  <data name="Plugins_Action" xml:space="preserve">
+    <value>操作</value>
+  </data>
+  <data name="Plugins_Run" xml:space="preserve">
+    <value>运行</value>
+  </data>
+  <data name="Plugins_PackageTooLarge" xml:space="preserve">
+    <value>插件包超过 1 MiB 限制。</value>
+  </data>
+  <data name="Plugins_SelectSlot" xml:space="preserve">
+    <value>选择卡槽</value>
+  </data>
+  <data name="Plugins_Confirm" xml:space="preserve">
+    <value>确认</value>
+  </data>
+  <data name="Plugins_Input" xml:space="preserve">
+    <value>输入值</value>
+  </data>
+  <data name="Plugins_Choose" xml:space="preserve">
+    <value>选择选项</value>
+  </data>
+  <data name="Plugins_CollectNonces" xml:space="preserve">
+    <value>收集读卡器认证</value>
+  </data>
+  <data name="Plugins_Progress" xml:space="preserve">
+    <value>处理中</value>
+  </data>
+  <data name="Plugins_NonceStatus" xml:space="preserve">
+    <value>{0} 次认证，{1} 个可恢复组</value>
+  </data>
+  <data name="Plugins_TimeRemaining" xml:space="preserve">
+    <value>剩余 {0} 秒</value>
+  </data>
+  <data name="Plugins_DistinctNonces" xml:space="preserve">
+    <value>{0} 次不同认证</value>
+  </data>
+  <data name="Plugins_FinishCollection" xml:space="preserve">
+    <value>结束收集</value>
+  </data>
+  <data name="Plugins_NonceInstructions" xml:space="preserve">
+    <value>请反复将 Chameleon 靠近读卡器，并在两次尝试之间移出射频场。</value>
+  </data>
+  <data name="Tools_AddTool" xml:space="preserve">
+    <value>添加工具</value>
+  </data>
+  <data name="Tools_UpdateTool" xml:space="preserve">
+    <value>更新工具</value>
+  </data>
+  <data name="Tools_UpdateToolMismatch" xml:space="preserve">
+    <value>此软件包属于另一个工具。请通过“添加工具”导入。</value>
+  </data>
+  <data name="Tools_ToolReviewRequired" xml:space="preserve">
+    <value>检查并启用后运行</value>
+  </data>
+  <data name="Tools_ToolDetails" xml:space="preserve">
+    <value>工具详情</value>
+  </data>
+  <data name="Tools_DeleteTool" xml:space="preserve">
+    <value>删除工具</value>
+  </data>
+  <data name="Tools_DeleteToolNamed" xml:space="preserve">
+    <value>删除 {0}</value>
+  </data>
+  <data name="Tools_DeleteToolConfirm" xml:space="preserve">
+    <value>是否删除“{0}”及其所有已保存的工具数据？</value>
+  </data>
+  <data name="Plugins_TrialCombination" xml:space="preserve">
+    <value>组合 {0} / {1}</value>
+  </data>
+  <data name="Plugins_TrialWaiting" xml:space="preserve">
+    <value>将 Chameleon 靠近读卡器，然后移出射频场。</value>
+  </data>
+  <data name="Plugins_TrialRemove" xml:space="preserve">
+    <value>已检测到射频场。读卡器响应后请移开 Chameleon。</value>
+  </data>
+  <data name="Plugins_TrialSucceeded" xml:space="preserve">
+    <value>此组合成功</value>
+  </data>
+  <data name="Tools_ImportFile" xml:space="preserve">
+    <value>导入 ZIP</value>
+  </data>
+  <data name="Tools_NewTool" xml:space="preserve">
+    <value>新建工具</value>
+  </data>
+  <data name="Tools_EditLua" xml:space="preserve">
+    <value>编辑 Lua</value>
+  </data>
+  <data name="Tools_LuaEditor" xml:space="preserve">
+    <value>Lua 编辑器</value>
+  </data>
+  <data name="Tools_EditorFile" xml:space="preserve">
+    <value>源文件</value>
+  </data>
+  <data name="Tools_CheckSyntax" xml:space="preserve">
+    <value>检查语法</value>
+  </data>
+  <data name="Tools_EditorHint" xml:space="preserve">
+    <value>编辑 Lua 或 manifest.json。保存工具，然后在工具详情中启用。</value>
+  </data>
+  <data name="Tools_EditorKeepId" xml:space="preserve">
+    <value>编辑时请保留已安装工具的 ID。</value>
+  </data>
+  <data name="Tools_EditorValid" xml:space="preserve">
+    <value>清单和 Lua 语法有效。</value>
+  </data>
 </root>

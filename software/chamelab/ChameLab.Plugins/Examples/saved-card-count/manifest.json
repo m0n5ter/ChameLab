@@ -1,0 +1,8 @@
+{
+  "id": "chamelab.saved-card-count",
+  "name": "Saved card count",
+  "version": "1.0.0",
+  "description": "Count card summaries without loading every memory dump.",
+  "permissions": ["library.read"],
+  "actions": [{ "id": "count", "name": "Count saved cards" }]
+}

@@ -5289,4 +5289,142 @@ B - importé</value>
   <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
     <value>Motif de synchro</value>
   </data>
+  <data name="Plugins_Title" xml:space="preserve">
+    <value>Extensions Lua</value>
+  </data>
+  <data name="Plugins_Hint" xml:space="preserve">
+    <value>Exécuter des outils et des automatisations</value>
+  </data>
+  <data name="Plugins_Import" xml:space="preserve">
+    <value>Importer un ZIP</value>
+  </data>
+  <data name="Plugins_Refresh" xml:space="preserve">
+    <value>Actualiser</value>
+  </data>
+  <data name="Plugins_Permissions" xml:space="preserve">
+    <value>Autorisations</value>
+  </data>
+  <data name="Plugins_Trust" xml:space="preserve">
+    <value>J’ai vérifié cette extension et je lui fais confiance</value>
+  </data>
+  <data name="Plugins_TrustNote" xml:space="preserve">
+    <value>Les extensions s’exécutent dans ChameLab. Activez uniquement les paquets et autorisations auxquels vous faites confiance.</value>
+  </data>
+  <data name="Plugins_Enable" xml:space="preserve">
+    <value>Activer</value>
+  </data>
+  <data name="Plugins_Disable" xml:space="preserve">
+    <value>Désactiver</value>
+  </data>
+  <data name="Plugins_Rollback" xml:space="preserve">
+    <value>Version précédente</value>
+  </data>
+  <data name="Plugins_Remove" xml:space="preserve">
+    <value>Supprimer avec les données</value>
+  </data>
+  <data name="Plugins_Action" xml:space="preserve">
+    <value>Action</value>
+  </data>
+  <data name="Plugins_Run" xml:space="preserve">
+    <value>Exécuter</value>
+  </data>
+  <data name="Plugins_PackageTooLarge" xml:space="preserve">
+    <value>Le paquet de l’extension dépasse la limite de 1 Mio.</value>
+  </data>
+  <data name="Plugins_SelectSlot" xml:space="preserve">
+    <value>Choisir un emplacement</value>
+  </data>
+  <data name="Plugins_Confirm" xml:space="preserve">
+    <value>Confirmer</value>
+  </data>
+  <data name="Plugins_Input" xml:space="preserve">
+    <value>Saisir une valeur</value>
+  </data>
+  <data name="Plugins_Choose" xml:space="preserve">
+    <value>Choisir une option</value>
+  </data>
+  <data name="Plugins_CollectNonces" xml:space="preserve">
+    <value>Capturer les authentifications du lecteur</value>
+  </data>
+  <data name="Plugins_Progress" xml:space="preserve">
+    <value>En cours</value>
+  </data>
+  <data name="Plugins_NonceStatus" xml:space="preserve">
+    <value>{0} authentifications, {1} groupes récupérables</value>
+  </data>
+  <data name="Plugins_TimeRemaining" xml:space="preserve">
+    <value>Il reste {0} secondes</value>
+  </data>
+  <data name="Plugins_DistinctNonces" xml:space="preserve">
+    <value>{0} distinctes</value>
+  </data>
+  <data name="Plugins_FinishCollection" xml:space="preserve">
+    <value>Terminer la capture</value>
+  </data>
+  <data name="Plugins_NonceInstructions" xml:space="preserve">
+    <value>Présentez plusieurs fois le Chameleon au lecteur en le retirant du champ RF entre les tentatives.</value>
+  </data>
+  <data name="Tools_AddTool" xml:space="preserve">
+    <value>Ajouter un outil</value>
+  </data>
+  <data name="Tools_UpdateTool" xml:space="preserve">
+    <value>Mettre à jour l’outil</value>
+  </data>
+  <data name="Tools_UpdateToolMismatch" xml:space="preserve">
+    <value>Ce paquet appartient à un autre outil. Importez-le avec Ajouter un outil.</value>
+  </data>
+  <data name="Tools_ToolReviewRequired" xml:space="preserve">
+    <value>Vérifier et activer pour exécuter</value>
+  </data>
+  <data name="Tools_ToolDetails" xml:space="preserve">
+    <value>Détails de l’outil</value>
+  </data>
+  <data name="Tools_DeleteTool" xml:space="preserve">
+    <value>Supprimer l’outil</value>
+  </data>
+  <data name="Tools_DeleteToolNamed" xml:space="preserve">
+    <value>Supprimer {0}</value>
+  </data>
+  <data name="Tools_DeleteToolConfirm" xml:space="preserve">
+    <value>Supprimer « {0} » et toutes ses données enregistrées ?</value>
+  </data>
+  <data name="Plugins_TrialCombination" xml:space="preserve">
+    <value>Combinaison {0} sur {1}</value>
+  </data>
+  <data name="Plugins_TrialWaiting" xml:space="preserve">
+    <value>Présentez le Chameleon au lecteur, puis retirez-le du champ.</value>
+  </data>
+  <data name="Plugins_TrialRemove" xml:space="preserve">
+    <value>Champ RF détecté. Retirez le Chameleon après la réponse du lecteur.</value>
+  </data>
+  <data name="Plugins_TrialSucceeded" xml:space="preserve">
+    <value>Cette combinaison a réussi</value>
+  </data>
+  <data name="Tools_ImportFile" xml:space="preserve">
+    <value>Importer un ZIP</value>
+  </data>
+  <data name="Tools_NewTool" xml:space="preserve">
+    <value>Nouvel outil</value>
+  </data>
+  <data name="Tools_EditLua" xml:space="preserve">
+    <value>Modifier Lua</value>
+  </data>
+  <data name="Tools_LuaEditor" xml:space="preserve">
+    <value>Éditeur Lua</value>
+  </data>
+  <data name="Tools_EditorFile" xml:space="preserve">
+    <value>Fichier source</value>
+  </data>
+  <data name="Tools_CheckSyntax" xml:space="preserve">
+    <value>Vérifier la syntaxe</value>
+  </data>
+  <data name="Tools_EditorHint" xml:space="preserve">
+    <value>Modifiez Lua ou manifest.json. Enregistrez l’outil, puis activez-le dans ses détails.</value>
+  </data>
+  <data name="Tools_EditorKeepId" xml:space="preserve">
+    <value>Conservez l’ID de l’outil installé lors de la modification.</value>
+  </data>
+  <data name="Tools_EditorValid" xml:space="preserve">
+    <value>Le manifeste et la syntaxe Lua sont valides.</value>
+  </data>
 </root>

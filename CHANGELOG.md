@@ -9,6 +9,26 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: fix language-changing plugins saving the preference without refreshing the visible interface after a tool or embedded-console run.
+
+ - ChameLab: simplify Tool details with small permission breadcrumbs and one row of icon actions; remove the SHA display and previous-version/history controls from this panel.
+
+ - ChameLab: create and edit tools in a Lua editor with file selection, line numbers, indentation, syntax checks, and ZIP export; GUI tool imports use local ZIP packages.
+
+ - ChameLab: support original CUGUI catalog plugins through the CLI importer, reuse card/dictionary/slot pickers in plugin dialogs, and support dropdown, radio, and pill choices in tool forms and dialogs; card selection uses the dump comparer's full-height searchable picker and accepts a card on selection; improve details padding, full-page dimming, and primary button styling.
+
+ - ChameLab: use HexBox for fixed byte parameters and HexEditor for byte dumps in imported tools; add permission-controlled theme/language preferences, dictionary access, and offline nested recovery APIs with examples covering the default ChameleonUltraGUI plugin catalog.
+
+ - ChameLab: add a red Delete tool button inside Tool details and a named confirmation before deleting a tool and its saved tool data; tool dialogs use the shared app button styling.
+
+ - ChameLab: show each imported plugin as its own tool alongside built-in tools; add Tools > Add tool, per-tool review/update/removal, and optional packaged PNG icons for tiles and headers.
+
+ - ChameLab: add shared Lua plugin dialogs for slot selection, confirmation, text input, choices, progress, and live nonce collection with early finish; update the MFC1K plugin to use them, with native dialogs in Tools/embedded console and terminal prompts plus a batch action.
+
+ - ChameLab: add an MFC1K Lua plugin that generates a random UID, uploads a blank card to a selected HF slot, captures reader authentications, recovers mfkey32 keys, and merges them into Known card keys; add permission-checked capture/recovery bindings, action timeouts, and cancellation-safe device state restoration.
+
+ - ChameLab: add local Lua plugins with a Tools panel, generated action forms, shared CLI/console commands, reviewed package fingerprints and permissions, version rollback, bounded execution, plugin storage, and basic device/library metadata APIs.
+
 ## [v1.15.76][2026-12-09] · firmware v2.4.46-cl
 ### Summary
  - Firmware v2.4.46-cl: **Reliable HF emulation** - restore stock 14A/MFC emulation with PR #576 (7-bit HALT probe), add NFCT recovery, and raise FDT cap to 604 us

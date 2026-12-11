@@ -1,0 +1,8 @@
+{
+  "id": "chamelab.toggle-theme",
+  "name": "Toggle theme",
+  "version": "1.0.0",
+  "description": "Switch between the app's light and dark themes.",
+  "permissions": ["settings.read", "settings.write"],
+  "actions": [{ "id": "toggle", "name": "Toggle theme" }]
+}

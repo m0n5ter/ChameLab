@@ -5292,4 +5292,142 @@ B - imported</value>
   <data name="Tools_Pcf7931SyncLabel" xml:space="preserve">
     <value>Sync pattern</value>
   </data>
+  <data name="Plugins_Title" xml:space="preserve">
+    <value>Lua plugins</value>
+  </data>
+  <data name="Plugins_Hint" xml:space="preserve">
+    <value>Run tools and automation</value>
+  </data>
+  <data name="Plugins_Import" xml:space="preserve">
+    <value>Import ZIP</value>
+  </data>
+  <data name="Plugins_Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="Plugins_Permissions" xml:space="preserve">
+    <value>Permissions</value>
+  </data>
+  <data name="Plugins_Trust" xml:space="preserve">
+    <value>I reviewed and trust this plugin</value>
+  </data>
+  <data name="Plugins_TrustNote" xml:space="preserve">
+    <value>Plugins run inside ChameLab. Enable only packages and permissions you trust.</value>
+  </data>
+  <data name="Plugins_Enable" xml:space="preserve">
+    <value>Enable</value>
+  </data>
+  <data name="Plugins_Disable" xml:space="preserve">
+    <value>Disable</value>
+  </data>
+  <data name="Plugins_Rollback" xml:space="preserve">
+    <value>Previous version</value>
+  </data>
+  <data name="Plugins_Remove" xml:space="preserve">
+    <value>Remove and delete data</value>
+  </data>
+  <data name="Plugins_Action" xml:space="preserve">
+    <value>Action</value>
+  </data>
+  <data name="Plugins_Run" xml:space="preserve">
+    <value>Run</value>
+  </data>
+  <data name="Plugins_PackageTooLarge" xml:space="preserve">
+    <value>The plugin package exceeds the 1 MiB limit.</value>
+  </data>
+  <data name="Plugins_SelectSlot" xml:space="preserve">
+    <value>Choose a slot</value>
+  </data>
+  <data name="Plugins_Confirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="Plugins_Input" xml:space="preserve">
+    <value>Enter a value</value>
+  </data>
+  <data name="Plugins_Choose" xml:space="preserve">
+    <value>Choose an option</value>
+  </data>
+  <data name="Plugins_CollectNonces" xml:space="preserve">
+    <value>Collect reader authentications</value>
+  </data>
+  <data name="Plugins_Progress" xml:space="preserve">
+    <value>Working</value>
+  </data>
+  <data name="Plugins_NonceStatus" xml:space="preserve">
+    <value>{0} authentications, {1} recoverable groups</value>
+  </data>
+  <data name="Plugins_TimeRemaining" xml:space="preserve">
+    <value>{0} seconds remaining</value>
+  </data>
+  <data name="Plugins_DistinctNonces" xml:space="preserve">
+    <value>{0} distinct</value>
+  </data>
+  <data name="Plugins_FinishCollection" xml:space="preserve">
+    <value>Finish collection</value>
+  </data>
+  <data name="Plugins_NonceInstructions" xml:space="preserve">
+    <value>Present the Chameleon to your reader repeatedly, removing it from the RF field between taps.</value>
+  </data>
+  <data name="Tools_AddTool" xml:space="preserve">
+    <value>Add tool</value>
+  </data>
+  <data name="Tools_UpdateTool" xml:space="preserve">
+    <value>Update tool</value>
+  </data>
+  <data name="Tools_UpdateToolMismatch" xml:space="preserve">
+    <value>This package belongs to a different tool. Import it with Add tool instead.</value>
+  </data>
+  <data name="Tools_ToolReviewRequired" xml:space="preserve">
+    <value>Review and enable to run</value>
+  </data>
+  <data name="Tools_ToolDetails" xml:space="preserve">
+    <value>Tool details</value>
+  </data>
+  <data name="Tools_DeleteTool" xml:space="preserve">
+    <value>Delete tool</value>
+  </data>
+  <data name="Tools_DeleteToolNamed" xml:space="preserve">
+    <value>Delete {0}</value>
+  </data>
+  <data name="Tools_DeleteToolConfirm" xml:space="preserve">
+    <value>Delete "{0}" and all of its saved tool data?</value>
+  </data>
+  <data name="Plugins_TrialCombination" xml:space="preserve">
+    <value>Combination {0} of {1}</value>
+  </data>
+  <data name="Plugins_TrialWaiting" xml:space="preserve">
+    <value>Present the Chameleon to the reader, then remove it from the field.</value>
+  </data>
+  <data name="Plugins_TrialRemove" xml:space="preserve">
+    <value>RF field detected. Remove the Chameleon after the reader responds.</value>
+  </data>
+  <data name="Plugins_TrialSucceeded" xml:space="preserve">
+    <value>This combination succeeded</value>
+  </data>
+  <data name="Tools_ImportFile" xml:space="preserve">
+    <value>Import ZIP</value>
+  </data>
+  <data name="Tools_NewTool" xml:space="preserve">
+    <value>New tool</value>
+  </data>
+  <data name="Tools_EditLua" xml:space="preserve">
+    <value>Edit Lua</value>
+  </data>
+  <data name="Tools_LuaEditor" xml:space="preserve">
+    <value>Lua editor</value>
+  </data>
+  <data name="Tools_EditorFile" xml:space="preserve">
+    <value>Source file</value>
+  </data>
+  <data name="Tools_CheckSyntax" xml:space="preserve">
+    <value>Check syntax</value>
+  </data>
+  <data name="Tools_EditorHint" xml:space="preserve">
+    <value>Edit Lua or manifest.json. Save the tool, then enable it in Tool details.</value>
+  </data>
+  <data name="Tools_EditorKeepId" xml:space="preserve">
+    <value>Keep the installed tool's ID when editing.</value>
+  </data>
+  <data name="Tools_EditorValid" xml:space="preserve">
+    <value>Manifest and Lua syntax are valid.</value>
+  </data>
 </root>

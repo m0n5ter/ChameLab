@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.hello",
+  "name": "Hello Lua",
+  "version": "1.0.0",
+  "description": "An offline example with typed inputs, a package-local module, byte buffers, and persistent plugin storage.",
+  "entryPoint": "main.lua",
+  "permissions": ["storage"],
+  "actions": [
+    {
+      "id": "hello",
+      "name": "Say hello",
+      "inputs": [
+        { "name": "name", "label": "Name", "type": "string", "default": "ChameLab" }
+      ]
+    }
+  ]
+}

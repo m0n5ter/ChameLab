@@ -8,6 +8,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using ChameLab.Controls;
 using ChameLab.Models;
 using ChameLab.ViewModels;
 using ChameLab.Localization;
@@ -51,6 +52,24 @@ public partial class ToolsView : UserControl
         {
             if (e.Property == IsVisibleProperty && ComparePickerDialog.IsVisible)
                 ComparePicker.FocusFilter();
+        };
+        PluginDialogHost.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != ContentControl.ContentProperty) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!PluginDialogHost.IsVisible || PluginDialogHost.Content is not PluginDialogViewModel dialog) return;
+                var controls = PluginDialogHost.GetVisualDescendants().OfType<Control>()
+                    .Where(c => c.IsEffectivelyVisible && c.IsEffectivelyEnabled).ToArray();
+                if (dialog.IsCard)
+                {
+                    controls.OfType<CardPicker>().FirstOrDefault()?.FocusFilter();
+                    return;
+                }
+                var focus = dialog.IsProgress ? controls.FirstOrDefault(c => c is Border && c.Focusable)
+                    : controls.FirstOrDefault(c => c is TextBox or ListBox or ComboBox or RadioButton) ?? controls.FirstOrDefault(c => c is Button);
+                focus?.Focus();
+            }, Avalonia.Threading.DispatcherPriority.Loaded);
         };
         // The typed lines' color comes from the theme.
         ActualThemeVariantChanged += (_, _) => { if (_vm is not null) ShowConsoleOutput(_vm.ConsoleText); };
@@ -121,6 +140,9 @@ public partial class ToolsView : UserControl
         if (_vm is not { } vm) return;
         switch (e.PropertyName)
         {
+            case nameof(ToolsViewModel.Tool):
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => ResultsScroll.Offset = default);
+                break;
             case nameof(ToolsViewModel.HfSelectedFrame) when vm.HfSelectedFrame is { } selected:
                 FramesList.ScrollIntoView(selected);
                 break;

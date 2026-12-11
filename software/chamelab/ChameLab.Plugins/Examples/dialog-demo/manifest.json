@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.dialog-demo",
+  "name": "Plugin dialog demo",
+  "version": "1.1.0",
+  "description": "Try confirmation, text input, choices, and cancellable progress without a connected device.",
+  "permissions": [],
+  "actions": [{ "id": "demo", "name": "Try the common dialogs", "timeoutSeconds": 300, "inputs": [
+    { "name": "dropdown", "label": "Dropdown", "type": "choice", "presentation": "dropdown", "default": "first", "choices": [
+      {"value":"first","label":"First option"},{"value":"second","label":"Second option"}] },
+    { "name": "radio", "label": "Radio buttons", "type": "choice", "presentation": "radio", "default": "first", "choices": [
+      {"value":"first","label":"First option"},{"value":"second","label":"Second option"}] },
+    { "name": "pills", "label": "Pills", "type": "choice", "presentation": "pills", "default": "first", "choices": [
+      {"value":"first","label":"First option"},{"value":"second","label":"Second option"}] }
+  ] }]
+}

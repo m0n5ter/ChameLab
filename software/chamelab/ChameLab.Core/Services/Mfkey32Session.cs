@@ -63,8 +63,8 @@ public sealed class Mfkey32Session
         var existingSlot = slots.FirstOrDefault(s => s.Index == slot1Based);
         var needsUpload = existingSlot is null || !ChameleonClient.SlotHoldsCard(existingSlot, Card);
 
-        await Client.SetActiveSlotAsync(slot1Based, ct);
         _slotChanged = _previousSlot != slot1Based;
+        await Client.SetActiveSlotAsync(slot1Based, ct);
 
         if (!needsUpload)
         {
@@ -83,9 +83,10 @@ public sealed class Mfkey32Session
 
         if (needsUpload)
         {
+            _slotChanged = true;
+            _modeChanged = true;
             await Client.LoadCardToSlotAsync(Card, slot1Based, uploadProgress, ct);
             SlotUploaded = true;
-            _slotChanged = true;
             await Client.SetActiveSlotAsync(slot1Based, ct);
         }
 
@@ -101,8 +102,8 @@ public sealed class Mfkey32Session
         _previousMode = await Client.GetDeviceModeAsync(ct);
         _previousSlot = await Client.GetActiveSlotAsync(ct);
 
-        await Client.SetActiveSlotAsync(SelectedSlot, ct);
         _slotChanged = _previousSlot != SelectedSlot;
+        await Client.SetActiveSlotAsync(SelectedSlot, ct);
 
         await EnterDetectionEmulationAsync(ct);
     }
@@ -111,13 +112,14 @@ public sealed class Mfkey32Session
     {
         _originalConfig = await Client.GetMf1EmulatorConfigAsync(ct);
 
-        await Client.SetDeviceModeAsync(DeviceMode.Tag, ct);
         _modeChanged = true;
+        await Client.SetDeviceModeAsync(DeviceMode.Tag, ct);
 
+        // Record intent before sending: cancellation can arrive after the device applied a command.
+        _emulationModified = true;
         await Client.SetMf1WriteModeAsync(EmulatorWriteMode.Denied, ct);
         await Client.SetMf1DetectionEnableAsync(false, ct);
         await Client.SetMf1DetectionEnableAsync(true, ct);
-        _emulationModified = true;
         _lastRawLogCount = 0;
     }
 

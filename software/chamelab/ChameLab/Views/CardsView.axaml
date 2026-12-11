@@ -1820,29 +1820,7 @@
                       Text="{x:Static loc:Strings.Cards_ConnectAChameleonToLoadThis}" />
               <TextBlock Classes="caption" IsVisible="{Binding Selected?.IsUnknownType, TargetNullValue=False}"
                       TextWrapping="Wrap" Text="{x:Static loc:Strings.Cards_ThisCardHasNoTagType}" />
-              <ItemsControl ItemsSource="{Binding SlotTargets}" IsVisible="{Binding IsConnected}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <UniformGrid Columns="2" ColumnSpacing="8" RowSpacing="8" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SlotTargetViewModel">
-                    <Button Classes="slottarget"
-                            Command="{Binding $parent[ItemsControl].((vm:CardsViewModel)DataContext).LoadToSlotCommand}"
-                            CommandParameter="{Binding}" ToolTip.Tip="{Binding Label}"
-                            AutomationProperties.Name="{Binding Label}">
-                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                        <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
-                                IsEmpty="{Binding IsSlotEmpty}" IsSlotEnabled="{Binding IsSlotEnabled}"
-                                LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
-                        <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
-                                TextTrimming="CharacterEllipsis" Classes.dim="{Binding IsEmpty}" />
-                      </Grid>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              <c:SlotPicker ItemsSource="{Binding SlotTargets}" SelectCommand="{Binding LoadToSlotCommand}" IsVisible="{Binding IsConnected}" />
               <TextBlock Classes="caption" Text="{Binding ProgressText}"
                       IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>

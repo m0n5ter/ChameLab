@@ -15,5 +15,6 @@
     <ProjectReference Include="../ChameLab.Tools/ChameLab.Tools.csproj" />
     <ProjectReference Include="../ChameLab.Relay/ChameLab.Relay.csproj" />
     <None Update="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/Cugui/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

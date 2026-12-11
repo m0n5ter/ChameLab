@@ -1,0 +1,8 @@
+{
+  "id": "chamelab.choose-language",
+  "name": "Choose language",
+  "version": "1.0.0",
+  "description": "Choose an installed app translation through a common plugin dialog.",
+  "permissions": ["settings.read", "settings.write"],
+  "actions": [{ "id": "choose", "name": "Choose language", "timeoutSeconds": 300 }]
+}

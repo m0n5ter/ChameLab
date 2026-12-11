@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -37,14 +38,18 @@ public partial class DictionarySelector : UserControl
 
     public static readonly StyledProperty<string?> CountTextProperty =
         AvaloniaProperty.Register<DictionarySelector, string?>(nameof(CountText));
+    public static readonly StyledProperty<bool> AllowMultipleProperty =
+        AvaloniaProperty.Register<DictionarySelector, bool>(nameof(AllowMultiple), true);
 
     public static readonly DirectProperty<DictionarySelector, bool> NoDictionariesProperty =
         AvaloniaProperty.RegisterDirect<DictionarySelector, bool>(nameof(NoDictionaries), o => o.NoDictionaries);
 
     private bool _noDictionaries = true;
     private INotifyCollectionChanged? _watched;
+    private readonly List<DumpKeySourceViewModel> _sources = [];
 
     public DictionarySelector() => InitializeComponent();
+    public bool AllowMultiple { get => GetValue(AllowMultipleProperty); set => SetValue(AllowMultipleProperty, value); }
 
     public IEnumerable? ItemsSource
     {
@@ -81,8 +86,12 @@ public partial class DictionarySelector : UserControl
 
     private void RebuildRows()
     {
+        foreach (var source in _sources) source.PropertyChanged -= OnSelectionChanged;
+        _sources.Clear();
         Rows.Clear();
         var sources = (ItemsSource?.OfType<DumpKeySourceViewModel>() ?? []).ToList();
+        _sources.AddRange(sources);
+        foreach (var source in sources) source.PropertyChanged += OnSelectionChanged;
         // Known card keys and the built-in row before the divider are special sources.
         NoDictionaries = sources.All(s => s.IsKnownCardKeys || s.SeparatorAfter);
         // Those in no folder (the known and built-in keys first) keep their order; folders follow in tree order.
@@ -96,6 +105,14 @@ public partial class DictionarySelector : UserControl
                         sources.Where(s => FolderPath.IsWithin(s.Folder, folder)).ToArray()));
             Rows.Add(new DictionarySelectorItem(source));
         }
+    }
+
+    private void OnSelectionChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (AllowMultiple || e.PropertyName != nameof(DumpKeySourceViewModel.IsSelected)
+            || sender is not DumpKeySourceViewModel { IsSelected: true } selected) return;
+        foreach (var source in _sources)
+            if (!ReferenceEquals(source, selected)) source.IsSelected = false;
     }
 
     private void OnAll(object? sender, RoutedEventArgs e) => Set(ItemsSource?.OfType<DumpKeySourceViewModel>(), true);

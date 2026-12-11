@@ -1,0 +1,392 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using Avalonia.Threading;
+using ChameLab.Localization;
+using ChameLab.Controls;
+using ChameLab.Plugins;
+using ChameLab.Services;
+using ReactiveUI;
+
+namespace ChameLab.ViewModels;
+
+public sealed partial class ToolsViewModel
+{
+    private readonly PluginManager _plugins = PluginManager.Shared;
+    private PluginInfo? _selectedPlugin;
+    private PluginAction? _selectedPluginAction;
+    private CancellationTokenSource? _pluginCts;
+    private Task _pluginRun = Task.CompletedTask;
+    private IReadOnlyList<PluginInfo> _installedPlugins = [];
+    private IObservable<bool>? _pluginIdle;
+
+    public bool IsPlugin => _tool == SniffTool.Plugin;
+    public PluginDialogsViewModel PluginDialogs { get; } = new();
+    public PluginEditorViewModel PluginEditor { get; private set; } = null!;
+    public ObservableCollection<ToolTileViewModel> ToolTiles { get; } = new();
+    public ObservableCollection<PluginInputValue> PluginInputs { get; } = new();
+    public IReadOnlyList<PluginAction> PluginActions => SelectedPlugin?.Manifest.Actions ?? [];
+    public bool HasMultiplePluginActions => PluginActions.Count > 1;
+    public string PluginDescription => SelectedPlugin?.Manifest.Description ?? "";
+    public Avalonia.Media.Imaging.Bitmap? SelectedPluginIcon => ToolTiles.FirstOrDefault(t => t.Plugin?.Manifest.Id == SelectedPlugin?.Manifest.Id)?.Image;
+    public bool HasSelectedPluginIcon => SelectedPluginIcon is not null;
+    public string PluginDetails => SelectedPlugin is { } plugin
+        ? $"{plugin.Manifest.Id} {plugin.Manifest.Version}\n{plugin.Manifest.Description}"
+        : "";
+    public string PluginPermissionBreadcrumbs => SelectedPlugin is { } plugin ? string.Join(" / ", plugin.Manifest.Permissions) : "";
+    public bool HasPluginPermissions => SelectedPlugin?.Manifest.Permissions.Length > 0;
+    public bool HasSelectedPlugin => SelectedPlugin is not null;
+    public bool CanEnablePlugin => SelectedPlugin is { Enabled: false } && PluginTrusted;
+    public bool CanDisablePlugin => SelectedPlugin is { Enabled: true };
+    public bool CanRunPlugin => SelectedPlugin is { Enabled: true } && SelectedPluginAction is not null;
+
+    public PluginInfo? SelectedPlugin
+    {
+        get => _selectedPlugin;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _selectedPlugin, value);
+            PluginTrusted = false;
+            SelectedPluginAction = value?.Manifest.Actions.FirstOrDefault();
+            PluginDetailsExpanded = value is { Enabled: false };
+            PluginOutput = "";
+            this.RaisePropertyChanged(nameof(PluginActions));
+            this.RaisePropertyChanged(nameof(HasMultiplePluginActions));
+            this.RaisePropertyChanged(nameof(PluginDescription));
+            this.RaisePropertyChanged(nameof(SelectedPluginIcon));
+            this.RaisePropertyChanged(nameof(HasSelectedPluginIcon));
+            this.RaisePropertyChanged(nameof(CurrentToolTitle));
+            this.RaisePropertyChanged(nameof(PluginDetails));
+            this.RaisePropertyChanged(nameof(PluginPermissionBreadcrumbs));
+            this.RaisePropertyChanged(nameof(HasPluginPermissions));
+            this.RaisePropertyChanged(nameof(HasSelectedPlugin));
+            this.RaisePropertyChanged(nameof(CanEnablePlugin));
+            this.RaisePropertyChanged(nameof(CanDisablePlugin));
+            this.RaisePropertyChanged(nameof(CanRunPlugin));
+        }
+    }
+
+    public PluginAction? SelectedPluginAction
+    {
+        get => _selectedPluginAction;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _selectedPluginAction, value);
+            PluginInputs.Clear();
+            foreach (var input in value?.Inputs ?? []) PluginInputs.Add(new(input));
+            this.RaisePropertyChanged(nameof(CanRunPlugin));
+        }
+    }
+
+    public bool PluginTrusted
+    {
+        get;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(CanEnablePlugin));
+        }
+    }
+
+    public bool PluginDetailsExpanded
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public string PluginOutput
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = "";
+
+    public bool IsPluginRunning
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HasActivity));
+        }
+    }
+
+    public ICommand ImportPluginCommand { get; private set; } = null!;
+    public ICommand CreatePluginCommand { get; private set; } = null!;
+    public ICommand EditPluginCommand { get; private set; } = null!;
+    public ICommand UpdatePluginCommand { get; private set; } = null!;
+    public ICommand EnablePluginCommand { get; private set; } = null!;
+    public ICommand DisablePluginCommand { get; private set; } = null!;
+    public ICommand RemovePluginCommand { get; private set; } = null!;
+    public ICommand RunPluginCommand { get; private set; } = null!;
+    public ICommand CancelPluginCommand { get; private set; } = null!;
+
+    private void InitPlugins()
+    {
+        var idle = this.WhenAnyValue(x => x.IsBusy, x => x.IsPluginRunning, (busy, running) => !busy && !running);
+        _pluginIdle = idle;
+        PluginEditor = new((package, fingerprint) =>
+        {
+            _plugins.SaveEdited(package, fingerprint);
+            RefreshPlugins(package.Manifest.Id);
+            Tool = SniffTool.Plugin;
+        });
+        CreatePluginCommand = ReactiveCommand.Create(() => PluginEditor.Open(
+            PluginPackage.Create("local.tool." + Guid.NewGuid().ToString("N"), Strings.Tools_NewTool), isNew: true), idle);
+        EditPluginCommand = ReactiveCommand.Create(() =>
+        {
+            try
+            {
+                if (SelectedPlugin is { } plugin) PluginEditor.Open(_plugins.GetPackage(plugin.Manifest.Id));
+            }
+            catch (Exception ex) { ReportError(ex.Message); }
+        }, this.WhenAnyValue(x => x.HasSelectedPlugin, x => x.IsBusy, x => x.IsPluginRunning, (has, busy, running) => has && !busy && !running));
+        ImportPluginCommand = ReactiveCommand.CreateFromTask(() => ImportToolAsync(false), idle);
+        UpdatePluginCommand = ReactiveCommand.CreateFromTask(() => ImportToolAsync(true),
+            this.WhenAnyValue(x => x.HasSelectedPlugin, x => x.IsBusy, x => x.IsPluginRunning, (has, busy, running) => has && !busy && !running));
+        EnablePluginCommand = ReactiveCommand.CreateFromTask(() => RunAsync(() =>
+        {
+            if (SelectedPlugin is { } plugin && PluginTrusted)
+                _plugins.Enable(plugin.Manifest.Id, plugin.Sha256, plugin.Manifest.Permissions);
+            RefreshPlugins();
+            return Task.CompletedTask;
+        }), this.WhenAnyValue(x => x.CanEnablePlugin, x => x.IsBusy, x => x.IsPluginRunning, (can, busy, running) => can && !busy && !running));
+        DisablePluginCommand = ReactiveCommand.CreateFromTask(() => ChangePluginAsync(id => _plugins.Disable(id)),
+            this.WhenAnyValue(x => x.CanDisablePlugin, x => x.IsBusy, x => x.IsPluginRunning, (can, busy, running) => can && !busy && !running));
+        RemovePluginCommand = ReactiveCommand.CreateFromTask(() => DeleteInstalledToolAsync(SelectedPlugin?.Manifest.Id),
+            this.WhenAnyValue(x => x.HasSelectedPlugin, x => x.IsBusy, x => x.IsPluginRunning, (has, busy, running) => has && !busy && !running));
+        RunPluginCommand = ReactiveCommand.CreateFromTask(StartPluginAsync,
+            this.WhenAnyValue(x => x.CanRunPlugin, x => x.IsBusy, x => x.IsPluginRunning, (can, busy, running) => can && !busy && !running));
+        CancelPluginCommand = ReactiveCommand.Create(() => _pluginCts?.Cancel(), this.WhenAnyValue(x => x.IsPluginRunning));
+    }
+
+    private Task ImportToolAsync(bool update) => RunAsync(async () =>
+    {
+        var id = update ? SelectedPlugin?.Manifest.Id : null;
+        if (update && id is null) return;
+        if (await StorageService.OpenLimitedAsync(update ? Strings.Tools_UpdateTool : Strings.Tools_AddTool,
+            PluginPackage.MaxArchiveBytes, "zip") is not { } file) return;
+        var package = PluginPackage.ReadZip(file.Data);
+        if (id is not null && package.Manifest.Id != id)
+            throw new InvalidOperationException(Strings.Tools_UpdateToolMismatch);
+        _plugins.Install(package);
+        RefreshPlugins(package.Manifest.Id);
+        Tool = SniffTool.Plugin;
+    });
+
+    private void OpenPlugin(string id)
+    {
+        try
+        {
+            SelectedPlugin = _plugins.Get(id);
+            Tool = SniffTool.Plugin;
+        }
+        catch (Exception ex) { ReportError(ex.Message); }
+    }
+
+    private void RefreshPlugins() => RefreshPlugins(SelectedPlugin?.Manifest.Id);
+
+    private void RefreshPlugins(string? id)
+    {
+        try
+        {
+            var plugins = _plugins.List();
+            _installedPlugins = plugins;
+            RebuildToolTiles();
+            SelectedPlugin = plugins.FirstOrDefault(p => p.Manifest.Id == id);
+            if (IsPlugin && SelectedPlugin is null) Tool = SniffTool.None;
+        }
+        catch (Exception ex)
+        {
+            _installedPlugins = [];
+            RebuildToolTiles();
+            SelectedPlugin = null;
+            if (IsPlugin) Tool = SniffTool.None;
+            ReportError(ex.Message);
+        }
+    }
+
+    private void RebuildToolTiles()
+    {
+        var oldTiles = ToolTiles.ToArray();
+        ToolTiles.Clear();
+        ToolTiles.Add(new(Strings.Tools_SniffHF, Strings.Tools_1356MHzISO14443A, "sniff", OpenHfCommand,
+            blue: true, hint: Strings.Tools_AnswerAReaderAsACard));
+        ToolTiles.Add(new(Strings.Tools_SniffLF, Strings.Tools_125KHzRawSignal, "sniff", OpenLfCommand,
+            amber: true, hint: Strings.Tools_RecordTheRawSignalAtThe));
+        if (IsConnected)
+        {
+            ToolTiles.Add(new(Strings.Tools_Gen4Title, Strings.Tools_Gen4Hint, "card", OpenGen4Command, blue: true));
+            ToolTiles.Add(new(Strings.Tools_T55xxPassword, Strings.Tools_T55xxDictionaryHint, "key", OpenT55xxCommand, amber: true));
+            ToolTiles.Add(new(Strings.Tools_Pcf7931Title, Strings.Tools_Pcf7931Hint, "dump", OpenPcf7931Command, amber: true));
+        }
+        ToolTiles.Add(new(Strings.Tools_Console, Strings.Tools_ConsoleHint, "console", OpenConsoleCommand));
+        ToolTiles.Add(new(Strings.Compare_Title, Strings.Compare_TileHint, "compare", OpenCompareCommand,
+            blue: true, hint: Strings.Compare_Hint));
+        foreach (var plugin in _installedPlugins)
+        {
+            var id = plugin.Manifest.Id;
+            ToolTiles.Add(new(plugin.Manifest.Name, plugin.Enabled ? plugin.Manifest.Description : Strings.Tools_ToolReviewRequired,
+                "tools", ReactiveCommand.Create(() => OpenPlugin(id), _pluginIdle), plugin: plugin));
+        }
+        this.RaisePropertyChanged(nameof(SelectedPluginIcon));
+        this.RaisePropertyChanged(nameof(HasSelectedPluginIcon));
+        foreach (var tile in oldTiles) tile.Dispose();
+    }
+
+    private Task ChangePluginAsync(Action<string> change) => RunAsync(() =>
+    {
+        if (SelectedPlugin is { } plugin) change(plugin.Manifest.Id);
+        RefreshPlugins();
+        return Task.CompletedTask;
+    });
+
+    private Task DeleteInstalledToolAsync(string? id) => RunAsync(async () =>
+    {
+        if (id is null) return;
+        var tool = _plugins.Get(id);
+        PluginDialogResult answer;
+        try
+        {
+            answer = await PluginDialogs.ShowAsync(new(PluginDialogKind.Confirm, tool.Manifest.Name,
+                Strings.Tools_DeleteTool, string.Format(System.Globalization.CultureInfo.CurrentCulture, Strings.Tools_DeleteToolConfirm, tool.Manifest.Name))
+            {
+                AcceptLabel = Strings.Common_Delete,
+                IsDestructive = true,
+            }, CancellationToken.None);
+        }
+        catch (PluginDialogCancelledException) { return; }
+        if (!answer.Accepted) return;
+        _plugins.Remove(id);
+        RefreshPlugins();
+    });
+
+    private Task StartPluginAsync()
+    {
+        if (IsPluginRunning || SelectedPlugin is not { } plugin || SelectedPluginAction is not { } action) return Task.CompletedTask;
+        // Capture the form before executing on a worker or yielding to the browser event loop.
+        string json;
+        try
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(stream))
+            {
+                writer.WriteStartObject();
+                foreach (var input in PluginInputs) input.Write(writer);
+                writer.WriteEndObject();
+            }
+            json = Encoding.UTF8.GetString(stream.ToArray());
+            action.ParseArguments(json);
+        }
+        catch (Exception ex) { ReportError(ex.Message); return Task.CompletedTask; }
+        _pluginRun = RunAwakeAsync(async () =>
+        {
+            using var cts = new CancellationTokenSource();
+            _pluginCts = cts;
+            IsPluginRunning = true;
+            PluginOutput = "";
+            using var output = new PluginOutputWriter(text => Dispatcher.UIThread.Post(() => PluginOutput = text));
+            try
+            {
+                var host = PluginHost.Application(() => _device.Client?.Connection, output) with
+                {
+                    Dialogs = PluginDialogs, PreserveDeviceStateSubscription = true,
+                };
+                var result = await Task.Run(() => _plugins.RunAsync(plugin.Manifest.Id, action.Id, json, host, ct: cts.Token));
+                output.WriteLine(result);
+            }
+            catch (OperationCanceledException ex) when (cts.IsCancellationRequested || ex is PluginDialogCancelledException) { output.WriteLine(Strings.Common_Cancel); }
+            finally
+            {
+                _pluginCts = null;
+                IsPluginRunning = false;
+                ApplyPluginPreferences();
+            }
+        });
+        return _pluginRun;
+    }
+
+    // Language changes rebuild the shell. Apply them only after plugin cleanup has completed.
+    private static void ApplyPluginPreferences()
+    {
+        AppearanceService.ApplyTheme(AppearanceService.LoadTheme(), persist: false);
+        LocalizationService.Apply(LocalizationService.LoadLanguage());
+    }
+
+    private sealed class PluginOutputWriter(Action<string> publish) : TextWriter
+    {
+        private readonly StringBuilder _text = new();
+        public override Encoding Encoding => Encoding.UTF8;
+        public override void WriteLine(string? value)
+        {
+            lock (_text)
+            {
+                _text.AppendLine(value);
+                publish(_text.ToString());
+            }
+        }
+    }
+}
+
+public sealed class PluginInputValue : ViewModelBase
+{
+    public PluginInputValue(PluginInput input)
+    {
+        Input = input;
+        if (input.Default.ValueKind != JsonValueKind.Undefined)
+        {
+            Value = input.Type == "bytes" ? Convert.ToHexString(PluginInput.ReadBytes(input.Default))
+                : input.Default.ValueKind == JsonValueKind.String ? input.Default.GetString()! : input.Default.GetRawText();
+            BooleanValue = input.Default.ValueKind == JsonValueKind.True;
+        }
+        if (IsHexDump)
+        {
+            var bytes = Value.Length > 0 ? Convert.FromHexString(Value) : Array.Empty<byte>();
+            Dump = new HexBuffer([bytes], input.ByteLength ?? input.MaxBytes)
+            {
+                VariableRowLength = input.ByteLength is null,
+                RowLabel = _ => "0000",
+            };
+        }
+    }
+
+    public PluginInput Input { get; }
+    public string Label => $"{Input.Label}{(Input.Required ? " *" : "")} ({Input.Type})";
+    public bool IsBoolean => Input.Type == "boolean";
+    public bool IsHexBox => Input.Type == "bytes" && Input.ByteLength is <= 32 and > 0;
+    public bool IsHexDump => Input.Type == "bytes" && !IsHexBox;
+    public bool IsChoice => Input.Type == "choice";
+    public bool IsText => !IsBoolean && Input.Type is not ("bytes" or "choice");
+    public PluginDialogOption[] Choices => Input.Choices;
+    public string Presentation => Input.Presentation;
+    public string? ByteLengths => Input.ByteLength?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public HexBuffer? Dump { get; }
+    public string Value { get; set; } = "";
+    public bool BooleanValue { get; set; }
+
+    internal void Write(Utf8JsonWriter writer)
+    {
+        if (IsBoolean) { writer.WriteBoolean(Input.Name, BooleanValue); return; }
+        if (Input.Type == "bytes")
+        {
+            var hex = IsHexDump ? Convert.ToHexString(Dump!.Rows.SelectMany(r => r).ToArray()) : Value;
+            if (hex.Length == 0 && !Input.Required && Input.Default.ValueKind == JsonValueKind.Undefined) return;
+            writer.WriteString(Input.Name, hex);
+            return;
+        }
+        if (Value.Length == 0 && !Input.Required && Input.Default.ValueKind == JsonValueKind.Undefined) return;
+        if (Input.Type is "string" or "choice") writer.WriteString(Input.Name, Value);
+        else
+        {
+            using var value = JsonDocument.Parse(Value);
+            writer.WritePropertyName(Input.Name);
+            value.RootElement.WriteTo(writer);
+        }
+    }
+}

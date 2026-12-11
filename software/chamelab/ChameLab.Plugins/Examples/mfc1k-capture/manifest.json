@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.mfc1k-capture",
+  "name": "MFC1K: random UID and reader keys",
+  "version": "1.1.0",
+  "description": "Replace the selected HF slot with a blank MFC1K and random 4-byte UID, capture reader authentications, recover matching keys, and save them to Known card keys. The generated card remains in that slot; the previous active slot and device mode are restored afterward.",
+  "permissions": ["device.read", "device.write", "recovery.mfkey32", "known-keys.write"],
+  "actions": [
+    {
+      "id": "capture",
+      "name": "Generate and recover with dialogs",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "capture_seconds", "label": "Maximum capture duration in seconds (5-120)", "type": "integer", "required": true, "default": 30 }
+      ]
+    },
+    {
+      "id": "capture_batch",
+      "name": "Generate, capture, and save keys (batch)",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "slot", "label": "HF slot to replace (1-8)", "type": "integer", "required": true, "default": 1 },
+        { "name": "capture_seconds", "label": "Capture duration in seconds (5-120)", "type": "integer", "required": true, "default": 30 },
+        { "name": "replace_hf", "label": "Replace the existing HF card in the selected slot", "type": "boolean", "default": false }
+      ]
+    }
+  ]
+}

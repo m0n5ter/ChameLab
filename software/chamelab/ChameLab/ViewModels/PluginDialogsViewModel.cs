@@ -1,0 +1,265 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using Avalonia.Layout;
+using Avalonia.Threading;
+using ChameLab.Localization;
+using ChameLab.Plugins;
+using ChameLab.Protocol;
+using ChameLab.Services;
+using ReactiveUI;
+using System.Collections.Generic;
+using System.ComponentModel;
+
+namespace ChameLab.ViewModels;
+
+/// <summary>The common plugin modal surface, shared by Tools actions and the embedded console.</summary>
+public sealed class PluginDialogsViewModel : ViewModelBase, IPluginDialogs
+{
+    public PluginDialogViewModel? Active
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(IsOpen));
+        }
+    }
+    public bool IsOpen => Active is not null;
+
+    public async Task<PluginDialogResult> ShowAsync(PluginDialogRequest request, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var dialog = new PluginDialogViewModel(this, request);
+        await OpenAsync(dialog);
+        try { return await dialog.Answer.Task.WaitAsync(ct).ConfigureAwait(false); }
+        finally { await CloseAsync(dialog); }
+    }
+
+    public async Task<IPluginProgressDialog> OpenProgressAsync(PluginProgressRequest request, Action cancel, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var dialog = new PluginDialogViewModel(this, request, cancel);
+        await OpenAsync(dialog);
+        dialog.RegisterCancellation(ct);
+        return dialog;
+    }
+
+    private async Task OpenAsync(PluginDialogViewModel dialog) => await Dispatcher.UIThread.InvokeAsync(() =>
+    {
+        if (Active is not null) throw new InvalidOperationException("Close the current plugin dialog before opening another.");
+        Active = dialog;
+    });
+
+    internal async Task CloseAsync(PluginDialogViewModel dialog) => await Dispatcher.UIThread.InvokeAsync(() =>
+    {
+        dialog.Detach();
+        if (ReferenceEquals(Active, dialog)) Active = null;
+    });
+
+    public void CancelActive()
+    {
+        if (Active is { } dialog) dialog.CancelInvocation();
+    }
+}
+
+public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
+{
+    private readonly PluginDialogsViewModel _owner;
+    private readonly PluginDialogRequest? _question;
+    private readonly PluginProgressRequest? _progress;
+    private Action? _cancel;
+    private CancellationTokenRegistration _registration;
+    private PluginProgressState _state = new();
+    private int _finished;
+    private int _finishedTrial;
+
+    internal PluginDialogViewModel(PluginDialogsViewModel owner, PluginDialogRequest request)
+    {
+        _owner = owner;
+        _question = request;
+        PluginName = request.PluginName;
+        Title = request.Title.Length > 0 ? request.Title : request.Kind switch
+        {
+            PluginDialogKind.Slot => Strings.Plugins_SelectSlot,
+            PluginDialogKind.Confirm => Strings.Plugins_Confirm,
+            PluginDialogKind.Input => Strings.Plugins_Input,
+            PluginDialogKind.Choice => Strings.Plugins_Choose,
+            PluginDialogKind.Card => Strings.Common_Card,
+            PluginDialogKind.Dictionary => Strings.KeyRecovery_KeyDictionariesHeader,
+            _ => Strings.Plugins_Title,
+        };
+        foreach (var option in request.Options) Options.Add(option);
+        SelectedChoice = (Options.FirstOrDefault(o => o.Value == request.DefaultValue) ?? Options.FirstOrDefault())?.Value;
+        foreach (var card in request.Cards) Cards.Add(new(card));
+        SelectedCard = Cards.FirstOrDefault(c => c.Id == request.DefaultValue);
+        foreach (var slot in request.Slots) Slots.Add(new(slot, request.Sense));
+        foreach (var dictionary in request.Dictionaries)
+        {
+            var source = new DumpKeySourceViewModel(dictionary.Id, dictionary.Name, dictionary.KeyCount,
+                dictionary.Id == request.DefaultValue, dictionary.Color, folder: dictionary.Folder);
+            source.PropertyChanged += OnDictionaryChanged;
+            Dictionaries.Add(source);
+        }
+        Value = request.DefaultValue;
+        SelectSlotCommand = ReactiveCommand.Create<SlotTargetViewModel>(slot =>
+            Answer.TrySetResult(new(true, slot.Index.ToString(CultureInfo.InvariantCulture))));
+        AcceptCommand = ReactiveCommand.Create(() => Answer.TrySetResult(new(true,
+            IsChoice ? SelectedChoice : IsCard ? SelectedCard?.Id : IsDictionary ? Dictionaries.FirstOrDefault(d => d.IsSelected)?.Id : Value)),
+            this.WhenAnyValue(x => x.CanAccept));
+        CancelCommand = ReactiveCommand.Create(() => Answer.TrySetResult(new(false)));
+        FinishCommand = ReactiveCommand.Create(() => { });
+    }
+
+    internal PluginDialogViewModel(PluginDialogsViewModel owner, PluginProgressRequest request, Action cancel)
+    {
+        _owner = owner;
+        _progress = request;
+        _cancel = cancel;
+        PluginName = request.PluginName;
+        Title = request.Title.Length > 0 ? request.Title
+            : request.NonceCollection ? Strings.Plugins_CollectNonces : Strings.Plugins_Progress;
+        AcceptCommand = ReactiveCommand.Create(() => { });
+        CancelCommand = ReactiveCommand.Create(() => _cancel?.Invoke());
+        FinishCommand = ReactiveCommand.Create(() =>
+        {
+            if (IsCombinationTrial) Interlocked.Exchange(ref _finishedTrial, _state.TrialIndex);
+            Interlocked.Exchange(ref _finished, 1);
+            this.RaisePropertyChanged(nameof(CanFinish));
+        }, this.WhenAnyValue(x => x.CanFinish));
+    }
+
+    internal TaskCompletionSource<PluginDialogResult> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public string PluginName { get; }
+    public string Title { get; }
+    public string Message => _state.Message.Length > 0 ? _state.Message : _question?.Message
+        ?? (_progress is { NonceCollection: true, Message.Length: 0 } ? Strings.Plugins_NonceInstructions : _progress?.Message) ?? "";
+    public bool IsQuestion => _question is not null;
+    public bool IsInput => _question?.Kind == PluginDialogKind.Input;
+    public bool IsChoice => _question?.Kind == PluginDialogKind.Choice;
+    public bool IsSlot => _question?.Kind == PluginDialogKind.Slot;
+    public bool IsCard => _question?.Kind == PluginDialogKind.Card;
+    public VerticalAlignment DialogVerticalAlignment => IsCard ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+    public bool IsDictionary => _question?.Kind == PluginDialogKind.Dictionary;
+    public bool ShowAccept => IsQuestion && !IsSlot;
+    public string Presentation => _question?.Presentation ?? "dropdown";
+    public bool IsProgress => _progress is not null;
+    public bool IsNonceCollection => _progress?.NonceCollection == true;
+    public bool IsCombinationTrial => _progress?.CombinationTrial == true;
+    public bool HasFinishAction => IsNonceCollection || IsCombinationTrial;
+    public bool CanAccept => IsQuestion && (!IsChoice || Options.Any(o => o.Value == SelectedChoice))
+        && (!IsCard || SelectedCard is not null) && (!IsDictionary || Dictionaries.Any(d => d.IsSelected));
+    public bool CanFinish => (IsNonceCollection || IsCombinationTrial) && _state.CanFinish && !FinishRequested;
+    public bool FinishRequested => Volatile.Read(ref _finished) != 0;
+    public int? FinishedTrialIndex => FinishRequested && IsCombinationTrial ? Volatile.Read(ref _finishedTrial) : null;
+    public string FinishLabel => IsCombinationTrial ? Strings.Plugins_TrialSucceeded : Strings.Plugins_FinishCollection;
+    public string TrialStatus => string.Format(CultureInfo.CurrentCulture, Strings.Plugins_TrialCombination, _state.TrialIndex, _state.TrialCount);
+    public string TrialInstructions => _state.FieldActive ? Strings.Plugins_TrialRemove
+        : !_state.CanFinish ? Strings.Common_WaitForOperation : Strings.Plugins_TrialWaiting;
+    public bool IsIndeterminate => _state.Fraction is null;
+    public double ProgressValue => (_state.Fraction ?? 0) * 100;
+    public string NonceStatus => string.Format(CultureInfo.CurrentCulture, Strings.Plugins_NonceStatus, _state.Nonces, _state.ReadyGroups);
+    public string TimeRemaining => string.Format(CultureInfo.CurrentCulture, Strings.Plugins_TimeRemaining, _state.SecondsRemaining);
+    public string AcceptLabel => _question?.AcceptLabel ?? (_question?.Kind == PluginDialogKind.Slot ? Strings.Slots_Choose : Strings.Common_OK);
+    public bool IsDestructive => _question?.IsDestructive == true;
+    public ObservableCollection<PluginDialogOption> Options { get; } = new();
+    public ObservableCollection<CardItemViewModel> Cards { get; } = new();
+    public ObservableCollection<SlotTargetViewModel> Slots { get; } = new();
+    public ObservableCollection<DumpKeySourceViewModel> Dictionaries { get; } = new();
+    public string DictionaryCountText => Loc.Plural(Strings.Plural_Keys, Dictionaries.Where(d => d.IsSelected).Sum(d => d.KeyCount));
+    public ObservableCollection<PluginNonceRowViewModel> NonceGroups { get; } = new();
+    public string Value { get; set; } = "";
+    public string? SelectedChoice
+    {
+        get;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(CanAccept));
+        }
+    }
+    public CardItemViewModel? SelectedCard
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(CanAccept));
+            if (value is null || !ReferenceEquals(_owner.Active, this)) return;
+            // Like the dump comparer, finish after the picker's selection event has returned.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_owner.Active, this) && ReferenceEquals(SelectedCard, value))
+                    Answer.TrySetResult(new(true, value.Id));
+            });
+        }
+    }
+    public ICommand? SelectSlotCommand { get; }
+    public ICommand AcceptCommand { get; }
+    public ICommand CancelCommand { get; }
+    public ICommand FinishCommand { get; }
+
+    public void Report(PluginProgressState state) => Dispatcher.UIThread.Post(() => ApplyState(state));
+
+    public async Task ReportAsync(PluginProgressState state) =>
+        await Dispatcher.UIThread.InvokeAsync(() => ApplyState(state));
+
+    private void ApplyState(PluginProgressState state)
+    {
+        if (!ReferenceEquals(_owner.Active, this)) return;
+        if (!_state.Groups.SequenceEqual(state.Groups))
+        {
+            NonceGroups.Clear();
+            foreach (var group in state.Groups) NonceGroups.Add(new(group));
+        }
+        _state = state;
+        this.RaisePropertyChanged(nameof(Message));
+        this.RaisePropertyChanged(nameof(CanFinish));
+        this.RaisePropertyChanged(nameof(IsIndeterminate));
+        this.RaisePropertyChanged(nameof(ProgressValue));
+        this.RaisePropertyChanged(nameof(NonceStatus));
+        this.RaisePropertyChanged(nameof(TimeRemaining));
+        this.RaisePropertyChanged(nameof(TrialStatus));
+        this.RaisePropertyChanged(nameof(TrialInstructions));
+    }
+
+    internal void RegisterCancellation(CancellationToken ct) => _registration = ct.Register(() =>
+        Dispatcher.UIThread.Post(() => { if (ReferenceEquals(_owner.Active, this)) _ = _owner.CloseAsync(this); }));
+
+    internal void CancelInvocation()
+    {
+        if (IsProgress) _cancel?.Invoke();
+        else Answer.TrySetException(new PluginDialogCancelledException());
+    }
+
+    private void OnDictionaryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(DumpKeySourceViewModel.IsSelected)) return;
+        this.RaisePropertyChanged(nameof(CanAccept));
+        this.RaisePropertyChanged(nameof(DictionaryCountText));
+    }
+
+    internal void Detach()
+    {
+        _cancel = null;
+        foreach (var dictionary in Dictionaries) dictionary.PropertyChanged -= OnDictionaryChanged;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _registration.Dispose();
+        await _owner.CloseAsync(this);
+    }
+}
+
+public sealed class PluginNonceRowViewModel(Mfkey32NonceGroup group)
+{
+    public string Label => $"{string.Format(CultureInfo.CurrentCulture, Strings.Common_SectorN, group.Sector)} / {Strings.Common_Block} {group.Block} / {(group.KeyType == MfKeyType.A ? Strings.Common_KeyA : Strings.Common_KeyB)}";
+    public string Count => string.Format(CultureInfo.CurrentCulture, Strings.Plugins_DistinctNonces, group.DistinctCount);
+    public bool IsReady => group.IsReady;
+}

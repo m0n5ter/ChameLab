@@ -77,7 +77,11 @@ Tick `[x]` as things land, and drop finished items over time.
 - [ ] Linux ARM64 desktop build
 
 ## Low priority
-- [ ] Extensions: JSON plugins with access to the device, saved data, key recovery and settings
+- [x] Extensions: local Lua plugins with JSON manifests, Tools UI, shared CLI, permissions, device operations, library metadata, and plugin settings
+- [x] Extensions: imported packages appear as individual tools, with Add tool and optional packaged PNG icons
+- [x] Extensions: Lua source editor with manifest editing, syntax validation, and local ZIP import/export
+- [x] Extensions: MFC1K capture workflow, mfkey32 recovery, and known-key writes
+- [ ] Extensions: other recovery services, card-library writes, selected-card actions, and event subscriptions
 - [ ] Emulated (demo) device - try the app without hardware
 - [ ] System / Light / Dark theme (currently only a Light/Dark toggle)
 - [ ] Sidebar mode (Expand / Retract / Auto)

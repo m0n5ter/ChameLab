@@ -1,0 +1,64 @@
+using ChameLab.Models;
+using ChameLab.Protocol;
+using Lua;
+
+namespace ChameLab.Plugins;
+
+internal sealed partial class PluginUiApi
+{
+    private async ValueTask<int> SelectCardAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        demand(PluginPermissions.LibraryRead);
+        var options = context.HasArgument(0) ? context.GetArgument<LuaTable>(0) : new LuaTable();
+        var list = host.ListCards ?? throw new NotSupportedException("Card storage is unavailable in this host.");
+        var cards = await list(ct).ConfigureAwait(false);
+        if (cards.Count > 4096) throw new InvalidOperationException("Plugin card selection is limited to 4096 cards.");
+        var tag = OptionalText(options, "tag", 80);
+        if (tag.Length > 0 && (!Enum.TryParse<TagSpecificType>(tag, out var parsed) || parsed.ToString() != tag))
+            throw new ArgumentException("Unknown card tag filter.");
+        var filtered = cards.Where(c => tag.Length == 0 || c.Tag.ToString() == tag).ToArray();
+        var result = await Dialogs().ShowAsync(new(PluginDialogKind.Card, pluginName,
+            OptionalText(options, "title", 200), OptionalText(options, "message", 4096))
+        {
+            Cards = filtered, DefaultValue = OptionalText(options, "default", 80),
+            Options = filtered.Select(c => new PluginDialogOption(c.Id, c.Name, Convert.ToHexString(c.Uid))).ToArray(),
+        }, ct).ConfigureAwait(false);
+        if (!result.Accepted) return context.Return(LuaValue.Nil);
+        var card = filtered.FirstOrDefault(c => c.Id == result.Value) ?? throw new InvalidOperationException("The picker returned an unknown card.");
+        return context.Return(new LuaTable
+        {
+            ["id"] = card.Id, ["name"] = card.Name, ["folder"] = card.Folder, ["uid"] = Convert.ToHexString(card.Uid),
+            ["tag"] = card.Tag.ToString(), ["has_data"] = card.HasData,
+        });
+    }
+
+    private async ValueTask<int> SelectDictionaryAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        demand(PluginPermissions.LibraryRead);
+        var options = context.HasArgument(0) ? context.GetArgument<LuaTable>(0) : new LuaTable();
+        var list = host.ListDictionaries ?? throw new NotSupportedException("Dictionary storage is unavailable in this host.");
+        var dictionaries = await list(ct).ConfigureAwait(false);
+        if (dictionaries.Count > 4096) throw new InvalidOperationException("Plugin dictionary selection is limited to 4096 dictionaries.");
+        int? length = null;
+        if (options["key_length"].Type != LuaValueType.Nil)
+        {
+            var value = options["key_length"].Read<double>();
+            if (value is < 4 or > 16 || value != Math.Truncate(value)) throw new ArgumentException("Key length must be an integer from 4 to 16.");
+            length = (int)value;
+        }
+        var filtered = dictionaries.Where(d => length is null || d.HasKeysOfLength(length.Value)).ToArray();
+        var result = await Dialogs().ShowAsync(new(PluginDialogKind.Dictionary, pluginName,
+            OptionalText(options, "title", 200), OptionalText(options, "message", 4096))
+        {
+            Dictionaries = filtered, DefaultValue = OptionalText(options, "default", 80),
+            Options = filtered.Select(d => new PluginDialogOption(d.Id, d.Name, d.KeyCount.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray(),
+        }, ct).ConfigureAwait(false);
+        if (!result.Accepted) return context.Return(LuaValue.Nil);
+        var dictionary = filtered.FirstOrDefault(d => d.Id == result.Value) ?? throw new InvalidOperationException("The picker returned an unknown dictionary.");
+        return context.Return(new LuaTable
+        {
+            ["id"] = dictionary.Id, ["name"] = dictionary.Name, ["folder"] = dictionary.Folder,
+            ["key_count"] = dictionary.KeyCount, ["key_length"] = dictionary.KeyLength,
+        });
+    }
+}

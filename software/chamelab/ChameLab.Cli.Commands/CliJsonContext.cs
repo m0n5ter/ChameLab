@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using ChameLab.Models;
 using ChameLab.Protocol;
+using ChameLab.Plugins;
 
 namespace ChameLab.Cli;
 
@@ -14,4 +15,5 @@ namespace ChameLab.Cli;
 [JsonSerializable(typeof(LfModulationResult))]
 [JsonSerializable(typeof(Mf1EmulatorConfig))]
 [JsonSerializable(typeof(Hf14aTag))]
+[JsonSerializable(typeof(PluginInfo))]
 internal partial class CliJsonContext : JsonSerializerContext;

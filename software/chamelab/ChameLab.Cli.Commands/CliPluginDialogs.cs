@@ -1,0 +1,84 @@
+using System.Diagnostics;
+using ChameLab.Plugins;
+
+namespace ChameLab.Cli;
+
+/// <summary>Terminal rendering of the same requests used by the native plugin dialogs.</summary>
+internal sealed class CliPluginDialogs(CliHost host, TextWriter output) : IPluginDialogs
+{
+    public async Task<PluginDialogResult> ShowAsync(PluginDialogRequest request, CancellationToken ct)
+    {
+        output.WriteLine($"[{request.PluginName}] {request.Title}");
+        output.WriteLine(request.Message);
+        if (request.Kind is PluginDialogKind.Choice or PluginDialogKind.Slot or PluginDialogKind.Card or PluginDialogKind.Dictionary)
+        {
+            foreach (var option in request.Options) output.WriteLine($"  {option.Value}: {option.Label} {option.Description}");
+            output.Write($"Choose a value{(request.DefaultValue.Length > 0 ? $" [{request.DefaultValue}]" : "")}, or 'cancel': ");
+            var selected = await host.ReadLineAsync(ct);
+            if (selected is null || selected.Equals("cancel", StringComparison.OrdinalIgnoreCase)) return new(false);
+            if (selected.Length == 0) selected = request.DefaultValue;
+            if (!request.Options.Any(o => o.Value == selected)) throw new ArgumentException("Unknown dialog choice: " + selected);
+            return new(true, selected);
+        }
+        if (request.Kind == PluginDialogKind.Confirm)
+        {
+            output.Write("Confirm [y/N]: ");
+            var answer = await host.ReadLineAsync(ct);
+            return new(answer is not null && (answer.Equals("y", StringComparison.OrdinalIgnoreCase) || answer.Equals("yes", StringComparison.OrdinalIgnoreCase)));
+        }
+        if (request.Kind == PluginDialogKind.Input)
+        {
+            output.Write($"Value [{request.DefaultValue}], or 'cancel': ");
+            var answer = await host.ReadLineAsync(ct);
+            return answer is null || answer.Equals("cancel", StringComparison.OrdinalIgnoreCase)
+                ? new(false) : new(true, answer.Length > 0 ? answer : request.DefaultValue);
+        }
+        output.Write("Press Enter to continue: ");
+        await host.ReadLineAsync(ct);
+        return new(true);
+    }
+
+    public Task<IPluginProgressDialog> OpenProgressAsync(PluginProgressRequest request, Action cancel, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        output.WriteLine($"[{request.PluginName}] {request.Title}");
+        output.WriteLine(request.Message);
+        if (host.CanFinishPluginProgress)
+        {
+            if (request.NonceCollection) output.WriteLine("Press Enter to finish collection once a recoverable pair is available. Ctrl+C cancels the operation.");
+            if (request.CombinationTrial) output.WriteLine("Press Enter to mark the displayed combination as successful. Ctrl+C cancels the operation.");
+        }
+        return Task.FromResult<IPluginProgressDialog>(new Progress(host, output, request.NonceCollection, request.CombinationTrial));
+    }
+
+    private sealed class Progress(CliHost host, TextWriter output, bool nonceCollection, bool combinationTrial) : IPluginProgressDialog
+    {
+        private long _lastReport;
+        private PluginProgressState _state = new();
+        private bool _finished;
+        public int? FinishedTrialIndex { get; private set; }
+        public bool FinishRequested
+        {
+            get
+            {
+                if (!_finished && (nonceCollection || combinationTrial) && _state.CanFinish && host.TryFinishPluginProgress())
+                {
+                    FinishedTrialIndex = combinationTrial ? _state.TrialIndex : null;
+                    _finished = true;
+                }
+                return _finished;
+            }
+        }
+        public void Report(PluginProgressState state)
+        {
+            var changed = state.Nonces != _state.Nonces || state.Message != _state.Message || state.TrialIndex != _state.TrialIndex || state.FieldActive != _state.FieldActive;
+            _state = state;
+            if (!changed && _lastReport != 0 && Stopwatch.GetElapsedTime(_lastReport) < TimeSpan.FromSeconds(1)) return;
+            _lastReport = Stopwatch.GetTimestamp();
+            if (nonceCollection) output.WriteLine($"{state.Nonces} authentications, {state.ReadyGroups} recoverable groups; {state.SecondsRemaining}s remaining.");
+            else if (combinationTrial) output.WriteLine($"Combination {state.TrialIndex}/{state.TrialCount}, field {(state.FieldActive ? "active" : "clear")}: {state.Message}");
+            else if (state.Message.Length > 0) output.WriteLine(state.Message);
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
