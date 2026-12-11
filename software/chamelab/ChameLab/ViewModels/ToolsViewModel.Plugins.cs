@@ -26,6 +26,7 @@ public sealed partial class ToolsViewModel
     private Task _pluginRun = Task.CompletedTask;
     private IReadOnlyList<PluginInfo> _installedPlugins = [];
     private IObservable<bool>? _pluginIdle;
+    private PluginRunState _pluginRunState;
 
     public bool IsPlugin => _tool == SniffTool.Plugin;
     public PluginDialogsViewModel PluginDialogs { get; } = new();
@@ -35,6 +36,35 @@ public sealed partial class ToolsViewModel
     public IReadOnlyList<PluginAction> PluginActions => SelectedPlugin?.Manifest.Actions ?? [];
     public bool HasMultiplePluginActions => PluginActions.Count > 1;
     public string PluginDescription => SelectedPlugin?.Manifest.Description ?? "";
+    public bool HasPluginDescription => PluginDescription.Length > 0;
+    public string PluginIdentity => SelectedPlugin?.Manifest.Id ?? "";
+    public string PluginVersion => SelectedPlugin?.Manifest.Version ?? "";
+    public bool PluginNeedsReview => SelectedPlugin is { Enabled: false };
+    public string PluginRunStatus => IsPluginRunning ? Strings.Tools_PluginRunning : PluginNeedsReview ? Strings.Tools_PluginReview
+        : _pluginRunState switch
+        {
+            PluginRunState.Succeeded => Strings.Tools_PluginCompleted,
+            PluginRunState.Failed => Strings.Tools_PluginFailed,
+            PluginRunState.Canceled => Strings.Tools_PluginCanceled,
+            _ => Strings.Tools_PluginReady,
+        };
+    public bool PluginRunFailed => _pluginRunState == PluginRunState.Failed;
+    public bool PluginRunSucceeded => _pluginRunState == PluginRunState.Succeeded;
+    public string PluginActionDescription => SelectedPluginAction?.Description ?? "";
+    public bool HasPluginActionDescription => PluginActionDescription.Length > 0;
+    public bool HasPluginOutput => PluginOutput.Length > 0;
+    public string PluginOutputHint => IsPluginRunning ? Strings.Common_WaitForOperation
+        : _pluginRunState == PluginRunState.Succeeded ? Strings.Tools_PluginNoOutput : Strings.Tools_PluginOutputHint;
+    public bool PluginOutputWrap
+    {
+        get;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(PluginOutputWrapping));
+        }
+    } = true;
+    public Avalonia.Media.TextWrapping PluginOutputWrapping => PluginOutputWrap ? Avalonia.Media.TextWrapping.Wrap : Avalonia.Media.TextWrapping.NoWrap;
     public Avalonia.Media.Imaging.Bitmap? SelectedPluginIcon => ToolTiles.FirstOrDefault(t => t.Plugin?.Manifest.Id == SelectedPlugin?.Manifest.Id)?.Image;
     public bool HasSelectedPluginIcon => SelectedPluginIcon is not null;
     public string PluginDetails => SelectedPlugin is { } plugin
@@ -57,9 +87,16 @@ public sealed partial class ToolsViewModel
             SelectedPluginAction = value?.Manifest.Actions.FirstOrDefault();
             PluginDetailsExpanded = value is { Enabled: false };
             PluginOutput = "";
+            SetPluginRunState(PluginRunState.Idle);
             this.RaisePropertyChanged(nameof(PluginActions));
             this.RaisePropertyChanged(nameof(HasMultiplePluginActions));
             this.RaisePropertyChanged(nameof(PluginDescription));
+            this.RaisePropertyChanged(nameof(HasPluginDescription));
+            this.RaisePropertyChanged(nameof(PluginIdentity));
+            this.RaisePropertyChanged(nameof(PluginVersion));
+            this.RaisePropertyChanged(nameof(PluginNeedsReview));
+            this.RaisePropertyChanged(nameof(PluginRunStatus));
+            this.RaisePropertyChanged(nameof(PluginOutputHint));
             this.RaisePropertyChanged(nameof(SelectedPluginIcon));
             this.RaisePropertyChanged(nameof(HasSelectedPluginIcon));
             this.RaisePropertyChanged(nameof(CurrentToolTitle));
@@ -70,6 +107,8 @@ public sealed partial class ToolsViewModel
             this.RaisePropertyChanged(nameof(CanEnablePlugin));
             this.RaisePropertyChanged(nameof(CanDisablePlugin));
             this.RaisePropertyChanged(nameof(CanRunPlugin));
+            this.RaisePropertyChanged(nameof(PluginActionDescription));
+            this.RaisePropertyChanged(nameof(HasPluginActionDescription));
         }
     }
 
@@ -82,6 +121,8 @@ public sealed partial class ToolsViewModel
             PluginInputs.Clear();
             foreach (var input in value?.Inputs ?? []) PluginInputs.Add(new(input));
             this.RaisePropertyChanged(nameof(CanRunPlugin));
+            this.RaisePropertyChanged(nameof(PluginActionDescription));
+            this.RaisePropertyChanged(nameof(HasPluginActionDescription));
         }
     }
 
@@ -104,7 +145,11 @@ public sealed partial class ToolsViewModel
     public string PluginOutput
     {
         get;
-        private set => this.RaiseAndSetIfChanged(ref field, value);
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HasPluginOutput));
+        }
     } = "";
 
     public bool IsPluginRunning
@@ -114,6 +159,8 @@ public sealed partial class ToolsViewModel
         {
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(HasActivity));
+            this.RaisePropertyChanged(nameof(PluginRunStatus));
+            this.RaisePropertyChanged(nameof(PluginOutputHint));
         }
     }
 
@@ -126,6 +173,7 @@ public sealed partial class ToolsViewModel
     public ICommand RemovePluginCommand { get; private set; } = null!;
     public ICommand RunPluginCommand { get; private set; } = null!;
     public ICommand CancelPluginCommand { get; private set; } = null!;
+    public ICommand ClearPluginOutputCommand { get; private set; } = null!;
 
     private void InitPlugins()
     {
@@ -164,6 +212,8 @@ public sealed partial class ToolsViewModel
         RunPluginCommand = ReactiveCommand.CreateFromTask(StartPluginAsync,
             this.WhenAnyValue(x => x.CanRunPlugin, x => x.IsBusy, x => x.IsPluginRunning, (can, busy, running) => can && !busy && !running));
         CancelPluginCommand = ReactiveCommand.Create(() => _pluginCts?.Cancel(), this.WhenAnyValue(x => x.IsPluginRunning));
+        ClearPluginOutputCommand = ReactiveCommand.Create(() => { PluginOutput = ""; SetPluginRunState(PluginRunState.Idle); },
+            this.WhenAnyValue(x => x.HasPluginOutput, x => x.IsPluginRunning, (has, running) => has && !running));
     }
 
     private Task ImportToolAsync(bool update) => RunAsync(async () =>
@@ -232,7 +282,7 @@ public sealed partial class ToolsViewModel
         foreach (var plugin in _installedPlugins)
         {
             var id = plugin.Manifest.Id;
-            ToolTiles.Add(new(plugin.Manifest.Name, plugin.Enabled ? plugin.Manifest.Description : Strings.Tools_ToolReviewRequired,
+            ToolTiles.Add(new(plugin.Manifest.Name, plugin.Manifest.Description,
                 "tools", ReactiveCommand.Create(() => OpenPlugin(id), _pluginIdle), plugin: plugin));
         }
         this.RaisePropertyChanged(nameof(SelectedPluginIcon));
@@ -290,6 +340,7 @@ public sealed partial class ToolsViewModel
             using var cts = new CancellationTokenSource();
             _pluginCts = cts;
             IsPluginRunning = true;
+            SetPluginRunState(PluginRunState.Idle);
             PluginOutput = "";
             using var output = new PluginOutputWriter(text => Dispatcher.UIThread.Post(() => PluginOutput = text));
             try
@@ -299,9 +350,19 @@ public sealed partial class ToolsViewModel
                     Dialogs = PluginDialogs, PreserveDeviceStateSubscription = true,
                 };
                 var result = await Task.Run(() => _plugins.RunAsync(plugin.Manifest.Id, action.Id, json, host, ct: cts.Token));
-                output.WriteLine(result);
+                if (result != "null") output.WriteLine(FormatPluginResult(result));
+                SetPluginRunState(PluginRunState.Succeeded);
             }
-            catch (OperationCanceledException ex) when (cts.IsCancellationRequested || ex is PluginDialogCancelledException) { output.WriteLine(Strings.Common_Cancel); }
+            catch (OperationCanceledException ex) when (cts.IsCancellationRequested || ex is PluginDialogCancelledException)
+            {
+                SetPluginRunState(PluginRunState.Canceled);
+            }
+            catch (Exception ex)
+            {
+                SetPluginRunState(PluginRunState.Failed);
+                output.WriteLine(ex.Message);
+                DiagnosticLog.Record("Plugin action failed", ex);
+            }
             finally
             {
                 _pluginCts = null;
@@ -311,6 +372,26 @@ public sealed partial class ToolsViewModel
         });
         return _pluginRun;
     }
+
+    private void SetPluginRunState(PluginRunState state)
+    {
+        _pluginRunState = state;
+        this.RaisePropertyChanged(nameof(PluginRunStatus));
+        this.RaisePropertyChanged(nameof(PluginRunFailed));
+        this.RaisePropertyChanged(nameof(PluginRunSucceeded));
+        this.RaisePropertyChanged(nameof(PluginOutputHint));
+    }
+
+    private static string FormatPluginResult(string result)
+    {
+        using var document = JsonDocument.Parse(result);
+        if (document.RootElement.ValueKind == JsonValueKind.String) return document.RootElement.GetString() ?? "";
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true })) document.RootElement.WriteTo(writer);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private enum PluginRunState { Idle, Succeeded, Failed, Canceled }
 
     // Language changes rebuild the shell. Apply them only after plugin cleanup has completed.
     private static void ApplyPluginPreferences()
@@ -357,7 +438,7 @@ public sealed class PluginInputValue : ViewModelBase
     }
 
     public PluginInput Input { get; }
-    public string Label => $"{Input.Label}{(Input.Required ? " *" : "")} ({Input.Type})";
+    public string Label => Input.Label + (Input.Required ? " *" : "");
     public bool IsBoolean => Input.Type == "boolean";
     public bool IsHexBox => Input.Type == "bytes" && Input.ByteLength is <= 32 and > 0;
     public bool IsHexDump => Input.Type == "bytes" && !IsHexBox;

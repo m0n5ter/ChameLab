@@ -1,6 +1,8 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ChameLab.Localization;
@@ -15,49 +17,153 @@ public sealed class PluginEditorViewModel : ViewModelBase
     private readonly Action<PluginPackage, string?> _save;
     private PluginPackage? _original;
     private bool _isNew;
+    private bool _syncingName;
+    private string _toolName = "";
 
     public PluginEditorViewModel(Action<PluginPackage, string?> save)
     {
         _save = save;
         var idle = this.WhenAnyValue(x => x.IsWorking, working => !working);
-        CloseCommand = ReactiveCommand.Create(Close, idle);
+        CloseCommand = ReactiveCommand.Create(RequestClose, idle);
+        KeepEditingCommand = ReactiveCommand.Create(() => IsConfirmingDiscard = false);
+        DiscardCommand = ReactiveCommand.Create(Close);
         ValidateCommand = ReactiveCommand.CreateFromTask(() => UsePackageAsync(_ => Task.CompletedTask), idle);
         SaveCommand = ReactiveCommand.CreateFromTask(() => UsePackageAsync(package =>
         {
             _save(package, _isNew ? null : _original!.Sha256);
             Close();
             return Task.CompletedTask;
-        }), idle);
+        }), this.WhenAnyValue(x => x.IsWorking, x => x.CanSave, (working, canSave) => !working && canSave));
         ExportCommand = ReactiveCommand.CreateFromTask(() => UsePackageAsync(async package =>
         {
             await StorageService.SaveAsync(Strings.Common_Export, package.Manifest.Id + ".zip", package.ToArray(), "zip");
         }), idle);
     }
 
-    public bool IsOpen { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    public bool IsOpen
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(CanSave));
+        }
+    }
     public bool IsWorking { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
-    public string Status { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = "";
+    public string Status
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HasStatus));
+        }
+    } = "";
+    public bool HasStatus => Status.Length > 0;
     public bool HasError { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    public bool HasChanges => Files.Any(file => file.IsModified);
+    public bool IsNew => _isNew;
+    public string ShortcutHint => OperatingSystem.IsMacOS() ? "Cmd+S / Cmd+Enter / Cmd+F" : "Ctrl+S / Ctrl+Enter / Ctrl+F";
+    public bool CanSave => IsOpen && !IsConfirmingDiscard && (_isNew || HasChanges);
+    public string DraftStatus => HasChanges ? Strings.Tools_EditorUnsaved : _isNew ? Strings.Tools_NewTool : Strings.Tools_EditorUnchanged;
+    public bool IsConfirmingDiscard
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(CanSave));
+        }
+    }
+    public string ToolName
+    {
+        get => _toolName;
+        set
+        {
+            if (_toolName == value) return;
+            this.RaiseAndSetIfChanged(ref _toolName, value);
+            if (_syncingName || Files.FirstOrDefault(file => file.Path == "manifest.json") is not { } manifest) return;
+            try
+            {
+                if (JsonNode.Parse(manifest.Text) is not JsonObject json) return;
+                json["name"] = value;
+                _syncingName = true;
+                manifest.Text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            }
+            catch (JsonException) { /* Keep invalid manifest text intact for correction in the source editor. */ }
+            finally { _syncingName = false; }
+        }
+    }
     public ObservableCollection<PluginSourceFileViewModel> Files { get; } = new();
     public PluginSourceFileViewModel? SelectedFile { get; set => this.RaiseAndSetIfChanged(ref field, value); }
     public ICommand CloseCommand { get; }
     public ICommand ValidateCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand ExportCommand { get; }
+    public ICommand KeepEditingCommand { get; }
+    public ICommand DiscardCommand { get; }
 
     public void Open(PluginPackage package, bool isNew = false)
     {
         if (IsWorking) return;
+        if (_original?.Sha256 == package.Sha256 && HasChanges)
+        {
+            IsOpen = true;
+            this.RaisePropertyChanged(nameof(CanSave));
+            return;
+        }
         _original = package;
         _isNew = isNew;
         Files.Clear();
-        foreach (var path in package.SourceFiles) Files.Add(new(path, package.ReadText(path), ClearStatus));
+        foreach (var path in package.SourceFiles) Files.Add(new(path, package.ReadText(path), OnSourceChanged));
         SelectedFile = Files.First(file => file.Path == package.Manifest.EntryPoint);
+        this.RaiseAndSetIfChanged(ref _toolName, package.Manifest.Name, nameof(ToolName));
+        IsConfirmingDiscard = false;
         ClearStatus();
         IsOpen = true;
+        UpdateDraftStatus();
+        this.RaisePropertyChanged(nameof(IsNew));
     }
 
-    public void Close() => IsOpen = false;
+    public void Suspend() => IsOpen = false;
+
+    public void Close()
+    {
+        IsOpen = false;
+        IsConfirmingDiscard = false;
+        _original = null;
+        SelectedFile = null;
+        Files.Clear();
+        UpdateDraftStatus();
+    }
+
+    private void RequestClose()
+    {
+        if (HasChanges) IsConfirmingDiscard = true;
+        else Close();
+    }
+
+    private void OnSourceChanged(PluginSourceFileViewModel file)
+    {
+        ClearStatus();
+        IsConfirmingDiscard = false;
+        UpdateDraftStatus();
+        if (_syncingName || file.Path != "manifest.json") return;
+        try
+        {
+            using var json = JsonDocument.Parse(file.Text);
+            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String)
+                this.RaiseAndSetIfChanged(ref _toolName, name.GetString() ?? "", nameof(ToolName));
+        }
+        catch (JsonException) { }
+    }
+
+    private void UpdateDraftStatus()
+    {
+        this.RaisePropertyChanged(nameof(HasChanges));
+        this.RaisePropertyChanged(nameof(CanSave));
+        this.RaisePropertyChanged(nameof(DraftStatus));
+    }
 
     private void ClearStatus()
     {
@@ -94,9 +200,12 @@ public sealed class PluginEditorViewModel : ViewModelBase
     }
 }
 
-public sealed class PluginSourceFileViewModel(string path, string text, Action changed) : ViewModelBase
+public sealed class PluginSourceFileViewModel(string path, string text, Action<PluginSourceFileViewModel> changed) : ViewModelBase
 {
     public string Path { get; } = path;
+    private readonly string _originalText = text;
+    public bool IsModified => _text != _originalText;
+    public string DisplayName => Path + (IsModified ? " *" : "");
     private string _text = text;
     public string Text
     {
@@ -105,7 +214,9 @@ public sealed class PluginSourceFileViewModel(string path, string text, Action c
         {
             if (_text == value) return;
             this.RaiseAndSetIfChanged(ref _text, value);
-            changed();
+            this.RaisePropertyChanged(nameof(IsModified));
+            this.RaisePropertyChanged(nameof(DisplayName));
+            changed(this);
         }
     }
 }

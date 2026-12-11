@@ -5427,4 +5427,70 @@ B - importado</value>
   <data name="Tools_EditorValid" xml:space="preserve">
     <value>El manifiesto y la sintaxis Lua son válidos.</value>
   </data>
+  <data name="Tools_PluginReady" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="Tools_PluginReview" xml:space="preserve">
+    <value>Revisión necesaria</value>
+  </data>
+  <data name="Tools_PluginRunning" xml:space="preserve">
+    <value>En ejecución</value>
+  </data>
+  <data name="Tools_PluginCompleted" xml:space="preserve">
+    <value>Completado</value>
+  </data>
+  <data name="Tools_PluginFailed" xml:space="preserve">
+    <value>Falló</value>
+  </data>
+  <data name="Tools_PluginCanceled" xml:space="preserve">
+    <value>Cancelado</value>
+  </data>
+  <data name="Tools_PluginOutput" xml:space="preserve">
+    <value>Salida</value>
+  </data>
+  <data name="Tools_PluginOutputHint" xml:space="preserve">
+    <value>Ejecuta la herramienta para ver su salida aquí.</value>
+  </data>
+  <data name="Tools_PluginReviewHint" xml:space="preserve">
+    <value>Revisa los detalles y activa la herramienta antes de ejecutarla.</value>
+  </data>
+  <data name="Tools_PluginCopyOutput" xml:space="preserve">
+    <value>Copiar salida</value>
+  </data>
+  <data name="Tools_EditorUnsaved" xml:space="preserve">
+    <value>Cambios sin guardar</value>
+  </data>
+  <data name="Tools_EditorUnchanged" xml:space="preserve">
+    <value>Sin cambios pendientes</value>
+  </data>
+  <data name="Tools_EditorName" xml:space="preserve">
+    <value>Nombre de la herramienta</value>
+  </data>
+  <data name="Tools_EditorFind" xml:space="preserve">
+    <value>Buscar en archivo</value>
+  </data>
+  <data name="Tools_EditorPrevious" xml:space="preserve">
+    <value>Coincidencia anterior</value>
+  </data>
+  <data name="Tools_EditorNext" xml:space="preserve">
+    <value>Coincidencia siguiente</value>
+  </data>
+  <data name="Tools_EditorNoMatch" xml:space="preserve">
+    <value>Sin coincidencias</value>
+  </data>
+  <data name="Tools_EditorPosition" xml:space="preserve">
+    <value>Lín. {0}, Col. {1}</value>
+  </data>
+  <data name="Tools_EditorDiscardHint" xml:space="preserve">
+    <value>¿Descartar los cambios sin guardar?</value>
+  </data>
+  <data name="Tools_EditorKeepEditing" xml:space="preserve">
+    <value>Seguir editando</value>
+  </data>
+  <data name="Tools_EditorDiscard" xml:space="preserve">
+    <value>Descartar</value>
+  </data>
+  <data name="Tools_PluginNoOutput" xml:space="preserve">
+    <value>La herramienta terminó sin salida.</value>
+  </data>
 </root>

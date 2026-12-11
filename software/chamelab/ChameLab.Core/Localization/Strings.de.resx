@@ -5427,4 +5427,70 @@ B - importiert</value>
   <data name="Tools_EditorValid" xml:space="preserve">
     <value>Manifest und Lua-Syntax sind gültig.</value>
   </data>
+  <data name="Tools_PluginReady" xml:space="preserve">
+    <value>Bereit</value>
+  </data>
+  <data name="Tools_PluginReview" xml:space="preserve">
+    <value>Prüfung erforderlich</value>
+  </data>
+  <data name="Tools_PluginRunning" xml:space="preserve">
+    <value>Wird ausgeführt</value>
+  </data>
+  <data name="Tools_PluginCompleted" xml:space="preserve">
+    <value>Abgeschlossen</value>
+  </data>
+  <data name="Tools_PluginFailed" xml:space="preserve">
+    <value>Fehlgeschlagen</value>
+  </data>
+  <data name="Tools_PluginCanceled" xml:space="preserve">
+    <value>Abgebrochen</value>
+  </data>
+  <data name="Tools_PluginOutput" xml:space="preserve">
+    <value>Ausgabe</value>
+  </data>
+  <data name="Tools_PluginOutputHint" xml:space="preserve">
+    <value>Führen Sie das Werkzeug aus, um die Ausgabe hier zu sehen.</value>
+  </data>
+  <data name="Tools_PluginReviewHint" xml:space="preserve">
+    <value>Prüfen Sie die Werkzeugdetails und aktivieren Sie das Werkzeug vor dem Ausführen.</value>
+  </data>
+  <data name="Tools_PluginCopyOutput" xml:space="preserve">
+    <value>Ausgabe kopieren</value>
+  </data>
+  <data name="Tools_EditorUnsaved" xml:space="preserve">
+    <value>Ungespeicherte Änderungen</value>
+  </data>
+  <data name="Tools_EditorUnchanged" xml:space="preserve">
+    <value>Keine ungespeicherten Änderungen</value>
+  </data>
+  <data name="Tools_EditorName" xml:space="preserve">
+    <value>Werkzeugname</value>
+  </data>
+  <data name="Tools_EditorFind" xml:space="preserve">
+    <value>In Datei suchen</value>
+  </data>
+  <data name="Tools_EditorPrevious" xml:space="preserve">
+    <value>Vorheriger Treffer</value>
+  </data>
+  <data name="Tools_EditorNext" xml:space="preserve">
+    <value>Nächster Treffer</value>
+  </data>
+  <data name="Tools_EditorNoMatch" xml:space="preserve">
+    <value>Keine Treffer</value>
+  </data>
+  <data name="Tools_EditorPosition" xml:space="preserve">
+    <value>Z. {0}, Sp. {1}</value>
+  </data>
+  <data name="Tools_EditorDiscardHint" xml:space="preserve">
+    <value>Ungespeicherte Änderungen verwerfen?</value>
+  </data>
+  <data name="Tools_EditorKeepEditing" xml:space="preserve">
+    <value>Weiter bearbeiten</value>
+  </data>
+  <data name="Tools_EditorDiscard" xml:space="preserve">
+    <value>Verwerfen</value>
+  </data>
+  <data name="Tools_PluginNoOutput" xml:space="preserve">
+    <value>Das Werkzeug wurde ohne Ausgabe abgeschlossen.</value>
+  </data>
 </root>

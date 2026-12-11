@@ -5427,4 +5427,70 @@ B - 导入</value>
   <data name="Tools_EditorValid" xml:space="preserve">
     <value>清单和 Lua 语法有效。</value>
   </data>
+  <data name="Tools_PluginReady" xml:space="preserve">
+    <value>就绪</value>
+  </data>
+  <data name="Tools_PluginReview" xml:space="preserve">
+    <value>需要审核</value>
+  </data>
+  <data name="Tools_PluginRunning" xml:space="preserve">
+    <value>运行中</value>
+  </data>
+  <data name="Tools_PluginCompleted" xml:space="preserve">
+    <value>已完成</value>
+  </data>
+  <data name="Tools_PluginFailed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="Tools_PluginCanceled" xml:space="preserve">
+    <value>已取消</value>
+  </data>
+  <data name="Tools_PluginOutput" xml:space="preserve">
+    <value>输出</value>
+  </data>
+  <data name="Tools_PluginOutputHint" xml:space="preserve">
+    <value>运行工具后将在此显示输出。</value>
+  </data>
+  <data name="Tools_PluginReviewHint" xml:space="preserve">
+    <value>请查看工具详情并启用工具，然后再运行。</value>
+  </data>
+  <data name="Tools_PluginCopyOutput" xml:space="preserve">
+    <value>复制输出</value>
+  </data>
+  <data name="Tools_EditorUnsaved" xml:space="preserve">
+    <value>未保存的更改</value>
+  </data>
+  <data name="Tools_EditorUnchanged" xml:space="preserve">
+    <value>没有未保存的更改</value>
+  </data>
+  <data name="Tools_EditorName" xml:space="preserve">
+    <value>工具名称</value>
+  </data>
+  <data name="Tools_EditorFind" xml:space="preserve">
+    <value>在文件中查找</value>
+  </data>
+  <data name="Tools_EditorPrevious" xml:space="preserve">
+    <value>上一个匹配项</value>
+  </data>
+  <data name="Tools_EditorNext" xml:space="preserve">
+    <value>下一个匹配项</value>
+  </data>
+  <data name="Tools_EditorNoMatch" xml:space="preserve">
+    <value>没有匹配项</value>
+  </data>
+  <data name="Tools_EditorPosition" xml:space="preserve">
+    <value>行 {0}，列 {1}</value>
+  </data>
+  <data name="Tools_EditorDiscardHint" xml:space="preserve">
+    <value>要放弃未保存的更改吗？</value>
+  </data>
+  <data name="Tools_EditorKeepEditing" xml:space="preserve">
+    <value>继续编辑</value>
+  </data>
+  <data name="Tools_EditorDiscard" xml:space="preserve">
+    <value>放弃</value>
+  </data>
+  <data name="Tools_PluginNoOutput" xml:space="preserve">
+    <value>工具已完成，没有输出。</value>
+  </data>
 </root>

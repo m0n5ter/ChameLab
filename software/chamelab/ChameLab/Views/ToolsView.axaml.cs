@@ -295,4 +295,19 @@ public partial class ToolsView : UserControl
             ToolTip.SetTip(CopyFramesButton, Strings.Tools_CopyTheSelectedFramesOrAll);
         }, TimeSpan.FromSeconds(1.2));
     }
+
+    private async void OnCopyPluginOutput(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is not { HasPluginOutput: true } vm || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        try { await clipboard.SetTextAsync(vm.PluginOutput); }
+        catch { return; }
+        if (sender is not Button button) return;
+        ToolTip.SetTip(button, Strings.Common_Copied);
+        ToolTip.SetIsOpen(button, true);
+        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        {
+            ToolTip.SetIsOpen(button, false);
+            ToolTip.SetTip(button, Strings.Tools_PluginCopyOutput);
+        }, TimeSpan.FromSeconds(1.2));
+    }
 }

@@ -5427,4 +5427,70 @@ B - 가져온 항목</value>
   <data name="Tools_EditorValid" xml:space="preserve">
     <value>매니페스트와 Lua 구문이 유효합니다.</value>
   </data>
+  <data name="Tools_PluginReady" xml:space="preserve">
+    <value>준비됨</value>
+  </data>
+  <data name="Tools_PluginReview" xml:space="preserve">
+    <value>검토 필요</value>
+  </data>
+  <data name="Tools_PluginRunning" xml:space="preserve">
+    <value>실행 중</value>
+  </data>
+  <data name="Tools_PluginCompleted" xml:space="preserve">
+    <value>완료</value>
+  </data>
+  <data name="Tools_PluginFailed" xml:space="preserve">
+    <value>실패</value>
+  </data>
+  <data name="Tools_PluginCanceled" xml:space="preserve">
+    <value>취소됨</value>
+  </data>
+  <data name="Tools_PluginOutput" xml:space="preserve">
+    <value>출력</value>
+  </data>
+  <data name="Tools_PluginOutputHint" xml:space="preserve">
+    <value>도구를 실행하면 여기에 출력이 표시됩니다.</value>
+  </data>
+  <data name="Tools_PluginReviewHint" xml:space="preserve">
+    <value>실행하기 전에 도구 세부 정보를 검토하고 도구를 활성화하세요.</value>
+  </data>
+  <data name="Tools_PluginCopyOutput" xml:space="preserve">
+    <value>출력 복사</value>
+  </data>
+  <data name="Tools_EditorUnsaved" xml:space="preserve">
+    <value>저장하지 않은 변경 사항</value>
+  </data>
+  <data name="Tools_EditorUnchanged" xml:space="preserve">
+    <value>저장하지 않은 변경 사항 없음</value>
+  </data>
+  <data name="Tools_EditorName" xml:space="preserve">
+    <value>도구 이름</value>
+  </data>
+  <data name="Tools_EditorFind" xml:space="preserve">
+    <value>파일에서 찾기</value>
+  </data>
+  <data name="Tools_EditorPrevious" xml:space="preserve">
+    <value>이전 일치 항목</value>
+  </data>
+  <data name="Tools_EditorNext" xml:space="preserve">
+    <value>다음 일치 항목</value>
+  </data>
+  <data name="Tools_EditorNoMatch" xml:space="preserve">
+    <value>일치 항목 없음</value>
+  </data>
+  <data name="Tools_EditorPosition" xml:space="preserve">
+    <value>줄 {0}, 열 {1}</value>
+  </data>
+  <data name="Tools_EditorDiscardHint" xml:space="preserve">
+    <value>저장하지 않은 변경 사항을 버릴까요?</value>
+  </data>
+  <data name="Tools_EditorKeepEditing" xml:space="preserve">
+    <value>계속 편집</value>
+  </data>
+  <data name="Tools_EditorDiscard" xml:space="preserve">
+    <value>버리기</value>
+  </data>
+  <data name="Tools_PluginNoOutput" xml:space="preserve">
+    <value>도구가 출력 없이 완료되었습니다.</value>
+  </data>
 </root>

@@ -260,7 +260,7 @@ public sealed partial class ToolsViewModel
 
     public override async Task OnDeactivatedAsync()
     {
-        PluginEditor.Close();
+        PluginEditor.Suspend();
         if (PluginDialogs.IsOpen) _consoleCts?.Cancel();
         PluginDialogs.CancelActive();
         _pluginCts?.Cancel();

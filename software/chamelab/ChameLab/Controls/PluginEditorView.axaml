@@ -1,43 +1,77 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:ChameLab.Controls" xmlns:vm="using:ChameLab.ViewModels"
              xmlns:loc="using:ChameLab.Localization" xmlns:b="using:ChameLab.Behaviors"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              x:Class="ChameLab.Controls.PluginEditorView" x:DataType="vm:PluginEditorViewModel">
-  <Border Classes="savebar dialog picker" MaxWidth="1000" KeyboardNavigation.TabNavigation="Cycle">
-    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="12">
-      <c:DialogHeader Title="{x:Static loc:Strings.Tools_LuaEditor}" Icon="{StaticResource Icon.edit}" />
-      <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+  <Border Classes="savebar dialog picker" MaxWidth="1100" KeyboardNavigation.TabNavigation="Cycle">
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="12">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <c:DialogHeader Title="{x:Static loc:Strings.Tools_LuaEditor}" Icon="{StaticResource Icon.edit}" />
+        <TextBlock Grid.Column="1" Name="KeyboardHint" Text="{Binding ShortcutHint}" Classes="caption" VerticalAlignment="Center" />
+      </Grid>
+      <StackPanel Grid.Row="1" Spacing="6">
+        <TextBlock Text="{x:Static loc:Strings.Tools_EditorName}" Classes="caption" />
+        <TextBox Name="ToolNameBox" Text="{Binding ToolName}" MaxLength="100" IsEnabled="{Binding !IsWorking}"
+                 AutomationProperties.Name="{x:Static loc:Strings.Tools_EditorName}" />
+      </StackPanel>
+      <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <ComboBox ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" HorizontalAlignment="Stretch"
                   IsEnabled="{Binding !IsWorking}" AutomationProperties.Name="{x:Static loc:Strings.Tools_EditorFile}">
           <ComboBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:PluginSourceFileViewModel"><TextBlock Text="{Binding Path}" /></DataTemplate>
+            <DataTemplate x:DataType="vm:PluginSourceFileViewModel">
+              <TextBlock Text="{Binding DisplayName}" FontFamily="{x:Static c:AppFonts.Mono}" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <Button Grid.Column="1" Command="{Binding ValidateCommand}" ToolTip.Tip="{x:Static loc:Strings.Tools_CheckSyntax}"
-                AutomationProperties.Name="{x:Static loc:Strings.Tools_CheckSyntax}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Data="{StaticResource Icon.check}" />
-            <TextBlock Text="{x:Static loc:Strings.Tools_CheckSyntax}" VerticalAlignment="Center" />
-          </StackPanel>
+        <Button Grid.Column="1" Classes="icon" Click="OnFind" IsEnabled="{Binding !IsWorking}"
+                ToolTip.Tip="{x:Static loc:Strings.Tools_EditorFind}" AutomationProperties.Name="{x:Static loc:Strings.Tools_EditorFind}">
+          <PathIcon Data="{StaticResource Icon.search}" />
         </Button>
       </Grid>
-      <c:LuaCodeEditor Grid.Row="2" Name="SourceEditor" Text="{Binding SelectedFile.Text}" IsEnabled="{Binding !IsWorking}" />
-      <StackPanel Grid.Row="3" Spacing="6">
-        <TextBlock Text="{x:Static loc:Strings.Tools_EditorHint}" Classes="caption" TextWrapping="Wrap" />
-        <TextBlock Text="{Binding Status}" Classes.danger="{Binding HasError}" TextWrapping="Wrap" MaxHeight="100" />
+      <Border Grid.Row="3" CornerRadius="10" ClipToBounds="True" BorderThickness="1"
+              Background="{actipro:ThemeResource Container2BackgroundBrush}" BorderBrush="{actipro:ThemeResource Container1BorderBrush}">
+        <c:LuaCodeEditor Name="SourceEditor" Text="{Binding SelectedFile.Text}" IsEnabled="{Binding !IsWorking}" />
+      </Border>
+      <StackPanel Grid.Row="4" Spacing="10">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBlock Text="{Binding DraftStatus}" Classes="caption" Classes.warning="{Binding HasChanges}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding #SourceEditor.PositionText}" Classes="caption mono" FontSize="11" VerticalAlignment="Center" />
+        </Grid>
+        <Border Classes="inset" IsVisible="{Binding HasStatus}">
+          <ScrollViewer MaxHeight="100" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Text="{Binding Status}" Classes.danger="{Binding HasError}" Classes.success="{Binding !HasError}" FontSize="12" TextWrapping="Wrap" />
+          </ScrollViewer>
+        </Border>
+        <Border Classes="inset" IsVisible="{Binding IsConfirmingDiscard}">
+          <StackPanel Spacing="12">
+            <TextBlock Text="{x:Static loc:Strings.Tools_EditorDiscardHint}" TextWrapping="Wrap" />
+            <c:ActionRow HorizontalAlignment="Right" KeepPrimaryLabel="True">
+              <Button Content="{x:Static loc:Strings.Tools_EditorKeepEditing}" Command="{Binding KeepEditingCommand}" b:DialogKeys.IsCancel="True" c:ActionRow.Priority="2" />
+              <Button Classes="danger solid" Content="{x:Static loc:Strings.Tools_EditorDiscard}" Command="{Binding DiscardCommand}" />
+            </c:ActionRow>
+          </StackPanel>
+        </Border>
       </StackPanel>
-      <c:ActionRow Grid.Row="4" HorizontalAlignment="Right">
+      <c:ActionRow Grid.Row="5" HorizontalAlignment="Right" KeepPrimaryLabel="True" IsVisible="{Binding !IsConfirmingDiscard}">
         <Button Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True" c:ActionRow.Priority="0"
-                ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}" AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}">
+                ToolTip.Tip="{x:Static loc:Strings.Common_Close}" AutomationProperties.Name="{x:Static loc:Strings.Common_Close}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{StaticResource Icon.close}" />
-            <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+            <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Command="{Binding ExportCommand}" c:ActionRow.Priority="1"
+        <Button Command="{Binding ExportCommand}" c:ActionRow.Priority="0"
                 ToolTip.Tip="{x:Static loc:Strings.Common_Export}" AutomationProperties.Name="{x:Static loc:Strings.Common_Export}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{StaticResource Icon.export}" />
             <TextBlock Text="{x:Static loc:Strings.Common_Export}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Command="{Binding ValidateCommand}" c:ActionRow.Priority="1"
+                ToolTip.Tip="{x:Static loc:Strings.Tools_CheckSyntax}" AutomationProperties.Name="{x:Static loc:Strings.Tools_CheckSyntax}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource Icon.check}" />
+            <TextBlock Text="{x:Static loc:Strings.Tools_CheckSyntax}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
         <Button Classes="accent" Command="{Binding SaveCommand}" c:ActionRow.Priority="2"

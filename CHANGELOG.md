@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: refine Lua tool forms, output controls, and source editing; keep Run/Stop, status, and progress in one stable row so starting a tool does not shift the layout.
+
  - ChameLab: fix language-changing plugins saving the preference without refreshing the visible interface after a tool or embedded-console run.
 
  - ChameLab: simplify Tool details with small permission breadcrumbs and one row of icon actions; remove the SHA display and previous-version/history controls from this panel.

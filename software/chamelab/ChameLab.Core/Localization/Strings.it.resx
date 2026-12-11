@@ -5427,4 +5427,70 @@ B - importato</value>
   <data name="Tools_EditorValid" xml:space="preserve">
     <value>Il manifest e la sintassi Lua sono validi.</value>
   </data>
+  <data name="Tools_PluginReady" xml:space="preserve">
+    <value>Pronto</value>
+  </data>
+  <data name="Tools_PluginReview" xml:space="preserve">
+    <value>Revisione necessaria</value>
+  </data>
+  <data name="Tools_PluginRunning" xml:space="preserve">
+    <value>In esecuzione</value>
+  </data>
+  <data name="Tools_PluginCompleted" xml:space="preserve">
+    <value>Completato</value>
+  </data>
+  <data name="Tools_PluginFailed" xml:space="preserve">
+    <value>Non riuscito</value>
+  </data>
+  <data name="Tools_PluginCanceled" xml:space="preserve">
+    <value>Annullato</value>
+  </data>
+  <data name="Tools_PluginOutput" xml:space="preserve">
+    <value>Output</value>
+  </data>
+  <data name="Tools_PluginOutputHint" xml:space="preserve">
+    <value>Esegui lo strumento per visualizzare l’output qui.</value>
+  </data>
+  <data name="Tools_PluginReviewHint" xml:space="preserve">
+    <value>Controlla i dettagli e attiva lo strumento prima di eseguirlo.</value>
+  </data>
+  <data name="Tools_PluginCopyOutput" xml:space="preserve">
+    <value>Copia output</value>
+  </data>
+  <data name="Tools_EditorUnsaved" xml:space="preserve">
+    <value>Modifiche non salvate</value>
+  </data>
+  <data name="Tools_EditorUnchanged" xml:space="preserve">
+    <value>Nessuna modifica da salvare</value>
+  </data>
+  <data name="Tools_EditorName" xml:space="preserve">
+    <value>Nome strumento</value>
+  </data>
+  <data name="Tools_EditorFind" xml:space="preserve">
+    <value>Cerca nel file</value>
+  </data>
+  <data name="Tools_EditorPrevious" xml:space="preserve">
+    <value>Risultato precedente</value>
+  </data>
+  <data name="Tools_EditorNext" xml:space="preserve">
+    <value>Risultato successivo</value>
+  </data>
+  <data name="Tools_EditorNoMatch" xml:space="preserve">
+    <value>Nessun risultato</value>
+  </data>
+  <data name="Tools_EditorPosition" xml:space="preserve">
+    <value>Riga {0}, Col. {1}</value>
+  </data>
+  <data name="Tools_EditorDiscardHint" xml:space="preserve">
+    <value>Scartare le modifiche non salvate?</value>
+  </data>
+  <data name="Tools_EditorKeepEditing" xml:space="preserve">
+    <value>Continua a modificare</value>
+  </data>
+  <data name="Tools_EditorDiscard" xml:space="preserve">
+    <value>Scarta</value>
+  </data>
+  <data name="Tools_PluginNoOutput" xml:space="preserve">
+    <value>Lo strumento è terminato senza output.</value>
+  </data>
 </root>
