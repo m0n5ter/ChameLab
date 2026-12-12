@@ -9,6 +9,16 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.15.78][2026-12-12] · firmware v2.4.46-cl
+
+### Summary
+
+ - ChameLab: **Lua plugins** extend Tools and the CLI. Import a ZIP or direct ZIP link, review its permissions, and run it. The built-in Lua editor can create, edit, and export plugins.
+ - ChameLab: **API Demo** introduces forms, dialogs, and library access without a connected device. **Device Demo** shows HF scanning, slot selection, and other workflows with a connected Chameleon. Both ZIPs are in the GitHub release.
+ - ChameLab: improve page margins and scrolling in Cards and Dictionaries.
+
+### Details
+
  - ChameLab: align page margins, keep the main vertical scrollbars visible outside overflowing scroll areas, and give each Cards and Dictionaries list a single scroll area.
 
  - ChameLab: clear the Lua source editor without a binding error when no file is selected.

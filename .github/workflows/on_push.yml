@@ -137,6 +137,24 @@ jobs:
           APP_VERSION: ${{ needs.gui_pipeline.outputs.version }}
           FW_VERSION: ${{ needs.firmware_pipeline.outputs.version }}
         run: dotnet run --project software/chamelab/ChameLab.Tools -c Release -- name-release-files release-artifacts "$APP_VERSION" "$FW_VERSION"
+      - name: Add the Lua demo packages
+        run: cp software/chamelab/ChameLab.Plugins/Examples/{api-demo,device-demo}.zip release-artifacts/
+      - name: Read the changelog summary
+        id: notes
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo 'summary<<EOF'
+            awk -v tag="$RELEASE_TAG" '
+              index($0, "## [" tag "]") == 1 { release = 1; next }
+              release && /^## / { exit }
+              release && /^### Summary[[:space:]]*$/ { summary = 1; next }
+              summary && /^### / { exit }
+              summary && /^[[:space:]]*-/ { sub(/^[[:space:]]*/, ""); print }
+            ' CHANGELOG.md
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - name: Checksum the files
         id: checksums
         run: |
@@ -152,6 +170,17 @@ jobs:
           # The tag is the app version; ChameLab reads the firmware version from the first line
           body: |
             ChameLab ${{ github.ref_name }} with firmware v${{ needs.firmware_pipeline.outputs.version }}
+
+            ${{ steps.notes.outputs.summary }}
+
+            [Full changelog](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md) · [Список изменений](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.ru.md)
+
+            ### Lua plugin demos
+
+            Download [API Demo](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/api-demo.zip) or [Device Demo](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/device-demo.zip). In ChameLab, open **Tools > Add tool > Import ZIP**, select the downloaded ZIP, and review its permissions before enabling it.
+
+            ### Downloads
+
             - `ultra-dfu-app-<firmware>.zip` / `lite-dfu-app-<firmware>.zip`: firmware update (ChameLab installs it from the Dashboard)
             - `chamelab-<version>-win-x64.exe`: universal Windows app (run without installation, install, or update)
             - `chamelab-<version>-osx-<arch>.dmg` / `chamelab-<version>-linux-x64.run`: universal desktop app with the installation wizard
