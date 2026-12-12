@@ -345,9 +345,8 @@
       </Border>
 
       <!-- Opened by a click (ListReorder, see SlotsView.axaml.cs); the slots keep the device's order,
-           and a slot dropped onto another swaps contents with it. Reaches past the column by as much
-           as the list is padded, like the Cards list, so a dragged row's shadow is not clipped. -->
-      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll libraryscroll" IsVisible="{Binding !IsEmpty}"
+           and a slot dropped onto another swaps contents with it. -->
+      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll" IsVisible="{Binding !IsEmpty}"
                     HorizontalScrollBarVisibility="Disabled">
         <ListBox Name="SlotList" Classes="cards librarytiles" ItemsSource="{Binding Slots}"
                  SelectedItem="{Binding Selected}">

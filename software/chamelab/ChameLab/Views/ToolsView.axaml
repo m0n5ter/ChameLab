@@ -226,9 +226,6 @@
     <Style Selector="Grid.page.tools.fullwidth">
       <Setter Property="MaxWidth" Value="Infinity" />
     </Style>
-    <Style Selector=".wide ScrollViewer#ResultsScroll">
-      <Setter Property="Margin" Value="0,4,0,0" />
-    </Style>
     <Style Selector="Button.lfprobe">
       <Setter Property="Height" Value="NaN" />
       <Setter Property="MinHeight" Value="68" />

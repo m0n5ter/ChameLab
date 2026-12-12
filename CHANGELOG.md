@@ -9,7 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: align page margins and vertical scrollbars in the compact layout and use one scroll area for each of the Cards and Dictionaries lists.
+ - ChameLab: align page margins, keep the main vertical scrollbars visible outside overflowing scroll areas, and give each Cards and Dictionaries list a single scroll area.
 
  - ChameLab: clear the Lua source editor without a binding error when no file is selected.
 

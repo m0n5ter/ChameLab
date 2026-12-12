@@ -379,7 +379,9 @@
 
           <!-- Pages are built ahead and stay built: switching tabs only flips which one is visible.
                Gets the "short" class on short windows, so pages can tighten up. -->
-          <c:PageHost Grid.Row="1" Page="{Binding CurrentPage}" Preload="{Binding NavPages}" />
+          <Panel Grid.Row="1" ClipToBounds="True">
+            <c:PageHost Page="{Binding CurrentPage}" Preload="{Binding NavPages}" />
+          </Panel>
 
           <!-- Thin activity bar while the current page talks to the device. -->
           <ProgressBar Grid.Row="1" VerticalAlignment="Top" IsIndeterminate="True" Height="3" MinHeight="3"

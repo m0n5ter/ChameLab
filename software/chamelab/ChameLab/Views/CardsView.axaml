@@ -142,7 +142,7 @@
       <Setter Property="Opacity" Value="0.85" />
       <Setter Property="ZIndex" Value="1" />
     </Style>
-    <!-- Shadow only below and to the sides; the list leaves room for it (see ListScroll). -->
+    <!-- Shadow below and beside the dragged card. -->
     <Style Selector="ListBox.cards ListBoxItem.dragging Border.cardrow">
       <Setter Property="BoxShadow" Value="0 4 14 -2 #80000000" />
     </Style>
@@ -266,9 +266,9 @@
       </Grid>
 
       <!-- The filters, cards and folders share one viewport under the title. -->
-      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll libraryscroll" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Classes="panestack">
-          <StackPanel Classes="libraryinset" Spacing="8" IsVisible="{Binding !IsEmpty}">
+          <StackPanel Spacing="8" IsVisible="{Binding !IsEmpty}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Text="{Binding Filter}" PlaceholderText="{x:Static loc:Strings.Common_SearchByNameTypeOrUID}">
                 <TextBox.InnerLeftContent>
@@ -318,7 +318,7 @@
             </Grid>
           </StackPanel>
           <!-- Empty library -->
-          <Border Classes="card libraryinset" IsVisible="{Binding IsEmpty}">
+          <Border Classes="card" IsVisible="{Binding IsEmpty}">
             <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0,12">
               <PathIcon Data="{StaticResource Icon.cards}" Width="40" Height="40" Opacity="0.4"
                         HorizontalAlignment="Center" />

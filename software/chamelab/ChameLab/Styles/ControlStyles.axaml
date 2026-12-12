@@ -211,15 +211,22 @@
     <Setter Property="ToolTip.Tip" Value="{Binding $self.Text}" />
   </Style>
 
+  <Style Selector="c|PageHost">
+    <Setter Property="Margin" Value="28,0" />
+  </Style>
+  <!-- The page host's wrapper clips the page together with its scrollbar gutter. -->
+  <Style Selector="c|PageHost > :is(UserControl)">
+    <Setter Property="ClipToBounds" Value="False" />
+  </Style>
   <Style Selector="StackPanel.page">
-    <Setter Property="Margin" Value="28,24,28,24" />
+    <Setter Property="Margin" Value="0,24" />
     <Setter Property="Spacing" Value="12" />
     <Setter Property="MaxWidth" Value="980" />
   </Style>
   <!-- Grid variant for pages that fit the viewport instead of scrolling (rows flex). -->
   <Style Selector="Grid.page">
     <!-- Fits the viewport and scrolls inside. -->
-    <Setter Property="Margin" Value="28,24,28,24" />
+    <Setter Property="Margin" Value="0,24" />
     <Setter Property="RowSpacing" Value="12" />
   </Style>
   <!-- Columns of a split page (list / details) stack their blocks with the same gap as a page. -->
@@ -738,7 +745,7 @@
   <!-- A folder in the Cards list: a row like a card's, dimmed while empty. Padded like the list rows,
        so the gaps between folders are part of them too. -->
   <Style Selector="Button.foldertile">
-    <Setter Property="Padding" Value="4" />
+    <Setter Property="Padding" Value="0,4" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="12" />
@@ -792,7 +799,7 @@
   <Style Selector="ListBox.cards ListBoxItem.dragging /template/ ContentPresenter">
     <Setter Property="ClipToBounds" Value="False" />
   </Style>
-  <!-- Shadow only below and to the sides; the list leaves room for it (see the list's ScrollViewer). -->
+  <!-- Shadow below and beside the dragged row. -->
   <Style Selector="ListBox.cards ListBoxItem.dragging Border.cardrow">
     <Setter Property="BoxShadow" Value="0 4 14 -2 #80000000" />
   </Style>
@@ -886,22 +893,19 @@
 
   <!-- ==================== Library pages (list + details: cards, slots, dictionaries) ==================== -->
 
-  <!-- Leave room for the drag shadow beside wide library lists. -->
-  <Style Selector=".wide ScrollViewer.libraryscroll">
-    <Setter Property="Margin" Value="-12,0,-12,-16" />
-  </Style>
-  <Style Selector=".wide :is(Control).libraryinset">
-    <Setter Property="Margin" Value="12,0" />
-  </Style>
+  <!-- The page scrolls the list; its rows and folders line up with the filters. -->
   <Style Selector="ListBox.librarytiles">
-    <Setter Property="Padding" Value="8,0,8,12" />
+    <Setter Property="Padding" Value="0,0,0,12" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
   </Style>
+  <Style Selector="ListBox.librarytiles ListBoxItem">
+    <Setter Property="Padding" Value="0,4" />
+  </Style>
   <Style Selector="StackPanel.libraryfolders">
-    <Setter Property="Margin" Value="8,4,8,12" />
+    <Setter Property="Margin" Value="0,4,0,12" />
   </Style>
   <Style Selector="TextBlock.librarymessage">
-    <Setter Property="Margin" Value="12,0,12,8" />
+    <Setter Property="Margin" Value="0,0,0,8" />
   </Style>
 
   <!-- Wide: list on the left, details on the right (SplitLayout sizes the column).
@@ -1200,18 +1204,6 @@
     <Setter Property="Margin" Value="0,10,0,8" />
     <Setter Property="RowSpacing" Value="8" />
   </Style>
-  <Style Selector=".compact ListBox.librarytiles">
-    <Setter Property="Padding" Value="0,0,0,12" />
-  </Style>
-  <Style Selector=".compact ListBox.librarytiles ListBoxItem, .compact Button.foldertile">
-    <Setter Property="Padding" Value="0,4" />
-  </Style>
-  <Style Selector=".compact StackPanel.libraryfolders">
-    <Setter Property="Margin" Value="0,4,0,12" />
-  </Style>
-  <Style Selector=".compact TextBlock.librarymessage">
-    <Setter Property="Margin" Value="0,0,0,8" />
-  </Style>
   <Style Selector=".compact Grid.panestack">
     <Setter Property="RowSpacing" Value="8" />
   </Style>
@@ -1234,24 +1226,30 @@
     <Setter Property="Padding" Value="14,10" />
   </Style>
   <!-- Page scrollbars use the right page margin, outside the shared content edges. -->
-  <Style Selector=".compact c|PageHost ScrollViewer.pagescroll">
+  <Style Selector="c|PageHost ScrollViewer.pagescroll">
     <Setter Property="Margin" Value="0,0,-9,0" />
+    <Setter Property="AllowAutoHide" Value="False" />
   </Style>
   <!-- The fixed strip leaves a 5 px gap before the 4 px vertical overlay bar. -->
-  <Style Selector=".compact ScrollViewer">
+  <Style Selector="ScrollViewer.pagescroll, .compact ScrollViewer">
     <Setter Property="Theme" Value="{actipro:ControlTheme ScrollViewerOverlay}" />
+  </Style>
+  <Style Selector=".compact ScrollViewer:not(.pagescroll)">
     <Setter Property="AllowAutoHide" Value="True" />
   </Style>
-  <Style Selector=".compact ScrollViewer[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+  <Style Selector="ScrollViewer.pagescroll[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   ScrollViewer.pagescroll[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact ScrollViewer[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
                    .compact ScrollViewer[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter">
     <Setter Property="Margin" Value="0,0,9,0" />
   </Style>
   <Style Selector=".compact ScrollBar">
     <Setter Property="actipro:ThemeProperties.ScrollBarHasLineButtons" Value="False" />
   </Style>
-  <Style Selector=".compact ScrollBar:vertical">
+  <Style Selector="ScrollViewer.pagescroll /template/ ScrollBar:vertical, .compact ScrollBar:vertical">
     <Setter Property="Width" Value="4" />
     <Setter Property="MinWidth" Value="0" />
+    <Setter Property="actipro:ThemeProperties.ScrollBarHasLineButtons" Value="False" />
   </Style>
   <Style Selector=".compact ScrollBar:horizontal">
     <Setter Property="Height" Value="8" />
@@ -1406,9 +1404,9 @@
        A class on the page host rather than a container query: every control a query style
        could match subscribes to the container, and with all pages built that made detaching
        them (a language switch) take seconds. -->
-  <!-- Wide or compact, never both: the horizontal margins stay those of the width. -->
+  <!-- Tighten the vertical margins without changing the page host's side margins. -->
   <Style Selector=".wide c|PageHost.short StackPanel.page, .wide c|PageHost.short Grid.page">
-    <Setter Property="Margin" Value="28,12,28,12" />
+    <Setter Property="Margin" Value="0,12" />
   </Style>
   <Style Selector=".compact c|PageHost.short StackPanel.page, .compact c|PageHost.short Grid.page">
     <Setter Property="Margin" Value="0,6,0,6" />

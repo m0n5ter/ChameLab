@@ -134,9 +134,9 @@
       </Grid>
 
       <!-- Known keys, filters, dictionaries and folders share one viewport under the title. -->
-      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll libraryscroll" HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Classes="panestack">
-          <StackPanel Classes="libraryinset" Spacing="10">
+          <StackPanel Spacing="10">
             <Button Classes="accent theme-outline" Command="{Binding OpenKnownKeysCommand}" HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch" Height="NaN" Padding="16,12"
                     ToolTip.Tip="{x:Static loc:Strings.Dictionaries_EditKnownKeysGroupedByCard}">
@@ -150,7 +150,7 @@
             </Button>
             <Separator />
           </StackPanel>
-          <Grid Classes="libraryinset" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8"
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8"
                 IsVisible="{Binding !IsEmpty}">
             <ComboBox Grid.Column="0" ItemsSource="{Binding SortModes}" SelectedItem="{Binding Sort}"
                       VerticalAlignment="Center" MaxDropDownHeight="400"
@@ -195,7 +195,7 @@
             </ComboBox>
           </Grid>
           <!-- Empty library -->
-          <Border Classes="card libraryinset" IsVisible="{Binding IsEmpty}">
+          <Border Classes="card" IsVisible="{Binding IsEmpty}">
             <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0,12">
               <PathIcon Data="{StaticResource Icon.key}" Width="40" Height="40" Opacity="0.4" HorizontalAlignment="Center" />
               <TextBlock Text="{x:Static loc:Strings.Dictionaries_NoDictionariesYet}" FontWeight="SemiBold" HorizontalAlignment="Center" />
