@@ -57,7 +57,7 @@
   </UserControl.Styles>
 
   <Grid IsEnabled="{Binding !IsConfirmingDanger}">
-    <ScrollViewer>
+    <ScrollViewer Classes="pagescroll" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Classes="page">
 
         <!-- Header -->

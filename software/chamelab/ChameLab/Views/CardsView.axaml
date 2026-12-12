@@ -265,12 +265,10 @@
         </c:TitleRow>
       </Grid>
 
-      <!-- Under the title everything scrolls together once the window is too short for the list's
-           minimum; until then the list fills the rest and scrolls on its own. The scroller reaches past
-           the column like the list does, so a dragged card's shadow is not clipped. -->
-      <ScrollViewer Grid.Row="1" Name="ListPaneScroll" Margin="-12,0,-12,-16" HorizontalScrollBarVisibility="Disabled">
-        <c:FillStack Classes="panestack" Margin="12,0,12,16">
-          <StackPanel Spacing="8" IsVisible="{Binding !IsEmpty}">
+      <!-- The filters, cards and folders share one viewport under the title. -->
+      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll libraryscroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="panestack">
+          <StackPanel Classes="libraryinset" Spacing="8" IsVisible="{Binding !IsEmpty}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Text="{Binding Filter}" PlaceholderText="{x:Static loc:Strings.Common_SearchByNameTypeOrUID}">
                 <TextBox.InnerLeftContent>
@@ -319,9 +317,8 @@
               </ComboBox>
             </Grid>
           </StackPanel>
-          <Panel c:FillStack.Fill="True" MinHeight="180">
           <!-- Empty library -->
-          <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+          <Border Classes="card libraryinset" IsVisible="{Binding IsEmpty}">
             <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0,12">
               <PathIcon Data="{StaticResource Icon.cards}" Width="40" Height="40" Opacity="0.4"
                         HorizontalAlignment="Center" />
@@ -334,21 +331,18 @@
 
           <!-- In manual order the cards can be dragged into place, and in any order onto a folder in
                the navigation pane (see CardsView.axaml.cs). -->
-          <!-- Reaches past the column by as much as the list is padded, so the shadow of a
-               dragged card is not clipped at the sides and bottom; the cards stay in place. -->
-          <ScrollViewer Name="ListScroll" IsVisible="{Binding !IsEmpty}" Margin="-12,0,-12,-16">
-            <StackPanel>
+          <StackPanel IsVisible="{Binding !IsEmpty}">
               <!-- In the flow above the list, so they never overlap the folder tiles below it. -->
-              <TextBlock Classes="caption" Margin="12,0,12,8" Text="{x:Static loc:Strings.Cards_NoCardsMatchTheSearchAnd}"
+              <TextBlock Classes="caption librarymessage" Text="{x:Static loc:Strings.Cards_NoCardsMatchTheSearchAnd}"
                          IsVisible="{Binding NoMatches}" />
-              <TextBlock Classes="caption" Margin="12,0,12,8" TextWrapping="Wrap" IsVisible="{Binding IsFolderEmpty}"
+              <TextBlock Classes="caption librarymessage" TextWrapping="Wrap" IsVisible="{Binding IsFolderEmpty}"
                          Text="{x:Static loc:Strings.Cards_NoCardsInThisFolderYet}" />
-              <ListBox Name="CardList" Classes="cards" ItemsSource="{Binding Cards}" Padding="8,0,8,12"
+              <ListBox Name="CardList" Classes="cards librarytiles" ItemsSource="{Binding Cards}"
                        SelectedItem="{Binding Selected}" ItemTemplate="{StaticResource CardListItemTemplate}" />
 
               <!-- The folders in the one shown (or in Cards), after its own cards. A tile opens its folder, and
                    cards are dragged onto it like onto a folder in the navigation pane (see ListReorder). -->
-              <StackPanel Spacing="4" Margin="8,4,8,12" IsVisible="{Binding FolderTree.ShowsTiles}">
+              <StackPanel Classes="libraryfolders" Spacing="4" IsVisible="{Binding FolderTree.ShowsTiles}">
                 <TextBlock Text="{x:Static loc:Strings.Cards_FoldersHeader}" Classes="overline" Margin="4,0" />
                 <ItemsControl ItemsSource="{Binding FolderTree.Subfolders}">
                   <ItemsControl.ItemsPanel>
@@ -379,10 +373,8 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
-            </StackPanel>
-          </ScrollViewer>
-          </Panel>
-        </c:FillStack>
+          </StackPanel>
+        </StackPanel>
       </ScrollViewer>
     </Grid>
 
@@ -566,7 +558,7 @@
         </StackPanel>
       </Border>
 
-      <ScrollViewer x:Name="PaneScroll" Grid.Row="1" IsEnabled="{Binding !IsAsking}">
+      <ScrollViewer x:Name="PaneScroll" Grid.Row="1" Classes="pagescroll" IsEnabled="{Binding !IsAsking}">
         <StackPanel Classes="panestack">
 
           <!-- Nothing open (desktop only) -->

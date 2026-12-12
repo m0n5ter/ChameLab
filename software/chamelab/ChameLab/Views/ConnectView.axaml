@@ -12,7 +12,7 @@
   <!-- As the window gets shorter, the device list gives up height first (it scrolls by itself),
        then the hero shrinks and puts the device beside the title (code-behind); only after that
        does the page scroll. -->
-  <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer x:Name="Scroller" Classes="pagescroll" HorizontalScrollBarVisibility="Disabled">
   <Grid x:Name="Page" Classes="page" MaxWidth="540" VerticalAlignment="Center" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
 
       <!-- Hero: device above the title, or beside it on short windows. The text's column takes

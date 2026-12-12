@@ -347,8 +347,9 @@
       <!-- Opened by a click (ListReorder, see SlotsView.axaml.cs); the slots keep the device's order,
            and a slot dropped onto another swaps contents with it. Reaches past the column by as much
            as the list is padded, like the Cards list, so a dragged row's shadow is not clipped. -->
-      <ScrollViewer Grid.Row="1" Name="ListScroll" IsVisible="{Binding !IsEmpty}" Margin="-12,0,-12,-16">
-        <ListBox Name="SlotList" Classes="cards" ItemsSource="{Binding Slots}" Padding="8,0,8,12"
+      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll libraryscroll" IsVisible="{Binding !IsEmpty}"
+                    HorizontalScrollBarVisibility="Disabled">
+        <ListBox Name="SlotList" Classes="cards librarytiles" ItemsSource="{Binding Slots}"
                  SelectedItem="{Binding Selected}">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SlotItemViewModel">
@@ -445,7 +446,7 @@
         </StackPanel>
       </Border>
 
-      <ScrollViewer Grid.Row="1" IsVisible="{Binding HasPane}" IsEnabled="{Binding !IsAsking}">
+      <ScrollViewer Grid.Row="1" Classes="pagescroll" IsVisible="{Binding HasPane}" IsEnabled="{Binding !IsAsking}">
         <StackPanel Classes="panestack" DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
 
           <!-- ===================== HF (with the emulator settings of its card) ===================== -->

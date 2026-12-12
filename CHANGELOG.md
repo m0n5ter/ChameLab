@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: align page margins and vertical scrollbars in the compact layout and use one scroll area for each of the Cards and Dictionaries lists.
+
  - ChameLab: clear the Lua source editor without a binding error when no file is selected.
 
  - ChameLab: open the shared card writing dialog over Lua tools with the selected card, write settings, progress, and cancellation.

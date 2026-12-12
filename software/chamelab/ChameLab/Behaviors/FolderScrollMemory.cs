@@ -18,18 +18,17 @@ public sealed class FolderScrollMemory
 {
     private readonly Control _view;
     private readonly Func<object?, FolderBrowser?> _browserOf;
-    // Outer scrollers first: an inner one is laid out within them.
-    private readonly ScrollViewer[] _scrolls;
+    private readonly ScrollViewer _scroll;
     // The offsets of the folders above the one shown, by path ("" for the items in no folder).
-    private readonly Dictionary<string, Vector[]> _saved = new(StringComparer.CurrentCultureIgnoreCase);
+    private readonly Dictionary<string, Vector> _saved = new(StringComparer.CurrentCultureIgnoreCase);
     private FolderBrowser? _browser;
     private string _shown = string.Empty;
 
-    public FolderScrollMemory(Control view, Func<object?, FolderBrowser?> browserOf, params ScrollViewer[] scrolls)
+    public FolderScrollMemory(Control view, Func<object?, FolderBrowser?> browserOf, ScrollViewer scroll)
     {
         _view = view;
         _browserOf = browserOf;
-        _scrolls = scrolls;
+        _scroll = scroll;
         view.DataContextChanged += (_, _) => Attach(_browserOf(_view.DataContext));
         Attach(_browserOf(view.DataContext));
     }
@@ -52,18 +51,17 @@ public sealed class FolderScrollMemory
         _shown = to;
         if (FolderPath.Same(from, to)) return;
 
-        // Not laid out anew yet: the scrollers still show the folder left.
-        _saved[from] = _scrolls.Select(s => s.Offset).ToArray();
-        var back = IsAbove(to, from) && _saved.TryGetValue(to, out var offsets) ? offsets : null;
+        // The viewport still shows the folder just left.
+        _saved[from] = _scroll.Offset;
+        var offset = IsAbove(to, from) ? _saved.GetValueOrDefault(to) : default;
         // Only the folders above the one shown can be gone back to.
         foreach (var path in _saved.Keys.Where(p => !IsAbove(p, to)).ToList()) _saved.Remove(path);
 
-        // Once the new folder's items are laid out, so the offsets are not cut to the old extent.
+        // Restore after layout, when the new folder's extent is known.
         Dispatcher.UIThread.Post(() =>
         {
             if (!FolderPath.Same(_shown, to)) return;
-            for (var i = 0; i < _scrolls.Length; i++)
-                _scrolls[i].Offset = back is null ? default : back[i];
+            _scroll.Offset = offset;
         }, DispatcherPriority.Loaded);
     }
 

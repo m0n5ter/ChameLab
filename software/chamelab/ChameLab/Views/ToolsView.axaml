@@ -226,6 +226,9 @@
     <Style Selector="Grid.page.tools.fullwidth">
       <Setter Property="MaxWidth" Value="Infinity" />
     </Style>
+    <Style Selector=".wide ScrollViewer#ResultsScroll">
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
     <Style Selector="Button.lfprobe">
       <Setter Property="Height" Value="NaN" />
       <Setter Property="MinHeight" Value="68" />
@@ -486,7 +489,7 @@
 
     <!-- ==================== Results ==================== -->
     <!-- Fills the height so the console can take what the window has. -->
-    <ScrollViewer Name="ResultsScroll" Grid.Row="1" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
+    <ScrollViewer Name="ResultsScroll" Grid.Row="1" Classes="pagescroll" HorizontalScrollBarVisibility="Disabled">
       <c:FillStack Classes="panestack">
         <!-- Built-in and imported tools share one scrolling, responsive grid. -->
         <ItemsControl ItemsSource="{Binding ToolTiles}" IsVisible="{Binding IsHome}">

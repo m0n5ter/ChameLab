@@ -133,12 +133,10 @@
         </c:TitleRow>
       </Grid>
 
-      <!-- Under the title everything scrolls together once the window is too short for the list's
-           minimum; until then the list fills the rest and scrolls on its own. The scroller reaches past
-           the column like the list used to, so a dragged row's shadow is not clipped. -->
-      <ScrollViewer Grid.Row="1" Name="ListPaneScroll" Margin="-12,0,-12,-16" HorizontalScrollBarVisibility="Disabled">
-        <c:FillStack Classes="panestack" Margin="12,0,12,16">
-          <StackPanel Spacing="10">
+      <!-- Known keys, filters, dictionaries and folders share one viewport under the title. -->
+      <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll libraryscroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="panestack">
+          <StackPanel Classes="libraryinset" Spacing="10">
             <Button Classes="accent theme-outline" Command="{Binding OpenKnownKeysCommand}" HorizontalAlignment="Stretch"
                     HorizontalContentAlignment="Stretch" Height="NaN" Padding="16,12"
                     ToolTip.Tip="{x:Static loc:Strings.Dictionaries_EditKnownKeysGroupedByCard}">
@@ -152,7 +150,7 @@
             </Button>
             <Separator />
           </StackPanel>
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8"
+          <Grid Classes="libraryinset" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8"
                 IsVisible="{Binding !IsEmpty}">
             <ComboBox Grid.Column="0" ItemsSource="{Binding SortModes}" SelectedItem="{Binding Sort}"
                       VerticalAlignment="Center" MaxDropDownHeight="400"
@@ -196,9 +194,8 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
           </Grid>
-          <Panel c:FillStack.Fill="True" MinHeight="180">
           <!-- Empty library -->
-          <Border Classes="card" VerticalAlignment="Top" IsVisible="{Binding IsEmpty}">
+          <Border Classes="card libraryinset" IsVisible="{Binding IsEmpty}">
             <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0,12">
               <PathIcon Data="{StaticResource Icon.key}" Width="40" Height="40" Opacity="0.4" HorizontalAlignment="Center" />
               <TextBlock Text="{x:Static loc:Strings.Dictionaries_NoDictionariesYet}" FontWeight="SemiBold" HorizontalAlignment="Center" />
@@ -207,17 +204,14 @@
             </StackPanel>
           </Border>
 
-          <!-- In manual order the dictionaries can be dragged into place, and in any order onto a folder
-               (ListReorder). Reaches past the column by as much as the list is padded, so a dragged row's
-               shadow is not clipped. -->
-          <ScrollViewer Name="ListScroll" IsVisible="{Binding !IsEmpty}" Margin="-12,0,-12,-16">
-            <StackPanel>
+          <!-- In manual order the dictionaries can be dragged into place, and in any order onto a folder. -->
+          <StackPanel IsVisible="{Binding !IsEmpty}">
             <!-- In the flow above the list, so they never overlap the folder tiles below it. -->
-            <TextBlock Classes="caption" Margin="12,0,12,8" Text="{x:Static loc:Strings.Dictionaries_NoDictionariesMatchTheSearch}"
+            <TextBlock Classes="caption librarymessage" Text="{x:Static loc:Strings.Dictionaries_NoDictionariesMatchTheSearch}"
                        IsVisible="{Binding NoMatches}" />
-            <TextBlock Classes="caption" Margin="12,0,12,8" TextWrapping="Wrap" IsVisible="{Binding IsFolderEmpty}"
+            <TextBlock Classes="caption librarymessage" TextWrapping="Wrap" IsVisible="{Binding IsFolderEmpty}"
                        Text="{x:Static loc:Strings.Dictionaries_NoDictionariesInThisFolderYet}" />
-            <ListBox Name="DictList" Classes="cards" ItemsSource="{Binding Dictionaries}" Padding="8,0,8,12"
+            <ListBox Name="DictList" Classes="cards librarytiles" ItemsSource="{Binding Dictionaries}"
                      SelectedItem="{Binding Selected}">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:DictionaryItemViewModel">
@@ -241,7 +235,7 @@
 
             <!-- The folders in the one shown (or in Dictionaries), after its own dictionaries. A tile opens its
                  folder, and dictionaries are dragged onto it like onto a folder in the navigation pane. -->
-            <StackPanel Spacing="4" Margin="8,4,8,12" IsVisible="{Binding FolderTree.ShowsTiles}">
+            <StackPanel Classes="libraryfolders" Spacing="4" IsVisible="{Binding FolderTree.ShowsTiles}">
               <TextBlock Text="{x:Static loc:Strings.Cards_FoldersHeader}" Classes="overline" Margin="4,0" />
               <ItemsControl ItemsSource="{Binding FolderTree.Subfolders}">
                 <ItemsControl.ItemsPanel>
@@ -272,10 +266,8 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </StackPanel>
-            </StackPanel>
-          </ScrollViewer>
-          </Panel>
-        </c:FillStack>
+          </StackPanel>
+        </StackPanel>
       </ScrollViewer>
     </Grid>
 
@@ -595,7 +587,7 @@
 
       <!-- Keys: one per row in the hex editor, as card memory is; fills the pane and scrolls on its own.
            On a window too short for the editor's minimum, the card scrolls under the header instead. -->
-      <ScrollViewer Grid.Row="1" IsVisible="{Binding IsEditorPane}" IsEnabled="{Binding !IsAsking}"
+      <ScrollViewer Grid.Row="1" Classes="pagescroll" IsVisible="{Binding IsEditorPane}" IsEnabled="{Binding !IsAsking}"
                     HorizontalScrollBarVisibility="Disabled">
         <c:FillStack>
           <Border Classes="card" c:FillStack.Fill="True" MinHeight="260">
