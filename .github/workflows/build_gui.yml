@@ -86,7 +86,7 @@ jobs:
       contents: read
     concurrency:
       group: gui-desktop-${{ matrix.os }}
-      cancel-in-progress: false
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -416,7 +416,7 @@ jobs:
     needs: version
     concurrency:
       group: gui-ios
-      cancel-in-progress: false
+      queue: max
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     permissions:
