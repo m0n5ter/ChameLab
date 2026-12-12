@@ -10,6 +10,29 @@ internal sealed class CliPluginDialogs(CliHost host, TextWriter output) : IPlugi
     {
         output.WriteLine($"[{request.PluginName}] {request.Title}");
         output.WriteLine(request.Message);
+        if (request is { Kind: PluginDialogKind.Dictionary, AllowMultiple: true })
+        {
+            for (var i = 0; i < request.Options.Count; i++)
+                output.WriteLine($"  {i + 1}: {request.Options[i].Label} ({request.Options[i].Description})");
+            if (request.Options.Count == 0) { output.WriteLine("No dictionaries available."); return new(false); }
+            var defaultIndex = request.Options.ToList().FindIndex(o => o.Value == request.DefaultValue) + 1;
+            var prompt = defaultIndex > 0 ? $" [{defaultIndex}]" : "";
+            output.Write($"Choose one or more numbers separated by commas{prompt}, or 'cancel': ");
+            var answer = await host.ReadLineAsync(ct);
+            if (answer is null || answer.Trim().Equals("cancel", StringComparison.OrdinalIgnoreCase)) return new(false);
+            var selected = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(answer) && defaultIndex > 0) selected.Add(defaultIndex);
+            else
+            {
+                foreach (var part in answer.Split(','))
+                {
+                    if (!int.TryParse(part, out var index) || index < 1 || index > request.Options.Count)
+                        throw new ArgumentException("Unknown dictionary choice: " + part);
+                    selected.Add(index);
+                }
+            }
+            return new(true) { Values = selected.Order().Select(i => request.Options[i - 1].Value).ToArray() };
+        }
         if (request.Kind is PluginDialogKind.CardFolder or PluginDialogKind.DictionaryFolder)
         {
             for (var i = 0; i < request.Options.Count; i++)

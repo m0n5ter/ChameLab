@@ -9,6 +9,10 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: allow Lua tools to select multiple dictionaries using the library's existing dictionary picker.
+
+ - ChameLab: add a Lua API for scanning public ISO 14443-A card identifiers and activation metadata.
+
  - ChameLab: give the plugin action selector more prominence and group action inputs in an inset panel.
 
  - ChameLab: fix a crash in plugin pickers when rendering library colors, tighten choice labels and descriptions, left-align pills, remove redundant dialog button tooltips, and batch output updates to keep rapid reruns steady.

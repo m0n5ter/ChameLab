@@ -120,6 +120,7 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 | `ui.select_slot({sense="hf"})` | Slot number 1-8, or nil; shows existing card names/types and initially selects the active slot |
 | `ui.select_card({tag="Mifare1024"})` | Selected card metadata, or nil; uses the dump comparer's full-height, searchable, folder-aware CardPicker, focuses search on opening, and accepts a selected card immediately |
 | `ui.select_dictionary({key_length=6})` | Selected dictionary summary, or nil; uses the existing DictionarySelector in single-selection mode |
+| `ui.select_dictionaries({key_length=6})` | Array of selected dictionary summaries in library order, or nil on cancellation; uses the same selector with checkboxes and All/None shortcuts |
 | `ui.select_card_folder({default="Work/Doors"})` | Selected card-library folder path, `""` for no folder, or nil on cancellation |
 | `ui.select_dictionary_folder({default="Keys"})` | Selected dictionary-library folder path, `""` for no folder, or nil on cancellation |
 | `ui.progress(title, message, function(report) ... end)` | Return the callback's values; close the progress panel afterward |
@@ -127,6 +128,8 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 | `ui.trial_combinations(keys, {timeout_seconds=900})` | Trial every Cartesian assignment across recovered sector/key-type positions; return `succeeded`, `total`, and a 1-based `index` on confirmation |
 
 Use the `chamelab.` prefix on the table above, for example `chamelab.ui.confirm(...)`. Empty titles select the host's localized default. Slot selection accepts optional `title`, `message`, and `sense` (`hf` or `lf`). It requires `device.read` and reads existing slots without changing them. It shares the SlotPicker and SlotBadge controls used by card loading and mfkey32. Confirmation is separate from slot selection, so an author can explain the specific change before applying it. Card/dictionary pickers require `library.read`, accept optional `title`, `message`, and default ID (`default`), and expose summaries without loading card dumps or dictionary keys. Card selection can filter by exact tag name; dictionary selection can filter by key length in bytes. Use `dictionaries.get(selected.id)` when keys are needed. Selection lists are limited to 4096 library summaries and cancellation returns nil.
+
+`ui.select_dictionaries` accepts the same options as `ui.select_dictionary`, including a single initial dictionary ID in `default`. Select at least one dictionary to confirm. In the terminal, separate the displayed numbers with commas. Each result has `id`, `name`, `folder`, `key_count`, and `key_length`.
 
 Folder selection requires `library.read` and shares the folder picker used by the Cards and Dictionaries pages. The optional settings table accepts `title`, `message`, and an existing folder path in `default` (case-insensitive; omitted or `""` selects no folder). Nested and empty folders are included, with at most 4096 folders per library. The returned path uses the library's spelling and `/` between levels. Check for nil explicitly: `""` is an accepted selection of the library root. In the CLI, choose a displayed number; Enter accepts the default and `cancel` returns nil.
 
@@ -177,6 +180,7 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.device.info()` | `device.read` | Return model, firmware, git version, and mode |
 | `chamelab.device.capabilities()` | `device.read` | Sorted array of supported command IDs |
 | `chamelab.device.active_slot()` | `device.read` | Read the active slot, 1-8 |
+| `chamelab.device.scan_hf()` | `device.read`, plus `device.write` if the device must switch to Reader mode | Scan for ISO 14443-A tags and return public `uid`, `atqa`, `sak`, and `ats` as hex strings. Returns an empty table when no card is found and restores the prior device mode after the scan. |
 | `chamelab.device.set_active_slot(slot)` | `device.write` | Select a slot, 1-8 |
 | `chamelab.library.cards()` | `library.read` | Copied card metadata: id, name, folder, UID hex, tag, and has_data |
 | `chamelab.settings.get(key)` | `settings.read` | Read `theme` or `language` |

@@ -12,6 +12,7 @@ public sealed record PluginDialogRequest(PluginDialogKind Kind, string PluginNam
     public string DefaultValue { get; init; } = "";
     public string? AcceptLabel { get; init; }
     public bool IsDestructive { get; init; }
+    public bool AllowMultiple { get; init; }
     public string Presentation { get; init; } = "dropdown";
     public TagSenseType Sense { get; init; } = TagSenseType.Hf;
     public IReadOnlyList<SlotInfo> Slots { get; init; } = [];
@@ -31,7 +32,10 @@ public static class PluginChoices
             throw new ArgumentException("Choices require 1-64 unique values, labels, and a dropdown, radio, or pills presentation.");
     }
 }
-public sealed record PluginDialogResult(bool Accepted, string? Value = null);
+public sealed record PluginDialogResult(bool Accepted, string? Value = null)
+{
+    public IReadOnlyList<string> Values { get; init; } = [];
+}
 public sealed record PluginProgressRequest(string PluginName, string Title, string Message, bool NonceCollection = false,
     bool CombinationTrial = false);
 public sealed record PluginProgressState(string Message = "", double? Fraction = null)

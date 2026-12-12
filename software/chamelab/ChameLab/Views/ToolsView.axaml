@@ -1920,7 +1920,8 @@
                   <c:ChoiceSelector Options="{Binding Options}" SelectedValue="{Binding SelectedChoice}" Presentation="{Binding Presentation}" />
                 </ScrollViewer>
                 <c:SlotPicker ItemsSource="{Binding Slots}" SelectCommand="{Binding SelectSlotCommand}" IsVisible="{Binding IsSlot}" />
-                <c:DictionarySelector ItemsSource="{Binding Dictionaries}" CountText="{Binding DictionaryCountText}" AllowMultiple="False" IsVisible="{Binding IsDictionary}" />
+                <c:DictionarySelector ItemsSource="{Binding Dictionaries}" CountText="{Binding DictionaryCountText}"
+                                      AllowMultiple="{Binding AllowMultipleDictionaries}" IsVisible="{Binding IsDictionary}" />
                 <c:FolderPicker RootOptions="{Binding RootFolders}" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"
                                 HasFolders="{Binding HasFolders}" ShowCounts="False" RootIcon="{StaticResource Icon.cards}" IsVisible="{Binding IsCardFolder}" />
                 <c:FolderPicker RootOptions="{Binding RootFolders}" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"

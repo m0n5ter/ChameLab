@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using ChameLab.Models;
 using ChameLab.Protocol;
 using Lua;
 using Lua.Standard;
@@ -244,6 +245,7 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         }),
         ["active_slot"] = new LuaFunction(async (context, ct) =>
             context.Return(await Device(PluginPermissions.DeviceRead).GetActiveSlotAsync(ct).ConfigureAwait(false))),
+        ["scan_hf"] = new LuaFunction(ScanHfAsync),
         ["set_active_slot"] = new LuaFunction(async (context, ct) =>
         {
             var client = Device(PluginPermissions.DeviceWrite);
@@ -253,6 +255,47 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
             return context.Return();
         }),
     };
+
+    private async ValueTask<int> ScanHfAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        var client = Device(PluginPermissions.DeviceRead);
+        var mode = await client.GetDeviceModeAsync(ct).ConfigureAwait(false);
+        var switchMode = mode != DeviceMode.Reader;
+        if (switchMode) Demand(PluginPermissions.DeviceWrite);
+        var completed = false;
+        try
+        {
+            if (switchMode) await client.SetDeviceModeAsync(DeviceMode.Reader, ct).ConfigureAwait(false);
+            var result = new LuaTable();
+            IReadOnlyList<Hf14aTag> tags;
+            try { tags = await client.Hf14aScanAsync(ct).ConfigureAwait(false); }
+            catch (ChameleonException ex) when (ex.Status == Status.HfTagNo) { tags = []; }
+            for (var i = 0; i < tags.Count; i++)
+            {
+                var tag = tags[i];
+                result[i + 1] = new LuaTable
+                {
+                    ["uid"] = tag.UidHex, ["atqa"] = tag.AtqaHex, ["sak"] = tag.SakHex,
+                    ["ats"] = Convert.ToHexString(tag.Ats),
+                };
+            }
+            completed = true;
+            return context.Return(result);
+        }
+        finally
+        {
+            if (switchMode)
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await client.SetDeviceModeAsync(mode, cleanup.Token).ConfigureAwait(false); }
+                catch (Exception ex)
+                {
+                    if (completed) throw new IOException("Could not restore the previous device mode: " + ex.Message, ex);
+                    WriteLine("Could not restore the previous device mode: " + ex.Message);
+                }
+            }
+        }
+    }
 
     private LuaTable CreateLibrary() => new()
     {

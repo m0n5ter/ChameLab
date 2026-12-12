@@ -113,10 +113,7 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
         Value = request.DefaultValue;
         SelectSlotCommand = ReactiveCommand.Create<SlotTargetViewModel>(slot =>
             Answer.TrySetResult(new(true, slot.Index.ToString(CultureInfo.InvariantCulture))));
-        AcceptCommand = ReactiveCommand.Create(() => Answer.TrySetResult(new(true,
-            IsChoice ? SelectedChoice : IsCard ? SelectedCard?.Id : IsFolder ? SelectedFolder?.Path
-                : IsDictionary ? Dictionaries.FirstOrDefault(d => d.IsSelected)?.Id : Value)),
-            this.WhenAnyValue(x => x.CanAccept));
+        AcceptCommand = ReactiveCommand.Create(Accept, this.WhenAnyValue(x => x.CanAccept));
         CancelCommand = ReactiveCommand.Create(() => Answer.TrySetResult(new(false)));
         FinishCommand = ReactiveCommand.Create(() => { });
     }
@@ -151,6 +148,7 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public bool IsCard => _question?.Kind == PluginDialogKind.Card;
     public VerticalAlignment DialogVerticalAlignment => IsCard ? VerticalAlignment.Stretch : VerticalAlignment.Center;
     public bool IsDictionary => _question?.Kind == PluginDialogKind.Dictionary;
+    public bool AllowMultipleDictionaries => IsDictionary && _question?.AllowMultiple == true;
     public bool IsFolder => _question?.Kind is PluginDialogKind.CardFolder or PluginDialogKind.DictionaryFolder;
     public bool IsCardFolder => _question?.Kind == PluginDialogKind.CardFolder;
     public bool IsDictionaryFolder => _question?.Kind == PluginDialogKind.DictionaryFolder;
@@ -225,6 +223,18 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public ICommand AcceptCommand { get; }
     public ICommand CancelCommand { get; }
     public ICommand FinishCommand { get; }
+
+    private void Accept()
+    {
+        if (AllowMultipleDictionaries)
+        {
+            Answer.TrySetResult(new(true) { Values = Dictionaries.Where(d => d.IsSelected).Select(d => d.Id).ToArray() });
+            return;
+        }
+        var value = IsChoice ? SelectedChoice : IsCard ? SelectedCard?.Id : IsFolder ? SelectedFolder?.Path
+            : IsDictionary ? Dictionaries.FirstOrDefault(d => d.IsSelected)?.Id : Value;
+        Answer.TrySetResult(new(true, value));
+    }
 
     public void Report(PluginProgressState state) => Dispatcher.UIThread.Post(() => ApplyState(state));
 

@@ -61,10 +61,11 @@ internal sealed partial class PluginUiApi
         });
     }
 
-    private async ValueTask<int> SelectDictionaryAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    private async ValueTask<int> SelectDictionaryAsync(LuaFunctionExecutionContext context, CancellationToken ct, bool multiple)
     {
         demand(PluginPermissions.LibraryRead);
-        var options = context.HasArgument(0) ? context.GetArgument<LuaTable>(0) : new LuaTable();
+        var options = context.HasArgument(0) && context.GetArgument(0).Type != LuaValueType.Nil
+            ? context.GetArgument<LuaTable>(0) : new LuaTable();
         var list = host.ListDictionaries ?? throw new NotSupportedException("Dictionary storage is unavailable in this host.");
         var dictionaries = await list(ct).ConfigureAwait(false);
         if (dictionaries.Count > 4096) throw new InvalidOperationException("Plugin dictionary selection is limited to 4096 dictionaries.");
@@ -79,15 +80,27 @@ internal sealed partial class PluginUiApi
         var result = await Dialogs().ShowAsync(new(PluginDialogKind.Dictionary, pluginName,
             OptionalText(options, "title", 200), OptionalText(options, "message", 4096))
         {
-            Dictionaries = filtered, DefaultValue = OptionalText(options, "default", 80),
+            Dictionaries = filtered, DefaultValue = OptionalText(options, "default", 80), AllowMultiple = multiple,
             Options = filtered.Select(d => new PluginDialogOption(d.Id, d.Name, d.KeyCount.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray(),
         }, ct).ConfigureAwait(false);
         if (!result.Accepted) return context.Return(LuaValue.Nil);
-        var dictionary = filtered.FirstOrDefault(d => d.Id == result.Value) ?? throw new InvalidOperationException("The picker returned an unknown dictionary.");
-        return context.Return(new LuaTable
+        if (multiple)
         {
-            ["id"] = dictionary.Id, ["name"] = dictionary.Name, ["folder"] = dictionary.Folder,
-            ["key_count"] = dictionary.KeyCount, ["key_length"] = dictionary.KeyLength,
-        });
+            var ids = result.Values.ToHashSet(StringComparer.Ordinal);
+            var selected = filtered.Where(d => ids.Contains(d.Id)).ToArray();
+            if (selected.Length == 0 || selected.Length != result.Values.Count)
+                throw new InvalidOperationException("The picker returned invalid dictionary selections.");
+            var table = new LuaTable();
+            for (var i = 0; i < selected.Length; i++) table[i + 1] = DictionaryTable(selected[i]);
+            return context.Return(table);
+        }
+        var dictionary = filtered.FirstOrDefault(d => d.Id == result.Value) ?? throw new InvalidOperationException("The picker returned an unknown dictionary.");
+        return context.Return(DictionaryTable(dictionary));
     }
+
+    private static LuaTable DictionaryTable(DictionarySummary dictionary) => new()
+    {
+        ["id"] = dictionary.Id, ["name"] = dictionary.Name, ["folder"] = dictionary.Folder,
+        ["key_count"] = dictionary.KeyCount, ["key_length"] = dictionary.KeyLength,
+    };
 }

@@ -17,7 +17,8 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
         ["available"] = host.Dialogs is not null,
         ["trial_combinations"] = new LuaFunction(TrialCombinationsAsync),
         ["select_card"] = new LuaFunction(SelectCardAsync),
-        ["select_dictionary"] = new LuaFunction(SelectDictionaryAsync),
+        ["select_dictionary"] = new LuaFunction((context, ct) => SelectDictionaryAsync(context, ct, false)),
+        ["select_dictionaries"] = new LuaFunction((context, ct) => SelectDictionaryAsync(context, ct, true)),
         ["select_card_folder"] = new LuaFunction((context, ct) => SelectFolderAsync(context, ct, true)),
         ["select_dictionary_folder"] = new LuaFunction((context, ct) => SelectFolderAsync(context, ct, false)),
         ["message"] = new LuaFunction(async (context, ct) =>
