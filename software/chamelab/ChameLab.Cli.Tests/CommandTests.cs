@@ -127,7 +127,11 @@ public class CommandTests
         await using var cli = new CliSession(TextWriter.Null, TextWriter.Null);
         var device = new ScriptedTransport(r =>
         {
-            if (r.RawCommand == 2010 && cancel) cts.Cancel();
+            if (r.RawCommand == 2010 && cancel)
+            {
+                cts.Cancel();
+                return null;
+            }
             return ScriptedTransport.Reply(r, r.Command == Command.GetDeviceMode ? [0] : [],
                 r.RawCommand == 2010 ? Status.HfTagNo : Status.Success);
         });

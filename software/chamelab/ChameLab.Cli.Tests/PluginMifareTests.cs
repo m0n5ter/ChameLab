@@ -229,7 +229,7 @@ public sealed class PluginMifareTests
         public byte[] Memory { get; } = new byte[1024];
         public Action? BeforeRead { get; set; }
 
-        private ChameleonFrame Reply(ChameleonFrame request)
+        private ChameleonFrame? Reply(ChameleonFrame request)
         {
             byte[] data = [];
             switch (request.Command)

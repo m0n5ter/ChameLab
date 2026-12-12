@@ -276,11 +276,14 @@ public sealed class ConnectViewModel : PageViewModelBase
     private async Task AutoScanAsync(AutoScan trigger)
     {
         if (_autoScanning || IsBusy) return;
+        var scannedKinds = ScannedKinds(trigger);
+        if (scannedKinds.Count == 0) return;
+
         _autoScanning = true;
         try
         {
             var found = await Task.Run(() => _device.ScanAsync(trigger));
-            if (_pollTimer is not null) Apply(found, ScannedKinds(trigger));
+            if (_pollTimer is not null) Apply(found, scannedKinds);
         }
         catch { /* next tick retries */ }
         finally { _autoScanning = false; }

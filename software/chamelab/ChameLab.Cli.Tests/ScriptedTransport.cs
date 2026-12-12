@@ -4,7 +4,7 @@ using ChameLab.Transport;
 
 namespace ChameLab.Cli.Tests;
 
-internal sealed class ScriptedTransport(Func<ChameleonFrame, ChameleonFrame> respond) : ITransport
+internal sealed class ScriptedTransport(Func<ChameleonFrame, ChameleonFrame?> respond) : ITransport
 {
     private readonly Channel<byte[]> _incoming = Channel.CreateUnbounded<byte[]>();
     private readonly FrameParser _parser = new();
@@ -20,8 +20,8 @@ internal sealed class ScriptedTransport(Func<ChameleonFrame, ChameleonFrame> res
         foreach (var request in _parser.Push(data))
         {
             Requests.Add(request);
-            var response = respond(request);
-            _incoming.Writer.TryWrite(FrameCodec.Encode(response.Command, response.Data, response.RawStatus));
+            if (respond(request) is { } response)
+                _incoming.Writer.TryWrite(FrameCodec.Encode(response.Command, response.Data, response.RawStatus));
         }
         return Task.CompletedTask;
     }
