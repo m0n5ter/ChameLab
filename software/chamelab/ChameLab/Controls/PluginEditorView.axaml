@@ -30,7 +30,7 @@
       </Grid>
       <Border Grid.Row="3" CornerRadius="10" ClipToBounds="True" BorderThickness="1"
               Background="{actipro:ThemeResource Container2BackgroundBrush}" BorderBrush="{actipro:ThemeResource Container1BorderBrush}">
-        <c:LuaCodeEditor Name="SourceEditor" Text="{Binding SelectedFile.Text}" IsEnabled="{Binding !IsWorking}" />
+        <c:LuaCodeEditor Name="SourceEditor" Text="{Binding SelectedFile?.Text, TargetNullValue=''}" IsEnabled="{Binding !IsWorking}" />
       </Border>
       <StackPanel Grid.Row="4" Spacing="10">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

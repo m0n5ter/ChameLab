@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: clear the Lua source editor without a binding error when no file is selected.
+
  - ChameLab: open the shared card writing dialog over Lua tools with the selected card, write settings, progress, and cancellation.
 
  - ChameLab: show plugin versions beside tile titles in compact green or orange status pills.
