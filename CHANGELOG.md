@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: highlight the active slot with a soft accent fill in the shared slot picker.
+
  - ChameLab: support SVG plugin icons and include Lucide SVG icons in the API Demo and Device Demo packages.
 
  - ChameLab: add real nonce capture, MFKey32 recovery, MIFARE Classic attacks, and the existing card writing panel to the Lua Device Demo.

@@ -9,6 +9,8 @@
 
 ## [unreleased][unreleased]
 
+ - ChameLab: активный слот в общем пикере слотов выделен мягкой акцентной заливкой.
+
  - ChameLab: добавлена поддержка SVG-иконок плагинов, в API Demo и Device Demo включены SVG-иконки Lucide.
 
  - ChameLab: в Lua Device Demo добавлены реальный сбор нонсов, восстановление MFKey32, атаки MIFARE Classic и открытие штатного окна записи карты.

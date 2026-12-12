@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:ChameLab.Controls" xmlns:vm="using:ChameLab.ViewModels"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              x:Class="ChameLab.Controls.SlotPicker" x:Name="Root" x:DataType="c:SlotPicker">
   <UserControl.Styles>
     <Style Selector="Button.slottarget">
@@ -9,6 +10,15 @@
       <Setter Property="Padding" Value="8,5" />
       <Setter Property="MinHeight" Value="0" />
     </Style>
+    <Style Selector="Button.slottarget.active">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
+    </Style>
+    <Style Selector="Button.slottarget.active:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPointerOver}" />
+    </Style>
+    <Style Selector="Button.slottarget.active:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPressed}" />
+    </Style>
   </UserControl.Styles>
   <ItemsControl ItemsSource="{Binding #Root.ItemsSource}" VerticalAlignment="Top">
     <ItemsControl.ItemsPanel>
@@ -16,7 +26,7 @@
     </ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate>
       <DataTemplate x:DataType="vm:SlotTargetViewModel">
-        <Button Classes="slottarget" Height="52" Command="{Binding $parent[c:SlotPicker].SelectCommand}"
+        <Button Classes="slottarget" Classes.active="{Binding IsActive}" Height="52" Command="{Binding $parent[c:SlotPicker].SelectCommand}"
                 CommandParameter="{Binding}" ToolTip.Tip="{Binding Label}" AutomationProperties.Name="{Binding Label}">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}" IsEmpty="{Binding IsSlotEmpty}"
