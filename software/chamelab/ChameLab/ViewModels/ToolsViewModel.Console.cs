@@ -29,7 +29,7 @@ public sealed partial class ToolsViewModel
 
     private readonly StringBuilder _console = new();
     // Where the typed lines are in _console, oldest first.
-    private readonly List<ConsoleSpan> _typed = new();
+    private readonly List<ConsoleSpan> _typed = [];
     private readonly object _consoleSync = new();
     private readonly CommandHistory _history = new(OperatingSystem.IsBrowser() ? null : CommandHistory.DefaultFile);
     private CliSession? _session;

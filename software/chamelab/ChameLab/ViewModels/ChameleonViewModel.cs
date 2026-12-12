@@ -147,7 +147,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private int _activeSlot = 1;
 
     /// <summary>The eight slots as last read from the device (empty until then).</summary>
-    public ObservableCollection<SlotItemViewModel> Slots { get; } = new();
+    public ObservableCollection<SlotItemViewModel> Slots { get; } = [];
 
     public int ActiveSlot
     {
@@ -241,16 +241,16 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
     public event Action? DeviceImported;
 
-    public IReadOnlyList<AnimationMode> AnimationModes { get; } = new[]
-    {
-        AnimationMode.Full, AnimationMode.Minimal, AnimationMode.Symmetric, AnimationMode.None,
-    };
+    public IReadOnlyList<AnimationMode> AnimationModes { get; } =
+    [
+        AnimationMode.Full, AnimationMode.Minimal, AnimationMode.Symmetric, AnimationMode.None
+    ];
 
-    public IReadOnlyList<ButtonPressFunction> ButtonFunctions { get; } = new[]
-    {
+    public IReadOnlyList<ButtonPressFunction> ButtonFunctions { get; } =
+    [
         ButtonPressFunction.None, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
-        ButtonPressFunction.Clone, ButtonPressFunction.Battery, ButtonPressFunction.FieldGen,
-    };
+        ButtonPressFunction.Clone, ButtonPressFunction.Battery, ButtonPressFunction.FieldGen
+    ];
 
     public AnimationMode AnimationMode
     {

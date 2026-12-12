@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -13,9 +12,9 @@ public sealed class DumpDiffTests
         var card = new CardSave
         {
             Tag = TagSpecificType.Mifare1024,
-            Uid = new byte[] { 1, 2, 3, 4 },
+            Uid = [1, 2, 3, 4],
             Sak = 0x08,
-            Atqa = new byte[] { 0x04, 0x00 },
+            Atqa = [0x04, 0x00],
         };
         for (var i = 0; i < 64; i++) card.Data.Add(Enumerable.Repeat((byte)i, 16).ToArray());
         return card;
@@ -59,13 +58,13 @@ public sealed class DumpDiffTests
     {
         var a = Classic1K();
         var b = a.Clone();
-        b.Data[3] = Array.Empty<byte>();
+        b.Data[3] = [];
         b.Data.RemoveRange(60, 4);
 
         var diff = DumpComparison.Compare(a, b);
 
         Assert.Equal(64, diff.Blocks.Count);
-        Assert.Equal(new[] { 3, 60, 61, 62, 63 }, diff.Blocks.Where(x => x.Differs).Select(x => x.Index));
+        Assert.Equal([3, 60, 61, 62, 63], diff.Blocks.Where(x => x.Differs).Select(x => x.Index));
         Assert.Null(diff.Blocks[3].B);
         Assert.Equal(5 * 16, diff.DifferentBytes);
     }
@@ -75,13 +74,13 @@ public sealed class DumpDiffTests
     {
         var a = Classic1K();
         var b = a.Clone();
-        b.Uid = new byte[] { 9, 9, 9, 9 };
+        b.Uid = [9, 9, 9, 9];
         b.Sak = 0x88;
         b.Tag = TagSpecificType.Mifare4096;
 
         var diff = DumpComparison.Compare(a, b);
 
-        Assert.Equal(new[] { DumpField.Type, DumpField.Uid, DumpField.Sak }, diff.Fields.Select(f => f.Field));
+        Assert.Equal([DumpField.Type, DumpField.Uid, DumpField.Sak], diff.Fields.Select(f => f.Field));
         Assert.Equal("01 02 03 04", diff.Fields[1].A);
         Assert.Equal("09 09 09 09", diff.Fields[1].B);
         Assert.False(diff.IsSame);
@@ -98,7 +97,7 @@ public sealed class DumpDiffTests
         var diff = DumpComparison.Compare(a, b);
         Assert.False(diff.IsSame);
         Assert.Equal(0, diff.DifferentBlocks);
-        Assert.Equal(new[] { DumpField.UltralightVersion, DumpField.UltralightSignature, DumpField.UltralightCounters },
+        Assert.Equal([DumpField.UltralightVersion, DumpField.UltralightSignature, DumpField.UltralightCounters],
             diff.Fields.Select(f => f.Field));
     }
 

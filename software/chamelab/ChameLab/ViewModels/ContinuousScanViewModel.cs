@@ -43,7 +43,7 @@ public sealed class ContinuousScanViewModel : ViewModelBase
         _found = found;
     }
 
-    public ObservableCollection<CardItemViewModel> Cards { get; } = new();
+    public ObservableCollection<CardItemViewModel> Cards { get; } = [];
 
     public CardBand Band
     {

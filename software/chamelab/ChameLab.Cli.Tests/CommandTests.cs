@@ -358,7 +358,7 @@ public class CommandTests
             foreach (var b in data)
             {
                 for (var bit = 0; bit < 8; bit++) bits.Add((b >> bit) & 1);
-                bits.Add(ChameLab.Crypto.Crypto1.OddParity8(b));
+                bits.Add(Crypto.Crypto1.OddParity8(b));
             }
             var packed = new byte[(bits.Count + 7) / 8];
             for (var i = 0; i < bits.Count; i++) packed[i / 8] |= (byte)(bits[i] << (i % 8));
@@ -370,16 +370,16 @@ public class CommandTests
         byte[] Crc(byte[] bytes) { var crc = HfSniff.CrcA(bytes); return [.. bytes, (byte)crc, (byte)(crc >> 8)]; }
         byte[] Word(uint value) { var b = new byte[4]; BinaryPrimitives.WriteUInt32BigEndian(b, value); return b; }
 
-        var state = new ChameLab.Crypto.Crypto1State(key);
-        ChameLab.Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt);
-        var nrEnc = nr ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state, nr);
-        var arEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 64) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
-        var atEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 96) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
+        var state = new Crypto.Crypto1State(key);
+        Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt);
+        var nrEnc = nr ^ Crypto.Crypto1.Crypto1Word(ref state, nr);
+        var arEnc = Crypto.Crypto1.PrngSuccessor(nt, 64) ^ Crypto.Crypto1.Crypto1Word(ref state);
+        var atEnc = Crypto.Crypto1.PrngSuccessor(nt, 96) ^ Crypto.Crypto1.Crypto1Word(ref state);
         var readCmd = Crc([0x30, 1]);
-        for (var i = 0; i < readCmd.Length; i++) readCmd[i] ^= ChameLab.Crypto.Crypto1.Crypto1Byte(ref state);
+        for (var i = 0; i < readCmd.Length; i++) readCmd[i] ^= Crypto.Crypto1.Crypto1Byte(ref state);
         var block1 = Convert.FromHexString("12222222222000000000000000000000");
         var readResp = Crc(block1);
-        for (var i = 0; i < readResp.Length; i++) readResp[i] ^= ChameLab.Crypto.Crypto1.Crypto1Byte(ref state);
+        for (var i = 0; i < readResp.Length; i++) readResp[i] ^= Crypto.Crypto1.Crypto1Byte(ref state);
 
         Frame(false, Crc([0x93, 0x70, 0x12, 0x34, 0x56, 0x78, 0x08]));
         Frame(false, Crc([0x60, 0x01]));

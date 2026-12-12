@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Localization;
 using ChameLab.Models;
-using ChameLab.Transport;
 
 namespace ChameLab.Protocol;
 
@@ -190,8 +189,8 @@ public sealed partial class ChameleonClient
             WriteMode: (EmulatorWriteMode)d[2],
             Detection: d[0] != 0);
         int nrPages = d[3];
-        var version = d[4] != 0 ? d[5..13] : Array.Empty<byte>();
-        var signature = d[13] != 0 ? d[14..46] : Array.Empty<byte>();
+        var version = d[4] != 0 ? d[5..13] : [];
+        var signature = d[13] != 0 ? d[14..46] : [];
         var ctrMask = d[46];
         var counters = new List<int>(3);
         for (var i = 0; i < 3; i++)

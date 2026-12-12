@@ -46,7 +46,7 @@ public sealed class ConnectViewModel : PageViewModelBase
             .Subscribe(_ => TryAutoConnect());
     }
 
-    public ObservableCollection<TransportCandidate> Candidates { get; } = new();
+    public ObservableCollection<TransportCandidate> Candidates { get; } = [];
 
     public TransportCandidate? Selected
     {
@@ -309,7 +309,7 @@ public sealed class ConnectViewModel : PageViewModelBase
         var known = await scanner.ScanAsync(AutoScan.Poll);
         Dispatcher.UIThread.Post(() =>
         {
-            Apply(known, new HashSet<TransportKind> { scanner.Kind });
+            Apply(known, [scanner.Kind]);
             Selected = Candidates.FirstOrDefault(c => c.Kind == picked.Kind && c.Id == picked.Id) ?? Selected;
         });
         Notify(string.Format(Strings.Connect_SelectedPressConnect, picked.DisplayName));

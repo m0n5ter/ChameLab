@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia;
@@ -272,11 +271,11 @@ public partial class App : Application
                 Menu = new NativeMenu { Items = { open, new NativeMenuItemSeparator(), quit } },
             };
             _tray.Clicked += (_, _) => ShowWindow();
-            TrayIcon.SetIcons(this, new TrayIcons { _tray });
+            TrayIcon.SetIcons(this, [_tray]);
         }
         else if (!keep && _tray is not null)
         {
-            TrayIcon.SetIcons(this, new TrayIcons());
+            TrayIcon.SetIcons(this, []);
             _tray.Dispose();
             _tray = null;
             // Nothing keeps a hidden app alive now: show it so it can be closed.

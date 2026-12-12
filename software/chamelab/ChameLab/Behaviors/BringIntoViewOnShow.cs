@@ -24,7 +24,7 @@ public static class BringIntoViewOnShow
     /// is a rebuild flicker (e.g. the sector grid reset while the UID is typed), not an appearance:
     /// the user never saw it go, so the pane must not scroll to it.
     /// </summary>
-    private static readonly HashSet<Control> JustHidden = new();
+    private static readonly HashSet<Control> JustHidden = [];
 
     static BringIntoViewOnShow()
     {

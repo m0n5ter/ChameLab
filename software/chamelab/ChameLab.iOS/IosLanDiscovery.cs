@@ -18,7 +18,7 @@ internal sealed class IosLanDiscovery : ILanDiscovery
 {
     private const string Type = "_chamelab-sync._tcp.";
     private readonly string _name = $"chamelab-{Guid.NewGuid():N}"[..17];
-    private readonly List<NSNetService> _resolving = new();
+    private readonly List<NSNetService> _resolving = [];
     private NSNetService? _service;
     private NSNetServiceBrowser? _browser;
 
@@ -50,7 +50,7 @@ internal sealed class IosLanDiscovery : ILanDiscovery
         service.AddressResolved += (_, _) =>
         {
             _resolving.Remove(service);
-            var endpoints = (service.Addresses ?? Array.Empty<NSData>())
+            var endpoints = (service.Addresses ?? [])
                 .Select(Endpoint).OfType<IPEndPoint>().ToList();
             if (endpoints.Count == 0 || service.TxtRecordData is not { } data) return;
             var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

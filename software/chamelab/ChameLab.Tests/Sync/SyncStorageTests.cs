@@ -27,7 +27,7 @@ public class SyncStorageTests
         Assert.Equal(device.Key.Public, loaded.LoadDevice()!.Key.Public);
         var again = loaded.LoadDocument("A");
         Assert.Equal(doc.Vector, again.Vector);
-        Assert.Equal(new[] { "Two", "Other" }, again.View(EntityTypes.Card).OrderBy(v => v.Id).Select(v => (string?)v.Fields["name"]));
+        Assert.Equal(["Two", "Other"], again.View(EntityTypes.Card).OrderBy(v => v.Id).Select(v => (string?)v.Fields["name"]));
         Assert.Equal(2, loaded.Logged);
     }
 

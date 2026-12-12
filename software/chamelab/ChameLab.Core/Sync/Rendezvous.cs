@@ -32,7 +32,7 @@ public sealed record PairingCode(
         if (string.IsNullOrWhiteSpace(text)) return null;
         text = text.Trim();
         if (!text.StartsWith(QrPrefix, StringComparison.OrdinalIgnoreCase))
-            return ShareCode.Parse(text) is { } typed ? new PairingCode(typed, null, null, Array.Empty<IPEndPoint>()) : null;
+            return ShareCode.Parse(text) is { } typed ? new PairingCode(typed, null, null, []) : null;
         try
         {
             if (JsonNode.Parse(SyncCrypto.FromB64(text[QrPrefix.Length..])) is not JsonObject o || (int?)o["v"] != 1) return null;
@@ -95,7 +95,7 @@ public sealed class Rendezvous : IAsyncDisposable
             try { _lan = new LanListener(link => AcceptAsync(link)); }
             catch (System.Net.Sockets.SocketException) { _lan = null; }
         }
-        var endpoints = _lan?.Endpoints.Select(IPEndPoint.Parse).ToList() ?? new List<IPEndPoint>();
+        var endpoints = _lan?.Endpoints.Select(IPEndPoint.Parse).ToList() ?? [];
         Code = new PairingCode(relay, PairingCode.HashKey(key.Public), _secret, endpoints);
     }
 

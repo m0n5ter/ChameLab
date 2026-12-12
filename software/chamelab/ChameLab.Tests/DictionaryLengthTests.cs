@@ -73,7 +73,7 @@ public class DictionaryLengthTests
         // Paste two keys of different lengths after them.
         editor.Keys.WriteRows(2, [Convert.FromHexString("A1A2A3A4A5A6A7A8"), Convert.FromHexString("B1B2B3B4")]);
         var built = editor.Build();
-        Assert.Equal(new[] { 4, 6, 8 }, built.KeyLengths);
+        Assert.Equal([4, 6, 8], built.KeyLengths);
         Assert.Equal(6, built.KeyLength);
         Assert.True(editor.IsDirty);
 
@@ -182,8 +182,8 @@ public class DictionaryLengthTests
         Assert.Throws<FormatException>(() => KeyDictionary.FromJson("{\"keyLength\":34}"));
         // Lines that aren't a 4- to 16-byte key are skipped; the rest keep their lengths.
         var mixed = KeyDictionary.FromText("Mixed", "1122334455667788\n112233445566778899\n11223344\n112233");
-        Assert.Equal(new[] { 4, 8, 9 }, mixed.KeyLengths);
-        Assert.Equal(new[] { 8, 9, 4 }, mixed.Keys.Select(k => k.Length));
+        Assert.Equal([4, 8, 9], mixed.KeyLengths);
+        Assert.Equal([8, 9, 4], mixed.Keys.Select(k => k.Length));
         Assert.True(mixed.HasKeysOfLength(9));
         Assert.False(mixed.HasKeysOfLength(6));
         Assert.Equal(4, Assert.Single(mixed.KeysOfLength(4)).Length);

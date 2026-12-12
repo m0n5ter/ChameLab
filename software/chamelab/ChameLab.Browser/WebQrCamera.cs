@@ -40,7 +40,7 @@ internal sealed partial class WebQrCamera : IQrCamera
 
         using var registration = ct.Register(Close);
         string? last = null;
-        byte[] buffer = Array.Empty<byte>();
+        byte[] buffer = [];
         try
         {
             while (true)

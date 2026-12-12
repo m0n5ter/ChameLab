@@ -178,6 +178,11 @@ inspected through command 3033 with parameters `10` through `1B` (12 successive
 
 ## Build & run
 
+From this directory, `dotnet build` builds Desktop, CLI, libraries, tools, the
+relay, and the test projects. Build Android, iOS, and Browser individually, or
+run `dotnet build -p:Platform=AllPlatforms` on a host with all three platform
+toolchains configured.
+
 ```bash
 # Desktop (primary target)
 dotnet run --project ChameLab.Desktop -c Debug

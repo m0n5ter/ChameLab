@@ -361,7 +361,7 @@ public sealed class NativeSqliteConnection : ISqliteConnection
                     break;
                 case SqliteValueKind.Blob:
                     param.SqliteType = SqliteType.Blob;
-                    param.Value = p.Value.BlobValue ?? Array.Empty<byte>();
+                    param.Value = p.Value.BlobValue ?? [];
                     break;
             }
             cmd.Parameters.Add(param);

@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using ChameLab.Models;
 using ChameLab.Services;
 using ChameLab.ViewModels;
 using Xunit;

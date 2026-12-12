@@ -94,7 +94,7 @@ public class LibrarySyncTests
         a.Receive(b);
         Assert.Equal(a.State, b.State);
         Assert.All(a.Cards.Cards, c => Assert.Equal("Job", c.Folder));
-        Assert.Equal(new[] { "Job" }, a.Cards.Folders);
+        Assert.Equal(["Job"], a.Cards.Folders);
     }
 
     [Fact]
@@ -104,12 +104,12 @@ public class LibrarySyncTests
         var b = new Device("B");
         foreach (var i in Enumerable.Range(1, 5)) a.Cards.Add(Card($"c{i}", $"Card {i}"));
         b.Receive(a);
-        a.Cards.Reorder(new[] { "c5", "c1", "c2", "c3", "c4" });
+        a.Cards.Reorder(["c5", "c1", "c2", "c3", "c4"]);
         b.Cards.Remove(b.Cards.Cards.Single(c => c.Id == "c3"));
         b.Receive(a);
         a.Receive(b);
         Assert.Equal(a.State, b.State);
-        Assert.Equal(new[] { "c5", "c1", "c2", "c4" }, a.Cards.Cards.Select(c => c.Id));
+        Assert.Equal(["c5", "c1", "c2", "c4"], a.Cards.Cards.Select(c => c.Id));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class LibrarySyncTests
         a.Receive(b);
 
         Assert.Equal(a.State, b.State);
-        Assert.Equal(new[] { "Work" }, a.Cards.Folders);
+        Assert.Equal(["Work"], a.Cards.Folders);
         Assert.Equal("Office", a.Cards.Cards.Single(c => c.Id == "c1").Name);
         Assert.Equal("Work", a.Cards.Cards.Single(c => c.Id == "c9").Folder);
     }
@@ -167,6 +167,6 @@ public class LibrarySyncTests
         a.Receive(b);
         b.Receive(a);
         Assert.Equal(a.State, b.State);
-        Assert.Equal(new[] { "Work", "Work (2)" }, a.Cards.Folders);
+        Assert.Equal(["Work", "Work (2)"], a.Cards.Folders);
     }
 }

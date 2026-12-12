@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
-using ChameLab.Models;
 using ChameLab.Protocol;
-using ChameLab.Services;
 using ChameLab.Transport;
 
 namespace ChameLab.Cli;
@@ -83,7 +81,7 @@ public sealed partial class CliSession : IAsyncDisposable
             await RunAsync(spec, parsed, handler, offline, ct);
             return 0;
         }
-        catch (OperationCanceledException ex) when (ct.IsCancellationRequested || ex is ChameLab.Plugins.PluginDialogCancelledException)
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested || ex is Plugins.PluginDialogCancelledException)
         { Error.WriteLine("Cancelled."); return 130; }
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         { Error.WriteLine(ex.Message); return 2; }

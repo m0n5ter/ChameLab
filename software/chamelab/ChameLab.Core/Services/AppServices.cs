@@ -20,7 +20,7 @@ public static class AppServices
     private static CardLibrary? _cards;
     private static DictionaryLibrary? _dictionaries;
     private static Sync.SyncService? _sync;
-    private static IReadOnlyList<IDfuLocator> _dfu = Array.Empty<IDfuLocator>();
+    private static IReadOnlyList<IDfuLocator> _dfu = [];
     private static IFeedbackPlayer? _feedback;
     public static IHardnestedEngine Hardnested { get; private set; } = new UnavailableHardnestedEngine();
     public static IKeyRecoveryEngine KeyRecovery { get; private set; } = new ManagedKeyRecoveryEngine();
@@ -30,7 +30,7 @@ public static class AppServices
     public static IQrCamera? QrCamera { get; private set; }
 
     public static DeviceService Device =>
-        _device ??= Build(Enumerable.Empty<ITransportScanner>());
+        _device ??= Build([]);
 
     /// <summary>Persistent app data; files under LocalApplicationData unless a head overrides it.</summary>
     public static IKeyValueStore Store => _store ??= new FileKeyValueStore();
@@ -116,7 +116,7 @@ public static class AppServices
             _dictionaries = null;
             _sync = null;
         }
-        _dfu = dfu?.ToList() ?? new List<IDfuLocator>();
+        _dfu = dfu?.ToList() ?? [];
         if (feedback is not null) _feedback = feedback;
         Hardnested = hardnested ?? new UnavailableHardnestedEngine();
         KeyRecovery = keyRecovery ?? new ManagedKeyRecoveryEngine();

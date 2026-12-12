@@ -26,7 +26,7 @@ public class DarksideRecoveryTests
     [Fact]
     public void Recover_NoItems_ReturnsEmpty()
     {
-        Assert.Empty(DarksideRecovery.Recover(0x12345678, Array.Empty<DarksideItem>()));
+        Assert.Empty(DarksideRecovery.Recover(0x12345678, []));
     }
 
     [Fact]

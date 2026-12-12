@@ -1149,8 +1149,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.HidProx => (Command.HidProxScan, [0]), // format 0 = auto-detect
             TagSpecificType.IoProx => (Command.IoProxScan, []),
             TagSpecificType.Viking => (Command.VikingScan, []),
-            TagSpecificType.Pac => (Command.PacScan, Array.Empty<byte>()),
-            TagSpecificType.Jablotron => (Command.JablotronScan, Array.Empty<byte>()),
+            TagSpecificType.Pac => (Command.PacScan, []),
+            TagSpecificType.Jablotron => (Command.JablotronScan, []),
             TagSpecificType.FarpointePyramid => (Command.PyramidScan, Array.Empty<byte>()),
             TagSpecificType.Idteck => (Command.IdteckScan, Array.Empty<byte>()),
             _ => throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, type.DisplayName())),
@@ -1464,7 +1464,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             if (keySearch is not null)
                 await SearchConfiguredMifareKeysAsync(dump, keyDict, keySearch, onlyMissingData: true, keyProgress, ct);
             var batched = keySearch is not null || await TryBatchRecoverKeysAsync(dump, keyDict, onlyMissingData: true, keyProgress, ct);
-            var searchDict = batched ? Array.Empty<byte[]>() : keyDict;
+            var searchDict = batched ? [] : keyDict;
             foundA = dump.KeyA.OfType<byte[]>().ToList();
             foundB = dump.KeyB.OfType<byte[]>().ToList();
 
@@ -1542,7 +1542,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         // ran it already tried the whole dictionary, so the per-sector loop only retries the keys that
         // opened other sectors - repeating the dictionary would double the time for nothing.
         var batched = await TryBatchRecoverKeysAsync(target, keyDict, onlyMissingData: false, keyProgress, ct);
-        var searchDict = batched ? Array.Empty<byte[]>() : keyDict;
+        var searchDict = batched ? [] : keyDict;
         var knownA = target.KeyA.OfType<byte[]>().ToList();
         var knownB = target.KeyB.OfType<byte[]>().ToList();
         for (var s = 0; s < target.SectorCount; s++)
@@ -2182,9 +2182,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 return card.Uid;
             case TagSenseType.Lf:
                 try { return await GetLfEmulatorIdAsync(type, ct); }
-                catch (NotSupportedException) { return Array.Empty<byte>(); }
+                catch (NotSupportedException) { return []; }
             default:
-                return Array.Empty<byte>();
+                return [];
         }
     }
 

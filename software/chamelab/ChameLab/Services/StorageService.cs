@@ -74,7 +74,7 @@ public static class StorageService
             Title = title,
             SuggestedFileName = SuggestedName(suggestedName, extension),
             DefaultExtension = extension,
-            FileTypeChoices = BuildFilters(new[] { extension }),
+            FileTypeChoices = BuildFilters([extension]),
         });
 
         if (file is null) return null;
@@ -111,13 +111,13 @@ public static class StorageService
     private static FilePickerFileType[] BuildFilters(string[] extensions)
     {
         if (extensions.Length == 0)
-            return new[] { FilePickerFileTypes.All };
+            return [FilePickerFileTypes.All];
 
         var patterns = extensions.Select(e => "*." + e.TrimStart('.')).ToArray();
-        return new[]
-        {
+        return
+        [
             new FilePickerFileType(string.Join(" / ", patterns)) { Patterns = patterns },
-            FilePickerFileTypes.All,
-        };
+            FilePickerFileTypes.All
+        ];
     }
 }

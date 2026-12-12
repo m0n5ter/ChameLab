@@ -61,9 +61,9 @@ public class SenReferenceTests
         planner.Add(new(4, MfKeyType.A, new(0, 0, 0), [20, 40, 30]));
         planner.Add(new(32, MfKeyType.B, new(0, 0, 0), [40]));
         var priority = planner.PrioritizeGlobal();
-        Assert.Equal(new ulong[] { 40, 30, 20 }, priority.Reuse);
-        Assert.Equal(new ulong[] { 30, 20, 40 }, priority.Duplicates);
-        Assert.Equal(new ulong[] { 30, 20, 9, 8 }, planner.Get(0, MfKeyType.A)!.Keys);
+        Assert.Equal([40, 30, 20], priority.Reuse);
+        Assert.Equal([30, 20, 40], priority.Duplicates);
+        Assert.Equal([30, 20, 9, 8], planner.Get(0, MfKeyType.A)!.Keys);
     }
 
     [Fact]

@@ -4,7 +4,6 @@ using Avalonia.iOS;
 using ReactiveUI.Avalonia;
 using ChameLab.Mobile;
 using ChameLab.Services;
-using ChameLab.Transport;
 
 namespace ChameLab.iOS;
 
@@ -19,8 +18,8 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
         DiagnosticLog.Initialize(new FileKeyValueStore());
-        ChameLab.Sqlite.NativeSqliteRegistration.Register();
-        AppServices.Register(new ITransportScanner[] { new BleScanner() }, dfu: new IDfuLocator[] { new BleDfuLocator() },
+        Sqlite.NativeSqliteRegistration.Register();
+        AppServices.Register([new BleScanner()], dfu: [new BleDfuLocator()],
             feedback: new IosFeedbackPlayer(), hardnested: new ManagedHardnestedEngine(),
             wakeLock: new WakeLockService(IosWakeLock.AcquireAsync), qrCamera: new IosQrCamera());
         Sync.SyncService.LanDiscovery = () => new IosLanDiscovery();

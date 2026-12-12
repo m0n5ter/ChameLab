@@ -93,7 +93,7 @@ internal static class NestedCore
         CancellationToken ct = default, int maxDegreeOfParallelism = int.MaxValue)
     {
         ct.ThrowIfCancellationRequested();
-        if (pnk.Count == 0) return Array.Empty<ulong>();
+        if (pnk.Count == 0) return [];
         if (maxDegreeOfParallelism < 1) throw new ArgumentOutOfRangeException(nameof(maxDegreeOfParallelism));
         var workers = Math.Min(pnk.Count, OperatingSystem.IsBrowser() ? 1 :
             Math.Min(Environment.ProcessorCount, maxDegreeOfParallelism));
@@ -145,7 +145,7 @@ internal static class NestedCore
 
         ct.ThrowIfCancellationRequested();
         var length = batches.Sum(batch => batch.Count);
-        if (length == 0) return Array.Empty<ulong>();
+        if (length == 0) return [];
         var allKeys = new ulong[length];
         var offset = 0;
         foreach (var batch in batches)

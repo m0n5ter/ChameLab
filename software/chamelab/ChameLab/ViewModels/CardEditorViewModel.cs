@@ -192,7 +192,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     private void ResizeMifareClassic(int blocks)
     {
         if (_data.Count == 0) return;
-        for (var b = _data.Count; b < blocks; b++) _data.Add(_blankMemory ? MifareClassic.BlankBlock(b) : Array.Empty<byte>());
+        for (var b = _data.Count; b < blocks; b++) _data.Add(_blankMemory ? MifareClassic.BlankBlock(b) : []);
         while (_data.Count > blocks)
         {
             var first = MifareClassic.SectorFirstBlock(MifareClassic.SectorOfBlock(_data.Count - 1));
@@ -272,9 +272,9 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
     /// <summary>UID, SAK and ATQA as typed so far; unparsable fields count as empty.</summary>
     private (byte[] Uid, byte Sak, byte[] Atqa) IdentityBytes() => (
-        Hex.TryParse(_uid, out var u) ? u : Array.Empty<byte>(),
+        Hex.TryParse(_uid, out var u) ? u : [],
         Hex.TryParse(_sak, out var s) && s.Length == 1 ? s[0] : (byte)0,
-        Hex.TryParse(_atqa, out var a) ? SwapAtqa(a) : Array.Empty<byte>());
+        Hex.TryParse(_atqa, out var a) ? SwapAtqa(a) : []);
 
     /// <summary>Blocks past the end of the chosen MIFARE Classic size (dropped on save).</summary>
     private int OverflowBlocks =>
@@ -655,7 +655,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     public void ClearMemory()
     {
         _stash = null;
-        SetData(new List<byte[]>());
+        SetData([]);
     }
 
     private void SetData(List<byte[]> rows)
@@ -678,7 +678,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         if (_data.Count == 0 && BlankMemory.Supports(tag)) _data = _blankMemory ? Clone(_blank = BlankRows(tag)) : UnreadRows(tag);
         // A partial read retains every unread row.
         if (mfc)
-            while (_data.Count < tag.MifareClassicBlocks()) _data.Add(Array.Empty<byte>());
+            while (_data.Count < tag.MifareClassicBlocks()) _data.Add([]);
         Memory = _data.Count == 0 ? null : new HexBuffer(_data, RowLength)
         {
             // MIFARE Classic sectors are set apart, each under a "Sector N · blocks a-b" heading,
@@ -1110,7 +1110,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         card.Uid = uid;
         card.Sak = sak;
         card.Atqa = atqa;
-        card.Ats = Hex.TryParse(_ats, out var ats) ? ats : Array.Empty<byte>();
+        card.Ats = Hex.TryParse(_ats, out var ats) ? ats : [];
         card.Data = _data.Take(_data.Count - OverflowBlocks).Select(d => (byte[])d.Clone()).ToList();
         card.Extra.MifareInfo = _tag.IsMifareClassic() ? _mifareInfo : null;
         return card;
@@ -1123,7 +1123,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
         var uid = ParseHex(Uid, UidLabel);
         byte sak = 0;
-        byte[] atqa = Array.Empty<byte>(), ats = Array.Empty<byte>();
+        byte[] atqa = [], ats = [];
         if (IsHf)
         {
             if (uid.Length is not (4 or 7 or 10)) throw new FormatException(Strings.Cards_UidLength);
@@ -1162,8 +1162,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         card.Ats = ats;
         card.Data = _data.Take(_data.Count - OverflowBlocks).Select(d => (byte[])d.Clone()).ToList();
         card.Extra.MifareInfo = _tag.IsMifareClassic() ? _mifareInfo : null;
-        card.Extra.UnknownKeyA = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyA, 0, card.Data) : new();
-        card.Extra.UnknownKeyB = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyB, 10, card.Data) : new();
+        card.Extra.UnknownKeyA = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyA, 0, card.Data) : [];
+        card.Extra.UnknownKeyB = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyB, 10, card.Data) : [];
 
         // Rows a card without memory got for editing are saved only once one is entered; a dump
         // that read nothing keeps its unread rows.

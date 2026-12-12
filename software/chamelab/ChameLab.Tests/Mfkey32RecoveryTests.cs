@@ -38,7 +38,7 @@ public class Mfkey32RecoveryTests
             "nested" => a with { IsNested = true },
             "short-nt" => a with { Nt = new byte[3] },
             "long-nr" => a with { Nr = new byte[5] },
-            "empty-ar" => a with { Ar = Array.Empty<byte>() },
+            "empty-ar" => a with { Ar = [] },
             "short-uid" => a with { Uid = new byte[3] },
             _ => throw new ArgumentException(mismatch),
         };
@@ -72,7 +72,7 @@ public class Mfkey32RecoveryTests
             Nt = Convert.FromHexString("13978D2C"), Nr = Convert.FromHexString("F3CCB971"),
             Ar = Convert.FromHexString("F4B6736B"),
         };
-        using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMilliseconds(20));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
 
         Assert.Throws<OperationCanceledException>(() => Mfkey32Recovery.Recover(a, b, cts.Token));
     }
@@ -90,8 +90,8 @@ public class Mfkey32RecoveryTests
         // used to throw OperationCanceledException (Crapto1Sharp 2.0.0). Many ambiguous recoveries at once make
         // that race likely.
         var results = new ulong?[16];
-        System.Threading.Tasks.Parallel.For(0, results.Length,
-            new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8 },
+        Parallel.For(0, results.Length,
+            new ParallelOptions { MaxDegreeOfParallelism = 8 },
             i => results[i] = Mfkey32Recovery.Recover(First, First));
         Assert.All(results, Assert.Null);
     }

@@ -1,4 +1,8 @@
 <Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="AllPlatforms" />
+  </Configurations>
   <Folder Name="/CLI/">
     <Project Path="ChameLab.Cli.Commands/ChameLab.Cli.Commands.csproj" />
     <Project Path="ChameLab.Cli.Plot/ChameLab.Cli.Plot.csproj" />
@@ -12,13 +16,18 @@
     <Project Path="ChameLab.Tools/ChameLab.Tools.csproj" />
   </Folder>
   <Folder Name="/GUI/">
+    <!-- AllPlatforms requires the Android, iOS, and WebAssembly toolchains. -->
     <Project Path="ChameLab.Android/ChameLab.Android.csproj">
-      <Deploy />
+      <Build Solution="*|Any CPU" Project="false" />
+      <Deploy Solution="*|AllPlatforms" />
     </Project>
-    <Project Path="ChameLab.Browser/ChameLab.Browser.csproj" />
+    <Project Path="ChameLab.Browser/ChameLab.Browser.csproj">
+      <Build Solution="*|Any CPU" Project="false" />
+    </Project>
     <Project Path="ChameLab.Desktop/ChameLab.Desktop.csproj" />
     <Project Path="ChameLab.iOS/ChameLab.iOS.csproj">
-      <Deploy />
+      <Build Solution="*|Any CPU" Project="false" />
+      <Deploy Solution="*|AllPlatforms" />
     </Project>
     <Project Path="ChameLab/ChameLab.csproj" />
   </Folder>

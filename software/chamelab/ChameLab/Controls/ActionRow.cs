@@ -77,10 +77,10 @@ public class ActionRow : Panel
     /// <summary>The row's width with every label hidden, as of the last measure.</summary>
     public double IconicWidth { get; private set; }
 
-    private readonly List<Visual> _ancestors = new();
+    private readonly List<Visual> _ancestors = [];
     // Values a squeeze puts on the buttons, above their styles and local values; disposing them
     // gives the buttons their own values back.
-    private readonly List<IDisposable> _squeeze = new();
+    private readonly List<IDisposable> _squeeze = [];
     // The gap between buttons as last laid out (less than Spacing while squeezed).
     private double _gap = 8;
 
@@ -188,7 +188,7 @@ public class ActionRow : Panel
             var labelRoom = room - (button.DesiredSize.Width - label.DesiredSize.Width);
             if (label.IsVisible && labelRoom >= 24)
             {
-                Hold(label.SetValue(TextBlock.MaxWidthProperty, Math.Min(label.MaxWidth, labelRoom), BindingPriority.Animation));
+                Hold(label.SetValue(MaxWidthProperty, Math.Min(label.MaxWidth, labelRoom), BindingPriority.Animation));
                 Hold(label.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis, BindingPriority.Animation));
                 InvalidateSubtree(button);
                 button.Measure(Size.Infinity);

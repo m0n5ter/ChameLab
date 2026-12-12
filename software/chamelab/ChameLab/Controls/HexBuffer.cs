@@ -38,7 +38,7 @@ public sealed class HexBuffer
     private readonly int _firstRow, _viewRows;
 
     private HexBuffer(HexBuffer parent, int firstRow, int rowCount)
-        : this(new List<byte[]>(), parent.RowLength)
+        : this([], parent.RowLength)
     {
         _parent = parent;
         _firstRow = firstRow;
@@ -312,8 +312,8 @@ public sealed class HexBuffer
         if (!CanResize || count <= 0) return;
         at = Math.Clamp(at, 0, RowCount);
         var rows = new byte[count][];
-        for (var i = 0; i < count; i++) rows[i] = Array.Empty<byte>();
-        Apply(new Edit(at, Array.Empty<byte[]>(), Array.Empty<byte[]?>(), rows, new byte[]?[count]));
+        for (var i = 0; i < count; i++) rows[i] = [];
+        Apply(new Edit(at, [], [], rows, new byte[]?[count]));
     }
 
     /// <summary>Removes <paramref name="count"/> rows starting at row <paramref name="first"/>.</summary>
@@ -323,7 +323,7 @@ public sealed class HexBuffer
         count = Math.Min(count, RowCount - first);
         if (count <= 0) return;
         Apply(new Edit(first, Snapshot(first, count), Originals(first, count),
-            Array.Empty<byte[]>(), Array.Empty<byte[]?>()));
+            [], []));
     }
 
     public bool Undo() => _parent?.Undo() ?? Step(_undo, _redo, undo: true);
@@ -373,7 +373,7 @@ public sealed class HexBuffer
         if (!VariableRowLength || from < 0 || from >= ViewLength) return 0;
         var row = RowAt(from);
         var col = ColumnAt(from);
-        var old = row < RowCount ? _rows[row] : Array.Empty<byte>();
+        var old = row < RowCount ? _rows[row] : [];
         var end = (int)Math.Clamp(to - RowStart(row) + 1, col, old.Length);
         var count = Math.Clamp(bytes.Length, 0, RowLength - (old.Length - (end - col)));
         if (count == 0 && end == col) return 0;
@@ -421,7 +421,7 @@ public sealed class HexBuffer
         {
             var row = RowAt(offset);
             var col = ColumnAt(offset);
-            var old = row < RowCount ? _rows[row] : Array.Empty<byte>();
+            var old = row < RowCount ? _rows[row] : [];
             var written = Math.Min(bytes.Length, RowLength - col);
             if (written <= 0) return 0;
             var now = new byte[Math.Max(old.Length, col + written)];
@@ -441,7 +441,7 @@ public sealed class HexBuffer
         var beforeOrig = Originals(first, existing);
         while (RowCount <= last)
         {
-            _rows.Add(Array.Empty<byte>());
+            _rows.Add([]);
             _original.Add(null);
         }
 
@@ -466,7 +466,7 @@ public sealed class HexBuffer
         var beforeOrig = Originals(first, existing);
         while (RowCount < first + rows.Length)
         {
-            _rows.Add(Array.Empty<byte>());
+            _rows.Add([]);
             _original.Add(null);
         }
         for (var i = 0; i < rows.Length; i++) _rows[first + i] = rows[i];

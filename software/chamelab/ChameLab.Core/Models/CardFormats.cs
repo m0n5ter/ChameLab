@@ -140,7 +140,7 @@ public static class CardTags
             : t.IsUltralight() ? x => x.IsUltralight()
             : t.IsEm410x() ? x => x.IsEm410x() && x.LfIdLength() == t.LfIdLength()
             : null;
-        return same is null ? new[] { t } : TagTypeExtensions.All().Where(same).ToArray();
+        return same is null ? [t] : TagTypeExtensions.All().Where(same).ToArray();
     }
 
     /// <summary>
@@ -152,11 +152,11 @@ public static class CardTags
         var uidBit = sevenByteUid ? (byte)0x40 : (byte)0;
         return t switch
         {
-            TagSpecificType.MifareMini => (0x09, new byte[] { (byte)(0x04 | uidBit), 0x00 }),
-            TagSpecificType.Mifare1024 => (0x08, new byte[] { (byte)(0x04 | uidBit), 0x00 }),
-            TagSpecificType.Mifare2048 => (0x19, new byte[] { (byte)(0x04 | uidBit), 0x00 }),
-            TagSpecificType.Mifare4096 => (0x18, new byte[] { (byte)(0x02 | uidBit), 0x00 }),
-            _ when t.IsUltralight() => (0x00, new byte[] { 0x44, 0x00 }),
+            TagSpecificType.MifareMini => (0x09, [(byte)(0x04 | uidBit), 0x00]),
+            TagSpecificType.Mifare1024 => (0x08, [(byte)(0x04 | uidBit), 0x00]),
+            TagSpecificType.Mifare2048 => (0x19, [(byte)(0x04 | uidBit), 0x00]),
+            TagSpecificType.Mifare4096 => (0x18, [(byte)(0x02 | uidBit), 0x00]),
+            _ when t.IsUltralight() => (0x00, [0x44, 0x00]),
             _ => null,
         };
     }
@@ -167,7 +167,7 @@ public static class CardTags
     /// types never has a zero low byte, so the swap cannot hit a correct one.
     /// </summary>
     public static byte[] FixSwappedAtqa(TagSpecificType t, byte[] atqa) =>
-        atqa is [0x00, not 0x00] && t.DefaultSakAtqa(false) is not null ? new[] { atqa[1], atqa[0] } : atqa;
+        atqa is [0x00, not 0x00] && t.DefaultSakAtqa(false) is not null ? [atqa[1], atqa[0]] : atqa;
 
     /// <summary>
     /// Swaps the two ATQA bytes between device order (low byte first, 04 00, how it is stored,
@@ -175,7 +175,7 @@ public static class CardTags
     /// ChameleonUltraGUI). A value that is not 2 bytes is returned unchanged.
     /// </summary>
     public static byte[] SwapAtqa(byte[] atqa) =>
-        atqa.Length == 2 ? new[] { atqa[1], atqa[0] } : atqa;
+        atqa.Length == 2 ? [atqa[1], atqa[0]] : atqa;
 
     /// <summary>Whether this GUI can write the card type onto a physical tag (T55xx, magic MFC or Ultralight / NTAG user pages).</summary>
     public static bool CanWriteToTag(this TagSpecificType t) =>
@@ -209,7 +209,7 @@ public static class CardTags
 /// </summary>
 public static class CardFormats
 {
-    public static readonly string[] ImportExtensions = { "json", "nfc", "rfid", "mct", "txt", "bin", "eml", "dump", "mfd" };
+    public static readonly string[] ImportExtensions = ["json", "nfc", "rfid", "mct", "txt", "bin", "eml", "dump", "mfd"];
 
     // ---- From device data ---------------------------------------------
 
@@ -241,7 +241,7 @@ public static class CardFormats
             Atqa = dump.Atqa,
         };
         for (var b = 0; b < dump.BlockCount; b++)
-            card.Data.Add(dump.GetBlock(b) ?? Array.Empty<byte>());
+            card.Data.Add(dump.GetBlock(b) ?? []);
         for (var s = 0; s < dump.SectorCount; s++)
         {
             if (dump.GetBlock(MifareClassic.SectorTrailerBlock(s)) is null) continue;
@@ -326,31 +326,31 @@ public static class CardFormats
         var ext = System.IO.Path.GetExtension(fileName).TrimStart('.').ToLowerInvariant();
 
         if (ext is "bin" or "dump" or "mfd")
-            return new[] { Named(FromMifareDump(MifareDump.FromBin(bytes)), baseName) };
+            return [Named(FromMifareDump(MifareDump.FromBin(bytes)), baseName)];
 
         var text = Encoding.UTF8.GetString(bytes).TrimStart('﻿');
 
         if (ext == "eml")
-            return new[] { Named(FromMifareDump(MifareDump.FromEml(text)), baseName) };
+            return [Named(FromMifareDump(MifareDump.FromEml(text)), baseName)];
 
         if (text.Contains("Filetype: Flipper NFC device"))
-            return new[] { Named(FromFlipperNfc(text), baseName) };
+            return [Named(FromFlipperNfc(text), baseName)];
         if (text.Contains("Filetype: Flipper RFID key"))
-            return new[] { Named(FromFlipperRfid(text), baseName) };
+            return [Named(FromFlipperRfid(text), baseName)];
         if (text.Contains("+Sector:"))
-            return new[] { Named(FromMct(text), baseName) };
+            return [Named(FromMct(text), baseName)];
 
         var node = JsonNode.Parse(text) ?? throw new FormatException(Strings.Import_EmptyFile);
         if (node is JsonArray list)
             return list.Where(n => n is not null).Select(n => CardSave.FromJson(n!)).ToList();
         if (node["Created"]?.ToString() == "proxmark3" || node["Card"] is not null && node["blocks"] is not null)
-            return new[] { Named(FromProxmarkJson(node), baseName) };
+            return [Named(FromProxmarkJson(node), baseName)];
         if (node["cards"] is JsonArray wrapped)
             return wrapped.Where(n => n is not null).Select(n => CardSave.FromJson(n!)).ToList();
 
         var card = CardSave.FromJson(node);
         if (string.IsNullOrWhiteSpace(card.Name)) card.Name = baseName;
-        return new[] { card };
+        return [card];
     }
 
     private static CardSave Named(CardSave card, string name)
@@ -477,7 +477,7 @@ public static class CardFormats
                 // [hidType=1][FC u32][card number 5 bytes][issue level][OEM u16]
                 if (data.Length < 3) throw new FormatException(Strings.Import_H10301Length);
                 card.Tag = TagSpecificType.HidProx;
-                card.Uid = new byte[] { 1, 0, 0, 0, data[0], 0, 0, 0, data[1], data[2], 0, 0, 0 };
+                card.Uid = [1, 0, 0, 0, data[0], 0, 0, 0, data[1], data[2], 0, 0, 0];
                 break;
             default:
                 throw new FormatException(string.Format(Strings.Import_FlipperRfidUnsupported, type));
@@ -536,7 +536,7 @@ public static class CardFormats
             Sak = b0[5],
             Atqa = b0[6..8],
             Data = Enumerable.Range(0, tag.MifareClassicBlocks())
-                .Select(b => blocks.TryGetValue(b, out var d) ? d : Array.Empty<byte>()).ToList(),
+                .Select(b => blocks.TryGetValue(b, out var d) ? d : []).ToList(),
             Tag = tag,
         };
         card.Extra.UnknownKeyA = unknownA;
@@ -565,7 +565,7 @@ public static class CardFormats
 
     /// <summary>Proxmark / MCT write ATQA as a big-endian word; the device sends it LSB first.</summary>
     private static byte[] SwapAtqa(string? hex) =>
-        Hex.TryParse(hex, out var b) && b.Length == 2 ? new[] { b[1], b[0] } : b;
+        Hex.TryParse(hex, out var b) && b.Length == 2 ? [b[1], b[0]] : b;
 
     // ---- File export ---------------------------------------------------
 

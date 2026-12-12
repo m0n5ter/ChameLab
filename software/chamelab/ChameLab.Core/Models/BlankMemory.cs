@@ -19,7 +19,7 @@ public static class BlankMemory
     {
         if (tag.IsMifareClassic()) return MifareClassicBlocks(tag, uid, sak, atqa);
         if (tag.UltralightPages() > 0) return UltralightPages(tag, uid);
-        return new List<byte[]>();
+        return [];
     }
 
     private static List<byte[]> MifareClassicBlocks(TagSpecificType tag, byte[] uid, byte sak, byte[] atqa)
@@ -49,9 +49,9 @@ public static class BlankMemory
         // Pages 0-2: UID0-2 BCC0 | UID3-6 | BCC1 internal lock lock (cascade tag 0x88 in BCC0).
         var u = new byte[7];
         uid.AsSpan(0, Math.Min(uid.Length, 7)).CopyTo(u);
-        pages[0] = new[] { u[0], u[1], u[2], (byte)(0x88 ^ u[0] ^ u[1] ^ u[2]) };
-        pages[1] = new[] { u[3], u[4], u[5], u[6] };
-        pages[2] = new[] { (byte)(u[3] ^ u[4] ^ u[5] ^ u[6]), (byte)0x48, (byte)0, (byte)0 };
+        pages[0] = [u[0], u[1], u[2], (byte)(0x88 ^ u[0] ^ u[1] ^ u[2])];
+        pages[1] = [u[3], u[4], u[5], u[6]];
+        pages[2] = [(byte)(u[3] ^ u[4] ^ u[5] ^ u[6]), (byte)0x48, (byte)0, (byte)0];
 
         // NTAG: capability container announcing the NDEF area size.
         byte? ndefSize = tag switch
@@ -63,7 +63,7 @@ public static class BlankMemory
             TagSpecificType.Ntag216 => 0x6D,
             _ => null,
         };
-        if (ndefSize is { } size) pages[3] = new byte[] { 0xE1, 0x10, size, 0x00 };
+        if (ndefSize is { } size) pages[3] = [0xE1, 0x10, size, 0x00];
 
         // Configuration pages at the end. AUTH0 = FF (Ultralight C: 30) leaves the
         // memory unprotected; all-zero pages there would password-protect it from page 0.
@@ -72,15 +72,15 @@ public static class BlankMemory
         if (ntag || ev1)
         {
             var cfg0 = count - 4;
-            pages[cfg0] = new byte[] { (byte)(ntag ? 0x04 : 0x00), 0x00, 0x00, 0xFF };
-            pages[cfg0 + 1] = new byte[] { 0x00, (byte)(ev1 ? 0x05 : 0x00), 0x00, 0x00 };
-            pages[cfg0 + 2] = new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }; // PWD
+            pages[cfg0] = [(byte)(ntag ? 0x04 : 0x00), 0x00, 0x00, 0xFF];
+            pages[cfg0 + 1] = [0x00, (byte)(ev1 ? 0x05 : 0x00), 0x00, 0x00];
+            pages[cfg0 + 2] = [0xFF, 0xFF, 0xFF, 0xFF]; // PWD
             // Dynamic lock bytes sit right before the configuration on the larger types.
-            if (ntag && tag != TagSpecificType.Ntag210) pages[cfg0 - 1] = new byte[] { 0x00, 0x00, 0x00, 0xBD };
+            if (ntag && tag != TagSpecificType.Ntag210) pages[cfg0 - 1] = [0x00, 0x00, 0x00, 0xBD];
         }
         else if (tag == TagSpecificType.Mf0Icu2)
         {
-            pages[42] = new byte[] { 0x30, 0x00, 0x00, 0x00 }; // AUTH0 past the last page: no authentication
+            pages[42] = [0x30, 0x00, 0x00, 0x00]; // AUTH0 past the last page: no authentication
         }
         return pages;
     }

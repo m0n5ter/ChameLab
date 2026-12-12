@@ -12,7 +12,7 @@ public static class KeySourceSelection
         value is JsonArray ids
             ? ids.Select(n => n is JsonValue v && v.TryGetValue<string>(out var id) ? id : null)
                 .OfType<string>().ToHashSet()
-            : new();
+            : [];
 
     public static bool IsSelected(string id) => !Load(AppSettings.Get(Setting)).Contains(id);
 

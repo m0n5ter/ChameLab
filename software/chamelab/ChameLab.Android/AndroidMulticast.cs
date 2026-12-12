@@ -1,6 +1,3 @@
-using Android.Content;
-using Android.Net.Wifi;
-
 namespace ChameLab.Android;
 
 /// <summary>

@@ -7,7 +7,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Protocol;
-using ChameLab.Transport;
 using ChameLab.Localization;
 
 namespace ChameLab.Transport.Serial;
@@ -110,7 +109,7 @@ public sealed class SerialScanner : ITransportScanner
         // Windows lists a port twice while a handle to an unplugged device is still open and the
         // device has been plugged back in under the same COM name.
         try { return SerialPort.GetPortNames().Distinct(StringComparer.OrdinalIgnoreCase).ToArray(); }
-        catch { return Array.Empty<string>(); }
+        catch { return []; }
     }
 
     private static bool PortIsChameleon(string portName)

@@ -66,7 +66,7 @@ public class Block0IdentityTests
     {
         var card = new CardSave
         {
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = Convert.FromHexString("4D4F4E53"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
         };
 
@@ -81,7 +81,7 @@ public class Block0IdentityTests
     {
         var card = new CardSave
         {
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = Convert.FromHexString("04A1B2C3D4E5F6"), Sak = 0x08, Atqa = Convert.FromHexString("4400"),
         };
 
@@ -93,7 +93,7 @@ public class Block0IdentityTests
     {
         var card = new CardSave
         {
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = Convert.FromHexString("11223344"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
             Data = [Convert.FromHexString(Block0Uid4)],
         };
@@ -108,7 +108,7 @@ public class Block0IdentityTests
     {
         var card = new CardSave
         {
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = Convert.FromHexString("4D4F4E53"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
             Data = [Convert.FromHexString(Block0Uid4)],
         };
@@ -123,11 +123,11 @@ public class Block0IdentityTests
         var second = Convert.FromHexString("11223344556678778800AABBCCDDEEFF");
         var card = new CardSave
         {
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = Convert.FromHexString("4D4F4E53"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
         };
         for (var block = 0; block < 12; block++)
-            card.Data.Add(block switch { 3 => first, 7 => second, _ => Array.Empty<byte>() });
+            card.Data.Add(block switch { 3 => first, 7 => second, _ => [] });
 
         var dump = card.ToMifareWriteDump(Convert.FromHexString("08778F"));
 
@@ -156,9 +156,9 @@ public class Block0IdentityTests
         var trailer = Convert.FromHexString("A0A1A2A3A4A5FF078069D3F7D3F7D3F7");
         var card = new CardSave
         {
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = Convert.FromHexString("4D4F4E53"), Sak = 0x08, Atqa = Convert.FromHexString("0400"),
-            Data = [Array.Empty<byte>(), Array.Empty<byte>(), Array.Empty<byte>(), trailer],
+            Data = [[], [], [], trailer],
         };
 
         Assert.Throws<ArgumentException>(() => card.ToMifareWriteDump(new byte[3]));

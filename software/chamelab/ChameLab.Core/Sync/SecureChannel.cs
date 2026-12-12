@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -125,7 +124,7 @@ public sealed class SecureChannel : IAsyncDisposable
             if (noise.IsMyTurn)
             {
                 // The hello rides in the initiator's first message; nothing else carries a payload.
-                var payload = hello is not null ? Encoding.UTF8.GetBytes(hello.ToJsonString()) : Array.Empty<byte>();
+                var payload = hello is not null ? Encoding.UTF8.GetBytes(hello.ToJsonString()) : [];
                 await link.SendAsync(noise.WriteMessage(payload), ct);
                 hello = null;
             }

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
@@ -154,7 +153,7 @@ public sealed partial class CardsViewModel
 
     // ---- History -----------------------------------------------------------------
 
-    public ObservableCollection<CardHistoryItemViewModel> HistoryItems { get; } = new();
+    public ObservableCollection<CardHistoryItemViewModel> HistoryItems { get; } = [];
 
     public bool HasHistory => HistoryItems.Count > 0;
 

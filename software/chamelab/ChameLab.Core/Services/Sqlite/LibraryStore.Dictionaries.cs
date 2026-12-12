@@ -18,8 +18,8 @@ public sealed partial class LibraryStore
         var keyCount = r.GetInt32(6);
         var keyLen = r.GetInt32(7);
         var lengths = keyCount == 0
-            ? new[] { emptyLen }
-            : (lengthsMap.TryGetValue(id, out var l) ? l : new[] { keyLen });
+            ? [emptyLen]
+            : (lengthsMap.TryGetValue(id, out var l) ? l : [keyLen]);
         return new DictionarySummary(
             Id: id,
             Folder: r.GetString(1),
@@ -252,7 +252,7 @@ public sealed partial class LibraryStore
         int keyLength,
         CancellationToken ct = default)
     {
-        if (dictionaryIds.Count == 0) return Array.Empty<byte[]>();
+        if (dictionaryIds.Count == 0) return [];
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

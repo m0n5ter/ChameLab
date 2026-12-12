@@ -9,7 +9,7 @@ namespace ChameLab.Models;
 /// <summary>One physical target and one immutable write plan. Only acknowledged writes are retained.</summary>
 public sealed class MifareWriteSession
 {
-    private readonly HashSet<int> _written = new();
+    private readonly HashSet<int> _written = [];
     private readonly HashSet<int> _planned;
     public MifareDump Source { get; }
     public MifareDump? TargetKeys { get; private set; }

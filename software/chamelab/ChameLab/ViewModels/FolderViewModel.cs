@@ -2,7 +2,6 @@ using System;
 using System.Windows.Input;
 using Avalonia;
 using ReactiveUI;
-using ChameLab.Localization;
 using ChameLab.Models;
 
 namespace ChameLab.ViewModels;

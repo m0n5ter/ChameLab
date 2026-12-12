@@ -75,7 +75,7 @@ public partial class SyncServiceTests
         var qr = PairingCode.Parse(invitation.Qr)!;
         var code = pairing switch
         {
-            "relay-qr" => (qr with { Lan = Array.Empty<IPEndPoint>() }).ToQr(),
+            "relay-qr" => (qr with { Lan = [] }).ToQr(),
             // Loopback makes LAN pairing deterministic without mDNS or a physical LAN.
             "lan-qr" => (qr with
             {

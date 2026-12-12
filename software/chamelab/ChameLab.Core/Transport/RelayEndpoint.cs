@@ -227,7 +227,7 @@ public sealed class RelayScanner : ITransportScanner
     public AutoScan AutoScan => AutoScan.Never;
 
     public Task<IReadOnlyList<TransportCandidate>> ScanAsync(CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<TransportCandidate>>(Array.Empty<TransportCandidate>());
+        Task.FromResult<IReadOnlyList<TransportCandidate>>([]);
 
     public ITransport Create(TransportCandidate candidate)
     {

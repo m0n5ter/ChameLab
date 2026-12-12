@@ -211,7 +211,7 @@ public partial class MifareWorkflowTests
             Command.Mf1DarksideAcquire when r.Data.Length == 4 && r.Data[2] == 1 && r.Data[3] == 2 =>
                 (Status.HfTagOk, [(byte)DarksideResult.Vulnerable]),
             Command.Mf1DarksideAcquire => (Status.HfTagOk, new byte[33]),
-            Command.Mf1AuthOneKeyBlock => (Status.HfTagOk, Array.Empty<byte>()),
+            Command.Mf1AuthOneKeyBlock => (Status.HfTagOk, []),
             _ => null,
         }};
         await using var connection = new ChameleonConnection(transport);
@@ -304,7 +304,7 @@ public partial class MifareWorkflowTests
         Assert.Equal(15, visitedSectors.Length);
         Assert.Equal(7, visitedSectors[0]);
         Assert.Equal(Enumerable.Range(1, 15), visitedSectors.Order());
-        Assert.NotEqual(new[] { 7, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 4, 5, 6 }, visitedSectors);
+        Assert.NotEqual([7, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 4, 5, 6], visitedSectors);
     }
 
     private sealed class SkipTestEngine(MifareSectorControl control, IReadOnlyList<ulong>? results = null) : IKeyRecoveryEngine

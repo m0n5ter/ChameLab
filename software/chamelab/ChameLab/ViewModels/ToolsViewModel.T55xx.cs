@@ -9,7 +9,6 @@ using System.Windows.Input;
 using Avalonia.Threading;
 using ChameLab.Localization;
 using ChameLab.Models;
-using ChameLab.Protocol;
 using ChameLab.Services;
 using ReactiveUI;
 
@@ -84,7 +83,7 @@ public sealed partial class ToolsViewModel
     // ---- Save the recovered key (as the card editor saves its keys) ----
 
     /// <summary>The saved dictionaries, each a choice of where to add the recovered key.</summary>
-    public ObservableCollection<KeysTargetViewModel> T55xxKeysTargets { get; } = new();
+    public ObservableCollection<KeysTargetViewModel> T55xxKeysTargets { get; } = [];
     public bool HasT55xxKeysTargets => T55xxKeysTargets.Count > 0;
 
     /// <summary>A recovered password is available to save.</summary>

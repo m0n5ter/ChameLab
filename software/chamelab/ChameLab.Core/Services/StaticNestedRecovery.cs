@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Threading;
 using ChameLab.Protocol;
@@ -22,8 +21,8 @@ public static class StaticNestedRecovery
         uint nt1, uint nt1Enc,
         CancellationToken ct = default)
     {
-        if (knownKeyType is not (MfKeyType.A or MfKeyType.B)) return Array.Empty<ulong>();
-        if (nt0 != nt1 || nt0 is not (0x01200145 or 0x009080A2)) return Array.Empty<ulong>();
+        if (knownKeyType is not (MfKeyType.A or MfKeyType.B)) return [];
+        if (nt0 != nt1 || nt0 is not (0x01200145 or 0x009080A2)) return [];
         var keys = new HashSet<ulong>();
         var preferredDistance = nt0 == 0x009080A2 && knownKeyType == MfKeyType.B ? 161 : 160;
         RecoverAtDistance(preferredDistance);

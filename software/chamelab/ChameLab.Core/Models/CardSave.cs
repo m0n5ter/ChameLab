@@ -13,17 +13,17 @@ namespace ChameLab.Models;
 public sealed class CardSaveExtra
 {
     public MifareCardInfo? MifareInfo { get; set; }
-    public byte[] UltralightVersion { get; set; } = Array.Empty<byte>();
-    public byte[] UltralightSignature { get; set; } = Array.Empty<byte>();
-    public List<int> UltralightCounters { get; set; } = new();
+    public byte[] UltralightVersion { get; set; } = [];
+    public byte[] UltralightSignature { get; set; } = [];
+    public List<int> UltralightCounters { get; set; } = [];
 
     /// <summary>
     /// MIFARE Classic sectors whose trailer was read but whose key A / key B is not known: the
     /// trailer holds zeros there, not the key. Stored as "unknown" so older cards (without the
     /// lists) keep treating every trailer key as real. ChameLab only (ChameleonUltraGUI ignores them).
     /// </summary>
-    public List<int> UnknownKeyA { get; set; } = new();
-    public List<int> UnknownKeyB { get; set; } = new();
+    public List<int> UnknownKeyA { get; set; } = [];
+    public List<int> UnknownKeyB { get; set; } = [];
 }
 
 /// <summary>
@@ -38,11 +38,11 @@ public sealed class CardSave
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string Name { get; set; } = string.Empty;
     public TagSpecificType Tag { get; set; } = TagSpecificType.Undefined;
-    public byte[] Uid { get; set; } = Array.Empty<byte>();
+    public byte[] Uid { get; set; } = [];
     public byte Sak { get; set; }
-    public byte[] Atqa { get; set; } = Array.Empty<byte>();
-    public byte[] Ats { get; set; } = Array.Empty<byte>();
-    public List<byte[]> Data { get; set; } = new();
+    public byte[] Atqa { get; set; } = [];
+    public byte[] Ats { get; set; } = [];
+    public List<byte[]> Data { get; set; } = [];
     public CardSaveExtra Extra { get; set; } = new();
 
     /// <summary>Accent color as <c>#RRGGBB</c>.</summary>
@@ -237,14 +237,14 @@ public sealed class CardSave
 
     private static byte[] FromArray(JsonNode? node) => node is JsonArray a
         ? a.Select(v => (byte)((int?)v ?? 0)).ToArray()
-        : Array.Empty<byte>();
+        : [];
 
     private static JsonArray ToSectors(IEnumerable<int> sectors) =>
         new(sectors.Distinct().Order().Select(s => (JsonNode)s).ToArray());
 
     private static List<int> FromSectors(JsonNode? node) => node is JsonArray a
         ? a.Select(v => (int?)v ?? -1).Where(s => s >= 0).Distinct().Order().ToList()
-        : new List<int>();
+        : [];
 
     private static TagSpecificType ParseTag(JsonNode? node)
     {
@@ -290,7 +290,7 @@ public static class Hex
     public static bool TryParse(string? text, out byte[] bytes)
     {
         try { bytes = Parse(text ?? string.Empty); return true; }
-        catch (FormatException) { bytes = Array.Empty<byte>(); return false; }
+        catch (FormatException) { bytes = []; return false; }
     }
 
     public static bool IsHex(string s) => s.All(Uri.IsHexDigit);

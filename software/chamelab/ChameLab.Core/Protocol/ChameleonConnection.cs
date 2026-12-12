@@ -239,7 +239,7 @@ public sealed class ChameleonConnection(ITransport transport) : IAsyncDisposable
             }
             if (_closed) throw new ChameleonDisconnectedException();
 
-            var frame = FrameCodec.Encode(cmd, data ?? Array.Empty<byte>(), status);
+            var frame = FrameCodec.Encode(cmd, data ?? [], status);
             // The firmware cannot cancel a command in flight. Once we write a request, keep its
             // command lock, gate, and shared slot active until the reply arrives or timeoutMs
             // elapses, even if the caller stops waiting via ct.

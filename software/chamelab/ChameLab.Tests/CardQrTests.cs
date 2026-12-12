@@ -16,9 +16,9 @@ public sealed class CardQrTests
         {
             Name = "Office",
             Tag = sectors > 16 ? TagSpecificType.Mifare4096 : TagSpecificType.Mifare1024,
-            Uid = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF },
+            Uid = [0xDE, 0xAD, 0xBE, 0xEF],
             Sak = 0x08,
-            Atqa = new byte[] { 0x04, 0x00 },
+            Atqa = [0x04, 0x00],
             Color = "#2196F3",
             Folder = "Work",
         };
@@ -45,7 +45,7 @@ public sealed class CardQrTests
     [Fact]
     public void Lf_FitsOneCode_AndRoundTrips()
     {
-        var card = new CardSave { Name = "Gate", Tag = TagSpecificType.Em410x, Uid = new byte[] { 1, 2, 3, 4, 5 } };
+        var card = new CardSave { Name = "Gate", Tag = TagSpecificType.Em410x, Uid = [1, 2, 3, 4, 5] };
 
         var links = CardQr.Encode(card);
 
@@ -66,7 +66,7 @@ public sealed class CardQrTests
         var link = CardQr.Link(card);
 
         Assert.StartsWith(CardQr.WebAppUrl + "#card=1.1.1.", link);
-        var back = Assemble(new[] { link });
+        var back = Assemble([link]);
         Assert.Equal(card.Uid, back.Uid);
         Assert.Equal(card.Data.Count, back.Data.Count);
     }

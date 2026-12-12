@@ -24,7 +24,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport { Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
-            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(Key).ToArray()),
             _ => null,
         }};
@@ -56,7 +56,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, EncryptedCapture(5)),
-            Command.Mf1CheckKeysOnBlock when r.Data.AsSpan(3).SequenceEqual(Key) => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1CheckKeysOnBlock when r.Data.AsSpan(3).SequenceEqual(Key) => (Status.MfErrAuth, []),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(r.Data[3..9]).ToArray()),
             _ => null,
         }};
@@ -96,7 +96,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport { Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
-            Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, []),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, Capture()),
             _ => null,
         }};
@@ -132,8 +132,8 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, Capture()),
-            Command.Mf1CheckKeysOnBlock when captures < 2 => (Status.MfErrAuth, Array.Empty<byte>()),
-            Command.Mf1CheckKeysOnBlock when r.Data.AsSpan(3).SequenceEqual(Key) => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1CheckKeysOnBlock when captures < 2 => (Status.MfErrAuth, []),
+            Command.Mf1CheckKeysOnBlock when r.Data.AsSpan(3).SequenceEqual(Key) => (Status.MfErrAuth, []),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(r.Data[3..9]).ToArray()),
             _ => null,
         }};
@@ -176,10 +176,10 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport { Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
-            Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, []),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, Capture()),
             Command.Hf14aScan when ++scans == 3 && !changeCaptureUid =>
-                (Status.HfTagOk, new byte[] { 4, 9, 8, 7, 6, 4, 0, 9, 0 }),
+                (Status.HfTagOk, [4, 9, 8, 7, 6, 4, 0, 9, 0]),
             _ => null,
         }};
         await using var connection = new ChameleonConnection(transport);
@@ -202,8 +202,8 @@ public partial class MifareWorkflowTests
             Calls++;
             IReadOnlyList<ulong> keys = request.Operation switch
             {
-                KeyRecoveryOperation.StaticEncryptedNested => new[] { 0x112233445566UL },
-                KeyRecoveryOperation.FilterStaticEncrypted => Array.Empty<ulong>(),
+                KeyRecoveryOperation.StaticEncryptedNested => [0x112233445566UL],
+                KeyRecoveryOperation.FilterStaticEncrypted => [],
                 KeyRecoveryOperation.OrderStaticEncrypted => request.Keys,
                 _ => throw new InvalidOperationException("Unexpected recovery operation."),
             };

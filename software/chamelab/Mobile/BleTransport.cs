@@ -68,7 +68,7 @@ public sealed class BleTransport : ITransport
         Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly CancellationTokenSource _disposeCts = new();
-    private byte[] _pending = Array.Empty<byte>();
+    private byte[] _pending = [];
     private int _pendingOffset;
 
     public BleTransport(Guid deviceId, string displayName)
@@ -504,7 +504,7 @@ public sealed class BleScanner : ITransportScanner, ITransportWatcher
             throw new InvalidOperationException(Strings.Ble_NoPermission);
 #endif
         if (!_ble.IsAvailable || !_ble.IsOn)
-            return Array.Empty<TransportCandidate>();
+            return [];
 
         // ScanCore is shared process-wide. A cancelled watch can still be cleaning up when
         // a new watch starts; rate limiting and native cleanup must finish before the next start.

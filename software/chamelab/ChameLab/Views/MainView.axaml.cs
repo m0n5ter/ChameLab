@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Platform;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using ChameLab.Behaviors;
 using ChameLab.Controls;

@@ -90,6 +90,6 @@ public sealed class DumpComparison
     /// <summary>The two kinds of memory a card can have are only compared with the same kind.</summary>
     public static bool CanCompare(CardSave a, CardSave b) => CanCompare(a.Tag, b.Tag);
 
-    public static bool CanCompare(Protocol.TagSpecificType a, Protocol.TagSpecificType b) =>
+    public static bool CanCompare(TagSpecificType a, TagSpecificType b) =>
         (a.IsMifareClassic() && b.IsMifareClassic()) || (a.IsUltralight() && b.IsUltralight());
 }

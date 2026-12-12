@@ -224,7 +224,7 @@ public class KeyRecoveryPanelTests
             old.IsSelected = false;
             // Rebuild synchronously, just as opening a different card does.
             typeof(CardsViewModel).GetMethod("RebuildKeySources",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(vm, null);
+                BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(vm, null);
             old.IsSelected = true;
             var reloaded = new CardsViewModel(new DeviceService([]), new CardLibrary(store), library);
             Assert.False(reloaded.DumpKeySources.Single(s => s.Id == dictionary.Id).IsSelected);

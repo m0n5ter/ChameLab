@@ -219,7 +219,7 @@ internal sealed class SingleInstance : IDisposable
         timeout.CancelAfter(TimeSpan.FromSeconds(60));
         try { await process.WaitForExitAsync(timeout.Token); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        { throw new IOException(ChameLab.Localization.Strings.Setup_CloseApp); }
+        { throw new IOException(Localization.Strings.Setup_CloseApp); }
     }
 
     private static System.Diagnostics.Process? ProcessForUpdate(int pid)

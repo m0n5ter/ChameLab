@@ -150,7 +150,7 @@ public class BleScannerTests
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             var name = method!.Name;
-            args ??= Array.Empty<object?>();
+            args ??= [];
             if (name == "add_DeviceAdvertised") { _advertised += (EventHandler<DeviceEventArgs>)args[0]!; return null; }
             if (name == "remove_DeviceAdvertised") { _advertised -= (EventHandler<DeviceEventArgs>)args[0]!; return null; }
             if (name.StartsWith("get_"))

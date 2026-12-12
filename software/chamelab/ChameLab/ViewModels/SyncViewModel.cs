@@ -192,9 +192,9 @@ public sealed class SyncViewModel : ViewModelBase
 
     public bool IsOnline => _sync.Status == SyncStatus.Online || _sync.ConnectedCount > 0;
 
-    public ObservableCollection<SyncMemberViewModel> Members { get; } = new();
-    public ObservableCollection<SyncDeletedViewModel> DeletedCards { get; } = new();
-    public ObservableCollection<SyncDeletedViewModel> DeletedDictionaries { get; } = new();
+    public ObservableCollection<SyncMemberViewModel> Members { get; } = [];
+    public ObservableCollection<SyncDeletedViewModel> DeletedCards { get; } = [];
+    public ObservableCollection<SyncDeletedViewModel> DeletedDictionaries { get; } = [];
 
     public bool HasDeleted => DeletedCards.Count > 0 || DeletedDictionaries.Count > 0;
 

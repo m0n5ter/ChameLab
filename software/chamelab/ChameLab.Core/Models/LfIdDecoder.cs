@@ -18,7 +18,7 @@ public static class LfIdDecoder
     /// </summary>
     public static IReadOnlyList<(string Field, string Value)> Decode(TagSpecificType type, ReadOnlySpan<byte> id)
     {
-        if (id.Length == 0 || id.Length != type.LfIdLength()) return Array.Empty<(string, string)>();
+        if (id.Length == 0 || id.Length != type.LfIdLength()) return [];
         return type switch
         {
             TagSpecificType.HidProx => DecodeHidProx(id),
@@ -47,12 +47,12 @@ public static class LfIdDecoder
     private static (string, string)[] DecodeIoProx(ReadOnlySpan<byte> id)
     {
         // >B B H 8s B B B B : version, facility, card number, raw8, padding (16 bytes).
-        return new[]
-        {
+        return
+        [
             (Strings.Lf_CardNumber, BinaryPrimitives.ReadUInt16BigEndian(id[2..]).ToString()),
             (Strings.Lf_FacilityCode, id[1].ToString()),
-            (Strings.Sniff_Version, id[0].ToString()),
-        };
+            (Strings.Sniff_Version, id[0].ToString())
+        ];
     }
 
     private static List<(string, string)> DecodePyramid(ReadOnlySpan<byte> id)

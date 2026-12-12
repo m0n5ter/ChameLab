@@ -47,7 +47,7 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
     public override bool IsLf => true;
     public override string Band => _side.Band;
     public override bool ShowCount => _supportsCycle;
-    public override ObservableCollection<SlotCardViewModel> Cards { get; } = new();
+    public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
 
     private SlotCardViewModel? _revealCard;
     public override SlotCardViewModel? RevealCard => _revealCard;

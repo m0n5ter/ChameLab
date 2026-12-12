@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using ChameLab.Services;
 using ChameLab.Services.Sqlite;
 using ChameLab.Models;
-using ChameLab.Protocol;
 using Avalonia.Threading;
 using ReactiveUI;
 using ChameLab.Localization;
@@ -19,7 +18,7 @@ public sealed class MainViewModel : ViewModelBase
     private readonly CardLibrary _cards;
     private readonly ConnectViewModel _connect;
     private PageViewModelBase _currentPage;
-    private readonly List<NavigationEntry> _navigationHistory = new();
+    private readonly List<NavigationEntry> _navigationHistory = [];
     private bool _returnOnContentClose;
 
     private DateTime _exitHintShownAt;
@@ -90,9 +89,9 @@ public sealed class MainViewModel : ViewModelBase
         });
 
         // Chameleon takes the place of Connect once a device is attached.
-        _connectedPages = new PageViewModelBase[] { Chameleon, Slots, Cards, Dictionaries, Tools, Settings };
+        _connectedPages = [Chameleon, Slots, Cards, Dictionaries, Tools, Settings];
         // Without a device only the app-side pages make sense, behind Connect to attach one.
-        _disconnectedPages = new PageViewModelBase[] { _connect, Cards, Dictionaries, Tools, Settings };
+        _disconnectedPages = [_connect, Cards, Dictionaries, Tools, Settings];
         NavPages = new ObservableCollection<PageViewModelBase>(_disconnectedPages);
 
         _currentPage = _connect;
@@ -170,7 +169,7 @@ public sealed class MainViewModel : ViewModelBase
             if (e.PropertyName == nameof(FirmwareUpdateViewModel.IsInstalling)) UpdateWatching();
         };
         // A shared card's link that opened the web app; after start-up, once the shell is shown.
-        AppLinks.Subscribe(link => Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = OpenLinkAsync(link)));
+        AppLinks.Subscribe(link => Dispatcher.UIThread.Post(() => _ = OpenLinkAsync(link)));
     }
 
     private async Task RefreshLiveDeviceAsync()
@@ -223,7 +222,7 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task OpenLinkAsync(string link)
     {
-        if (!ChameLab.Models.CardQr.TryParse(link, out _)) return;
+        if (!CardQr.TryParse(link, out _)) return;
         await NavigateAsync(Cards);
         Cards.ReceiveQrLink(link);
     }
@@ -292,9 +291,9 @@ public sealed class MainViewModel : ViewModelBase
     /// Slots), the library itself (Cards and Dictionaries, each with its folders under it), which
     /// alone scrolls, and the pages below it (Tools, Settings).
     /// </summary>
-    public ObservableCollection<object> NavTopItems { get; } = new();
-    public ObservableCollection<object> NavLibraryItems { get; } = new();
-    public ObservableCollection<object> NavBottomItems { get; } = new();
+    public ObservableCollection<object> NavTopItems { get; } = [];
+    public ObservableCollection<object> NavLibraryItems { get; } = [];
+    public ObservableCollection<object> NavBottomItems { get; } = [];
 
     /// <summary>The page whose folders these are.</summary>
     private PageViewModelBase PageOf(FolderBrowser tree) => ReferenceEquals(tree, Cards.FolderTree) ? Cards : Dictionaries;
@@ -408,13 +407,13 @@ public sealed class MainViewModel : ViewModelBase
     private void RaiseNavSelection()
     {
         RaiseNavSelectionProperties();
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() =>
         {
             _clearingNavSelection = true;
             RaiseNavSelectionProperties();
             _clearingNavSelection = false;
             RaiseNavSelectionProperties();
-        }, Avalonia.Threading.DispatcherPriority.Background);
+        }, DispatcherPriority.Background);
     }
 
     private async Task OpenFolderAsync(FolderViewModel folder)
@@ -526,7 +525,7 @@ public sealed class MainViewModel : ViewModelBase
         if (IsExitHintVisible && DateTime.UtcNow - _exitHintShownAt < ExitConfirmWindow) return true;
         var shownAt = _exitHintShownAt = DateTime.UtcNow;
         IsExitHintVisible = true;
-        Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+        DispatcherTimer.RunOnce(() =>
         {
             if (_exitHintShownAt == shownAt) IsExitHintVisible = false;
         }, ExitConfirmWindow);
@@ -675,7 +674,7 @@ public sealed class MainViewModel : ViewModelBase
     private void OnStateChanged(ConnectionState state)
     {
         DiagnosticLog.Record($"Device connection: {state}");
-        Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+        Dispatcher.UIThread.Post(async () =>
         {
             IsConnected = state == ConnectionState.Connected;
             if (state == ConnectionState.Connected)
@@ -737,7 +736,7 @@ public sealed class MainViewModel : ViewModelBase
     };
 
     private void OnLibraryStateChanged() =>
-        Avalonia.Threading.Dispatcher.UIThread.Post(RaiseLibraryStateChanged);
+        Dispatcher.UIThread.Post(RaiseLibraryStateChanged);
 
     private void RaiseLibraryStateChanged()
     {

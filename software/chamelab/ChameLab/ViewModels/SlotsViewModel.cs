@@ -65,12 +65,12 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             OnContentClosed();
         });
 
-        _cards.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        _cards.Changed += () => Dispatcher.UIThread.Post(() =>
         {
             _editor?.OnLibraryChanged();
             foreach (var slot in Slots) slot.OnLibraryChanged();
         });
-        _device.StateChanged += s => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        _device.StateChanged += s => Dispatcher.UIThread.Post(() =>
         {
             IsConnected = s == ConnectionState.Connected;
             if (IsConnected) return;
@@ -95,7 +95,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     // ---- List ----------------------------------------------------------
 
-    public ObservableCollection<SlotItemViewModel> Slots { get; } = new();
+    public ObservableCollection<SlotItemViewModel> Slots { get; } = [];
 
     internal void ApplyLiveState(DeviceState state)
     {
@@ -394,7 +394,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             await client.ReadLfCyclesAsync(all);
             return all;
         });
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(_device.Client, client)) return;
             if (Slots.Count == slots.Count && Slots.Select(s => s.Index).SequenceEqual(slots.Select(s => s.Index)))
@@ -557,7 +557,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         await SwapSlotsAsync(a, b);
         // Show what the slots hold now, whether or not the swap went through. Posted after the swap
         // has posted IsBusy = false, or the reload would see the page still busy and skip.
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LoadAsync(reopen: true));
+        Dispatcher.UIThread.Post(() => _ = LoadAsync(reopen: true));
     }
 
     private Task SwapSlotsAsync(SlotItemViewModel a, SlotItemViewModel b) => RunAsync(async () =>
@@ -604,7 +604,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         finally { SetProgress(null); }
     });
 
-    private void SetProgress(string? text) => Avalonia.Threading.Dispatcher.UIThread.Post(() => ProgressText = text);
+    private void SetProgress(string? text) => Dispatcher.UIThread.Post(() => ProgressText = text);
 
     // Reported in line and posted like SetProgress, so no late report can land after the final SetProgress(null)
     // (a Progress<T> made off the UI thread reports on the thread pool, in no particular order).

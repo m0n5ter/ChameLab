@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
@@ -111,7 +110,7 @@ public class Pcf7931Tests
                 }
                 return (reply, Status.LfTagOk);
             }
-            return (Array.Empty<byte>(), Status.Success);
+            return ([], Status.Success);
         });
 
         await using var connection = new ChameleonConnection(transport);
@@ -159,7 +158,7 @@ public class Pcf7931Tests
             Assert.Equal(4, r.Data.Length);
             Assert.Equal(0x01, r.Data[0]);
             var off = BinaryPrimitives.ReadUInt16BigEndian(r.Data.AsSpan(1, 2));
-            if (off >= expected.Length) return (Array.Empty<byte>(), Status.LfTagOk);
+            if (off >= expected.Length) return ([], Status.LfTagOk);
             var take = Math.Min(600, expected.Length - off);
             return (expected[off..(off + take)], Status.LfTagOk);
         });

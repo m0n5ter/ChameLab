@@ -189,7 +189,7 @@ public sealed partial class CliSession
         });
         Add("hw settings btnpress", async (a, ct) =>
         {
-            var buttons = a.Flag("a") ? new[] { ButtonType.A } : a.Flag("b") ? new[] { ButtonType.B } : [ButtonType.A, ButtonType.B];
+            var buttons = a.Flag("a") ? [ButtonType.A] : a.Flag("b") ? new[] { ButtonType.B } : [ButtonType.A, ButtonType.B];
             foreach (var b in buttons)
             {
                 if (a.Has("function")) await Client.SetButtonConfigAsync(b, a.Flag("long"), (ButtonPressFunction)CommandCatalog.EnumValue("ButtonPressFunction", a.Text("function")), ct);

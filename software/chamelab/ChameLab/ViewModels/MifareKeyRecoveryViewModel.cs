@@ -107,8 +107,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         if (sector >= 0 && sector < DumpSectors.Count) DumpSectors[sector].StopSearch();
         Refresh();
     }
-    public ObservableCollection<DumpKeySourceViewModel> DumpKeySources { get; } = new();
-    public ObservableCollection<DumpSectorRow> DumpSectors { get; } = new();
+    public ObservableCollection<DumpKeySourceViewModel> DumpKeySources { get; } = [];
+    public ObservableCollection<DumpSectorRow> DumpSectors { get; } = [];
     public bool CanOperate => _online && !_busy && _cts is null && !_writing && !_hasWriteSession;
     public bool CanDump => true;
     public bool ShowRecoveryTools => _usesKeys && (IsDumpRunning || !RecoveryComplete);
@@ -270,7 +270,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
 
     public IReadOnlyList<byte[]> BuildKeyDictionary()
     {
-        IReadOnlyList<byte[]> result = Array.Empty<byte[]>();
+        IReadOnlyList<byte[]> result = [];
         ViewModelBase.RunAsyncOrSyncInTests(async () => result = await BuildKeyDictionaryAsync());
         return result;
     }

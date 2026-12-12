@@ -84,7 +84,7 @@ internal static partial class WebBluetoothInterop
 public sealed class WebBluetoothTransport(string id, string name) : ITransport
 {
     private bool _open;
-    private byte[] _pending = Array.Empty<byte>();
+    private byte[] _pending = [];
     private int _pendingOffset;
 
     public TransportKind Kind => TransportKind.Ble;

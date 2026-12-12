@@ -7,7 +7,6 @@ using System.Windows.Input;
 using Avalonia.Threading;
 using ChameLab.Localization;
 using ChameLab.Models;
-using ChameLab.Protocol;
 using ChameLab.Services;
 using ReactiveUI;
 
@@ -133,7 +132,7 @@ public sealed partial class ToolsViewModel
             DumpField.UltralightSignature => Strings.Cards_Signature,
             DumpField.UltralightCounters => Strings.Cards_Counters,
             _ => "ATS",
-        }, f.A, f.B)).ToList() ?? (IReadOnlyList<CompareFieldRow>)Array.Empty<CompareFieldRow>();
+        }, f.A, f.B)).ToList() ?? (IReadOnlyList<CompareFieldRow>)[];
 
     public bool HasCompareFields => _comparison?.Fields.Count > 0;
 
@@ -188,7 +187,7 @@ public sealed partial class ToolsViewModel
 
     /// <summary>A block as a row of the hex view: empty (unread) stays empty, others padded or cut to the row length.</summary>
     private static byte[] Fit(byte[]? block, int length) =>
-        block is not { Length: > 0 } ? Array.Empty<byte>()
+        block is not { Length: > 0 } ? []
         : block.Length == length ? block
         : block.Concat(new byte[Math.Max(0, length - block.Length)]).Take(length).ToArray();
 
@@ -207,7 +206,7 @@ public sealed partial class ToolsViewModel
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
-    } = new();
+    } = [];
 
     public string ComparePickerEmptyText => PickerKind() is null ? Strings.Compare_NoDumps : Strings.Compare_NoCards;
 
@@ -258,7 +257,7 @@ public sealed partial class ToolsViewModel
     private void OpenComparePicker(CompareSide side)
     {
         _pickingSide = side;
-        ComparePickerCards = new ObservableCollection<CardItemViewModel>();
+        ComparePickerCards = [];
         RebuildComparePicker();
         this.RaisePropertyChanged(nameof(ComparePickerTitle));
         this.RaisePropertyChanged(nameof(ComparePickerEmptyText));

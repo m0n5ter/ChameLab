@@ -72,7 +72,7 @@ public sealed class BleDfuLocator : IDfuLocator
     }
 
     private static IEnumerable<AdvertisementRecord> Records(IDevice d) =>
-        d.AdvertisementRecords ?? (IEnumerable<AdvertisementRecord>)Array.Empty<AdvertisementRecord>();
+        d.AdvertisementRecords ?? (IEnumerable<AdvertisementRecord>)[];
 
     private sealed class Target(IBluetoothLE ble, byte[]? app) : IDfuTarget
     {
@@ -108,7 +108,7 @@ public sealed class BleDfuLocator : IDfuLocator
             {
                 window.CancelAfter(ScanWindow);
                 await adapter.StartScanningForDevicesAsync(
-                    new ScanFilterOptions { ServiceUuids = new[] { SecureDfuService.Service } },
+                    new ScanFilterOptions { ServiceUuids = [SecureDfuService.Service] },
                     deviceFilter: IsBootloader,
                     allowDuplicatesKey: false,
                     cancellationToken: window.Token);

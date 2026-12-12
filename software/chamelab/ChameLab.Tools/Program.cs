@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace ChameLab.Tools;
@@ -62,11 +61,11 @@ internal static class Program
             "software/chamelab/ChameLab.Relay/deploy/deploy.sh",
             "software/chamelab/ChameLab.Tests/Reference/generate_sen_vectors.py",
         };
-        var invalid = files.Where(f => File.Exists(System.IO.Path.Combine(root, f)) && otherLanguages.Contains(System.IO.Path.GetExtension(f))
+        var invalid = files.Where(f => File.Exists(Path.Combine(root, f)) && otherLanguages.Contains(Path.GetExtension(f))
             && !supportScripts.Contains(f)
             // Lua files here are plugin examples, not an alternative client implementation.
             && !(f.StartsWith("software/chamelab/ChameLab.Plugins/Examples/", StringComparison.Ordinal)
-                && System.IO.Path.GetExtension(f) == ".lua")
+                && Path.GetExtension(f) == ".lua")
             && !f.StartsWith("firmware/", StringComparison.Ordinal) && !f.StartsWith("website/", StringComparison.Ordinal)
             && !f.StartsWith("software/chamelab/ChameLab.Browser/wwwroot/", StringComparison.Ordinal)
             && !f.StartsWith("software/chamelab/ChameLab.Browser/tests/", StringComparison.Ordinal)

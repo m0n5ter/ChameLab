@@ -64,7 +64,7 @@ public readonly struct SqliteValue
 
     public byte[] AsBlob() => Kind switch
     {
-        SqliteValueKind.Blob => BlobValue ?? Array.Empty<byte>(),
+        SqliteValueKind.Blob => BlobValue ?? [],
         _ => throw new InvalidCastException($"Cannot convert {Kind} to Blob."),
     };
 

@@ -59,7 +59,7 @@ public sealed class KeyDictionary
     }
 
     /// <summary>The keys, each 4 to 16 bytes.</summary>
-    public List<byte[]> Keys { get; set; } = new();
+    public List<byte[]> Keys { get; set; } = [];
 
     /// <summary>Lengths of the keys, shortest first (the dictionary's length while it has none).</summary>
     public IReadOnlyList<int> KeyLengths => Keys.Count == 0 ? [_keyLength]

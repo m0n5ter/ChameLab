@@ -28,7 +28,7 @@ public static class Pulse
     private const double MinOpacity = 0.35;
     private const double MaxScale = 1.3;
 
-    private static readonly HashSet<Visual> Active = new();
+    private static readonly HashSet<Visual> Active = [];
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static DispatcherTimer? _timer;
 

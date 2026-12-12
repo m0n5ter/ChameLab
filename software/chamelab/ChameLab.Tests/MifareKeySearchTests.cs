@@ -31,7 +31,7 @@ public partial class MifareWorkflowTests
             new(method, MifareKeySearchStart.Selected, SelectedSector: 3));
 
         var checks = transport.Requests.Where(r => r.Command is Command.Mf1AuthOneKeyBlock or Command.Mf1CheckKeysOfSectors).ToArray();
-        Assert.Equal(new[] { 6, 7, 8, 9, 0, 1, 2, 3, 4, 5 }, checks.SelectMany(RequestedPairs));
+        Assert.Equal([6, 7, 8, 9, 0, 1, 2, 3, 4, 5], checks.SelectMany(RequestedPairs));
         Assert.All(checks, r => Assert.Equal(method == MifareKeySearchMethod.SingleKey,
             r.Command == Command.Mf1AuthOneKeyBlock));
     }

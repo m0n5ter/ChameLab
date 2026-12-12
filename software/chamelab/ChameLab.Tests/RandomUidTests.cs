@@ -40,7 +40,7 @@ public class RandomUidTests
 
         var hid = RandomUid.Generate(TagSpecificType.HidProx);
         Assert.Equal(1, hid[0]);
-        Assert.Contains(LfIdDecoder.Decode(TagSpecificType.HidProx, hid), f => f.Field == ChameLab.Localization.Strings.Lf_CardNumber);
+        Assert.Contains(LfIdDecoder.Decode(TagSpecificType.HidProx, hid), f => f.Field == Localization.Strings.Lf_CardNumber);
 
         var (format, fc, _) = PyramidFrame.Decode(RandomUid.Generate(TagSpecificType.FarpointePyramid));
         Assert.Equal(26, format);

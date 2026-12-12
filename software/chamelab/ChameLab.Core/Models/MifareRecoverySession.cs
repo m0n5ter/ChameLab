@@ -23,7 +23,7 @@ public sealed class MifareRecoverySession
         return session;
     }
 
-    public MifareKeyRejections Rejected { get; } = new();
+    public MifareKeyRejections Rejected { get; } = [];
     public HashSet<(int Block, MfKeyType Type)> Refused { get; } = [];
     public Dictionary<(int Block, MfKeyType Type, ulong Key), NtDistance> Distances { get; } = [];
     public Dictionary<(int Block, MfKeyType Type), DarksideResult> Darkside { get; } = [];
@@ -63,7 +63,7 @@ public sealed class MifareRecoverySession
     }
 }
 
-internal sealed record MifareSenCapture(uint Uid, System.Collections.Generic.IReadOnlyList<(NestedNonce A, NestedNonce B)> Sectors)
+internal sealed record MifareSenCapture(uint Uid, IReadOnlyList<(NestedNonce A, NestedNonce B)> Sectors)
 {
     internal (NestedNonce A, NestedNonce B)? Extra { get; init; }
 }

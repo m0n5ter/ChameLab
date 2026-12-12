@@ -44,7 +44,7 @@ public static class StaticEncryptedNestedRecovery
         var sinks = new Func<Crypto1State, bool>[workers];
         for (var worker = 0; worker < workers; worker++)
         {
-            var batch = batches[worker] = worker == 0 ? keys : new HashSet<ulong>();
+            var batch = batches[worker] = worker == 0 ? keys : [];
             sinks[worker] = state =>
             {
                 ct.ThrowIfCancellationRequested();
@@ -185,7 +185,7 @@ public static class StaticEncryptedNestedRecovery
         // Equal nonces do not satisfy the RF08S pair-filter precondition.
         ct.ThrowIfCancellationRequested();
         if (nt == otherNt) return keys;
-        if (keys.Count == 0 || otherKeys.Count == 0) return Array.Empty<ulong>();
+        if (keys.Count == 0 || otherKeys.Count == 0) return [];
         if (otherKeys.Count == 1)
         {
             var seed = Seed(otherNt, otherKeys[0]);

@@ -69,7 +69,7 @@ public sealed class SyncSession(SecureChannel channel, string peerDevice, ISyncH
                         if (message["state"] is JsonObject state)
                         {
                             host.Locked(doc => { doc.MergeSnapshot(state); return 0; });
-                            host.Received(Array.Empty<SyncOp>(), snapshot: true);
+                            host.Received([], snapshot: true);
                         }
                         break;
                     case "ops":
@@ -136,13 +136,13 @@ public sealed class SyncSession(SecureChannel channel, string peerDevice, ISyncH
             }
             var (snapshot, ops, vector) = host.Locked(doc =>
             {
-                if (!doc.IsAheadOf(peer)) return ((JsonObject?)null, (IReadOnlyList<SyncOp>)Array.Empty<SyncOp>(), (Dictionary<string, long>?)null);
+                if (!doc.IsAheadOf(peer)) return ((JsonObject?)null, (IReadOnlyList<SyncOp>)[], (Dictionary<string, long>?)null);
                 JsonObject? state = null;
                 var missing = doc.MissingFor(peer);
                 if (missing is null)
                 {
                     state = doc.Snapshot();
-                    missing = doc.MissingFor(SyncDocument.ReadVector(state["vector"])) ?? Array.Empty<SyncOp>();
+                    missing = doc.MissingFor(SyncDocument.ReadVector(state["vector"])) ?? [];
                 }
                 return (state, missing, new Dictionary<string, long>(doc.Vector));
             });

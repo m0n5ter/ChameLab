@@ -44,7 +44,7 @@ public class ConsoleTests
     [InlineData("hw slot change", "-s, --slot*", "hw slot change --slot ")]
     public void ClickedHintCompletesOrFollowsTheLine(string line, string hint, string expected)
     {
-        var vm = new ToolsViewModel(new ChameLab.Services.DeviceService([])) { ConsoleInput = line };
+        var vm = new ToolsViewModel(new Services.DeviceService([])) { ConsoleInput = line };
         vm.UseConsoleHint(hint);
         Assert.Equal(expected, vm.ConsoleInput);
     }
@@ -54,7 +54,7 @@ public class ConsoleTests
     [InlineData("   ")]
     public void BlankLineIsNotRun(string line)
     {
-        var vm = new ToolsViewModel(new ChameLab.Services.DeviceService([])) { ConsoleInput = line };
+        var vm = new ToolsViewModel(new Services.DeviceService([])) { ConsoleInput = line };
         Assert.False(vm.RunConsoleCommand.CanExecute(null));
         vm.SubmitConsoleLine();
         Assert.False(vm.IsConsoleRunning);

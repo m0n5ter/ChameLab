@@ -205,8 +205,8 @@ public class UsbCdcTransportTests
         public bool IsAttached { get; set; } = true;
         public int MaxWrite = int.MaxValue, ReadCalls, Disposals;
         public readonly ConcurrentQueue<byte[]> Reads = new();
-        public readonly List<byte> Written = new();
-        public readonly List<int> WriteSizes = new();
+        public readonly List<byte> Written = [];
+        public readonly List<int> WriteSizes = [];
         public Action? AfterWrite;
         public int Read(byte[] buffer, int timeoutMs)
         {

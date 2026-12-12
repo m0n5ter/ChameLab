@@ -223,7 +223,7 @@ public class NestedFolderTests
         var single = new CardSave
         {
             Name = "Imported",
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = [1, 2, 3, 4],
             Sak = 8,
             Atqa = [4, 0],
@@ -239,7 +239,7 @@ public class NestedFolderTests
         var shifted = new CardSave
         {
             Name = "Shifted",
-            Tag = ChameLab.Protocol.TagSpecificType.Mifare1024,
+            Tag = Protocol.TagSpecificType.Mifare1024,
             Uid = [5, 6, 7, 8],
             Sak = 8,
             Atqa = [4, 0],
@@ -254,8 +254,8 @@ public class NestedFolderTests
         // Multi-card import nests under the current folder.
         vm.ApplyImportedCards("batch.json",
         [
-            new CardSave { Name = "LooseInWork", Tag = ChameLab.Protocol.TagSpecificType.Mifare1024, Uid = [9, 10, 11, 12] },
-            new CardSave { Name = "NestedInWork", Tag = ChameLab.Protocol.TagSpecificType.Mifare1024, Uid = [13, 14, 15, 16], Folder = "Sub" },
+            new CardSave { Name = "LooseInWork", Tag = Protocol.TagSpecificType.Mifare1024, Uid = [9, 10, 11, 12] },
+            new CardSave { Name = "NestedInWork", Tag = Protocol.TagSpecificType.Mifare1024, Uid = [13, 14, 15, 16], Folder = "Sub" },
         ]);
         Assert.Equal("Work", cards.Cards.Single(c => c.Name == "LooseInWork").Folder);
         Assert.Equal("Work/Sub", cards.Cards.Single(c => c.Name == "NestedInWork").Folder);
@@ -263,8 +263,8 @@ public class NestedFolderTests
         // ChameleonUltraGUI library/folder import also nests under the current folder.
         var gui = new ChameleonGuiLibrary(
         [
-            new CardSave { Name = "GuiLoose", Tag = ChameLab.Protocol.TagSpecificType.Mifare1024, Uid = [17, 18, 19, 20] },
-            new CardSave { Name = "GuiDoors", Tag = ChameLab.Protocol.TagSpecificType.Mifare1024, Uid = [21, 22, 23, 24], Folder = "Doors" },
+            new CardSave { Name = "GuiLoose", Tag = Protocol.TagSpecificType.Mifare1024, Uid = [17, 18, 19, 20] },
+            new CardSave { Name = "GuiDoors", Tag = Protocol.TagSpecificType.Mifare1024, Uid = [21, 22, 23, 24], Folder = "Doors" },
         ],
         ["Doors", "EmptyGui"],
         []);

@@ -57,7 +57,7 @@ public class SyncDocumentTests
         Assert.Equal(State(a), State(b));
         var views = a.View(EntityTypes.Card).ToList();
         Assert.Equal(2, views.Count);
-        Assert.Equal(new[] { "A", "B" }, views.Select(v => (string?)v.Fields["data"]).Order());
+        Assert.Equal(["A", "B"], views.Select(v => (string?)v.Fields["data"]).Order());
         var copy = views.Single(v => v.CopyOf is not null);
         Assert.Equal("c1", copy.CopyOf);
 

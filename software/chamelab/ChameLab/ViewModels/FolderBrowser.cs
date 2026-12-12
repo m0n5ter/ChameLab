@@ -6,8 +6,6 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Avalonia;
-using Avalonia.Threading;
 using ReactiveUI;
 using ChameLab.Localization;
 using ChameLab.Models;
@@ -79,22 +77,22 @@ public sealed class FolderBrowser : ViewModelBase
     public event Action? CurrentChanged;
 
     /// <summary>Every folder, in tree order.</summary>
-    public ObservableCollection<FolderViewModel> Folders { get; } = new();
+    public ObservableCollection<FolderViewModel> Folders { get; } = [];
 
     /// <summary>The folders listed in the navigation pane: those whose folders are all expanded.</summary>
-    public ObservableCollection<FolderViewModel> NavFolders { get; } = new();
+    public ObservableCollection<FolderViewModel> NavFolders { get; } = [];
 
     /// <summary>The folders in the one shown, listed after its items.</summary>
-    public ObservableCollection<FolderViewModel> Subfolders { get; } = new();
+    public ObservableCollection<FolderViewModel> Subfolders { get; } = [];
 
     /// <summary>Where an item can be moved: every folder (no folder stands apart, in <see cref="RootOptions"/>).</summary>
-    public ObservableCollection<FolderOption> Options { get; } = new();
+    public ObservableCollection<FolderOption> Options { get; } = [];
 
     /// <summary>Where an item can be moved apart from the folders: no folder.</summary>
     public IReadOnlyList<FolderOption> RootOptions => [new FolderOption(string.Empty, Strings.Cards_NoFolder)];
 
     /// <summary>Where the open folder can be moved: the top, or a folder outside it.</summary>
-    public ObservableCollection<FolderOption> MoveOptions { get; } = new();
+    public ObservableCollection<FolderOption> MoveOptions { get; } = [];
 
     /// <summary>The path of the folder shown; null for the items in no folder.</summary>
     public string? Current => _current;
@@ -170,7 +168,7 @@ public sealed class FolderBrowser : ViewModelBase
     {
         if (!_library.IsReady)
         {
-            ApplyRebuild(Array.Empty<string>(), new Dictionary<string, int>(StringComparer.Ordinal));
+            ApplyRebuild([], new Dictionary<string, int>(StringComparer.Ordinal));
             return;
         }
         RunAsyncOrSyncInTests(() => PendingRebuild = RebuildAsync());
@@ -181,7 +179,7 @@ public sealed class FolderBrowser : ViewModelBase
     {
         if (!_library.IsReady)
         {
-            ApplyRebuild(Array.Empty<string>(), new Dictionary<string, int>(StringComparer.Ordinal));
+            ApplyRebuild([], new Dictionary<string, int>(StringComparer.Ordinal));
             return;
         }
 

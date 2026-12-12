@@ -32,7 +32,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success,
                 Convert.FromHexString("07DC07DD07DE07DF07E707D307D507D6")),
-            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
             Command.Mf1EncNestedWithKey => throw new InvalidOperationException("Normal-key SEN delayed the seeded family."),
             Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
             _ => reply(r),
@@ -61,7 +61,7 @@ public partial class MifareWorkflowTests
             && r.Data[10..].SequenceEqual(seed));
         Assert.Equal(seed, dump.KeyA[1]);
         Assert.Equal(seed, dump.KeyB[1]);
-        Assert.All(new[] { 0, 2, 3, 4 }, s => Assert.Equal(other, dump.KeyA[s]));
+        Assert.All([0, 2, 3, 4], s => Assert.Equal(other, dump.KeyA[s]));
         Assert.Equal(prng == MifareClassicPrngType.Hard ? 1 : 0, hardnested.Calls);
     }
 
@@ -134,7 +134,7 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DE07DF07E707D507D6")),
-            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
             Command.Mf1EncNestedWithKey => (Status.HfTagOk, ValidSenCapture(0x112233445566UL)),
             _ => reply(r),
         };
@@ -157,7 +157,7 @@ public partial class MifareWorkflowTests
         Assert.True(transport.Requests.FindLastIndex(r => r.Command == Command.Mf1NestedAcquire)
             < transport.Requests.FindIndex(r => r.Command == Command.Mf1EncNestedWithKey));
         Assert.Equal(seed, dump.KeyA[1]);
-        Assert.All(new[] { 0, 2, 3, 4 }, s => Assert.Equal(other, dump.KeyA[s]));
+        Assert.All([0, 2, 3, 4], s => Assert.Equal(other, dump.KeyA[s]));
     }
 
     [Fact]
@@ -315,7 +315,7 @@ public partial class MifareWorkflowTests
         if (!seededApplicable || seededFails)
             Assert.Contains(updates, p => p.Status == Strings.Recovery_CheckStaticEnc && p.Tried > 0);
         Assert.Equal(seed, dump.KeyB[1]);
-        Assert.All(new[] { 0, 2, 3, 4 }, s => Assert.Equal(other, dump.KeyA[s]));
+        Assert.All([0, 2, 3, 4], s => Assert.Equal(other, dump.KeyA[s]));
         // A resumed pass can finish an interrupted candidate on other sectors,
         // but must not resend a candidate/pair that already failed.
         var attempts = globals.SelectMany(r => RequestedPairs(r)

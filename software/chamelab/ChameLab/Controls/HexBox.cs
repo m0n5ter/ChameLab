@@ -64,15 +64,15 @@ public class HexBox : TextBox
         TextAlignment = TextAlignment.Center,
     };
     private readonly HexCountChip _counterChip;
-    private readonly List<IDisposable> _presenterBindings = new();
+    private readonly List<IDisposable> _presenterBindings = [];
     private HexTextPresenter? _presenter;
     private HexPlaceholderOverlay? _placeholderOverlay;
     private Control? _watermark;
-    private int[] _lengths = Array.Empty<int>();
+    private int[] _lengths = [];
     private bool _normalizing;
     private int? _caretHold;
     private double _chromeWidth;
-    private readonly List<(string Text, int Caret)> _undo = new();
+    private readonly List<(string Text, int Caret)> _undo = [];
 
     static HexBox()
     {
@@ -640,7 +640,7 @@ public class HexBox : TextBox
             if (text[i] != ' ') continue;
             spaceProps ??= new GenericTextRunProperties(
                 typeface, Math.Max(1, fontSize * SpaceScale), null, foreground);
-            spans ??= new List<ValueSpan<TextRunProperties>>();
+            spans ??= [];
             spans.Add(new ValueSpan<TextRunProperties>(i, 1, spaceProps));
         }
         return spans;

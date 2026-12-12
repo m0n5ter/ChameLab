@@ -1,9 +1,3 @@
-using System;
-using System.Threading.Tasks;
-using Android.Views;
-using Avalonia.Threading;
-using ChameLab.Services;
-
 namespace ChameLab.Android;
 
 internal static class AndroidWakeLock

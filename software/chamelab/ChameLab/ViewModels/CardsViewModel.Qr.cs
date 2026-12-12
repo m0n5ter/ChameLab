@@ -18,7 +18,7 @@ public sealed partial class CardsViewModel
     /// <summary>How long each code of a series stays on screen.</summary>
     private static readonly TimeSpan QrPartInterval = TimeSpan.FromSeconds(1.2);
 
-    private IReadOnlyList<string> _qrParts = Array.Empty<string>();
+    private IReadOnlyList<string> _qrParts = [];
     private int _qrIndex;
     private DispatcherTimer? _qrTimer;
     private readonly CardQrCollector _qrCollector = new();
@@ -49,15 +49,15 @@ public sealed partial class CardsViewModel
     {
         if (_action == CardAction.Qr)
         {
-            try { _qrParts = ActionCard() is { } card ? CardQr.Encode(card) : Array.Empty<string>(); }
-            catch (FormatException ex) { _qrParts = Array.Empty<string>(); ReportError(ex.Message); }
+            try { _qrParts = ActionCard() is { } card ? CardQr.Encode(card) : []; }
+            catch (FormatException ex) { _qrParts = []; ReportError(ex.Message); }
             ShowQrPart(0);
             if (_qrParts.Count > 1) PlayQr();
         }
         else
         {
             PauseQr();
-            _qrParts = Array.Empty<string>();
+            _qrParts = [];
             ShowQrPart(0);
         }
     }

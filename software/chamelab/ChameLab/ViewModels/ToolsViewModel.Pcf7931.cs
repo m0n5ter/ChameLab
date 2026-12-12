@@ -315,7 +315,7 @@ public sealed partial class ToolsViewModel
         if (Pcf7931MemoryBuffer is not { } buf) return;
         ClearError();
         byte[]? password;
-        List<Pcf7931ByteWrite> writes = new();
+        List<Pcf7931ByteWrite> writes = [];
         try
         {
             password = ParseOptionalPcf7931Password();
@@ -529,7 +529,7 @@ public sealed partial class ToolsViewModel
         else
         {
             var rows = Enumerable.Range(0, Pcf7931Dump.BlockCount)
-                .Select(b => dump.IsBlockValid(b) ? dump.GetBlock(b) : Array.Empty<byte>())
+                .Select(b => dump.IsBlockValid(b) ? dump.GetBlock(b) : [])
                 .ToList();
             Pcf7931MemoryBuffer = new HexBuffer(rows, Pcf7931Dump.BlockSize)
             {

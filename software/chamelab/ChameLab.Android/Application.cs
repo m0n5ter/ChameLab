@@ -1,14 +1,5 @@
-﻿using Android.App;
-using Android.Content;
-using Android.Runtime;
-using Avalonia;
-using Avalonia.Android;
-using ReactiveUI.Avalonia;
-using ChameLab.Mobile;
+﻿using ChameLab.Mobile;
 using ChameLab.Services;
-using ChameLab.Transport;
-using System;
-using System.Text;
 
 namespace ChameLab.Android
 {
@@ -55,7 +46,7 @@ namespace ChameLab.Android
 
         protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
         {
-            ChameLab.Sqlite.NativeSqliteRegistration.Register();
+            Sqlite.NativeSqliteRegistration.Register();
             AppUpdateService.UpdatedByStore = InstallerPackage() == "com.android.vending";
             var usb = new AndroidUsbCdcHost();
             AppServices.Register(new ITransportScanner[] { new UsbCdcScanner(usb), new BleScanner() },

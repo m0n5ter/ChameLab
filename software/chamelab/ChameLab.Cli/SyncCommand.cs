@@ -1,6 +1,5 @@
 using ChameLab.Services;
 using ChameLab.Sync;
-using ChameLab.Transport;
 
 namespace ChameLab.Cli;
 
@@ -46,7 +45,7 @@ internal static class SyncCommand
         }
 
         var store = new FileKeyValueStore(data);
-        AppServices.Register(Array.Empty<ITransportScanner>(), store: store);
+        AppServices.Register([], store: store);
         var cards = new CardLibrary(store);
         var dictionaries = new DictionaryLibrary(store);
         await using var sync = new SyncService(store, cards, dictionaries);

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Avalonia.Media;
 using ChameLab.Converters;
@@ -20,7 +19,7 @@ public sealed class DumpKeySourceViewModel(string id, string name, int keyCount,
 
     public DumpKeySourceViewModel(string id, string name, int keyCount, bool isSelected,
         string? color = null, bool separatorAfter = false, string folder = "")
-        : this(id, name, keyCount, Array.Empty<byte[]>(), isSelected, color, separatorAfter, folder)
+        : this(id, name, keyCount, [], isSelected, color, separatorAfter, folder)
     {
     }
 

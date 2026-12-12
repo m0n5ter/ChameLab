@@ -92,7 +92,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
-                ? (request.Data[2..].SequenceEqual(accepted) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>())
+                ? (request.Data[2..].SequenceEqual(accepted) ? Status.HfTagOk : Status.MfErrAuth, [])
                 : null,
         };
         transport.OnRequest = request =>
@@ -138,14 +138,14 @@ public partial class MifareWorkflowTests
         var client = new ChameleonClient(connection);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             client.WriteMifareDumpToCardAsync(source, [], ct: stop.Token, session: session));
-        Assert.Equal(new[] { 1, 2, 3, 4, 5 }, session.WrittenBlocks.Order());
+        Assert.Equal([1, 2, 3, 4, 5], session.WrittenBlocks.Order());
         var confirmed = session.WrittenBlocks.ToArray();
         transport.OnRequest = null;
         transport.Requests.Clear();
         if (changedCard)
         {
             transport.Response = r => r.Command == Command.Hf14aScan
-                ? (Status.HfTagOk, new byte[] { 4, 9, 8, 7, 6, 4, 0, 9, 0 }) : null;
+                ? (Status.HfTagOk, [4, 9, 8, 7, 6, 4, 0, 9, 0]) : null;
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 client.WriteMifareDumpToCardAsync(source, [], session: session));
             Assert.DoesNotContain(transport.Requests, r => r.Command is Command.Mf1AuthOneKeyBlock or Command.Mf1WriteOneBlock);
@@ -196,7 +196,7 @@ public partial class MifareWorkflowTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.WriteMifareDumpToCardAsync(source, [], generation,
             ct: stop.Token, writeGen2Block0: true, session: session));
         Assert.Equal(replacement, session.TargetKeys!.Uid);
-        Assert.Equal(new[] { 0, 1 }, session.WrittenBlocks.Order());
+        Assert.Equal([0, 1], session.WrittenBlocks.Order());
         transport.OnRequest = null;
         transport.Requests.Clear();
 
@@ -229,12 +229,12 @@ public partial class MifareWorkflowTests
             Response = r =>
             {
                 if (r.Command == Command.Mf1AuthOneKeyBlock)
-                    return (r.Data[2..].SequenceEqual(liveKeys[r.Data[1] / 4]) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>());
+                    return (r.Data[2..].SequenceEqual(liveKeys[r.Data[1] / 4]) ? Status.HfTagOk : Status.MfErrAuth, []);
                 if (r.Command != Command.Mf1WriteOneBlock) return null;
-                if (r.Data[1] == 1 && !retry) return (Status.MfErrAuth, Array.Empty<byte>());
+                if (r.Data[1] == 1 && !retry) return (Status.MfErrAuth, []);
                 if (MifareClassic.IsTrailer(r.Data[1])) liveKeys[r.Data[1] / 4] = r.Data[8..14];
-                if (r.Data[1] == 3 && !acknowledged && !retry) return (Status.HfTagNo, Array.Empty<byte>());
-                return (Status.HfTagOk, Array.Empty<byte>());
+                if (r.Data[1] == 3 && !acknowledged && !retry) return (Status.HfTagNo, []);
+                return (Status.HfTagOk, []);
             },
             OnRequest = r => { if (r.Command == Command.Mf1WriteOneBlock && r.Data[1] == (acknowledged ? 4 : 3)) stop.Cancel(); },
         };
@@ -265,7 +265,7 @@ public partial class MifareWorkflowTests
         using var stop = new CancellationTokenSource();
         var transport = new CardTransport
         {
-            Response = r => r.Command == Command.Hf14aRaw ? (Status.HfTagOk, new byte[] { 0x0A }) : null,
+            Response = r => r.Command == Command.Hf14aRaw ? (Status.HfTagOk, [0x0A]) : null,
             OnRequest = r => { if (r.Command == Command.Hf14aRaw && r.Data.AsSpan().EndsWith(new byte[] { 0xA0, 2 })) stop.Cancel(); },
         };
         await using var connection = new ChameleonConnection(transport);
@@ -273,7 +273,7 @@ public partial class MifareWorkflowTests
         var client = new ChameleonClient(connection);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             client.WriteMifareDumpToCardAsync(source, [], MagicGeneration.Gen1a, ct: stop.Token, session: session));
-        Assert.Equal(new[] { 0, 1, 2 }, session.WrittenBlocks.Order());
+        Assert.Equal([0, 1, 2], session.WrittenBlocks.Order());
         transport.OnRequest = null;
         transport.Requests.Clear();
 
@@ -356,7 +356,7 @@ public partial class MifareWorkflowTests
         dump.SetBlock(0, data);
         var transport = new CardTransport
         {
-            Response = r => r.Command == Command.Hf14aRaw ? (Status.HfTagOk, new byte[] { 0x0A }) : null,
+            Response = r => r.Command == Command.Hf14aRaw ? (Status.HfTagOk, [0x0A]) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -378,7 +378,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
-                ? (request.Data[2..].SequenceEqual(Key) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>())
+                ? (request.Data[2..].SequenceEqual(Key) ? Status.HfTagOk : Status.MfErrAuth, [])
                 : null,
         };
         await using var connection = new ChameleonConnection(transport);
@@ -409,7 +409,7 @@ public partial class MifareWorkflowTests
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
                 ? (request.Data[0] == (byte)MfKeyType.B && request.Data[2..].SequenceEqual(targetKey)
-                    ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>()) : null,
+                    ? Status.HfTagOk : Status.MfErrAuth, []) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -476,7 +476,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
-                ? (request.Data[2..].SequenceEqual(targetKey) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>())
+                ? (request.Data[2..].SequenceEqual(targetKey) ? Status.HfTagOk : Status.MfErrAuth, [])
                 : null,
         };
         transport.OnRequest = request =>
@@ -511,7 +511,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
-                ? (Status.MfErrAuth, Array.Empty<byte>()) : null,
+                ? (Status.MfErrAuth, []) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -519,7 +519,7 @@ public partial class MifareWorkflowTests
         var failed = await new ChameleonClient(connection).WriteMifareDumpToCardAsync(dump, [],
             keyProgress: new CallbackProgress<MifareKeyProgress>(ticks.Add));
 
-        Assert.Equal(new[] { 1 }, failed);
+        Assert.Equal([1], failed);
         Assert.Equal(2, ticks.Count(p => p.Phase == MifareKeyPhase.NotFound));
         Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock);
     }
@@ -585,7 +585,7 @@ public partial class MifareWorkflowTests
         {
             Prng = prng,
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
-                ? (Status.MfErrAuth, Array.Empty<byte>()) : null,
+                ? (Status.MfErrAuth, []) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -714,7 +714,7 @@ public partial class MifareWorkflowTests
         Response = request => request.Command switch
         {
             // GetCapabilitiesAsync only reads the list on Status.Success; 0x07DC == 2012.
-            Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xDC }),
+            Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xDC]),
             Command.Mf1CheckKeysOfSectors => (Status.HfTagOk, BatchKeyResponse(request, keyFor)),
             _ => null,
         },
@@ -865,7 +865,7 @@ public partial class MifareWorkflowTests
         var transport = BatchTransport((_, _) => Key);
         transport.Response = request => request.Command switch
         {
-            Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xDC }),
+            Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xDC]),
             Command.Mf1CheckKeysOfSectors => (Status.HfTagOk, TrailerReply(request)),
             _ => null,
         };
@@ -891,7 +891,7 @@ public partial class MifareWorkflowTests
         var transport = BatchTransport((_, _) => null);
         transport.Response = request => request.Command switch
         {
-            Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xDC }),
+            Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xDC]),
             Command.Mf1CheckKeysOfSectors => (Status.HfTagNo,
                 BatchKeyResponse(request, (s, t) => s == 0 && t == MfKeyType.A ? Key : null)),
             _ => null,
@@ -1025,7 +1025,7 @@ public partial class MifareWorkflowTests
             {
                 case Command.Mf1AuthOneKeyBlock:
                     clock.Advance(40);
-                    return (authenticate(request) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>());
+                    return (authenticate(request) ? Status.HfTagOk : Status.MfErrAuth, []);
                 case Command.Mf1DetectNtDist:
                     clock.Advance(10);
                     return (Status.HfTagOk, new byte[8]);
@@ -1052,10 +1052,10 @@ public partial class MifareWorkflowTests
             Prng = MifareClassicPrngType.Hard,
             Response = request => request.Command switch
             {
-                Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xdd }),
+                Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xdd]),
                 Command.Mf1AuthOneKeyBlock => (request.Data[1] is 3 or 11 or 15
-                    && request.Data[2..].SequenceEqual(new byte[6]) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>()),
-                Command.Mf1HardnestedAcquire when request.Data[10] != 11 => (Status.HfErrStat, Array.Empty<byte>()),
+                    && request.Data[2..].SequenceEqual(new byte[6]) ? Status.HfTagOk : Status.MfErrAuth, []),
+                Command.Mf1HardnestedAcquire when request.Data[10] != 11 => (Status.HfErrStat, []),
                 Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
                 _ => null,
             },
@@ -1107,10 +1107,10 @@ public partial class MifareWorkflowTests
             Prng = prng,
             Response = request => request.Command switch
             {
-                Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xdd }),
+                Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xdd]),
                 Command.Mf1AuthOneKeyBlock => (request.Data[2..].SequenceEqual(
                     request.Data[1] == 7 && request.Data[0] == (byte)MfKeyType.A ? Key : other)
-                    ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>()),
+                    ? Status.HfTagOk : Status.MfErrAuth, []),
                 _ => null,
             },
         };
@@ -1151,7 +1151,7 @@ public partial class MifareWorkflowTests
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
                 ? (request.Data[2..].SequenceEqual(request.Data[1] == 3 && request.Data[0] == (byte)MfKeyType.A
-                    ? other : Key) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>()) : null,
+                    ? other : Key) ? Status.HfTagOk : Status.MfErrAuth, []) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -1180,7 +1180,7 @@ public partial class MifareWorkflowTests
         {
             Prng = prng,
             Response = request => request.Command == Command.GetDeviceCapabilities
-                ? (Status.Success, new byte[] { 0x07, 0xdd }) : null,
+                ? (Status.Success, [0x07, 0xdd]) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -1210,7 +1210,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport
         {
             Response = request => request.Command == Command.Mf1AuthOneKeyBlock
-                ? (++attempts <= 4 ? failure : Status.HfTagOk, Array.Empty<byte>()) : null,
+                ? (++attempts <= 4 ? failure : Status.HfTagOk, []) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -1236,10 +1236,10 @@ public partial class MifareWorkflowTests
             Prng = MifareClassicPrngType.Hard,
             Response = request => request.Command switch
             {
-                Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xdd }),
+                Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xdd]),
                 Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
                 Command.Mf1AuthOneKeyBlock => (request.Data[2..].SequenceEqual(new byte[6])
-                    ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>()),
+                    ? Status.HfTagOk : Status.MfErrAuth, []),
                 _ => null,
             },
             OnRequest = request =>
@@ -1275,9 +1275,9 @@ public partial class MifareWorkflowTests
             Prng = MifareClassicPrngType.Hard,
             Response = request => request.Command switch
             {
-                Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xdd }),
+                Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xdd]),
                 Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
-                Command.Mf1AuthOneKeyBlock => (Status.MfErrAuth, Array.Empty<byte>()),
+                Command.Mf1AuthOneKeyBlock => (Status.MfErrAuth, []),
                 _ => null,
             },
         };
@@ -1339,7 +1339,7 @@ public partial class MifareWorkflowTests
             Command.Hf14aScan => (Status.HfTagOk, Convert.FromHexString("070401024D4F4E5304000900")),
             Command.Mf1StaticNestedAcquire => (Status.HfTagOk,
                 Convert.FromHexString("4D4F4E53009080A22B7C6E42009080A21DE65248")),
-            Command.Mf1AuthOneKeyBlock when request.Data[2..].SequenceEqual(Key) => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1AuthOneKeyBlock when request.Data[2..].SequenceEqual(Key) => (Status.MfErrAuth, []),
             _ => null,
         };
         await using var connection = new ChameleonConnection(transport);
@@ -1380,7 +1380,7 @@ public partial class MifareWorkflowTests
     [Fact]
     public async Task DarksideProbe_EmptySuccessResponseDoesNotClaimVulnerability()
     {
-        var transport = new CardTransport { Response = _ => (Status.HfTagOk, Array.Empty<byte>()) };
+        var transport = new CardTransport { Response = _ => (Status.HfTagOk, []) };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
 
@@ -1467,7 +1467,7 @@ public partial class MifareWorkflowTests
             {
                 Command.Mf1StaticNestedAcquire => (Status.HfTagOk,
                     Convert.FromHexString("7C048D13009080A24B5B5AB9009080A248D9A6C1")),
-                Command.Mf1AuthOneKeyBlock when request.Data[2..].SequenceEqual(Key) => (Status.MfErrAuth, Array.Empty<byte>()),
+                Command.Mf1AuthOneKeyBlock when request.Data[2..].SequenceEqual(Key) => (Status.MfErrAuth, []),
                 _ => null,
             },
         };
@@ -1497,7 +1497,7 @@ public partial class MifareWorkflowTests
         var samples = await new ChameleonClient(connection)
             .GetHardnestedNoncesAsync(true, 3, MfKeyType.A, Key, 19, MfKeyType.B);
 
-        Assert.Equal(new[] { new HardnestedSample(0x12345678, 10), new HardnestedSample(0x9ABCDEF0, 5) }, samples);
+        Assert.Equal([new HardnestedSample(0x12345678, 10), new HardnestedSample(0x9ABCDEF0, 5)], samples);
         var request = Assert.Single(transport.Requests);
         Assert.Equal(Command.Mf1HardnestedAcquire, request.Command);
         Assert.Equal(new byte[] { 1, 0x60, 3 }.Concat(Key).Concat(new byte[] { 0x61, 19 }), request.Data);
@@ -1526,9 +1526,9 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport { Prng = MifareClassicPrngType.Hard };
         transport.Response = request => request.Command switch
         {
-            Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xdd }),
+            Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xdd]),
             Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
-            Command.Mf1AuthOneKeyBlock when request.Data[2..].SequenceEqual(Key) => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1AuthOneKeyBlock when request.Data[2..].SequenceEqual(Key) => (Status.MfErrAuth, []),
             _ => null,
         };
         await using var connection = new ChameleonConnection(transport);
@@ -1599,10 +1599,10 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport { Prng = MifareClassicPrngType.Hard };
         transport.Response = request => request.Command switch
         {
-            Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xdd }),
+            Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xdd]),
             Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
-            Command.Hf14aScan when changed => (Status.HfTagOk, new byte[] { 4, 9, 8, 7, 6, 4, 0, 9, 0 }),
-            Command.Mf1AuthOneKeyBlock => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Hf14aScan when changed => (Status.HfTagOk, [4, 9, 8, 7, 6, 4, 0, 9, 0]),
+            Command.Mf1AuthOneKeyBlock => (Status.MfErrAuth, []),
             _ => null,
         };
         await using var connection = new ChameleonConnection(transport);
@@ -1716,7 +1716,7 @@ public partial class MifareWorkflowTests
             {
                 Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
                 Command.Mf1EncNestedAcquire => (++attempts < 3 ? Status.MfErrAuth : Status.HfTagOk, EncryptedCapture(5)),
-                Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, Array.Empty<byte>()),
+                Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, []),
                 _ => null,
             },
             OnRequest = r => { if (r.Command == Command.Mf1EncNestedAcquire && attempts == 3) stop.Cancel(); },
@@ -1745,7 +1745,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, Capture()),
-            Command.Mf1CheckKeysOnBlock when captures < 2 => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1CheckKeysOnBlock when captures < 2 => (Status.MfErrAuth, []),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(r.Data[3..9]).ToArray()),
             _ => null,
         }};
@@ -1785,7 +1785,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, Capture()),
-            Command.Mf1CheckKeysOnBlock when captures < 2 => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.Mf1CheckKeysOnBlock when captures < 2 => (Status.MfErrAuth, []),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(r.Data[3..9]).ToArray()),
             _ => null,
         }};
@@ -1810,8 +1810,8 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, EncryptedCapture(5)),
-            Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, Array.Empty<byte>()),
-            Command.Hf14aScan when ++scans == 2 => (Status.HfTagOk, new byte[] { 4, 9, 8, 7, 6, 4, 0, 9, 0 }),
+            Command.Mf1CheckKeysOnBlock => (Status.MfErrAuth, []),
+            Command.Hf14aScan when ++scans == 2 => (Status.HfTagOk, [4, 9, 8, 7, 6, 4, 0, 9, 0]),
             _ => null,
         }};
         await using var connection = new ChameleonConnection(transport);
@@ -1842,7 +1842,7 @@ public partial class MifareWorkflowTests
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();
         private readonly FrameParser _parser = new();
-        public List<ChameleonFrame> Requests { get; } = new();
+        public List<ChameleonFrame> Requests { get; } = [];
         public Action<ChameleonFrame>? OnRequest { get; set; }
         public Func<ChameleonFrame, (Status Status, byte[] Payload)?>? Response { get; set; }
         public Func<byte[], Task>? BeforeReadReply { get; set; }
@@ -1859,13 +1859,13 @@ public partial class MifareWorkflowTests
                 var (status, payload) = request.Command switch
                 {
                     Command.ChangeDeviceMode => (Status.Success, Array.Empty<byte>()),
-                    Command.Hf14aScan => (Status.HfTagOk, new byte[] { 4, 1, 2, 3, 4, 4, 0, 9, 0 }),
-                    Command.Mf1DetectPrng => (Status.HfTagOk, new byte[] { (byte)Prng }),
+                    Command.Hf14aScan => (Status.HfTagOk, [4, 1, 2, 3, 4, 4, 0, 9, 0]),
+                    Command.Mf1DetectPrng => (Status.HfTagOk, [(byte)Prng]),
                     Command.Mf1DetectNtDist => (Status.HfTagOk, new byte[8]),
                     Command.Mf1StaticNestedAcquire => (Status.HfTagOk, new byte[20]),
-                    Command.Mf1DarksideAcquire => (Status.HfTagOk, new byte[] { (byte)DarksideResult.Fixed }),
+                    Command.Mf1DarksideAcquire => (Status.HfTagOk, [(byte)DarksideResult.Fixed]),
                     Command.Mf1ReadOneBlock => (Status.HfTagOk, new byte[16]),
-                    _ => (Status.HfTagOk, Array.Empty<byte>()),
+                    _ => (Status.HfTagOk, []),
                 };
                 (status, payload) = Response?.Invoke(request) ?? (status, payload);
                 OnRequest?.Invoke(request);

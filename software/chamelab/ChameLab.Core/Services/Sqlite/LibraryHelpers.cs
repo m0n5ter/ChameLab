@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text;
 using ChameLab.Models;
@@ -79,13 +78,13 @@ internal static class LibraryHelpers
     /// </summary>
     public static int[] QueryHexPairs(string upperHex)
     {
-        if (upperHex.Length < 2) return Array.Empty<int>();
+        if (upperHex.Length < 2) return [];
         var set = new HashSet<int>();
         for (var i = 0; i + 1 < upperHex.Length; i++)
         {
             var hi = HexNibble(upperHex[i]);
             var lo = HexNibble(upperHex[i + 1]);
-            if (hi < 0 || lo < 0) return Array.Empty<int>();
+            if (hi < 0 || lo < 0) return [];
             set.Add((hi << 4) | lo);
         }
         return set.ToArray();
@@ -156,7 +155,7 @@ internal static class LibraryHelpers
 
     public static IReadOnlyList<int> MatchingTagValues(string filter)
     {
-        if (string.IsNullOrWhiteSpace(filter)) return Array.Empty<int>();
+        if (string.IsNullOrWhiteSpace(filter)) return [];
         var list = new List<int>();
         foreach (var tag in Enum.GetValues<TagSpecificType>())
         {

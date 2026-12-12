@@ -22,4 +22,29 @@
     <InternalsVisibleTo Include="ChameLab.Tests" />
     <InternalsVisibleTo Include="ChameLab.Tools" />
   </ItemGroup>
+
+  <!-- IntelliSense runs Compile without the resource generation used by a normal build. -->
+  <Target Name="_GenerateStringsForDesignTime"
+          BeforeTargets="CoreCompile"
+          Condition="'$(DesignTimeBuild)' == 'true'">
+    <PropertyGroup>
+      <_StringsDesignTimeDirectory>$(IntermediateOutputPath)DesignTime/</_StringsDesignTimeDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_StringsResource Include="@(EmbeddedResource->WithMetadataValue('StronglyTypedClassName', 'Strings'))" />
+    </ItemGroup>
+    <MakeDir Directories="$(_StringsDesignTimeDirectory)" />
+    <GenerateResource Sources="@(_StringsResource)"
+                      OutputResources="$(_StringsDesignTimeDirectory)Strings.resources"
+                      StronglyTypedFileName="$(_StringsDesignTimeDirectory)Strings.Designer.cs"
+                      StronglyTypedLanguage="%(_StringsResource.StronglyTypedLanguage)"
+                      StronglyTypedNamespace="%(_StringsResource.StronglyTypedNamespace)"
+                      StronglyTypedClassName="%(_StringsResource.StronglyTypedClassName)"
+                      PublicClass="%(_StringsResource.PublicClass)"
+                      AdditionalInputs="$(MSBuildAllProjects)"
+                      ExecuteAsTool="false"
+                      UseSourcePath="true">
+      <Output TaskParameter="StronglyTypedFileName" ItemName="Compile" />
+    </GenerateResource>
+  </Target>
 </Project>

@@ -11,7 +11,7 @@ internal static class HardnestedTools
 {
     public static void GeneratePartialSums(string root, bool check = false)
     {
-        var sums = ChameLab.Crypto.Hardnested.HardnestedTables.BuildPartialSums();
+        var sums = Crypto.Hardnested.HardnestedTables.BuildPartialSums();
         var packed = new byte[sums[0].Length];
         for (int i = 0; i < packed.Length; i++) packed[i] = (byte)(sums[0][i] | (sums[1][i] << 4));
         var path = Path.Combine(Destination(root), "partial-sums.bin");

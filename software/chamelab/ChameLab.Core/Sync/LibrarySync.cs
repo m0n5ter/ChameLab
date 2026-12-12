@@ -177,7 +177,7 @@ public sealed class LibrarySync
     private readonly Dictionary<string, JsonObject> _baseline = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JsonObject> _folderBaseline = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unreadable = new(StringComparer.Ordinal);
-    private List<string> _order = new();
+    private List<string> _order = [];
     private long _lastCapturedRev;
     private bool _baselineReady;
 
@@ -225,7 +225,7 @@ public sealed class LibrarySync
 
     public List<SyncOp> Capture(SyncDocument doc, CaptureMode mode = CaptureMode.Normal)
     {
-        if (!_library.IsLoaded) return new List<SyncOp>();
+        if (!_library.IsLoaded) return [];
         var folders = _library.Folders.ToList();
         var items = _library.Items().ToList();
         var ops = CaptureFull(doc, mode, folders, items);
@@ -244,7 +244,7 @@ public sealed class LibrarySync
         Func<Func<SyncDocument, List<SyncOp>>, List<SyncOp>> runLocked,
         CancellationToken ct = default)
     {
-        if (!_library.IsLoaded) return new List<SyncOp>();
+        if (!_library.IsLoaded) return [];
 
         if (_library is not ISqliteSyncedLibrary sql)
             return runLocked(d => Capture(d, mode));
@@ -256,14 +256,14 @@ public sealed class LibrarySync
             if (changes.Count == 0)
             {
                 _lastCapturedRev = currentRev;
-                return new List<SyncOp>();
+                return [];
             }
 
             var relevant = changes.Where(c => c.Section == sql.Section || c.Section == sql.FolderSection).ToList();
             if (relevant.Count == 0)
             {
                 _lastCapturedRev = currentRev;
-                return new List<SyncOp>();
+                return [];
             }
 
             var needsFull = relevant.Any(c => c.ChangeKind == 3);
@@ -273,7 +273,7 @@ public sealed class LibrarySync
                 if (localRelevant.Count == 0)
                 {
                     _lastCapturedRev = currentRev;
-                    return new List<SyncOp>();
+                    return [];
                 }
 
                 var folders = await sql.GetFoldersAsync(ct).ConfigureAwait(false);

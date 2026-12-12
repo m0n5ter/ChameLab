@@ -14,7 +14,7 @@ public partial class MifareWorkflowTests
     private static CardTransport EmulatorPrngTransport(bool legacy = false) => new()
     {
         Response = r => r.Command == Command.Mf1GetPrngType
-            ? (Status.Success, legacy ? new byte[] { 1 } : new byte[] { 1, 1, 2, 3, 4 })
+            ? (Status.Success, legacy ? [1] : [1, 1, 2, 3, 4])
             : (Status.Success, Array.Empty<byte>()),
     };
 
@@ -119,8 +119,8 @@ public partial class MifareWorkflowTests
             Response = r => r.Command switch
             {
                 Command.GetDeviceCapabilities => cachedCapabilities
-                    ? (Status.Success, new byte[] { 0x07, 0xD0 }) // 2000 (Hf14aScan), no 4040/4041
-                    : (Status.InvalidCmd, Array.Empty<byte>()),
+                    ? (Status.Success, [0x07, 0xD0]) // 2000 (Hf14aScan), no 4040/4041
+                    : (Status.InvalidCmd, []),
                 Command.Mf1GetPrngType or Command.Mf1SetPrngType => (Status.InvalidCmd, Array.Empty<byte>()),
                 _ => (Status.Success, Array.Empty<byte>()),
             },
@@ -167,7 +167,7 @@ public partial class MifareWorkflowTests
                 Command.Mf1GetPrngType or Command.Mf1SetPrngType or Command.Mf1GetFieldOffDoReset or Command.Mf1SetFieldOffDoReset
                     => (unsupported, Array.Empty<byte>()),
                 Command.Mf1GetEmulatorConfig => (Status.Success, new byte[5]),
-                _ => (Status.Success, Array.Empty<byte>()),
+                _ => (Status.Success, []),
             },
         };
         await using var connection = new ChameleonConnection(transport);
@@ -189,22 +189,22 @@ public partial class MifareWorkflowTests
         {
             Response = r => r.Command switch
             {
-                Command.GetActiveSlot => (Status.Success, new byte[] { 0 }),
+                Command.GetActiveSlot => (Status.Success, [0]),
                 Command.GetDeviceCapabilities => legacyChameLab
-                    ? (Status.Success, new byte[] { 0x0F, 0xC8, 0x0F, 0xC9 }) // 4040, 4041
-                    : (Status.Success, new byte[] { 0x07, 0xD0 }), // 2000 only (stock)
+                    ? (Status.Success, [0x0F, 0xC8, 0x0F, 0xC9]) // 4040, 4041
+                    : (Status.Success, [0x07, 0xD0]), // 2000 only (stock)
                 Command.Mf1GetEmulatorConfig => (Status.Success, new byte[5]),
                 Command.Mf1GetPrngType => legacyChameLab
-                    ? (Status.Success, new byte[] { 1 })
-                    : (Status.InvalidCmd, Array.Empty<byte>()),
+                    ? (Status.Success, [1])
+                    : (Status.InvalidCmd, []),
                 Command.Mf1SetPrngType => legacyChameLab
-                    ? (Status.Success, new byte[] { r.Data[0] })
-                    : (Status.InvalidCmd, Array.Empty<byte>()),
+                    ? (Status.Success, [r.Data[0]])
+                    : (Status.InvalidCmd, []),
                 Command.Mf1GetFieldOffDoReset or Command.Mf1SetFieldOffDoReset
                     => (Status.InvalidCmd, Array.Empty<byte>()),
-                Command.Hf14aGetAntiCollData => (Status.Success, new byte[] { 4, 1, 2, 3, 4, 4, 0, 8, 0 }),
+                Command.Hf14aGetAntiCollData => (Status.Success, [4, 1, 2, 3, 4, 4, 0, 8, 0]),
                 Command.Mf1ReadEmuBlockData => (Status.Success, new byte[16 * 16]),
-                _ => (Status.Success, Array.Empty<byte>()),
+                _ => (Status.Success, []),
             },
         };
         await using var connection = new ChameleonConnection(transport);

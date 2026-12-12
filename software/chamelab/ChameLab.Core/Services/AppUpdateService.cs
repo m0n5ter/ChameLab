@@ -1,7 +1,6 @@
 using System;
 using System.Reflection;
 using System.Collections.Generic;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,7 +25,7 @@ public enum UpdateChannel
 public sealed record AppRelease(Version Version, int DevBuild, string Tag, string Name, string Notes, string PageUrl)
 {
     public bool IsDevelopment => DevBuild > 0;
-    public IReadOnlyList<AppInstallerAsset> Installers { get; init; } = Array.Empty<AppInstallerAsset>();
+    public IReadOnlyList<AppInstallerAsset> Installers { get; init; } = [];
 }
 
 /// <summary>

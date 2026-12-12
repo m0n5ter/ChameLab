@@ -47,14 +47,14 @@ public sealed class BackupDictionaryConflict
 
 public sealed class BackupImportPlan
 {
-    public List<CardSave> NewCards { get; } = new();
-    public List<KeyDictionary> NewDictionaries { get; } = new();
-    public List<BackupCardConflict> CardConflicts { get; } = new();
-    public List<BackupDictionaryConflict> DictionaryConflicts { get; } = new();
+    public List<CardSave> NewCards { get; } = [];
+    public List<KeyDictionary> NewDictionaries { get; } = [];
+    public List<BackupCardConflict> CardConflicts { get; } = [];
+    public List<BackupDictionaryConflict> DictionaryConflicts { get; } = [];
     public int SkippedCards { get; set; }
     public int SkippedDictionaries { get; set; }
-    public List<string> CardFolders { get; } = new();
-    public List<string> DictionaryFolders { get; } = new();
+    public List<string> CardFolders { get; } = [];
+    public List<string> DictionaryFolders { get; } = [];
     public JsonNode? KnownCardKeys { get; set; }
 
     public bool HasConflicts => CardConflicts.Count > 0 || DictionaryConflicts.Count > 0;
@@ -185,10 +185,10 @@ public static class BackupService
         {
             importedCards = o["cards"] is JsonArray ca
                 ? ca.Where(n => n is not null).Select(n => CardSave.FromJson(n!)).ToList()
-                : new List<CardSave>();
+                : [];
             importedDicts = o["dictionaries"] is JsonArray da
                 ? da.Where(n => n is not null).Select(n => KeyDictionary.FromJson(n!)).ToList()
-                : new List<KeyDictionary>();
+                : [];
             plan.KnownCardKeys = o["knownCardKeys"];
             plan.CardFolders.AddRange(Names(o["cardFolders"]));
             plan.DictionaryFolders.AddRange(Names(o["dictionaryFolders"]));
@@ -343,5 +343,5 @@ public static class BackupService
 
     private static List<string> Names(JsonNode? node) => node is JsonArray list
         ? list.OfType<JsonValue>().Select(v => v.TryGetValue<string>(out var s) ? s : null).OfType<string>().ToList()
-        : new();
+        : [];
 }

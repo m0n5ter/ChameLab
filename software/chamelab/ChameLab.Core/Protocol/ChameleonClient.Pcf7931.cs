@@ -42,9 +42,9 @@ public sealed record Pcf7931Dump(
     public bool IsBlockWriteProtected(int block) =>
         HasBlock0 && block is >= 0 and < BlockCount && ((WriteProtectionMask >> block) & 1) != 0;
 
-    public byte[] Password => HasBlock0 ? Memory[0..PasswordLength] : Array.Empty<byte>();
+    public byte[] Password => HasBlock0 ? Memory[0..PasswordLength] : [];
 
-    public byte[] SyncPattern => HasBlock1 ? Memory[16..24] : Array.Empty<byte>();
+    public byte[] SyncPattern => HasBlock1 ? Memory[16..24] : [];
     public int Rfb => HasBlock1 ? (Memory[16 + 14] & 7) : 0;
     public int Rlb => HasBlock1 ? (Memory[16 + 15] & 7) : 0;
     public bool Rb1 => HasBlock1 && (Memory[16 + 14] & 0x80) != 0;
@@ -179,7 +179,7 @@ public sealed partial class ChameleonClient
         Func<Pcf7931ByteWriteOutcome, Task>? onOutcome = null,
         CancellationToken ct = default)
     {
-        if (writes.Count == 0) return Array.Empty<Pcf7931ByteWriteOutcome>();
+        if (writes.Count == 0) return [];
         if (password is { Length: not Pcf7931Dump.PasswordLength })
             throw new ArgumentException("PCF7931 password must be 7 bytes.", nameof(password));
 

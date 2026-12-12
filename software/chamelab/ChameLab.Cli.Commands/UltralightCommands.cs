@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using ChameLab.Models;
 using ChameLab.Protocol;
 
 namespace ChameLab.Cli;

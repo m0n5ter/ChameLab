@@ -7,7 +7,6 @@ using ChameLab.Localization;
 using ChameLab.Services;
 using CoreFoundation;
 using CoreGraphics;
-using Foundation;
 using UIKit;
 
 namespace ChameLab.iOS;
@@ -122,16 +121,15 @@ internal sealed class IosQrCamera : IQrCamera
             View.AddSubview(_label);
             View.AddSubview(cancel);
             var guide = View.SafeAreaLayoutGuide;
-            NSLayoutConstraint.ActivateConstraints(new[]
-            {
+            NSLayoutConstraint.ActivateConstraints([
                 cancel.CenterXAnchor.ConstraintEqualTo(View.CenterXAnchor),
                 cancel.BottomAnchor.ConstraintEqualTo(guide.BottomAnchor, -24),
                 cancel.HeightAnchor.ConstraintEqualTo(44),
                 cancel.WidthAnchor.ConstraintGreaterThanOrEqualTo(140),
                 _label.LeadingAnchor.ConstraintEqualTo(guide.LeadingAnchor, 20),
                 _label.TrailingAnchor.ConstraintEqualTo(guide.TrailingAnchor, -20),
-                _label.BottomAnchor.ConstraintEqualTo(cancel.TopAnchor, -16),
-            });
+                _label.BottomAnchor.ConstraintEqualTo(cancel.TopAnchor, -16)
+            ]);
 
             // StartRunning blocks until the camera is up: off the main thread.
             DispatchQueue.GetGlobalQueue(DispatchQueuePriority.Default).DispatchAsync(_session.StartRunning);

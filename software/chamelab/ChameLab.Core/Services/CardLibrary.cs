@@ -105,7 +105,7 @@ public sealed class CardLibrary : IFolderLibrary
         _store.RemoveFolderAsync(0, path, ct);
 
     public Task AddAsync(CardSave card, CancellationToken ct = default) =>
-        _store.AddCardsAsync(new[] { card }, ct);
+        _store.AddCardsAsync([card], ct);
 
     public Task AddRangeAsync(IEnumerable<CardSave> cards, CancellationToken ct = default) =>
         _store.AddCardsAsync(cards, ct);
@@ -156,7 +156,7 @@ public sealed class CardLibrary : IFolderLibrary
         get
         {
             TryEnsureReadySync();
-            return LoadError is not null ? Array.Empty<CardSave>() : _store.GetAllCardsAsync().GetAwaiter().GetResult();
+            return LoadError is not null ? [] : _store.GetAllCardsAsync().GetAwaiter().GetResult();
         }
     }
 
@@ -165,7 +165,7 @@ public sealed class CardLibrary : IFolderLibrary
         get
         {
             TryEnsureReadySync();
-            return LoadError is not null ? Array.Empty<string>() : _store.GetFoldersAsync(0).GetAwaiter().GetResult();
+            return LoadError is not null ? [] : _store.GetFoldersAsync(0).GetAwaiter().GetResult();
         }
     }
 
@@ -175,7 +175,7 @@ public sealed class CardLibrary : IFolderLibrary
         {
             TryEnsureReadySync();
             return LoadError is not null
-                ? Array.Empty<string>()
+                ? []
                 : _store.GetAllCardSummariesAsync().GetAwaiter().GetResult().Select(c => c.Folder);
         }
     }
@@ -186,7 +186,7 @@ public sealed class CardLibrary : IFolderLibrary
         _store.ReplaceCardsFromSyncAsync(items, folders).GetAwaiter().GetResult();
     }
 
-    public void Add(CardSave card) => AddRange(new[] { card });
+    public void Add(CardSave card) => AddRange([card]);
 
     public void AddRange(IEnumerable<CardSave> cards)
     {
@@ -239,7 +239,7 @@ public sealed class CardLibrary : IFolderLibrary
     public IReadOnlyList<CardSave> FindMatches(CardSave card)
     {
         TryEnsureReadySync();
-        return LoadError is not null ? Array.Empty<CardSave>() : _store.FindCardMatchesAsync(card).GetAwaiter().GetResult();
+        return LoadError is not null ? [] : _store.FindCardMatchesAsync(card).GetAwaiter().GetResult();
     }
 
     public CardSave? FindMatch(CardSave card, string? preferredNick = null, string? preferredId = null, string? preferredName = null)

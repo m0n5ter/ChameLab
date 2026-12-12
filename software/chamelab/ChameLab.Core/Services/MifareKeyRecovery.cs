@@ -39,7 +39,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         MifareDump dump, MifareRecoveryMethod method,
         IProgress<KeyRecoveryProgress>? progress = null, CancellationToken ct = default,
         MifareKeySearchOptions? options = null) =>
-        RecoverCoreAsync(dump, method, progress, ct, spreadKeys: false, new(), options: options);
+        RecoverCoreAsync(dump, method, progress, ct, spreadKeys: false, [], options: options);
 
     private async Task RecoverCoreAsync(MifareDump dump, MifareRecoveryMethod method,
         IProgress<KeyRecoveryProgress>? progress, CancellationToken ct, bool spreadKeys,
@@ -377,7 +377,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         }
         updates.Report(Strings.Recovery_CollectingNestedNonces);
         var nonces = await client.GetNestedNoncesAsync(seed.Block, seed.Type, seed.Key, target, targetKeyType, isStatic: false, ct);
-        if (nonces.Count < 2) return Array.Empty<ulong>();
+        if (nonces.Count < 2) return [];
         updates.Report(Strings.Recovery_CalcNested);
         return await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.Nested)
             { Uid = dist.Uid, Distance = dist.Distance, Nonces = [nonces[0], nonces[1]] }, ct);
@@ -403,7 +403,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                 { Uid = capture.Uid, KeyType = seed.Type, Nonces = [nonces[0], nonces[1]] }, ct);
             if (candidates.Count > 0) return candidates;
         }
-        return Array.Empty<ulong>();
+        return [];
     }
 
     private async Task<byte[]?> FirstWorkingKeyAsync(int block, MfKeyType keyType, IReadOnlyList<ulong> candidates,

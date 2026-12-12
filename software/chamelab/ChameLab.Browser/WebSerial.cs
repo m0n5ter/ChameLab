@@ -79,7 +79,7 @@ internal static partial class WebSerialInterop
 public sealed class WebSerialTransport(int index, string name) : ITransport
 {
     private bool _open;
-    private byte[] _pending = Array.Empty<byte>();
+    private byte[] _pending = [];
     private int _pendingOffset;
 
     public TransportKind Kind => TransportKind.Serial;
@@ -150,7 +150,7 @@ public sealed class WebSerialScanner : ITransportScanner
     {
         await WebSerialInterop.EnsureModuleAsync();
         if (!WebSerialInterop.IsSupported())
-            return Array.Empty<TransportCandidate>();
+            return [];
 
         var list = await ListChameleonsAsync();
         if (list.Count == 0 && trigger == AutoScan.Never)

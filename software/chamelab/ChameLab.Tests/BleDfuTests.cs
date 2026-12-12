@@ -231,8 +231,8 @@ public class BleDfuTests
             }));
         });
 
-        var device = new DeviceService(Array.Empty<ITransportScanner>());
-        var service = new FirmwareUpdateService(device, Array.Empty<IDfuLocator>(), wakeLock);
+        var device = new DeviceService([]);
+        var service = new FirmwareUpdateService(device, [], wakeLock);
         var target = new FailingTarget(() =>
         {
             Assert.Equal(1, acquired);
@@ -399,7 +399,7 @@ public class BleDfuTests
         typeof(DeviceService).GetProperty(nameof(DeviceService.Candidate))!
             .SetValue(device, new TransportCandidate(TransportKind.Ble, Guid.NewGuid().ToString(), "Chameleon Ultra", "BLE"));
 
-        var service = new FirmwareUpdateService(device, Array.Empty<IDfuLocator>())
+        var service = new FirmwareUpdateService(device, [])
         {
             ReconnectTimeout = TimeSpan.FromMilliseconds(80),
         };
@@ -424,7 +424,7 @@ public class BleDfuTests
         public TransportKind Kind => TransportKind.Ble;
         public string DisplayName => "BLE";
         public Task<IReadOnlyList<TransportCandidate>> ScanAsync(CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<TransportCandidate>>(Array.Empty<TransportCandidate>());
+            Task.FromResult<IReadOnlyList<TransportCandidate>>([]);
         public ITransport Create(TransportCandidate candidate) => throw new NotSupportedException();
     }
 
@@ -532,7 +532,7 @@ public class BleDfuTests
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
             var name = method!.Name;
-            args ??= Array.Empty<object?>();
+            args ??= [];
             if (name == "add_ValueUpdated") { _valueUpdated += (EventHandler<CharacteristicUpdatedEventArgs>)args[0]!; return null; }
             if (name == "remove_ValueUpdated") { _valueUpdated -= (EventHandler<CharacteristicUpdatedEventArgs>)args[0]!; return null; }
             if (name == "add_DeviceDisconnected") { _disconnected += (EventHandler<DeviceEventArgs>)args[0]!; return null; }

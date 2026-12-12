@@ -103,7 +103,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DE07DF")),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, AutoEncryptedCapture(5)),
-            Command.Mf1CheckKeysOnBlock => ++checks == 1 ? (Status.HfErrParity, Array.Empty<byte>())
+            Command.Mf1CheckKeysOnBlock => ++checks == 1 ? (Status.HfErrParity, [])
                 : (Status.HfTagOk, new byte[] { 1 }.Concat(key).ToArray()),
             _ => reply(r),
         };
@@ -130,7 +130,7 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DF07E7")),
-            Command.Mf1EncNestedWithKey => ++calls == 1 ? (Status.MfErrAuth, Array.Empty<byte>()) : (Status.HfTagOk, ValidSenCapture(0xFFFFFFFFFFFFUL)),
+            Command.Mf1EncNestedWithKey => ++calls == 1 ? (Status.MfErrAuth, []) : (Status.HfTagOk, ValidSenCapture(0xFFFFFFFFFFFFUL)),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(key).ToArray()),
             _ => reply(r),
         };

@@ -208,8 +208,8 @@ public sealed class MifareDump(MifareClassicType type, byte[]? uid = null, byte[
     private readonly byte[]?[] _blocks = new byte[]?[MifareClassic.BlockCount(type)];
 
     public MifareClassicType Type { get; } = type;
-    public byte[] Uid { get; private set; } = uid ?? Array.Empty<byte>();
-    public byte[] Atqa { get; private set; } = atqa ?? Array.Empty<byte>();
+    public byte[] Uid { get; private set; } = uid ?? [];
+    public byte[] Atqa { get; private set; } = atqa ?? [];
     public byte Sak { get; private set; } = sak;
 
     public int BlockCount => _blocks.Length;

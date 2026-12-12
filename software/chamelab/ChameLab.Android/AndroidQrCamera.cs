@@ -1,14 +1,6 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Android.App;
-using Android.Gms.Tasks;
 using CancellationToken = System.Threading.CancellationToken;
-using Android.Widget;
+
 using ChameLab.Localization;
-using ChameLab.Services;
-using Xamarin.Google.MLKit.Vision.Barcode.Common;
-using Xamarin.Google.MLKit.Vision.CodeScanner;
 
 namespace ChameLab.Android;
 

@@ -118,14 +118,14 @@ public sealed class HexEditor : Control
     private double _digitW, _lineH, _labelW, _hexX, _asciiX, _byteStride, _byteGap, _groupGap;
     private int _perLine = 16;
     private bool _showAscii;
-    private double[] _lineY = Array.Empty<double>();
+    private double[] _lineY = [];
     // Offset of each line's first cell (one more entry for the end), the row it shows and
     // whether it starts that row: a line holds part of a row, a whole row or several whole rows.
     private long[] _lineStart = [0];
-    private int[] _lineRow = Array.Empty<int>();
+    private int[] _lineRow = [];
     // Lines under the faint band of every other record (row, or rows packed on a line).
-    private bool[] _lineStriped = Array.Empty<bool>();
-    private bool[] _lineFirst = Array.Empty<bool>();
+    private bool[] _lineStriped = [];
+    private bool[] _lineFirst = [];
     private double _contentHeight;
 
     // Caret / selection, as byte offsets into the buffer.
@@ -501,7 +501,7 @@ public sealed class HexEditor : Control
         _byteStride = 2 * _digitW + _byteGap;
         _textCache.Clear();
 
-        if (_buffer is null) { _lineY = Array.Empty<double>(); _contentHeight = 0; return default; }
+        if (_buffer is null) { _lineY = []; _contentHeight = 0; return default; }
 
         var labelChars = Enumerable.Range(0, _buffer.ViewRowCount).Select(r => _buffer.RowLabel(r).Length).DefaultIfEmpty(2).Max();
         _labelW = (labelChars + 1.5) * _digitW;
@@ -810,7 +810,7 @@ public sealed class HexEditor : Control
         double width = 0;
         foreach (var c in text) width += c == '·' ? _dotAdvance : _asciiAdvances[c];
         var x = center - width / 2;
-        if (!_glyphs.TryGetValue(brush, out var list)) _glyphs[brush] = list = new();
+        if (!_glyphs.TryGetValue(brush, out var list)) _glyphs[brush] = list = [];
         foreach (var c in text)
         {
             list.Add((c == '·' ? _dotGlyph : _asciiGlyphs[c], x, baseline));
@@ -964,7 +964,7 @@ public sealed class HexEditor : Control
     private sealed class LineChunk : Control
     {
         private readonly HexEditor _owner;
-        private readonly List<(IBrush Brush, GlyphRun Run)> _runs = new();
+        private readonly List<(IBrush Brush, GlyphRun Run)> _runs = [];
 
         public LineChunk(HexEditor owner)
         {

@@ -55,7 +55,7 @@ public class FlowGrid : Panel
     }
 
     // Rects computed by the last measure, reused by arrange.
-    private readonly List<(Control Child, Rect Rect)> _layout = new();
+    private readonly List<(Control Child, Rect Rect)> _layout = [];
 
     protected override Size MeasureOverride(Size availableSize)
     {

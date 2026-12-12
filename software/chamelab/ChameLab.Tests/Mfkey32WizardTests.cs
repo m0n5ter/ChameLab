@@ -1,7 +1,6 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Channels;
@@ -263,7 +262,7 @@ public class Mfkey32WizardTests
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();
         private readonly FrameParser _parser = new();
-        public List<ChameleonFrame> Requests { get; } = new();
+        public List<ChameleonFrame> Requests { get; } = [];
         public Action<ChameleonFrame>? OnRequest { get; set; }
         public bool FailWriteSetup { get; init; }
         public bool SlotLoaded { get; set; } = true;

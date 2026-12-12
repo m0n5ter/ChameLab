@@ -111,7 +111,7 @@ public class HexBufferVariableRowTests
     {
         var rows = new List<byte[]> { new byte[] { 1, 2, 3, 4, 5, 6 } };
         var buffer = Keys(rows);
-        Assert.Equal(3, buffer.WriteRows(0, [new byte[] { 9, 9, 9, 9 }, new byte[8], new byte[20]]));
+        Assert.Equal(3, buffer.WriteRows(0, [[9, 9, 9, 9], new byte[8], new byte[20]]));
         Assert.Equal(3, rows.Count);
         Assert.Equal(new[] { 4, 8, 16 }, new[] { rows[0].Length, rows[1].Length, rows[2].Length });
         Assert.True(buffer.Undo());
@@ -129,7 +129,7 @@ public class HexBufferVariableRowTests
         Assert.Equal(1, buffer.ColumnAt(7));
         Assert.Equal(0, buffer.InsertBytes(0, 1));
         Assert.Equal(0, buffer.DeleteBytes(0, 3));
-        Assert.Equal(1, buffer.WriteRows(1, [new byte[] { 1, 2 }]));
+        Assert.Equal(1, buffer.WriteRows(1, [[1, 2]]));
         Assert.Equal(new byte[] { 1, 2, 0, 0, 0, 0 }, rows[1]);
         Assert.Throws<NotSupportedException>(() => Keys([]).Slice(0, 0));
     }

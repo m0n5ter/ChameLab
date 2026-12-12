@@ -1,11 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-using Android.App;
-using Android.Content;
-using Android.Hardware.Usb;
 using ChameLab.Mobile;
 using ChameLab.Localization;
 

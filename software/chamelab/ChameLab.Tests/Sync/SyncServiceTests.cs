@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.Linq;
-using System.Net;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -111,8 +110,8 @@ public partial class SyncServiceTests
 
         // Both libraries now hold both cards, in the one shared folder.
         await Until(() => a.Cards.Cards.Count == 2 && b.Cards.Cards.Count == 2, "both cards on both devices");
-        Assert.Equal(new[] { "Work" }, a.Cards.Folders);
-        Assert.Equal(new[] { "Work" }, b.Cards.Folders);
+        Assert.Equal(["Work"], a.Cards.Folders);
+        Assert.Equal(["Work"], b.Cards.Folders);
         Assert.All(b.Cards.Cards, c => Assert.Equal("Work", c.Folder));
         Assert.Equal(2, a.Sync.Members.Count);
 
@@ -167,7 +166,7 @@ public partial class SyncServiceTests
             await using (var invitation = await a.Sync.InviteAsync(cts.Token))
             {
                 // Force the QR path through the relay even on a shared local network.
-                var code = PairingCode.Parse(invitation.Qr)! with { Lan = Array.Empty<IPEndPoint>() };
+                var code = PairingCode.Parse(invitation.Qr)! with { Lan = [] };
                 join = b.Sync.JoinAsync(scanQr ? code.ToQr() : invitation.TypedCode!, "Phone", null, cts.Token);
                 var request = await invitation.WaitAsync(cts.Token);
                 Assert.Equal(scanQr, request.Digits is null);
@@ -395,7 +394,7 @@ public partial class SyncServiceTests
         Assert.Null(digits);
         await offer.SendAsync(cts.Token);
         var received = await receive;
-        Assert.Equal(new[] { "Office", "Gym" }, received.Select(c => c.Name));
+        Assert.Equal(["Office", "Gym"], received.Select(c => c.Name));
         Assert.DoesNotContain(received, c => c.Id is "c1" or "c2");
     }
 }

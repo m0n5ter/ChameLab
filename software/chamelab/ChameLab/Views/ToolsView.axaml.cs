@@ -6,7 +6,6 @@ using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using ChameLab.Controls;
 using ChameLab.Models;
@@ -55,7 +54,7 @@ public partial class ToolsView : UserControl
         };
         PluginDialogHost.PropertyChanged += (_, e) =>
         {
-            if (e.Property != ContentControl.ContentProperty) return;
+            if (e.Property != ContentProperty) return;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
                 if (!PluginDialogHost.IsVisible || PluginDialogHost.Content is not PluginDialogViewModel dialog) return;

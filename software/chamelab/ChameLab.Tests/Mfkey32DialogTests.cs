@@ -51,7 +51,7 @@ public class Mfkey32DialogTests
             client: () => client,
             isConnected: () => true,
             isHostBusy: () => false,
-            getCachedSlots: () => Array.Empty<SlotInfo>(),
+            getCachedSlots: () => [],
             onSlotsUpdated: _ => { },
             dictionaries: dictionaries,
             onStartAuto: c =>
@@ -132,7 +132,7 @@ public class Mfkey32DialogTests
             client: () => client,
             isConnected: () => true,
             isHostBusy: () => false,
-            getCachedSlots: () => Array.Empty<SlotInfo>(),
+            getCachedSlots: () => [],
             onSlotsUpdated: _ => { },
             dictionaries: new DictionaryLibrary(new MemoryKeyValueStore()),
             onStartAuto: _ =>
@@ -187,13 +187,13 @@ public class Mfkey32DialogTests
 
         var card = MakeClassicCard("NewCard");
         var dictionaries = new DictionaryLibrary(new MemoryKeyValueStore());
-        IReadOnlyList<SlotInfo> latestSlots = Array.Empty<SlotInfo>();
+        IReadOnlyList<SlotInfo> latestSlots = [];
 
         var dialog = new Mfkey32DialogViewModel(
             client: () => client,
             isConnected: () => true,
             isHostBusy: () => false,
-            getCachedSlots: () => Array.Empty<SlotInfo>(),
+            getCachedSlots: () => [],
             onSlotsUpdated: s => latestSlots = s,
             dictionaries: dictionaries,
             onStartAuto: _ => Task.CompletedTask,
@@ -238,7 +238,7 @@ public class Mfkey32DialogTests
             client: () => client,
             isConnected: () => true,
             isHostBusy: () => false,
-            getCachedSlots: () => Array.Empty<SlotInfo>(),
+            getCachedSlots: () => [],
             onSlotsUpdated: _ => { },
             dictionaries: new DictionaryLibrary(new MemoryKeyValueStore()),
             onStartAuto: _ => Task.CompletedTask,
@@ -373,7 +373,7 @@ public class Mfkey32DialogTests
         public TagSpecificType Slot3Type { get; set; }
         public bool Slot3Enabled { get; set; }
         public string Slot3Nick { get; set; } = string.Empty;
-        public IReadOnlyList<byte[]> Logs { get; set; } = Array.Empty<byte[]>();
+        public IReadOnlyList<byte[]> Logs { get; set; } = [];
 
         public TransportKind Kind => TransportKind.Tcp;
         public string DisplayName => "Wizard test";

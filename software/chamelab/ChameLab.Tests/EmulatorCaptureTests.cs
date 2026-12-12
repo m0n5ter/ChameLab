@@ -203,7 +203,7 @@ public class EmulatorCaptureTests
         await WaitForAsync(() => !capture.IsRecovering);
 
         Assert.Equal(2, engine.Requests.Count);
-        Assert.Equal(new[] { "01020304", "03020304" },
+        Assert.Equal(["01020304", "03020304"],
             engine.Requests[1].Logs.Select(l => l.NtHex));
     }
 
@@ -618,7 +618,7 @@ public class EmulatorCaptureTests
             new DictionaryLibrary(new MemoryKeyValueStore()), engine);
         await capture.RefreshAsync();
         await WaitForAsync(() => capture.KeyRows.Count(r => r.Key.Length > 0) == 2);
-        Assert.Equal(new[] { "01020304  1A ", "02020304  2A " }, capture.KeyRows.Select(r => r.Prefix));
+        Assert.Equal(["01020304  1A ", "02020304  2A "], capture.KeyRows.Select(r => r.Prefix));
         var otherKey = capture.KeyRows[1].Key;
 
         engine.DelayBlock = 4;
@@ -641,7 +641,7 @@ public class EmulatorCaptureTests
         await WaitForAsync(() => capture.KeyRows.All(r => !r.IsRecovering));
         Assert.Equal(otherKey, capture.KeyRows[1].Key);
         Assert.False(capture.KeyRows[1].IsRecovering);
-        Assert.Equal(new[] { "01020304  1A ", "02020304  2A " }, capture.KeyRows.Select(r => r.Prefix));
+        Assert.Equal(["01020304  1A ", "02020304  2A "], capture.KeyRows.Select(r => r.Prefix));
     }
 
     [Fact]

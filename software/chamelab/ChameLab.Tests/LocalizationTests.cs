@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Resources;
 using System.Text.RegularExpressions;
 using ChameLab.Localization;
 using Xunit;
@@ -13,7 +12,7 @@ namespace ChameLab.Tests;
 /// <summary>Every translation covers every English string, with the same format placeholders.</summary>
 public sealed partial class LocalizationTests
 {
-    public static TheoryData<string> Translations => new() { "de", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh-Hans" };
+    public static TheoryData<string> Translations => ["de", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh-Hans"];
 
     [Theory]
     [MemberData(nameof(Translations))]

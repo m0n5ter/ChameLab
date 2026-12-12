@@ -403,11 +403,11 @@ public sealed class ListReorder
             var t = new TranslateTransform(from.X, from.Y);
             item.RenderTransform = t;
             // Transitions come after the start offset, so only the way back to the slot animates.
-            t.Transitions = new Transitions
-            {
+            t.Transitions =
+            [
                 new DoubleTransition { Property = TranslateTransform.XProperty, Duration = SlideTime, Easing = new CubicEaseOut() },
-                new DoubleTransition { Property = TranslateTransform.YProperty, Duration = SlideTime, Easing = new CubicEaseOut() },
-            };
+                new DoubleTransition { Property = TranslateTransform.YProperty, Duration = SlideTime, Easing = new CubicEaseOut() }
+            ];
             t.X = 0;
             t.Y = 0;
         }

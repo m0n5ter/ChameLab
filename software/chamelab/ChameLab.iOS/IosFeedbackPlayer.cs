@@ -13,7 +13,7 @@ namespace ChameLab.iOS;
 public sealed class IosFeedbackPlayer : IFeedbackPlayer
 {
     // Players stop when collected, so each one is held until it has finished.
-    private readonly HashSet<AVAudioPlayer> _playing = new();
+    private readonly HashSet<AVAudioPlayer> _playing = [];
     private bool _sessionReady;
 
     public bool CanVibrate => UIDevice.CurrentDevice.UserInterfaceIdiom == UIUserInterfaceIdiom.Phone;

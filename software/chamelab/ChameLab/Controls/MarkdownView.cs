@@ -239,7 +239,7 @@ public partial class MarkdownView : StackPanel
         protected override Type StyleKeyOverride => typeof(SelectableTextBlock);
 
         /// <summary>Character ranges of the links, in the order the runs were added.</summary>
-        public List<(int Start, int End, Uri Uri)> Links { get; } = new();
+        public List<(int Start, int End, Uri Uri)> Links { get; } = [];
 
         public int Length { get; set; }
 

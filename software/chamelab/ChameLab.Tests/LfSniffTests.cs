@@ -97,7 +97,7 @@ public class LfSniffTests
     [Fact]
     public void HexPadsTheLastNibble()
     {
-        var d = new LfManchesterDecode(64, false, new byte[] { 1, 0, 1, 0, 1, 1 }, 0);
+        var d = new LfManchesterDecode(64, false, [1, 0, 1, 0, 1, 1], 0);
         Assert.Equal("101011", d.BitString);
         Assert.Equal("AC", d.Hex);
     }
@@ -324,7 +324,7 @@ public class LfSniffTests
         bits[128 + 80] = 2; // An undecodable extension in the middle physical period.
         var matches = LfProtocolMatcher.MatchAll(bits, LfDemodulatorKind.Manchester);
         var electra = Assert.Single(matches, m => m.Protocol == "EM410x Electra");
-        Assert.Equal(new[] { 0, 256 }, electra.BitOffsets);
+        Assert.Equal([0, 256], electra.BitOffsets);
         Assert.Equal(LfMatchConfidence.Confirmed, electra.Confidence);
         Assert.DoesNotContain(matches, m => m.Protocol == "EM410x");
     }

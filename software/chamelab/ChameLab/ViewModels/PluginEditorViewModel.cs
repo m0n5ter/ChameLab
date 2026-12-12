@@ -94,7 +94,7 @@ public sealed class PluginEditorViewModel : ViewModelBase
             finally { _syncingName = false; }
         }
     }
-    public ObservableCollection<PluginSourceFileViewModel> Files { get; } = new();
+    public ObservableCollection<PluginSourceFileViewModel> Files { get; } = [];
     public PluginSourceFileViewModel? SelectedFile { get; set => this.RaiseAndSetIfChanged(ref field, value); }
     public ICommand CloseCommand { get; }
     public ICommand ValidateCommand { get; }

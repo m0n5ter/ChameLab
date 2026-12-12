@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -21,7 +20,7 @@ namespace ChameLab.Cli.Tests;
 /// <c>hw share</c> hands out a code and relays bytes to a local device. A relay runs on a loopback
 /// port, pointed at by the process-wide <c>relayServers</c> setting, so these run alone.
 /// </summary>
-[Collection(SharingTests.Serial)]
+[Collection(Serial)]
 public sealed class SharingTests : IDisposable
 {
     public const string Serial = "CLI relay settings";

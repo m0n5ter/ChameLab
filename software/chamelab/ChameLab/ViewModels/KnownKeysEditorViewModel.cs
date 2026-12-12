@@ -1,13 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Avalonia;
-using Avalonia.Threading;
 using ChameLab.Collections;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -176,7 +173,7 @@ public sealed class KnownCardViewModel : ViewModelBase
     public bool NeedsSave => IsDirty || SelectedTag.Tag != _storedTag;
 
     public KnownCard Build() => new(Family, Uid, SelectedTag.Tag,
-        Form?.Build().Keys ?? (IReadOnlyList<byte[]>)Array.Empty<byte[]>(),
+        Form?.Build().Keys ?? (IReadOnlyList<byte[]>)[],
         HasPassword ? ParsePassword() ?? throw new FormatException(
             $"{DisplayUid}: {Strings.Common_Password4Bytes}") : null);
 }
@@ -186,7 +183,7 @@ public sealed class KnownKeysEditorViewModel : ViewModelBase
 {
     private readonly KnownCardKeys _known;
     private readonly Dictionary<KnownCardId, KnownCardViewModel> _cache = new();
-    private readonly HashSet<KnownCardId> _deleted = new();
+    private readonly HashSet<KnownCardId> _deleted = [];
     private string? _filter;
     private KnownCardFamilyOption _family;
     private KnownCardViewModel? _selected;
@@ -208,7 +205,7 @@ public sealed class KnownKeysEditorViewModel : ViewModelBase
         if (_known.IsReady) Reset();
     }
 
-    public BulkObservableCollection<KnownCardViewModel> Cards { get; } = new();
+    public BulkObservableCollection<KnownCardViewModel> Cards { get; } = [];
 
     public KnownCardViewModel? Selected
     {

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using ChameLab.Plugins;
-using ChameLab.Services;
 
 namespace ChameLab.Cli;
 

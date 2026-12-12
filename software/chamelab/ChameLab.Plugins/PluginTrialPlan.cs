@@ -1,4 +1,3 @@
-using ChameLab.Models;
 using ChameLab.Services;
 
 namespace ChameLab.Plugins;

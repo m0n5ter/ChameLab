@@ -230,16 +230,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         if (e.PropertyName == nameof(IsBusy)) this.RaisePropertyChanged(nameof(HasActivity));
     }
 
-    public static IReadOnlyList<EmulatorWriteMode> WriteModes { get; } = new[]
-    {
+    public static IReadOnlyList<EmulatorWriteMode> WriteModes { get; } =
+    [
         EmulatorWriteMode.Normal, EmulatorWriteMode.Denied,
-        EmulatorWriteMode.Deceive, EmulatorWriteMode.Shadow,
-    };
+        EmulatorWriteMode.Deceive, EmulatorWriteMode.Shadow
+    ];
 
-    public static IReadOnlyList<MifareClassicPrngType> PrngTypes { get; } = new[]
-    {
-        MifareClassicPrngType.Static, MifareClassicPrngType.Weak, MifareClassicPrngType.Hard,
-    };
+    public static IReadOnlyList<MifareClassicPrngType> PrngTypes { get; } =
+    [
+        MifareClassicPrngType.Static, MifareClassicPrngType.Weak, MifareClassicPrngType.Hard
+    ];
 
     public bool HasAnyCard => Hf.HasCard || Lf.HasCard;
     public bool CanToggleSlotEnabled => HasAnyCard && (!IsSlotEnabled || _hasOtherEnabledSlot);
@@ -966,7 +966,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
-    } = new();
+    } = [];
 
     public string PickerEmptyText => string.Format(Strings.Slots_NoSavedSide, _pickerSide?.Label);
 
@@ -1008,7 +1008,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         if (side == Lf && !LfCards.CanAdd) return;
         if (side == Hf && !HfCards.CanAdd) return;
         _pickerSide = side;
-        PickerCards = new ObservableCollection<CardItemViewModel>();
+        PickerCards = [];
         this.RaisePropertyChanged(nameof(PickerTitle));
         this.RaisePropertyChanged(nameof(PickerEmptyText));
         RebuildPicker();
@@ -1024,7 +1024,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void RebuildPicker() => RunAsyncOrSyncInTests(RebuildPickerAsync);
 
-    private async System.Threading.Tasks.Task RebuildPickerAsync()
+    private async Task RebuildPickerAsync()
     {
         PickerCards.Clear();
         if (_pickerSide is not { } side || !_library.IsReady) return;

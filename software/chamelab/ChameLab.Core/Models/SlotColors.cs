@@ -12,13 +12,13 @@ public static class SlotColors
     /// them at full brightness (red, green and blue are the firmware's own defaults).
     /// The app draws them toned down, see <see cref="Muted"/>.
     /// </summary>
-    public static IReadOnlyList<string> Palette { get; } = new[]
-    {
+    public static IReadOnlyList<string> Palette { get; } =
+    [
         "#FF0000", "#FF4000", "#FF8000", "#FFBF00", "#FFFF00", "#BFFF00",
         "#80FF00", "#40FF00", "#00FF00", "#00FF40", "#00FF80", "#00FFBF",
         "#00FFFF", "#00BFFF", "#0080FF", "#0040FF", "#0000FF", "#4000FF",
-        "#8000FF", "#BF00FF", "#FF00FF", "#FF00BF", "#FF0080", "#FF0040",
-    };
+        "#8000FF", "#BF00FF", "#FF00FF", "#FF00BF", "#FF0080", "#FF0040"
+    ];
 
     /// <summary>
     /// How the app draws a card color: less saturated and nearer mid lightness than the

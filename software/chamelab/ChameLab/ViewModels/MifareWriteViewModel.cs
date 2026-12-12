@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Avalonia.Threading;
 using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -39,7 +37,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
     private readonly string? _useAccessConditionsSettingKey;
     private readonly string? _accessConditionsSettingKey;
     private readonly bool _manageKeySources;
-    private readonly List<DumpKeySourceViewModel> _managedKeySources = new();
+    private readonly List<DumpKeySourceViewModel> _managedKeySources = [];
     private CancellationTokenSource? _writeCts;
     private CancellationTokenSource? _keySourcesCts;
     private MifareWriteSession? _writeSession;
@@ -99,7 +97,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         WriteRecovery = new MifareKeyRecoveryViewModel(
             () => _device.Client,
             _dictionaries,
-            slots ?? (() => Array.Empty<SlotInfo>()),
+            slots ?? (() => []),
             GetSourceWriteKeys,
             work => _runAwake(work),
             cancelWrite: cancelWrite ?? CancelWrite,
@@ -147,7 +145,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
 
     public MifareKeyRecoveryViewModel WriteRecovery { get; }
     public IReadOnlyList<MagicGeneration> MagicGenerations { get; } =
-        new[] { MagicGeneration.Gen1a, MagicGeneration.Gen2, MagicGeneration.Gen3 };
+        [MagicGeneration.Gen1a, MagicGeneration.Gen2, MagicGeneration.Gen3];
 
     public MagicGeneration SelectedGeneration
     {
@@ -283,7 +281,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
             this.RaisePropertyChanged(nameof(HasWriteBlocks));
             this.RaisePropertyChanged(nameof(ShowWriteSectors));
         }
-    } = Array.Empty<MifareBlockState>();
+    } = [];
 
     public string WriteUnit => "block";
     public bool HasWriteBlocks => WriteBlockStates.Count > 0;
@@ -319,7 +317,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         _writeTargetHadDefaultKeys = false;
         _assumeDefaultWriteKeys = false;
         IsWriteSuccessful = false;
-        WriteBlockStates = Array.Empty<MifareBlockState>();
+        WriteBlockStates = [];
         WriteProgressText = null;
         WriteRecovery.Reset();
         if (previewCard is { Tag: var tag } && tag.IsMifareClassic())
@@ -348,7 +346,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         _writeTargetHadDefaultKeys = false;
         IsWriteSuccessful = false;
         _assumeDefaultWriteKeys = assumeDefault;
-        WriteBlockStates = Array.Empty<MifareBlockState>();
+        WriteBlockStates = [];
         WriteProgressText = null;
         WriteRecovery.Reset();
         if (_getCard() is { Tag: var tag } preview && tag.IsMifareClassic())
@@ -375,7 +373,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
             bytes = parsed;
             return true;
         }
-        bytes = Array.Empty<byte>();
+        bytes = [];
         return false;
     }
 
@@ -464,7 +462,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         });
 
         var writeKeys = (_getAssumeDefaultKeys?.Invoke() ?? false)
-            ? Array.Empty<byte[]>()
+            ? []
             : await BuildCombinedWriteKeysAsync(card, session, cts.Token);
 
         await InvokeOnUiAsync(() =>
@@ -472,7 +470,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
             IsWriting = true;
             externalWritingChanged?.Invoke(true);
             IsWriteSuccessful = false;
-            if (!resume) WriteBlockStates = Array.Empty<MifareBlockState>();
+            if (!resume) WriteBlockStates = [];
             var writeBlock0 = SelectedGeneration != MagicGeneration.Gen2 || WriteGen2Block0;
             WriteRecovery.PrepareWrite(card.Tag, session.Source, writeBlock0, resume);
             var initial = resume ? Strings.Common_CheckingTargetUid : Strings.Common_Starting;
@@ -560,7 +558,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
     private IReadOnlyList<byte[]> GetSourceWriteKeys()
     {
         if (_getSourceKeys is not null) return _getSourceKeys();
-        if (_getCard() is not { } card || !card.Tag.IsMifareClassic()) return Array.Empty<byte[]>();
+        if (_getCard() is not { } card || !card.Tag.IsMifareClassic()) return [];
         return KeysFromDump(card.ToMifareDump());
     }
 
@@ -612,7 +610,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         _managedKeySources.Clear();
         if (!_dictionaries.IsReady)
         {
-            _managedKeySources.Add(NewManagedSource(KnownCardKeys.Id, KnownCardKeys.Name, Array.Empty<byte[]>()));
+            _managedKeySources.Add(NewManagedSource(KnownCardKeys.Id, KnownCardKeys.Name, []));
             _managedKeySources.Add(NewManagedSource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
             WriteRecovery.SetKeySources(_managedKeySources);
             return;
@@ -623,7 +621,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
             var card = _getCard();
             var known = card?.Uid is { Length: > 0 } uid
                 ? await _dictionaries.KnownKeys.ForUidAsync(uid, ct)
-                : Array.Empty<byte[]>();
+                : [];
             var summaries = await _dictionaries.GetAllSummariesAsync(requiredKeyLength: 6, ct);
             if (ct.IsCancellationRequested) return;
 

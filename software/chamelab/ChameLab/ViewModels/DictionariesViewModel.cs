@@ -1,16 +1,13 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Avalonia;
 using Avalonia.Media;
-using Avalonia.Threading;
 using ChameLab.Behaviors;
 using ChameLab.Collections;
 using ChameLab.Controls;
@@ -97,7 +94,7 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
     // Rows whose key already appears higher up, with the row it repeats.
     private readonly Dictionary<int, int> _repeats = new();
     // Rows with bytes but fewer than a key has.
-    private readonly SortedSet<int> _short = new();
+    private readonly SortedSet<int> _short = [];
     private string _name;
     private string _color;
     private int _emptyRows;
@@ -195,7 +192,7 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
     }
 
     /// <summary>Key lengths the dictionary list filters by.</summary>
-    public static IReadOnlyList<int> AvailableKeyLengths { get; } = Array.AsReadOnly(new[] { 4, 6, 8, 12, 16 });
+    public static IReadOnlyList<int> AvailableKeyLengths { get; } = Array.AsReadOnly([4, 6, 8, 12, 16]);
 
     public string Name { get => _name; set { this.RaiseAndSetIfChanged(ref _name, value); Touch(); } }
 
@@ -568,7 +565,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
     // ---- List ----------------------------------------------------------
 
-    public BulkObservableCollection<DictionaryItemViewModel> Dictionaries { get; } = new();
+    public BulkObservableCollection<DictionaryItemViewModel> Dictionaries { get; } = [];
     public ICommand OpenKnownKeysCommand { get; }
     public KnownKeysEditorViewModel KnownEditor { get; }
 

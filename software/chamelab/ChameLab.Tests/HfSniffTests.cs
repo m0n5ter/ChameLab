@@ -33,7 +33,7 @@ public class HfSniffTests
     private static IEnumerable<byte> CardFrame(params byte[] data) =>
         new[] { (byte)(0x80 | data.Length * 8 >> 8), (byte)(data.Length * 8) }.Concat(data);
 
-    private static IEnumerable<byte> ShortFrame(byte value) => new byte[] { 0, 7, value };
+    private static IEnumerable<byte> ShortFrame(byte value) => [0, 7, value];
 
     private static byte[] WithCrc(params byte[] data)
     {
@@ -282,19 +282,19 @@ public class HfSniffTests
         Assert.Equal(WithCrc(0x50, 0x00)[2..], new byte[] { 0x57, 0xCD });
     }
 
-    private static byte[] CryptBytes(ref ChameLab.Crypto.Crypto1State state, ReadOnlySpan<byte> plain)
+    private static byte[] CryptBytes(ref Crypto1State state, ReadOnlySpan<byte> plain)
     {
         var cipher = new byte[plain.Length];
         for (var i = 0; i < plain.Length; i++)
-            cipher[i] = (byte)(plain[i] ^ ChameLab.Crypto.Crypto1.Crypto1Byte(ref state));
+            cipher[i] = (byte)(plain[i] ^ Crypto1.Crypto1Byte(ref state));
         return cipher;
     }
 
-    private static byte CryptNibble(ref ChameLab.Crypto.Crypto1State state, byte nibble)
+    private static byte CryptNibble(ref Crypto1State state, byte nibble)
     {
         byte enc = 0;
         for (var bit = 0; bit < 4; bit++)
-            enc |= (byte)(((ChameLab.Crypto.Crypto1.Crypto1Bit(ref state) ^ (nibble >> bit)) & 1) << bit);
+            enc |= (byte)(((Crypto1.Crypto1Bit(ref state) ^ (nibble >> bit)) & 1) << bit);
         return enc;
     }
 
@@ -305,18 +305,18 @@ public class HfSniffTests
         return b;
     }
 
-    private static (byte[] NtWire, byte[] NrAr, byte[] At, ChameLab.Crypto.Crypto1State State) BuildAuth(
+    private static (byte[] NtWire, byte[] NrAr, byte[] At, Crypto1State State) BuildAuth(
         ulong key, uint uid, uint nt, uint nr, bool nested)
     {
-        var state = new ChameLab.Crypto.Crypto1State(key);
+        var state = new Crypto1State(key);
         var ntWire = nested
-            ? nt ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt)
+            ? nt ^ Crypto1.Crypto1Word(ref state, uid ^ nt)
             : nt;
         if (!nested)
-            ChameLab.Crypto.Crypto1.Crypto1Word(ref state, uid ^ nt);
-        var nrEnc = nr ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state, nr);
-        var arEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 64) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
-        var atEnc = ChameLab.Crypto.Crypto1.PrngSuccessor(nt, 96) ^ ChameLab.Crypto.Crypto1.Crypto1Word(ref state);
+            Crypto1.Crypto1Word(ref state, uid ^ nt);
+        var nrEnc = nr ^ Crypto1.Crypto1Word(ref state, nr);
+        var arEnc = Crypto1.PrngSuccessor(nt, 64) ^ Crypto1.Crypto1Word(ref state);
+        var atEnc = Crypto1.PrngSuccessor(nt, 96) ^ Crypto1.Crypto1Word(ref state);
         return (WordBe(ntWire), [.. WordBe(nrEnc), .. WordBe(arEnc)], WordBe(atEnc), state);
     }
 

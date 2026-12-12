@@ -218,20 +218,20 @@ public sealed class KnownCardKeys
         get
         {
             TryEnsureReadySync();
-            return LoadError is not null ? Array.Empty<KnownCard>() : _store.GetAllKnownCardsAsync().GetAwaiter().GetResult();
+            return LoadError is not null ? [] : _store.GetAllKnownCardsAsync().GetAwaiter().GetResult();
         }
     }
 
     public IReadOnlyList<byte[]> ForUid(byte[] uid)
     {
         TryEnsureReadySync();
-        return LoadError is not null ? Array.Empty<byte[]>() : _store.GetKnownMifareKeysForUidAsync(uid).GetAwaiter().GetResult();
+        return LoadError is not null ? [] : _store.GetKnownMifareKeysForUidAsync(uid).GetAwaiter().GetResult();
     }
 
     public IReadOnlyList<KnownMifareKey> PositionsForUid(byte[] uid)
     {
         TryEnsureReadySync();
-        return LoadError is not null ? Array.Empty<KnownMifareKey>() : _store.GetKnownMifarePositionsForUidAsync(uid).GetAwaiter().GetResult();
+        return LoadError is not null ? [] : _store.GetKnownMifarePositionsForUidAsync(uid).GetAwaiter().GetResult();
     }
 
     public byte[]? PasswordForUid(byte[] uid)
@@ -249,7 +249,7 @@ public sealed class KnownCardKeys
     public IReadOnlyList<byte[]> AllT55xxPasswords()
     {
         TryEnsureReadySync();
-        return LoadError is not null ? Array.Empty<byte[]>() : _store.GetAllT55xxPasswordsAsync().GetAwaiter().GetResult();
+        return LoadError is not null ? [] : _store.GetAllT55xxPasswordsAsync().GetAwaiter().GetResult();
     }
 
     public void ApplyEdits(IEnumerable<KnownCard> changed, IEnumerable<KnownCardId> removed)
@@ -356,7 +356,7 @@ public sealed class KnownCardKeys
             }
             else
             {
-                result[id] = new(tag, new(), ParsePassword(card["password"]?.GetValue<string>()), new());
+                result[id] = new(tag, [], ParsePassword(card["password"]?.GetValue<string>()), []);
             }
         }
         return result;
@@ -373,7 +373,7 @@ public sealed class KnownCardKeys
                 foreach (var (cardUid, pwd) in section)
                 {
                     result[new(KnownCardFamily.Ultralight, ParseUid(cardUid))] =
-                        new(null, new(), ParsePassword(pwd?.GetValue<string>()), new());
+                        new(null, [], ParsePassword(pwd?.GetValue<string>()), []);
                 }
                 continue;
             }
@@ -385,7 +385,7 @@ public sealed class KnownCardKeys
 
     private static void AddKeys(Dictionary<KnownCardId, ParsedEntry> result, KnownCardId id, TagSpecificType? tag, JsonArray keys)
     {
-        if (!result.TryGetValue(id, out var entry)) result[id] = entry = new(tag, new(), null, new());
+        if (!result.TryGetValue(id, out var entry)) result[id] = entry = new(tag, [], null, []);
         var existing = entry.Keys.ToHashSet(StringComparer.Ordinal);
         foreach (var key in keys)
         {

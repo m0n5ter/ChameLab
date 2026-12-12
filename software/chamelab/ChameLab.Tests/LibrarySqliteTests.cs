@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,7 +18,7 @@ namespace ChameLab.Tests;
 
 public sealed class LibrarySqliteTests : IDisposable
 {
-    private readonly List<string> _tempDirs = new();
+    private readonly List<string> _tempDirs = [];
 
     public void Dispose()
     {
@@ -290,8 +289,8 @@ public sealed class LibrarySqliteTests : IDisposable
             Name = "Gate",
             Keys =
             [
-                new byte[] { 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6 },
-                new byte[] { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55 },
+                [0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6],
+                [0x00, 0x11, 0x22, 0x33, 0x44, 0x55],
             ],
         };
         var d2 = new KeyDictionary
@@ -299,7 +298,7 @@ public sealed class LibrarySqliteTests : IDisposable
             Name = "Office",
             Keys =
             [
-                new byte[] { 0x99, 0x88, 0x77, 0x66, 0x55, 0x44 },
+                [0x99, 0x88, 0x77, 0x66, 0x55, 0x44],
             ],
         };
         dicts.Add(d1);
@@ -352,13 +351,13 @@ public sealed class LibrarySqliteTests : IDisposable
         Assert.Equal(3, editor.TotalPages);
 
         // Edit row 0 on page 0.
-        editor.Keys.Write(0, new byte[] { 0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01 });
+        editor.Keys.Write(0, [0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x01]);
         Assert.True(editor.IsDirty);
 
         // Navigate to page 1 and edit its row 0 (overall index 500) without visiting page 2.
         await editor.GoToPageAsync(1);
         Assert.Equal(1, editor.CurrentPage);
-        editor.Keys.Write(0, new byte[] { 0xCA, 0xFE, 0xBA, 0xBE, 0x00, 0x02 });
+        editor.Keys.Write(0, [0xCA, 0xFE, 0xBA, 0xBE, 0x00, 0x02]);
         Assert.Equal(totalKeys, editor.EffectiveTotalCount);
 
         await editor.SavePagedAsync(dicts);
@@ -383,7 +382,7 @@ public sealed class LibrarySqliteTests : IDisposable
         {
             Name = "Custom Keys",
             Folder = "Work/Keys",
-            Keys = [new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }],
+            Keys = [[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]],
         };
 
         fileStore.Write("cardFolders", """["Work/Doors","Empty/Sub"]""");
@@ -579,7 +578,7 @@ public sealed class LibrarySqliteTests : IDisposable
         srcDicts.Add(new KeyDictionary
         {
             Name = "Shared Dict",
-            Keys = [new byte[] { 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF }],
+            Keys = [[0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF]],
         });
         await srcDicts.KnownKeys.RememberPasswordAsync([0x04, 0x05, 0x06, 0x07], [0xDE, 0xAD, 0xBE, 0xEF], TagSpecificType.Ntag213);
 
@@ -597,7 +596,7 @@ public sealed class LibrarySqliteTests : IDisposable
         {
             Id = srcDicts.Dictionaries[0].Id,
             Name = "Shared Dict",
-            Keys = [new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55, 0x66 }],
+            Keys = [[0x11, 0x22, 0x33, 0x44, 0x55, 0x66]],
         };
         dstDicts.Add(existingDict);
 
@@ -635,7 +634,7 @@ public sealed class LibrarySqliteTests : IDisposable
             dicts.Add(new KeyDictionary
             {
                 Name = "Office Keys",
-                Keys = [new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }],
+                Keys = [[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]],
             });
 
             var syncState = await store1.GetSyncStateAsync();

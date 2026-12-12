@@ -20,8 +20,8 @@ public sealed record Mfkey32NonceGroup(int Sector, int Block, MfKeyType KeyType,
 /// </summary>
 public sealed class Mfkey32Session
 {
-    private readonly List<DetectionLog> _capturedLogs = new();
-    private readonly HashSet<(int Block, MfKeyType KeyType, string UidHex, string NtHex, string NrHex, string ArHex)> _seen = new();
+    private readonly List<DetectionLog> _capturedLogs = [];
+    private readonly HashSet<(int Block, MfKeyType KeyType, string UidHex, string NtHex, string NrHex, string ArHex)> _seen = [];
 
     private DeviceMode _previousMode;
     private int _previousSlot;
@@ -203,7 +203,7 @@ public sealed class Mfkey32Session
     public static IReadOnlyList<Mfkey32NonceGroup> SummarizeLogs(IReadOnlyList<DetectionLog> logs)
     {
         if (logs.Count == 0)
-            return Array.Empty<Mfkey32NonceGroup>();
+            return [];
 
         return logs
             .GroupBy(l => (l.Block, l.KeyType))

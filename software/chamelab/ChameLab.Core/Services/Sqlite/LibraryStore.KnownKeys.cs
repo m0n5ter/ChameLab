@@ -141,7 +141,7 @@ public sealed partial class LibraryStore
             {
                 var hex = r.GetString(0);
                 if (!map.TryGetValue(hex, out var list))
-                    map[hex] = list = new List<(string, TagSpecificType)>();
+                    map[hex] = list = [];
                 list.Add((r.GetString(1), (TagSpecificType)r.GetInt32(2)));
             }
         }
@@ -164,7 +164,7 @@ public sealed partial class LibraryStore
             return new KnownCard(id.Family, id.Uid, tag, keys, null);
         }
         var pwd = await GetKnownPasswordAsync(id.Family, uidBytes, ct).ConfigureAwait(false);
-        return new KnownCard(id.Family, id.Uid, tag, Array.Empty<byte[]>(), pwd);
+        return new KnownCard(id.Family, id.Uid, tag, [], pwd);
     }
 
     public async Task<IReadOnlyList<KnownCard>> GetAllKnownCardsAsync(CancellationToken ct = default)
@@ -185,7 +185,7 @@ public sealed partial class LibraryStore
         {
             var hex = Convert.ToHexString(kr.GetBlob(0));
             if (!keysByUid.TryGetValue(hex, out var list))
-                keysByUid[hex] = list = new List<byte[]>();
+                keysByUid[hex] = list = [];
             list.Add(kr.GetBlob(1));
         }
         var pwds = new Dictionary<(int Family, string UidHex), byte[]>();
@@ -202,13 +202,13 @@ public sealed partial class LibraryStore
             {
                 var keys = keysByUid.TryGetValue(uidHex, out var kl)
                     ? kl.Select(k => (byte[])k.Clone()).ToArray()
-                    : Array.Empty<byte[]>();
+                    : [];
                 result.Add(new KnownCard(family, uidHex, tag, keys, null));
             }
             else
             {
                 var pwd = pwds.TryGetValue(((int)family, uidHex), out var p) ? (byte[])p.Clone() : null;
-                result.Add(new KnownCard(family, uidHex, tag, Array.Empty<byte[]>(), pwd));
+                result.Add(new KnownCard(family, uidHex, tag, [], pwd));
             }
         }
         return result;
@@ -216,7 +216,7 @@ public sealed partial class LibraryStore
 
     public async Task<IReadOnlyList<byte[]>> GetKnownMifareKeysForUidAsync(byte[] uid, CancellationToken ct = default)
     {
-        if (uid.Length == 0) return Array.Empty<byte[]>();
+        if (uid.Length == 0) return [];
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
         var rows = await _conn.QueryAsync(
             "SELECT key FROM known_mifare_keys WHERE family = 0 AND uid = @uid ORDER BY position ASC;",
@@ -226,7 +226,7 @@ public sealed partial class LibraryStore
 
     public async Task<IReadOnlyList<KnownMifareKey>> GetKnownMifarePositionsForUidAsync(byte[] uid, CancellationToken ct = default)
     {
-        if (uid.Length == 0) return Array.Empty<KnownMifareKey>();
+        if (uid.Length == 0) return [];
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
         var rows = await _conn.QueryAsync(
             "SELECT sector, key_type, key FROM known_mifare_positions WHERE family = 0 AND uid = @uid ORDER BY sector ASC, key_type ASC;",
@@ -473,7 +473,7 @@ public sealed partial class LibraryStore
             else
             {
                 if (card.Password is not { Length: 4 } pwd) throw new FormatException(Strings.Common_Password4Bytes);
-                normalizedChanged.Add((id, tag, new List<byte[]>(), (byte[])pwd.Clone()));
+                normalizedChanged.Add((id, tag, [], (byte[])pwd.Clone()));
             }
         }
 
@@ -641,14 +641,14 @@ public sealed partial class LibraryStore
         foreach (var kr in keyRows)
         {
             var uidHex = Convert.ToHexString(kr.GetBlob(0));
-            if (!keysByUid.TryGetValue(uidHex, out var list)) keysByUid[uidHex] = list = new List<string>();
+            if (!keysByUid.TryGetValue(uidHex, out var list)) keysByUid[uidHex] = list = [];
             list.Add(Convert.ToHexString(kr.GetBlob(1)));
         }
         var posByUid = new Dictionary<string, List<(int Sector, int KeyType, string KeyHex)>>(StringComparer.Ordinal);
         foreach (var pr in posRows)
         {
             var uidHex = Convert.ToHexString(pr.GetBlob(0));
-            if (!posByUid.TryGetValue(uidHex, out var list)) posByUid[uidHex] = list = new();
+            if (!posByUid.TryGetValue(uidHex, out var list)) posByUid[uidHex] = list = [];
             list.Add((pr.GetInt32(1), pr.GetInt32(2), Convert.ToHexString(pr.GetBlob(3))));
         }
         var pwds = new Dictionary<(int Family, string UidHex), string>();
@@ -665,7 +665,7 @@ public sealed partial class LibraryStore
             if (tag is { } tg) obj["tag"] = tg.ToString();
             if (family == KnownCardFamily.MifareClassic)
             {
-                var keys = keysByUid.GetValueOrDefault(uidHex) ?? new List<string>();
+                var keys = keysByUid.GetValueOrDefault(uidHex) ?? [];
                 obj["keys"] = new JsonArray(keys.Select(k => (JsonNode?)JsonValue.Create(k)).ToArray());
                 if (posByUid.TryGetValue(uidHex, out var positions) && positions.Count > 0)
                 {

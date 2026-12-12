@@ -132,7 +132,7 @@ public class ActionRowTests
         row.Measure(new Size(178, 100));
         row.Arrange(new Rect(0, 0, 178, 40));
         // 4 × 40 + 3 × 8 = 184, 6 too wide: each gap loses 2.
-        Assert.Equal(new[] { 0.0, 46, 92, 138 }, row.Children.Select(c => c.Bounds.X));
+        Assert.Equal([0.0, 46, 92, 138], row.Children.Select(c => c.Bounds.X));
 
         row.Measure(new Size(100, 100));
         row.Arrange(new Rect(0, 0, 100, 40));
@@ -154,7 +154,7 @@ public class ActionRowTests
         row.Measure(new Size(400, 100));
         row.Arrange(place);
         // 4 × 100 + 3 × 8 = 424: the last button drops its label.
-        Assert.Equal(new[] { 0.0, 108, 216, 324 }, row.Children.Select(c => c.Bounds.X));
+        Assert.Equal([0.0, 108, 216, 324], row.Children.Select(c => c.Bounds.X));
     }
 
     /// <summary>

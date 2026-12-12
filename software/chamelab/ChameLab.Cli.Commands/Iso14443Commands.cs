@@ -1,7 +1,5 @@
-using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ChameLab.Crypto;
@@ -28,7 +26,7 @@ public sealed partial class CliSession
             Range(fields["data"].Length, 2, 255, "data length"); Range(fields["oid"].Length, 1, 32, "OID length");
             Range(fields["tag"].Length, 1, 2, "tag length"); Range(fields["diversifier"].Length, 1, 16, "diversifier length");
             _ = BerTlv.Read(fields["data"]);
-            var payload = fields.Values.SelectMany(b => new[] { B(b.Length) }.Concat(b)).Concat(new[] { hash, encryption }).ToArray();
+            var payload = fields.Values.SelectMany(b => new[] { B(b.Length) }.Concat(b)).Concat([hash, encryption]).ToArray();
             await UpdateIdentity(a, ct);
             await Client.WriteSeosSlotDataAsync(slot, payload, ct);
         });

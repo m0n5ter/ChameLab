@@ -4,11 +4,9 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Avalonia;
 using ChameLab.Behaviors;
 using ChameLab.Collections;
 using ChameLab.Models;
@@ -80,7 +78,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private CardTypeOption _typeFilter = CardTypeOption.Any;
     private CardSort _sort = LoadSort();
     private bool _isConnected;
-    private IReadOnlyList<SlotInfo> _slotInfos = Array.Empty<SlotInfo>();
+    private IReadOnlyList<SlotInfo> _slotInfos = [];
     private CardSave? _openedCard;
     private string? _pendingOpenCardId;
     private int _totalInScopeCount;
@@ -134,11 +132,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // The card being added is entered by hand: there is no physical card to read or recover keys from.
     private bool _isManual;
     private CancellationTokenSource? _dumpCts;
-    private IReadOnlyList<MifareBlockState> _dumpBlockStates = Array.Empty<MifareBlockState>();
+    private IReadOnlyList<MifareBlockState> _dumpBlockStates = [];
     private string? _writeProgressText;
     private CancellationTokenSource? _writeCts;
-    private IReadOnlyList<MifareBlockState> _writeBlockStates = Array.Empty<MifareBlockState>();
-    private byte[] _scannedAts = Array.Empty<byte>();
+    private IReadOnlyList<MifareBlockState> _writeBlockStates = [];
+    private byte[] _scannedAts = [];
     // A dump result is being put into the form: its type change is not a user's change.
     private bool _applyingDump;
     // A dump stopped because its result no longer applies (type changed, add left): its result is dropped.
@@ -313,7 +311,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             {
                 _ = ContinuousScan.StopAsync();
                 Mfkey32.RefreshAvailability();
-                _slotInfos = Array.Empty<SlotInfo>();
+                _slotInfos = [];
                 RebuildTargets();
                 if (_slotUpdate is not null) ResolveSlotUpdate(update: false);
                 if (_action is CardAction.Slots or CardAction.Write) Action = CardAction.None;
@@ -331,7 +329,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     // ---- List ----------------------------------------------------------
 
-    public BulkObservableCollection<CardItemViewModel> Cards { get; } = new();
+    public BulkObservableCollection<CardItemViewModel> Cards { get; } = [];
 
     /// <summary>No cards and no folders: the list shows how to add a card instead.</summary>
     public bool IsEmpty => _library.IsReady && _totalLibraryCount == 0 && !FolderTree.HasFolders;
@@ -371,7 +369,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public bool IsBandLf { get => _band == CardBand.Lf; set { if (value) Band = CardBand.Lf; } }
 
     /// <summary>“All types” and the types of the saved cards on the chosen frequency.</summary>
-    public ObservableCollection<CardTypeOption> TypeOptions { get; } = new() { CardTypeOption.Any };
+    public ObservableCollection<CardTypeOption> TypeOptions { get; } = [CardTypeOption.Any];
 
     public CardTypeOption? TypeFilter
     {
@@ -868,7 +866,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// The MIFARE Classic dump sector grid: one entry per sector, each drawn as a key A / key B
     /// square pair by <see cref="Controls.SectorKeyGrid"/>. Initialized on scan and kept across methods.
     /// </summary>
-    public ObservableCollection<DumpSectorRow> DumpSectors { get; } = new();
+    public ObservableCollection<DumpSectorRow> DumpSectors { get; } = [];
 
     public bool HasDumpSectors => DumpSectors.Count > 0;
 
@@ -1534,7 +1532,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         CanDump = false;
         IsUltralightDump = false;
         ProgressText = null;
-        _scannedAts = Array.Empty<byte>();
+        _scannedAts = [];
         SetScanMatches(null);
     }
 
@@ -1634,7 +1632,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// The first saved card matching the scanned tag, in library order: once its memory is dumped,
     /// match memory; before that, frequency and UID / ID (and protocol, for LF; EM410x bit rates aside).
     /// </summary>
-    public ObservableCollection<CardItemViewModel> ScanMatches { get; } = new();
+    public ObservableCollection<CardItemViewModel> ScanMatches { get; } = [];
 
     public bool HasScanMatches => ScanMatches.Count > 0;
 
@@ -1902,7 +1900,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 await client.FindMifareKeysAsync(complete, keys, progress, cts.Token,
                     KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _dumpSectorControl });
                 // The explicit search already exhausted the dictionary; continue reading with its results.
-                keys = Array.Empty<byte[]>();
+                keys = [];
             }
             await MifareDumpBodyAsync(client, keys, DumpFormType(), cts, finish: false);
         }
@@ -1946,7 +1944,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
             if (ReferenceEquals(_discardedDump, cts)) return;
             // Read missing blocks with the keys we now know; another dictionary pass is explicit via Dump.
-            await MifareDumpBodyAsync(client, Array.Empty<byte[]>(), dump.Type, cts, read: !cts.IsCancellationRequested);
+            await MifareDumpBodyAsync(client, [], dump.Type, cts, read: !cts.IsCancellationRequested);
             if (!cts.IsCancellationRequested && result?.Message is { } message)
                 Avalonia.Threading.Dispatcher.UIThread.Post(IfKept(cts, () =>
                 {
@@ -2212,7 +2210,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // ---- Dump statistics -------------------------------------------------
 
     /// <summary>Summary of the last dump; per-sector keys are already on the sector grid.</summary>
-    public ObservableCollection<ScanResultRow> DumpStats { get; } = new();
+    public ObservableCollection<ScanResultRow> DumpStats { get; } = [];
 
     public bool HasDumpStats
     {
@@ -2229,17 +2227,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     {
         // A sector counts once every one of its blocks was read, as in the memory summary.
         var read = ReadSectorCount(dump);
-        return new List<ScanResultRow>
-        {
+        return
+        [
             new(Strings.Cards_SectorsRead, $"{read} / {dump.SectorCount}"),
-            new(Strings.Cards_Time, $"{elapsed.TotalSeconds:0.0} s"),
-        };
+            new(Strings.Cards_Time, $"{elapsed.TotalSeconds:0.0} s")
+        ];
     }
 
     // ---- Dump key sources ------------------------------------------------
 
     /// <summary>Built-in keys plus every saved dictionary, each with a check box for the next dump.</summary>
-    public ObservableCollection<DumpKeySourceViewModel> DumpKeySources { get; } = new();
+    public ObservableCollection<DumpKeySourceViewModel> DumpKeySources { get; } = [];
 
     private async Task RememberCardKeysAsync(MifareDump dump)
     {
@@ -2311,7 +2309,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         {
             var knownKeys = _classicDump is { } dump
                 ? await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct)
-                : Array.Empty<byte[]>();
+                : [];
             var summaries = await _dictionaries.GetAllSummariesAsync(requiredKeyLength: 6, ct);
             if (ct.IsCancellationRequested) return;
 
@@ -2396,7 +2394,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Sync compatibility wrapper for unit tests inspecting BuildKeyDictionary via reflection.</summary>
     private IReadOnlyList<byte[]> BuildKeyDictionary()
     {
-        IReadOnlyList<byte[]> result = Array.Empty<byte[]>();
+        IReadOnlyList<byte[]> result = [];
         RunAsyncOrSyncInTests(async () => result = await BuildKeyDictionaryAsync());
         return result;
     }
@@ -2415,7 +2413,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             {
                 var known = _classicDump is { } dump && _dictionaries.IsReady
                     ? await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct)
-                    : Array.Empty<byte[]>();
+                    : [];
                 foreach (var k in known)
                     if (seen.Add(Convert.ToHexString(k))) keys.Add(k);
             }
@@ -2681,7 +2679,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public ICommand CancelWriteCommand { get; }
     public ICommand DetectCommand => MifareWrite.DetectCommand;
 
-    public ObservableCollection<SlotTargetViewModel> SlotTargets { get; } = new();
+    public ObservableCollection<SlotTargetViewModel> SlotTargets { get; } = [];
 
     public CardAction Action
     {
@@ -2764,7 +2762,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             WriteT55xxKeys.Refresh();
             WriteEm4305Settings.Keys.Refresh();
             ClearWriteT55xxResult();
-            WriteBlockStates = Array.Empty<MifareBlockState>();
+            WriteBlockStates = [];
             ResetWriteRecovery();
             // A clone of a protected card gets its settings rewritten; otherwise the target keeps its own.
             WriteProtection = _form is { Protection: { } p } form ? new WriteProtectionViewModel(p, form.Tag) : null;
@@ -3177,13 +3175,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     /// <summary>The open card's keys (see <see cref="CardEditorViewModel.Keys"/>); empty when none is open.</summary>
     private IReadOnlyList<byte[]> ActionKeys() =>
-        _pane is CardsPane.Card or CardsPane.Add && _form is { } form ? form.Keys() : Array.Empty<byte[]>();
+        _pane is CardsPane.Card or CardsPane.Add && _form is { } form ? form.Keys() : [];
 
     /// <summary>The open card has keys to save.</summary>
     public bool CanSaveKeys => ActionKeys().Count > 0;
 
     /// <summary>The saved dictionaries, each a choice of where to add the card's keys.</summary>
-    public ObservableCollection<KeysTargetViewModel> KeysTargets { get; } = new();
+    public ObservableCollection<KeysTargetViewModel> KeysTargets { get; } = [];
 
     public bool HasKeysTargets => KeysTargets.Count > 0;
 
@@ -3287,7 +3285,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // ---- Save the password recovered while writing a T55xx (as Tools / T55xx does) ----
 
     /// <summary>The saved dictionaries, each a choice of where to add the recovered password.</summary>
-    public ObservableCollection<KeysTargetViewModel> WriteT55xxKeysTargets { get; } = new();
+    public ObservableCollection<KeysTargetViewModel> WriteT55xxKeysTargets { get; } = [];
 
     public bool HasWriteT55xxKeysTargets => WriteT55xxKeysTargets.Count > 0;
 
@@ -3418,7 +3416,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (version != _writeVersion) return;
-            WriteBlockStates = Array.Empty<MifareBlockState>();
+            WriteBlockStates = [];
             if (IsLfWrite)
             {
                 ClearWriteT55xxResult();

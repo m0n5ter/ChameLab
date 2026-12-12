@@ -1,10 +1,3 @@
-using System;
-using System.Threading.Tasks;
-using Android.Content;
-using Android.Media;
-using Android.OS;
-using ChameLab.Services;
-
 namespace ChameLab.Android;
 
 /// <summary>Scan sounds through a one-shot AudioTrack (sonification, so it follows the notification volume) and the vibrator.</summary>

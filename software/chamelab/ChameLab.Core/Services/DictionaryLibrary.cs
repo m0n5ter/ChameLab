@@ -110,7 +110,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
         _store.RemoveFolderAsync(1, path, ct);
 
     public Task AddAsync(KeyDictionary dict, CancellationToken ct = default) =>
-        _store.AddDictionariesAsync(new[] { dict }, ct);
+        _store.AddDictionariesAsync([dict], ct);
 
     public Task AddRangeAsync(IEnumerable<KeyDictionary> dicts, CancellationToken ct = default) =>
         _store.AddDictionariesAsync(dicts, ct);
@@ -150,7 +150,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
         get
         {
             TryEnsureReadySync();
-            return LoadError is not null ? Array.Empty<KeyDictionary>() : _store.GetAllDictionariesAsync().GetAwaiter().GetResult();
+            return LoadError is not null ? [] : _store.GetAllDictionariesAsync().GetAwaiter().GetResult();
         }
     }
 
@@ -159,7 +159,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
         get
         {
             TryEnsureReadySync();
-            return LoadError is not null ? Array.Empty<string>() : _store.GetFoldersAsync(1).GetAwaiter().GetResult();
+            return LoadError is not null ? [] : _store.GetFoldersAsync(1).GetAwaiter().GetResult();
         }
     }
 
@@ -169,7 +169,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
         {
             TryEnsureReadySync();
             return LoadError is not null
-                ? Array.Empty<string>()
+                ? []
                 : _store.GetAllDictionarySummariesAsync().GetAwaiter().GetResult().Select(d => d.Folder);
         }
     }
@@ -180,7 +180,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
         _store.ReplaceDictionariesFromSyncAsync(items, folders).GetAwaiter().GetResult();
     }
 
-    public void Add(KeyDictionary dict) => AddRange(new[] { dict });
+    public void Add(KeyDictionary dict) => AddRange([dict]);
 
     public void AddRange(IEnumerable<KeyDictionary> dicts)
     {
@@ -264,6 +264,6 @@ public sealed class DictionaryLibrary : IFolderLibrary
     public IReadOnlyList<byte[]> AllKeys(KeyDictionaryType type = KeyDictionaryType.MifareClassic)
     {
         TryEnsureReadySync();
-        return LoadError is not null ? Array.Empty<byte[]>() : _store.GetAllKeysAsync(type).GetAwaiter().GetResult();
+        return LoadError is not null ? [] : _store.GetAllKeysAsync(type).GetAwaiter().GetResult();
     }
 }

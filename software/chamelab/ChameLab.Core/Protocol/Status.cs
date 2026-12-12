@@ -1,4 +1,5 @@
 using ChameLab.Localization;
+
 namespace ChameLab.Protocol;
 
 /// <summary>Device response status codes (mirrors <c>chameleon_enum.Status</c>).</summary>

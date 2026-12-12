@@ -1,11 +1,9 @@
 using ChameLab.Transport.Serial;
 using System;
-using System.Linq;
 using System.Threading;
 using Avalonia;
 using ReactiveUI.Avalonia;
 using ChameLab.Services;
-using ChameLab.Transport;
 
 namespace ChameLab.Desktop;
 
@@ -20,7 +18,7 @@ sealed class Program
         if (args is ["--verify-setup-packages", var directory]) { DesktopSetup.VerifyPackages(directory); return; }
         if (args is ["--extract-setup-package", var output])
         {
-            DesktopSetup.ExtractPackageAsync(output, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+            DesktopSetup.ExtractPackageAsync(output, CancellationToken.None).GetAwaiter().GetResult();
             return;
         }
         if (args.Contains("--uninstall"))
@@ -62,9 +60,9 @@ sealed class Program
         DesktopHost.BringToFront = DesktopPlatform.BringToFront;
         DesktopHost.ShowTrayBalloon = DesktopPlatform.ShowTrayBalloon;
 
-        ChameLab.Sqlite.NativeSqliteRegistration.Register();
+        Sqlite.NativeSqliteRegistration.Register();
 
-        AppServices.Register(new ITransportScanner[] { new SerialScanner() }, dfu: new IDfuLocator[] { new SerialDfuLocator() },
+        AppServices.Register([new SerialScanner()], dfu: [new SerialDfuLocator()],
             hardnested: new ManagedHardnestedEngine(), wakeLock: new WakeLockService(DesktopWakeLock.AcquireAsync));
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

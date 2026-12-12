@@ -138,7 +138,7 @@ public partial class CardPicker : UserControl
     }
 
     /// <summary>What the list shows: the cards, with a heading for each folder.</summary>
-    public ObservableCollection<object> Rows { get; } = new();
+    public ObservableCollection<object> Rows { get; } = [];
 
     /// <summary>Puts the caret in the search line (the picker just opened).</summary>
     public void FocusFilter() => Dispatcher.UIThread.Post(() => FilterBox.Focus(), DispatcherPriority.Background);

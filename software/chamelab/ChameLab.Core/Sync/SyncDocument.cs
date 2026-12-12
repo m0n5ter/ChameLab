@@ -15,9 +15,9 @@ public sealed record FieldVersion(OpId Op, Hlc Time, JsonNode? Value, OpId? Base
 /// </summary>
 public sealed class FieldState
 {
-    public List<FieldVersion> Versions { get; } = new();
-    public List<FieldVersion> Heads { get; } = new();
-    public HashSet<OpId> Superseded { get; } = new();
+    public List<FieldVersion> Versions { get; } = [];
+    public List<FieldVersion> Heads { get; } = [];
+    public HashSet<OpId> Superseded { get; } = [];
 
     public FieldVersion Current => Versions[0];
 }
@@ -74,7 +74,7 @@ public sealed class SyncDocument
     public const int HistoryDepth = 10;
 
     private readonly Dictionary<(string Type, string Id), EntityState> _entities = new();
-    private readonly List<SyncOp> _log = new();
+    private readonly List<SyncOp> _log = [];
 
     public SyncDocument(string deviceId, Func<long>? now = null)
     {
@@ -286,13 +286,13 @@ public sealed class SyncDocument
     /// <summary>The kept history of an entity, newest first.</summary>
     public IReadOnlyList<HistoryEntry> History(string type, string id)
     {
-        if (Find(type, id) is not { } entity) return Array.Empty<HistoryEntry>();
+        if (Find(type, id) is not { } entity) return [];
         var entries = entity.Fields
             .SelectMany(f => f.Value.Versions.Select(v => (v.Op, v.Time, Field: f.Key)))
             .GroupBy(v => v.Op)
             .Select(g => new HistoryEntry(g.Key, g.First().Time, g.Select(v => v.Field).OrderBy(f => f, StringComparer.Ordinal).ToList(), false))
             .ToList();
-        if (entity.Delete is { } d) entries.Add(new HistoryEntry(d.Op, d.Time, Array.Empty<string>(), true));
+        if (entity.Delete is { } d) entries.Add(new HistoryEntry(d.Op, d.Time, [], true));
         return entries.OrderByDescending(e => e.Time).ToList();
     }
 

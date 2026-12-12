@@ -183,7 +183,7 @@ public class KnownCardKeysTests
             typeof(CardsViewModel).GetField("_classicDump", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(vm, new MifareDump(MifareClassicType.Mini, Uid));
             var build = typeof(CardsViewModel).GetMethod("BuildKeyDictionary", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            byte[][] Keys() => ((System.Collections.Generic.IReadOnlyList<byte[]>)build.Invoke(vm, null)!).ToArray();
+            byte[][] Keys() => ((IReadOnlyList<byte[]>)build.Invoke(vm, null)!).ToArray();
 
             Assert.Equal(KnownCardKeys.Id, vm.DumpKeySources[0].Id);
             Assert.Equal(Key, Keys()[0]);

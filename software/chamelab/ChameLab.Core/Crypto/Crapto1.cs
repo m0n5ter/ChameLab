@@ -52,7 +52,7 @@ public static class Crapto1
 
     private static uint[] BuildRecoverySeed(int prefix)
     {
-        using var buffer = new PooledBuffer<uint>(System.Buffers.ArrayPool<uint>.Shared,
+        using var buffer = new PooledBuffer<uint>(ArrayPool<uint>.Shared,
             Crypto1RecoveryWorkspace.Recovery32BufferLength);
         var values = buffer.Array;
         var end = 0;
@@ -849,52 +849,60 @@ public static class Crapto1
     /// Recovery64 masks used to derive the low linear contribution from the
     /// initial odd candidate.
     /// </summary>
-    static readonly uint[] S1 = {
+    static readonly uint[] S1 =
+    [
         0x62141, 0x310A0, 0x18850, 0x0C428, 0x06214, 0x0310A,
         0x85E30, 0xC69AD, 0x634D6, 0xB5CDE, 0xDE8DA, 0x6F46D,
-        0xB3C83, 0x59E41, 0xA8995,  0xD027F, 0x6813F, 0x3409F, 0x9E6FA };
+        0xB3C83, 0x59E41, 0xA8995,  0xD027F, 0x6813F, 0x3409F, 0x9E6FA
+    ];
 
     /// <summary>
     /// Recovery64 masks used to derive the low linear contribution from an
     /// extended table candidate.
     /// </summary>
-    static readonly uint[] S2 = {
+    static readonly uint[] S2 =
+    [
         0x3A557B00, 0x5D2ABD80, 0x2E955EC0, 0x174AAF60, 0x0BA557B0,
         0x05D2ABD8, 0x0449DE68, 0x048464B0, 0x42423258, 0x278192A8,
         0x156042D0, 0x0AB02168, 0x43F89B30, 0x61FC4D98, 0x765EAD48,
-        0x7D8FDD20, 0x7EC7EE90, 0x7F63F748, 0x79117020 };
+        0x7D8FDD20, 0x7EC7EE90, 0x7F63F748, 0x79117020
+    ];
 
     /// <summary>
     /// Recovery64 masks used to precompute high linear contributions.
     /// </summary>
-    static readonly uint[] T1 = {
+    static readonly uint[] T1 =
+    [
         0x4F37D, 0x279BE, 0x97A6A, 0x4BD35, 0x25E9A, 0x12F4D, 0x097A6, 0x80D66,
         0xC4006, 0x62003, 0xB56B4, 0x5AB5A, 0xA9318, 0xD0F39, 0x6879C, 0xB057B,
         0x582BD, 0x2C15E, 0x160AF, 0x8F6E2, 0xC3DC4, 0xE5857, 0x72C2B, 0x39615,
-        0x98DBF, 0xC806A, 0xE0680, 0x70340, 0x381A0, 0x98665, 0x4C332, 0xA272C };
+        0x98DBF, 0xC806A, 0xE0680, 0x70340, 0x381A0, 0x98665, 0x4C332, 0xA272C
+    ];
 
     /// <summary>
     /// Recovery64 masks used to fold table candidates into the high linear
     /// contribution window.
     /// </summary>
-    static readonly uint[] T2 = {
+    static readonly uint[] T2 =
+    [
         0x3C88B810, 0x5E445C08, 0x2982A580, 0x14C152C0, 0x4A60A960,
         0x253054B0, 0x52982A58, 0x2FEC9EA8, 0x1156C4D0, 0x08AB6268,
         0x42F53AB0, 0x217A9D58, 0x161DC528, 0x0DAE6910, 0x46D73488,
         0x25CB11C0, 0x52E588E0, 0x6972C470, 0x34B96238, 0x5CFC3A98,
         0x28DE96C8, 0x12CFC0E0, 0x4967E070, 0x64B3F038, 0x74F97398,
         0x7CDC3248, 0x38CE92A0, 0x1C674950, 0x0E33A4A8, 0x01B959D0,
-        0x40DCACE8, 0x26CEDDF0 };
+        0x40DCACE8, 0x26CEDDF0
+    ];
 
     /// <summary>
     /// Recovery64 masks for the final three odd-register extension bits.
     /// </summary>
-    static readonly uint[] C1 = { 0x846B5, 0x4235A, 0x211AD };
+    static readonly uint[] C1 = [0x846B5, 0x4235A, 0x211AD];
 
     /// <summary>
     /// Recovery64 masks for the final three table contribution bits.
     /// </summary>
-    static readonly uint[] C2 = { 0x1A822E0, 0x21A822E0, 0x21A822E0 };
+    static readonly uint[] C2 = [0x1A822E0, 0x21A822E0, 0x21A822E0];
 
     /// <summary>
     /// Recovers all Crypto1 states compatible with two consecutive 32-bit

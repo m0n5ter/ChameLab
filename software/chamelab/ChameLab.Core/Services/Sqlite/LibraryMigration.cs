@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -670,7 +669,7 @@ internal static class LibraryMigration
                 else
                 {
                     var pwdStr = card.TryGetProperty("password", out var pEl) && pEl.ValueKind == JsonValueKind.String ? pEl.GetString() : null;
-                    result[id] = new KnownEntry(tag, new List<string>(), ParsePassword(pwdStr));
+                    result[id] = new KnownEntry(tag, [], ParsePassword(pwdStr));
                 }
             }
             return result;
@@ -688,7 +687,7 @@ internal static class LibraryMigration
                 {
                     var uid = ParseUid(p.Name);
                     var pwd = ParsePassword(p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() : null);
-                    legacy[new KnownCardId(KnownCardFamily.Ultralight, uid)] = new KnownEntry(null, new List<string>(), pwd);
+                    legacy[new KnownCardId(KnownCardFamily.Ultralight, uid)] = new KnownEntry(null, [], pwd);
                 }
                 continue;
             }
@@ -704,7 +703,7 @@ internal static class LibraryMigration
     private static KnownEntry GetOrCreateMifareEntry(Dictionary<KnownCardId, KnownEntry> map, KnownCardId id, TagSpecificType? tag)
     {
         if (!map.TryGetValue(id, out var entry))
-            map[id] = entry = new KnownEntry(tag, new List<string>(), null);
+            map[id] = entry = new KnownEntry(tag, [], null);
         return entry;
     }
 
@@ -1031,8 +1030,8 @@ internal static class LibraryMigration
             Name = o.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String ? nameEl.GetString() ?? string.Empty : string.Empty,
             Uid = Hex.Parse(o.TryGetProperty("uid", out var uidEl) && uidEl.ValueKind == JsonValueKind.String ? uidEl.GetString() ?? string.Empty : string.Empty),
             Sak = o.TryGetProperty("sak", out var sakEl) && sakEl.ValueKind == JsonValueKind.Number ? (byte)sakEl.GetInt32() : (byte)0,
-            Atqa = o.TryGetProperty("atqa", out var atqaEl) ? BytesFromArray(atqaEl) : Array.Empty<byte>(),
-            Ats = o.TryGetProperty("ats", out var atsEl) ? BytesFromArray(atsEl) : Array.Empty<byte>(),
+            Atqa = o.TryGetProperty("atqa", out var atqaEl) ? BytesFromArray(atqaEl) : [],
+            Ats = o.TryGetProperty("ats", out var atsEl) ? BytesFromArray(atsEl) : [],
             Tag = o.TryGetProperty("tag", out var tagEl) ? ParseTag(tagEl) : TagSpecificType.Undefined,
             Color = CardSave.NormalizeColor(o.TryGetProperty("color", out var colEl) && colEl.ValueKind == JsonValueKind.String ? colEl.GetString() : null),
             Folder = CardSave.NormalizeFolder(o.TryGetProperty("folder", out var folEl) && folEl.ValueKind == JsonValueKind.String ? folEl.GetString() : null),
@@ -1069,7 +1068,7 @@ internal static class LibraryMigration
 
     private static byte[] BytesFromArray(JsonElement el)
     {
-        if (el.ValueKind != JsonValueKind.Array) return Array.Empty<byte>();
+        if (el.ValueKind != JsonValueKind.Array) return [];
         var list = new List<byte>(el.GetArrayLength());
         foreach (var item in el.EnumerateArray())
             list.Add(item.ValueKind == JsonValueKind.Number ? (byte)item.GetInt32() : (byte)0);
@@ -1078,7 +1077,7 @@ internal static class LibraryMigration
 
     private static List<int> SectorsFromArray(JsonElement el)
     {
-        if (el.ValueKind != JsonValueKind.Array) return new List<int>();
+        if (el.ValueKind != JsonValueKind.Array) return [];
         var set = new SortedSet<int>();
         foreach (var item in el.EnumerateArray())
             if (item.ValueKind == JsonValueKind.Number && item.GetInt32() is >= 0 and var s) set.Add(s);

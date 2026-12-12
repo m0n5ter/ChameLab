@@ -6,7 +6,6 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Protocol;
-using ChameLab.Services;
 using ChameLab.Transport;
 using Xunit;
 
@@ -30,7 +29,7 @@ public class LfCardCycleProtocolTests
         var loaded = await client.GetLfCycleAsync();
         Assert.True(cycle.SameAs(loaded));
         var commands = transport.Requests.Where(r => r.Command != Command.GetDeviceCapabilities).ToList();
-        Assert.Equal(new[] { Command.LfSetCycle, Command.LfGetCycle }, commands.Select(r => r.Command));
+        Assert.Equal([Command.LfSetCycle, Command.LfGetCycle], commands.Select(r => r.Command));
         Assert.Empty(commands[1].Data);
     }
 
@@ -48,7 +47,7 @@ public class LfCardCycleProtocolTests
         Assert.True(cycle.SameAs(loaded));
         Assert.False(cycle.SameAs(loaded with { Bursts = 4 }));
         var commands = transport.Requests.Select(r => r.Command).Where(c => c != Command.GetDeviceCapabilities);
-        Assert.Equal(new[] { Command.LfSetCycle, Command.LfSetCycleMode, Command.LfGetCycle, Command.LfGetCycleMode }, commands);
+        Assert.Equal([Command.LfSetCycle, Command.LfSetCycleMode, Command.LfGetCycle, Command.LfGetCycleMode], commands);
     }
 
     [Fact]

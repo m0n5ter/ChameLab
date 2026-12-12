@@ -27,7 +27,7 @@ public class HardnestedRecoveryTests
     [Fact]
     public async Task Collector_DuplicateFirstBytesDoNotCompleteCoverage()
     {
-        var source = new Source((_, _) => new[] { new HardnestedSample(0, 0) });
+        var source = new Source((_, _) => [new HardnestedSample(0, 0)]);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             HardnestedCollector.CollectAsync(source, 1, null, default, minimumSamples: 2, maximumBatches: 3));
@@ -77,8 +77,7 @@ public class HardnestedRecoveryTests
     {
         var good = Enumerable.Range(0, 256)
             .Select(value => new HardnestedSample((uint)value << 24, 0)).ToArray();
-        var source = new Source((slow, _) => slow ? good :
-            new[] { new HardnestedSample(0, 0), new HardnestedSample(1, 8) });
+        var source = new Source((slow, _) => slow ? good : [new HardnestedSample(0, 0), new HardnestedSample(1, 8)]);
 
         var capture = await HardnestedCollector.CollectAsync(source, 1, null, default, minimumSamples: 256);
 
@@ -106,7 +105,7 @@ public class HardnestedRecoveryTests
         var source = new Source((_, _) =>
         {
             stop.Cancel();
-            return new[] { new HardnestedSample(0, 0) };
+            return [new HardnestedSample(0, 0)];
         });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -121,15 +120,15 @@ public class HardnestedRecoveryTests
         var engine = new UnavailableHardnestedEngine();
         Assert.Contains("not available", engine.UnavailableReason, StringComparison.OrdinalIgnoreCase);
         await Assert.ThrowsAsync<NotSupportedException>(() =>
-            engine.RecoverAsync(new HardnestedCapture(1, Array.Empty<HardnestedSample>()), null, default));
+            engine.RecoverAsync(new HardnestedCapture(1, []), null, default));
     }
 
     [Fact]
     public void CaptureCodec_UsesUnsignedDecimalAndFourParityBits()
     {
-        var capture = new HardnestedCapture(1, new[] {
+        var capture = new HardnestedCapture(1, [
             new HardnestedSample(0xFFFFFFFF, 15), new HardnestedSample(0, 0)
-        });
+        ]);
         Assert.Equal("4294967295|15\n0|0\n", HardnestedCaptureCodec.Encode(capture));
     }
 
@@ -137,14 +136,14 @@ public class HardnestedRecoveryTests
     public void CaptureCodec_RejectsEmptyAndInvalidParity()
     {
         Assert.Throws<ArgumentException>(() => HardnestedCaptureCodec.Encode(
-            new HardnestedCapture(1, Array.Empty<HardnestedSample>())));
+            new HardnestedCapture(1, [])));
         Assert.Throws<ArgumentException>(() => HardnestedCaptureCodec.Encode(
-            new HardnestedCapture(1, new[] { new HardnestedSample(1, 16) })));
+            new HardnestedCapture(1, [new HardnestedSample(1, 16)])));
     }
 
     private sealed class Source(Func<bool, CancellationToken, IReadOnlyList<HardnestedSample>> read) : IHardnestedNonceSource
     {
-        public List<bool> SlowModes { get; } = new();
+        public List<bool> SlowModes { get; } = [];
         public Task<IReadOnlyList<HardnestedSample>> ReadBatchAsync(bool slow, CancellationToken ct)
         {
             SlowModes.Add(slow);

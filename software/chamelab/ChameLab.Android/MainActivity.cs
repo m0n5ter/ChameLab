@@ -1,17 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using Android.App;
-using Android.Content;
-using Android.Content.PM;
-using Android.OS;
-using Android.Views;
-using Avalonia;
-using Avalonia.Android;
-using Avalonia.Controls;
-using Avalonia.Layout;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using ChameLab.Services;
+﻿using ChameLab.Services;
 
 namespace ChameLab.Android;
 

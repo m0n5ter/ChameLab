@@ -81,9 +81,9 @@ public class SectorKeyGrid : Control
     private const double FlashMs = 550;  // ring after a key search settles
     private const double PulseMs = 1100; // one breath of a searching square
 
-    private readonly List<INotifyPropertyChanged> _tracked = new();
+    private readonly List<INotifyPropertyChanged> _tracked = [];
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private KeyAnim[] _anims = Array.Empty<KeyAnim>(); // 2 per sector: A at 2i, B at 2i+1
+    private KeyAnim[] _anims = []; // 2 per sector: A at 2i, B at 2i+1
     private double _lastFrameMs;
     private bool _frameQueued;
     private int _hover = -1;

@@ -38,7 +38,7 @@ public class VirtualizingTileGrid : VirtualizingPanel
         AvaloniaProperty.Register<VirtualizingTileGrid, int>(nameof(MaxColumns));
 
     private readonly Dictionary<int, Control> _realized = new();
-    private readonly List<int> _recycleBuffer = new();
+    private readonly List<int> _recycleBuffer = [];
     private Dictionary<object, Stack<Control>>? _recyclePool;
 
     private Rect _viewport;

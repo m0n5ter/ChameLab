@@ -26,7 +26,7 @@ public static class DialogKeys
     public static readonly AttachedProperty<bool> IsBackProperty =
         AvaloniaProperty.RegisterAttached<Button, bool>("IsBack", typeof(DialogKeys));
 
-    private static readonly List<Button> Buttons = new();
+    private static readonly List<Button> Buttons = [];
 
     static DialogKeys()
     {

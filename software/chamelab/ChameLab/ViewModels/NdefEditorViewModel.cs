@@ -92,7 +92,7 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
         };
     }
 
-    public ObservableCollection<NdefRecordEditorViewModel> Records { get; } = new();
+    public ObservableCollection<NdefRecordEditorViewModel> Records { get; } = [];
 
     public bool HasRecords => Records.Count > 0;
 

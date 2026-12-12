@@ -648,7 +648,7 @@ public sealed class SlotCardMatchingTests
                         payload = [
                             (byte)slotCard.Uid.Length,
                             .. slotCard.Uid,
-                            .. (slotCard.Atqa.Length == 2 ? slotCard.Atqa : new byte[] { 0x04, 0x00 }),
+                            .. (slotCard.Atqa.Length == 2 ? slotCard.Atqa : [0x04, 0x00]),
                             slotCard.Sak,
                             (byte)slotCard.Ats.Length,
                             .. slotCard.Ats,

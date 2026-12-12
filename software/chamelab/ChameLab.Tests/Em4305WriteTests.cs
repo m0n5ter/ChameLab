@@ -27,7 +27,7 @@ public class Em4305WriteTests
 
         await client.WriteEm410xToEm4x05Async(Id, pwd);
 
-        Assert.Equal(new[] { Command.ChangeDeviceMode, Command.Em410xWriteToEm4x05 }, transport.Requests.Select(r => r.Command));
+        Assert.Equal([Command.ChangeDeviceMode, Command.Em410xWriteToEm4x05], transport.Requests.Select(r => r.Command));
         Assert.Equal(pwd is null ? Id : [.. Id, .. pwd], transport.Requests[1].Data.ToArray());
     }
 

@@ -128,7 +128,7 @@ public class LfSlotListTests
         list.Remove(list.Cards[0]);
         list.Move(list.Cards[1], -1);
         side.Discard(); list.Discard();
-        Assert.Equal(new[] { 1, 2, 3 }, list.Cards.Cast<LfSlotCardViewModel>().Select(c => (int)c.Card.Uid[^1]));
+        Assert.Equal([1, 2, 3], list.Cards.Cast<LfSlotCardViewModel>().Select(c => (int)c.Card.Uid[^1]));
         Assert.Equal(Card(1).Uid, side.CurrentCard().Uid);
         Assert.False(list.IsDirty);
     }
@@ -169,7 +169,7 @@ public class LfSlotListTests
         list.Add(viking); list.Add(hid); list.Add(Card(1)); list.Add(idteck);
         Assert.Equal(4, list.Cards.Count);
         Assert.Equal(TagSpecificType.Viking, side.Type);
-        Assert.Equal(new[] { TagSpecificType.HidProx, TagSpecificType.Em410x, TagSpecificType.Idteck },
+        Assert.Equal([TagSpecificType.HidProx, TagSpecificType.Em410x, TagSpecificType.Idteck],
             list.Cycle().Extras.Select(c => c.Type));
         // A card whose data doesn't fit its type can't be cycled.
         Assert.False(list.CanChoose(new CardSave { Tag = TagSpecificType.HidProx, Uid = new byte[5] }));
@@ -328,7 +328,7 @@ public class LfSlotListTests
         list.Add(ElectraCard(2));
         list.Add(Card(3));
         Assert.Equal(3, list.Cards.Count);
-        Assert.Equal(new[] { TagSpecificType.Em410xElectra, TagSpecificType.Em410x },
+        Assert.Equal([TagSpecificType.Em410xElectra, TagSpecificType.Em410x],
             list.Cycle().Extras.Select(c => c.Type));
         Assert.Equal(ElectraCard(2).Uid, list.Cycle().Extras[0].Id);
         // An Electra card moved first becomes the slot's own card, with the EM410x cards after it.
@@ -336,7 +336,7 @@ public class LfSlotListTests
         Assert.Equal(TagSpecificType.Em410xElectra, side.Type);
         Assert.Equal(ElectraCard(2).Uid, side.CurrentCard().Uid);
         Assert.True(list.CanAdd);
-        Assert.Equal(new[] { TagSpecificType.Em410x, TagSpecificType.Em410x }, list.Cycle().Extras.Select(c => c.Type));
+        Assert.Equal([TagSpecificType.Em410x, TagSpecificType.Em410x], list.Cycle().Extras.Select(c => c.Type));
     }
 
     [Fact]

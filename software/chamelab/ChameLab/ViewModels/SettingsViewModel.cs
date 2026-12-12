@@ -160,8 +160,8 @@ public sealed class SettingsViewModel : PageViewModelBase
 
     public bool IsDialogOpen => Sync.IsDialogOpen || IsBackupImportDialogOpen;
 
-    public ObservableCollection<BackupConflictItem> CardConflicts { get; } = new();
-    public ObservableCollection<BackupConflictItem> DictionaryConflicts { get; } = new();
+    public ObservableCollection<BackupConflictItem> CardConflicts { get; } = [];
+    public ObservableCollection<BackupConflictItem> DictionaryConflicts { get; } = [];
     public bool HasBothConflictKinds => CardConflicts.Count > 0 && DictionaryConflicts.Count > 0;
 
     private IEnumerable<BackupConflictItem> AllConflicts => CardConflicts.Concat(DictionaryConflicts);
@@ -204,7 +204,7 @@ public sealed class SettingsViewModel : PageViewModelBase
     public ICommand ConfirmBackupImportCommand { get; }
     public ICommand CancelBackupImportCommand { get; }
 
-    private System.Threading.Tasks.Task ExportBackupAsync() => RunAsync(async () =>
+    private Task ExportBackupAsync() => RunAsync(async () =>
     {
         var data = await BackupService.ExportAsync(_cards, _dictionaries);
         var name = await StorageService.SaveAsync(Strings.Settings_ExportBackup, "chamelab-backup.json", data, "json");
@@ -222,7 +222,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         if (name is not null) Notify(string.Format(Strings.Common_SavedFile, name));
     });
 
-    private System.Threading.Tasks.Task ImportBackupAsync() => RunAsync(async () =>
+    private Task ImportBackupAsync() => RunAsync(async () =>
     {
         var picked = await StorageService.OpenAsync(Strings.Settings_ImportBackup, "json");
         if (picked is not { } file) return;
@@ -246,7 +246,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         IsBackupImportDialogOpen = true;
     });
 
-    private System.Threading.Tasks.Task ConfirmBackupImportAsync() => RunAsync(async () =>
+    private Task ConfirmBackupImportAsync() => RunAsync(async () =>
     {
         if (_pendingBackupPlan is not { } plan) return;
         _pendingBackupPlan = null;
@@ -320,7 +320,7 @@ public sealed class SettingsViewModel : PageViewModelBase
     /// <summary>Opens a community link in the browser.</summary>
     public ICommand OpenLinkCommand { get; }
 
-    private static async System.Threading.Tasks.Task OpenLinkAsync(string url)
+    private static async Task OpenLinkAsync(string url)
     {
         if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)
             await launcher.LaunchUriAsync(new Uri(url));

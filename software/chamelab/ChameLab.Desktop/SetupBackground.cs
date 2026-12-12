@@ -66,12 +66,12 @@ internal sealed class SetupBackground : Control
     {
         Center = RelativePoint.Center,
         GradientOrigin = RelativePoint.Center,
-        GradientStops = new GradientStops
-        {
+        GradientStops =
+        [
             new(Color.FromArgb(52, color.R, color.G, color.B), 0),
             new(Color.FromArgb(32, color.R, color.G, color.B), 0.38),
             new(Color.FromArgb(10, color.R, color.G, color.B), 0.72),
-            new(Color.FromArgb(0, color.R, color.G, color.B), 1),
-        },
+            new(Color.FromArgb(0, color.R, color.G, color.B), 1)
+        ],
     }.ToImmutable();
 }

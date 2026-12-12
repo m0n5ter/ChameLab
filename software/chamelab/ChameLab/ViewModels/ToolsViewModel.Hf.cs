@@ -224,7 +224,7 @@ public sealed partial class ToolsViewModel
 
     // ---- Key recovery --------------------------------------------------
 
-    public ObservableCollection<HfAuthGroupViewModel> HfAuthGroups { get; } = new();
+    public ObservableCollection<HfAuthGroupViewModel> HfAuthGroups { get; } = [];
 
     public bool HfHasAuths => HfAuthGroups.Count > 0;
     public bool HfHasRecoverable => HfAuthGroups.Any(g => g.CanRecover);

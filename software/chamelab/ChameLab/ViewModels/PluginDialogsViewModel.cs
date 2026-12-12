@@ -177,12 +177,12 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public string TimeRemaining => string.Format(CultureInfo.CurrentCulture, Strings.Plugins_TimeRemaining, _state.SecondsRemaining);
     public string AcceptLabel => _question?.AcceptLabel ?? (_question?.Kind == PluginDialogKind.Slot ? Strings.Slots_Choose : Strings.Common_OK);
     public bool IsDestructive => _question?.IsDestructive == true;
-    public ObservableCollection<PluginDialogOption> Options { get; } = new();
-    public ObservableCollection<CardItemViewModel> Cards { get; } = new();
-    public ObservableCollection<SlotTargetViewModel> Slots { get; } = new();
-    public ObservableCollection<DumpKeySourceViewModel> Dictionaries { get; } = new();
+    public ObservableCollection<PluginDialogOption> Options { get; } = [];
+    public ObservableCollection<CardItemViewModel> Cards { get; } = [];
+    public ObservableCollection<SlotTargetViewModel> Slots { get; } = [];
+    public ObservableCollection<DumpKeySourceViewModel> Dictionaries { get; } = [];
     public IReadOnlyList<FolderOption> RootFolders { get; } = [new("", Strings.Cards_NoFolder)];
-    public ObservableCollection<FolderOption> Folders { get; } = new();
+    public ObservableCollection<FolderOption> Folders { get; } = [];
     public FolderOption? SelectedFolder
     {
         get;
@@ -193,7 +193,7 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
         }
     }
     public string DictionaryCountText => Loc.Plural(Strings.Plural_Keys, Dictionaries.Where(d => d.IsSelected).Sum(d => d.KeyCount));
-    public ObservableCollection<PluginNonceRowViewModel> NonceGroups { get; } = new();
+    public ObservableCollection<PluginNonceRowViewModel> NonceGroups { get; } = [];
     public string Value { get; set; } = "";
     public string? SelectedChoice
     {

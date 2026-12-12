@@ -32,8 +32,8 @@ public sealed class Mfkey32IncrementalState
 
     internal sealed class SubgroupState
     {
-        public HashSet<(string NtHex, string NrHex, string ArHex)> Processed { get; } = new();
-        public HashSet<ulong> FoundKeys { get; } = new();
+        public HashSet<(string NtHex, string NrHex, string ArHex)> Processed { get; } = [];
+        public HashSet<ulong> FoundKeys { get; } = [];
         public ulong[]? Bloom { get; set; }
         public int WordBits { get; set; }
     }
@@ -144,11 +144,11 @@ public static class Mfkey32Recovery
     /// </summary>
     public static IReadOnlyList<ulong> RecoverGroupKeys(IReadOnlyList<DetectionLog> logs, CancellationToken ct = default)
     {
-        if (logs.Count < 2) return Array.Empty<ulong>();
+        if (logs.Count < 2) return [];
         var records = logs.Where(l => !l.IsNested && IsValidRecord(l))
             .DistinctBy(l => (l.NtHex, l.NrHex, l.ArHex))
             .ToArray();
-        if (records.Length < 2) return Array.Empty<ulong>();
+        if (records.Length < 2) return [];
         var recovered = RecoverGroupCore(records, subgroup: null, ct);
         return recovered.Select(x => x.Key).Distinct().ToArray();
     }
@@ -353,7 +353,7 @@ public static class Mfkey32Recovery
                 }
             }
             if (matched is { Count: >= 2 })
-                candidates.Add(new VerifiedCandidate(key, matched, new HashSet<int>(matched)));
+                candidates.Add(new VerifiedCandidate(key, matched, [..matched]));
         }
 
         if (workers <= 1 || distinctSuspects.Length < 16)

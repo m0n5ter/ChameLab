@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
@@ -49,7 +48,7 @@ public abstract class SlotCardViewModel : ViewModelBase
     public virtual ICommand? CompareCommand => null;
 
     public virtual bool SupportsFrequency => false;
-    public virtual IReadOnlyList<LfFrequencyPreset> FrequencyOptions => Array.Empty<LfFrequencyPreset>();
+    public virtual IReadOnlyList<LfFrequencyPreset> FrequencyOptions => [];
     public virtual LfFrequencyPreset? SelectedFrequencyOption { get => null; set { } }
     public virtual bool IsCustomFrequency => false;
     public virtual decimal FrequencyKHz { get => LfFrequencies.DefaultHz / 1000m; set { } }
@@ -150,7 +149,7 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
     public override bool IsHf => true;
     public override bool IsLf => false;
     public override string Band => _side.Band;
-    public override ObservableCollection<SlotCardViewModel> Cards { get; } = new();
+    public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
 
     public override SlotCardViewModel? SelectedCard
     {

@@ -177,7 +177,7 @@ public class BleTransportTests
             waitForScan: _ => Task.CompletedTask,
             isApple: false);
 
-        Assert.True(((ChameLab.Transport.ITransport)transport).OneRequestAtATime);
+        Assert.True(((Transport.ITransport)transport).OneRequestAtATime);
         await transport.ConnectAsync();
 
         using var cts = new CancellationTokenSource();

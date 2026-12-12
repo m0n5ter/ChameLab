@@ -69,7 +69,7 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
     public async Task<IReadOnlyList<TransportCandidate>> ScanAsync(TransportKind kind, CancellationToken ct = default)
     {
         var scanner = _scanners.FirstOrDefault(s => s.Kind == kind);
-        return scanner is null ? Array.Empty<TransportCandidate>() : await scanner.ScanAsync(ct);
+        return scanner is null ? [] : await scanner.ScanAsync(ct);
     }
 
     public async Task ConnectAsync(TransportCandidate candidate, CancellationToken ct = default)

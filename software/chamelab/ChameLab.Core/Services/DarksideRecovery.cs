@@ -110,7 +110,7 @@ public static class DarksideRecovery
             return keys;
         }
 
-        return System.Array.Empty<ulong>();
+        return [];
     }
 
     /// <summary>pm3 <c>nonce2key</c>: unpack the keystream/parity, run the common-prefix attack, roll each state back to its key.</summary>

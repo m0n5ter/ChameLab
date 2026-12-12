@@ -62,7 +62,7 @@ public sealed class SyncStorage(IKeyValueStore store)
                     .OfType<string>().Distinct(StringComparer.Ordinal).ToList()
                 : Array.Empty<string>();
         }
-        catch (System.Text.Json.JsonException) { return Array.Empty<string>(); }
+        catch (System.Text.Json.JsonException) { return []; }
     }
 
     public void SaveRooms(IEnumerable<string> secrets) =>

@@ -70,7 +70,7 @@ public partial class DictionarySelector : UserControl
     }
 
     /// <summary>What the list shows: the dictionaries, with a heading for each folder.</summary>
-    public ObservableCollection<object> Rows { get; } = new();
+    public ObservableCollection<object> Rows { get; } = [];
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

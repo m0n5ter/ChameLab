@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,7 +30,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetGitVersion => (Status.Success, System.Text.Encoding.UTF8.GetBytes(firmware)),
             Command.Mf1EncNestedAcquire when r.Data[7] == 32 => hiddenSupported
-                ? (Status.HfTagOk, AutoEncryptedCapture(1)) : (Status.MfErrAuth, Array.Empty<byte>()),
+                ? (Status.HfTagOk, AutoEncryptedCapture(1)) : (Status.MfErrAuth, []),
             Command.Mf1EncNestedAcquire => (Status.HfTagOk, AutoEncryptedCapture(16)),
             _ => reply(r),
         };
@@ -67,7 +66,7 @@ public partial class MifareWorkflowTests
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         var result = await new MifareKeyRecovery(new ChameleonClient(connection), keyRecovery: engine)
-            .RecoverAutomaticallyAsync(dump, DistinctKeys(100).Concat(new[] { key }).ToArray());
+            .RecoverAutomaticallyAsync(dump, DistinctKeys(100).Concat([key]).ToArray());
         Assert.True(result.Complete);
         Assert.All(engine.Operations, op => Assert.Equal(KeyRecoveryOperation.MatchStaticEncrypted, op));
         var check = Assert.Single(transport.Requests, r => r.Command == Command.Mf1CheckKeysOnBlock);
@@ -241,8 +240,9 @@ public class SenPlannerTests
         var parity = (byte)(ChameLab.Crypto.Crypto1.OddParity8((byte)(nt & 255)) ^ ChameLab.Crypto.Crypto1.OddParity8((byte)enc) ^ stream);
         var nonce = new NestedNonce(nt, enc, parity);
         Assert.True(StaticEncryptedNestedRecovery.Matches(uid, nonce, key));
-        Assert.Equal(new[] { key }, KeyRecoveryEngineTests.RoundTrip(new(KeyRecoveryOperation.MatchStaticEncrypted)
-            { Uid = uid, Nonces = [nonce], Keys = new[] { key, key ^ 1 } }));
+        Assert.Equal([key], KeyRecoveryEngineTests.RoundTrip(new(KeyRecoveryOperation.MatchStaticEncrypted)
+            { Uid = uid, Nonces = [nonce], Keys = [key, key ^ 1]
+            }));
         Assert.False(StaticEncryptedNestedRecovery.Matches(uid, nonce with { NtEnc = enc ^ 1 }, key));
         Assert.False(StaticEncryptedNestedRecovery.Matches(uid, nonce with { Parity = (byte)(parity ^ 1) }, key));
     }

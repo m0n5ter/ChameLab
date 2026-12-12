@@ -23,7 +23,7 @@ public sealed class PluginDialogTests
 
     private static PluginManager Install(PluginPackage package)
     {
-        var manager = new PluginManager(new ChameLab.Services.MemoryKeyValueStore());
+        var manager = new PluginManager(new Services.MemoryKeyValueStore());
         manager.Install(package);
         manager.Enable(package.Manifest.Id, package.Sha256, package.Manifest.Permissions);
         return manager;
@@ -86,7 +86,7 @@ public sealed class PluginDialogTests
         Assert.Equal(cards ? PluginDialogKind.CardFolder : PluginDialogKind.DictionaryFolder, request.Kind);
         Assert.Equal("Destination", request.Title);
         Assert.Equal(path, request.DefaultValue);
-        Assert.Equal(new[] { path.Split('/')[0], path }, request.Folders);
+        Assert.Equal([path.Split('/')[0], path], request.Folders);
         Assert.Equal("", request.Options[0].Value);
     }
 

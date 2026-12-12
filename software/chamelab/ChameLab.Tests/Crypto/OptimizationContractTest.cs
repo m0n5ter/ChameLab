@@ -326,7 +326,7 @@ public class OptimizationContractTest
     private sealed class TrackingUIntPool : ArrayPool<uint>
     {
         internal const uint Sentinel = 0xDEADBEEF;
-        internal List<uint[]> Returned { get; } = new();
+        internal List<uint[]> Returned { get; } = [];
 
         public override uint[] Rent(int minimumLength)
         {

@@ -3,7 +3,6 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Net.WebSockets;
-using System.Text;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -180,7 +179,7 @@ public sealed class RelayPipe : Stream
         Channel.CreateBounded<(WebSocketMessageType, byte[])>(16);
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _reader;
-    private byte[] _pending = Array.Empty<byte>();
+    private byte[] _pending = [];
     private int _pendingAt;
     private bool _ended;
 

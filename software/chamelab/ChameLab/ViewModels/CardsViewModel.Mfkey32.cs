@@ -77,7 +77,7 @@ public sealed partial class CardsViewModel
         UpdateRecoveryMethods();
         return RecoverKeysCoreAsync(
             method: null,
-            dictionary: Array.Empty<byte[]>(),
+            dictionary: [],
             useKnownUidKeys: true);
     }
 

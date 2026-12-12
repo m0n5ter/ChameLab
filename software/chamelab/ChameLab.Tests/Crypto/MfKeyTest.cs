@@ -2,7 +2,6 @@ using ChameLab.Crypto;
 using Xunit;
 using System;
 using System.Collections.Generic;
-using System.Text;
 
 namespace ChameLab.Tests.Crypto;
 

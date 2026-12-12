@@ -6,7 +6,6 @@ using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Localization;
-using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ReactiveUI;
@@ -43,7 +42,7 @@ public sealed class T55xxKeySelectionViewModel : ViewModelBase
 
     public IReadOnlyList<byte[]> BuildKeys()
     {
-        IReadOnlyList<byte[]> keys = Array.Empty<byte[]>();
+        IReadOnlyList<byte[]> keys = [];
         RunAsyncOrSyncInTests(async () => keys = await BuildKeysAsync());
         return keys;
     }

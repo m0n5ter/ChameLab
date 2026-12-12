@@ -79,7 +79,7 @@ public sealed partial class CliSession
         });
         Add("lf em 4x05 read", async (a, ct) =>
         {
-            var data = await Wire(3030, a.Has("pwd") ? a.Hex("pwd", 4) : Array.Empty<byte>(), ct, 5000);
+            var data = await Wire(3030, a.Has("pwd") ? a.Hex("pwd", 4) : [], ct, 5000);
             if (data.Length != 14) throw new InvalidDataException("Invalid EM4305 scan response.");
             var config = BinaryPrimitives.ReadUInt32BigEndian(data);
             Print($"EM4205/EM4305 UID: {BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4)):X8} (block {data[13]}); config: {config:X8}");
@@ -229,7 +229,7 @@ public sealed partial class CliSession
                     if (o.Verified)
                     {
                         var detail = o.ConfirmedByReadBack ? "confirmed by read-back" : "tag echoed";
-                        Print($"{label} OK ({detail} {Hex.Spaced(o.BlockData ?? Array.Empty<byte>())})");
+                        Print($"{label} OK ({detail} {Hex.Spaced(o.BlockData ?? [])})");
                         return;
                     }
                     failed = true;
@@ -306,7 +306,7 @@ public sealed partial class CliSession
     private byte[] Capture() => _lfCapture ?? throw new InvalidOperationException("No capture in buffer - run lf sniff first.");
     private async Task<uint> ReadEm4305Word(CliArguments a, CancellationToken ct)
     {
-        var bytes = await Wire(3036, [B(Range(a.Int("block"), 0, 15, "block")), .. (a.Has("pwd") ? a.Hex("pwd", 4) : Array.Empty<byte>())], ct);
+        var bytes = await Wire(3036, [B(Range(a.Int("block"), 0, 15, "block")), .. (a.Has("pwd") ? a.Hex("pwd", 4) : [])], ct);
         if (bytes.Length != 4) throw new InvalidDataException("Invalid EM4305 word response.");
         return BinaryPrimitives.ReadUInt32BigEndian(bytes);
     }

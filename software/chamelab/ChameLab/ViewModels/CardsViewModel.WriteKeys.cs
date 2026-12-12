@@ -75,7 +75,7 @@ public sealed partial class CardsViewModel
         {
             MifareWrite.PrepareWriteAnother();
             IsWriteSuccessful = false;
-            WriteBlockStates = Array.Empty<MifareBlockState>();
+            WriteBlockStates = [];
             WriteProgressText = null;
             ClearMessages();
             if (HasRequiredWriteKeys) await WriteAsync();
@@ -83,7 +83,7 @@ public sealed partial class CardsViewModel
         }
         ResetWriteRecovery();
         RaiseWriteKeyAvailability();
-        WriteBlockStates = Array.Empty<MifareBlockState>();
+        WriteBlockStates = [];
         WriteProgressText = null;
         ClearMessages();
         if (HasRequiredWriteKeys) await WriteAsync();
@@ -128,12 +128,12 @@ public sealed partial class CardsViewModel
     {
         try
         {
-            if (ActionCard() is not { } card || !card.Tag.IsMifareClassic()) return Array.Empty<byte[]>();
+            if (ActionCard() is not { } card || !card.Tag.IsMifareClassic()) return [];
             var dump = card.ToMifareDump();
             return dump.KeyA.Concat(dump.KeyB).OfType<byte[]>()
                 .Concat(Enumerable.Range(0, dump.SectorCount).SelectMany(dump.TrailerKeys))
                 .DistinctBy(Convert.ToHexString).ToArray();
         }
-        catch (FormatException) { return Array.Empty<byte[]>(); }
+        catch (FormatException) { return []; }
     }
 }

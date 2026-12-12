@@ -20,7 +20,7 @@ public class ReferencePortTests
         using var document = JsonDocument.Parse(File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "Reference", "crypto_vectors.json")));
         foreach (var vector in document.RootElement.EnumerateArray())
-            yield return new object[] { vector.GetProperty("kind").GetString()!, vector.Clone() };
+            yield return [vector.GetProperty("kind").GetString()!, vector.Clone()];
     }
 
     private static uint U(JsonElement v, string name) => v.GetProperty(name).GetUInt32();

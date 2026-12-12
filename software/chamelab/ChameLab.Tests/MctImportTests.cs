@@ -82,7 +82,7 @@ public class MctImportTests
     {
         var card = CardFormats.FromMct(Sector(0, "4D4F4E531F0804000000000000000000", "------------FF078069112233445566"));
         card.Name = "Test";
-        var editor = new ChameLab.ViewModels.CardEditorViewModel(card);
+        var editor = new ViewModels.CardEditorViewModel(card);
         Assert.NotNull(editor.UnknownKeyWarning);
         Assert.Equal([0], editor.Build().Extra.UnknownKeyA);
 

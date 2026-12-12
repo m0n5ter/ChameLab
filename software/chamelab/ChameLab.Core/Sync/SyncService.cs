@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -189,7 +188,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         {
             lock (_lock)
             {
-                if (_doc is null || _device is null) return Array.Empty<SyncMember>();
+                if (_doc is null || _device is null) return [];
                 return _doc.Entities
                     .Where(e => e.Type == EntityTypes.Member && !e.IsDeleted && e.Value("revoked") is null)
                     .Select(e =>
@@ -972,7 +971,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             {
                 var libOps = await library.CaptureAsync(_doc, mode, action =>
                 {
-                    lock (_lock) return _doc is null ? new List<SyncOp>() : action(_doc);
+                    lock (_lock) return _doc is null ? [] : action(_doc);
                 }, ct).ConfigureAwait(false);
                 ops.AddRange(libOps);
             }
@@ -1057,7 +1056,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     {
         lock (_lock)
         {
-            if (_doc is null) return Array.Empty<SyncHistoryItem>();
+            if (_doc is null) return [];
             var names = _doc.Entities.Where(e => e.Type == EntityTypes.Member)
                 .ToDictionary(e => e.Id, e => (string?)e.Value("name") ?? "?");
             return _doc.History(type, id)
@@ -1076,7 +1075,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     {
         lock (_lock)
         {
-            if (_doc is null) return Array.Empty<SyncDeletedItem>();
+            if (_doc is null) return [];
             return _doc.Deleted(type)
                 .Select(e => new SyncDeletedItem(e.Id, (string?)e.Value("name") ?? e.Id, e.Delete!.Time.WallTime))
                 .ToList();
@@ -1369,8 +1368,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         {
             if (JsonNode.Parse(_store.Read(LastSeenKey) is { Length: > 0 } text ? text : "{}") is JsonObject o)
                 foreach (var (id, value) in o)
-                    if (DateTimeOffset.TryParse((string?)value, System.Globalization.CultureInfo.InvariantCulture,
-                            System.Globalization.DateTimeStyles.RoundtripKind, out var seen))
+                    if (DateTimeOffset.TryParse((string?)value, CultureInfo.InvariantCulture,
+                            DateTimeStyles.RoundtripKind, out var seen))
                         _lastSeen[id] = seen;
         }
         catch (System.Text.Json.JsonException) { }

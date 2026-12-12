@@ -39,8 +39,8 @@ public sealed partial class ToolsViewModel
     public bool IsPlugin => _tool == SniffTool.Plugin;
     public PluginDialogsViewModel PluginDialogs { get; } = new();
     public PluginEditorViewModel PluginEditor { get; private set; } = null!;
-    public ObservableCollection<ToolTileViewModel> ToolTiles { get; } = new();
-    public ObservableCollection<PluginInputValue> PluginInputs { get; } = new();
+    public ObservableCollection<ToolTileViewModel> ToolTiles { get; } = [];
+    public ObservableCollection<PluginInputValue> PluginInputs { get; } = [];
     public bool HasPluginInputs => PluginInputs.Count > 0;
     public IReadOnlyList<PluginAction> PluginActions => SelectedPlugin?.Manifest.Actions ?? [];
     public bool HasMultiplePluginActions => PluginActions.Count > 1;
@@ -349,7 +349,7 @@ public sealed partial class ToolsViewModel
         try
         {
             answer = await PluginDialogs.ShowAsync(new(PluginDialogKind.Confirm, tool.Manifest.Name,
-                Strings.Tools_DeleteTool, string.Format(System.Globalization.CultureInfo.CurrentCulture, Strings.Tools_DeleteToolConfirm, tool.Manifest.Name))
+                Strings.Tools_DeleteTool, string.Format(CultureInfo.CurrentCulture, Strings.Tools_DeleteToolConfirm, tool.Manifest.Name))
             {
                 AcceptLabel = Strings.Common_Delete,
                 IsDestructive = true,

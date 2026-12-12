@@ -100,7 +100,7 @@ public sealed class MdnsDiscovery : ILanDiscovery
         }
         catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
         {
-            return Array.Empty<IPAddress>();
+            return [];
         }
     }
 
@@ -187,7 +187,7 @@ public sealed class MdnsDiscovery : ILanDiscovery
                     txt[name] = values;
                     break;
                 case A when length == 4:
-                    if (!hosts.TryGetValue(name, out var list)) hosts[name] = list = new List<IPAddress>();
+                    if (!hosts.TryGetValue(name, out var list)) hosts[name] = list = [];
                     list.Add(new IPAddress(data));
                     break;
             }
@@ -196,7 +196,7 @@ public sealed class MdnsDiscovery : ILanDiscovery
         foreach (var instance in instances.Count > 0 ? instances : srv.Keys.Where(k => k.EndsWith(ServiceType, StringComparison.OrdinalIgnoreCase)).ToHashSet())
         {
             if (Same(instance, _instance) || !srv.TryGetValue(instance, out var s) || !txt.TryGetValue(instance, out var values)) continue;
-            var addresses = hosts.TryGetValue(s.Target, out var found) ? found : new List<IPAddress> { from.Address };
+            var addresses = hosts.TryGetValue(s.Target, out var found) ? found : [from.Address];
             Found?.Invoke(new LanAnnouncement(addresses.Select(a => new IPEndPoint(a, s.Port)).ToList(), values));
         }
     }

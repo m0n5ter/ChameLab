@@ -24,7 +24,7 @@ public partial class MifareWorkflowTests
         var transport = AutoTransport(MifareClassicPrngType.Weak, (s, type) => s == 0 && type == MfKeyType.A ? Key : null);
         var reply = transport.Response!;
         if (!batch) transport.Response = r => r.Command == Command.GetDeviceCapabilities
-            ? (Status.Success, Array.Empty<byte>()) : reply(r);
+            ? (Status.Success, []) : reply(r);
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         var client = new ChameleonClient(connection);
@@ -95,7 +95,7 @@ public partial class MifareWorkflowTests
         Assert.Equal(Key, dump.KeyB[1]);
         Assert.DoesNotContain(transport.Requests, r => r.Command is Command.Mf1NestedAcquire or Command.Mf1StaticNestedAcquire
             && r.Data[9] == MifareClassic.SectorTrailerBlock(1));
-        Assert.All(new[] { 0, 2, 3 }, s => Assert.Equal(recovered, dump.KeyA[s]));
+        Assert.All([0, 2, 3], s => Assert.Equal(recovered, dump.KeyA[s]));
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public partial class MifareWorkflowTests
         keys[12] = Key;
         var transport = AutoTransport(MifareClassicPrngType.Weak, (_, _) => Key, backdoor: true);
         var reply = transport.Response!;
-        transport.Response = r => r.Command == Command.Mf1EncNestedAcquire ? (Status.MfErrAuth, Array.Empty<byte>()) : reply(r);
+        transport.Response = r => r.Command == Command.Mf1EncNestedAcquire ? (Status.MfErrAuth, []) : reply(r);
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         var result = await new MifareKeyRecovery(new ChameleonClient(connection), keyRecovery: new AutoTestEngine([]))
@@ -231,7 +231,7 @@ public partial class MifareWorkflowTests
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07D407D507D6")),
             Command.Mf1DarksideAcquire => (Status.HfTagOk,
-                r.Data[3] == 2 ? new byte[] { (byte)DarksideResult.Vulnerable } : new byte[33]),
+                r.Data[3] == 2 ? [(byte)DarksideResult.Vulnerable] : new byte[33]),
             _ => reply(r),
         };
         await using var connection = new ChameleonConnection(transport);
@@ -255,7 +255,7 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07D407D507D6")),
-            Command.Mf1DarksideAcquire => (Status.HfTagOk, new[] { (byte)rejection }),
+            Command.Mf1DarksideAcquire => (Status.HfTagOk, [(byte)rejection]),
             _ => reply(r),
         };
         await using var connection = new ChameleonConnection(transport);
@@ -313,7 +313,7 @@ public partial class MifareWorkflowTests
                 Enumerable.Range(0, r.Data[2]).Any(i => r.Data.AsSpan(3 + i * 6, 6).SequenceEqual(
                     CardKey(MifareClassic.SectorOfBlock(r.Data[0]), (MfKeyType)r.Data[1])))
                     ? new byte[] { 1 }.Concat(CardKey(MifareClassic.SectorOfBlock(r.Data[0]), (MfKeyType)r.Data[1])).ToArray()
-                    : new byte[] { 0, 0, 0, 0, 0, 0, 0 }),
+                    : [0, 0, 0, 0, 0, 0, 0]),
             _ => reply(r),
         };
         await using var connection = new ChameleonConnection(transport);
@@ -466,7 +466,7 @@ public partial class MifareWorkflowTests
                     ? (Status.HfTagOk, new byte[] { 1 }.Concat(found).ToArray())
                     : (Status.MfErrAuth, new byte[7]),
             Command.Mf1AuthOneKeyBlock => (keyFor(MifareClassic.SectorOfBlock(r.Data[1]), (MfKeyType)r.Data[0]) is { } key
-                && key.AsSpan().SequenceEqual(r.Data.AsSpan(2)) ? Status.HfTagOk : Status.MfErrAuth, Array.Empty<byte>()),
+                && key.AsSpan().SequenceEqual(r.Data.AsSpan(2)) ? Status.HfTagOk : Status.MfErrAuth, []),
             Command.Mf1NestedAcquire => (Status.HfTagOk, new byte[18]),
             _ => null,
         },
@@ -475,7 +475,7 @@ public partial class MifareWorkflowTests
     private sealed class AutoTestEngine(IReadOnlyList<ulong> result) : IKeyRecoveryEngine
     {
         public int Calls { get; private set; }
-        public List<KeyRecoveryOperation> Operations { get; } = new();
+        public List<KeyRecoveryOperation> Operations { get; } = [];
         public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();

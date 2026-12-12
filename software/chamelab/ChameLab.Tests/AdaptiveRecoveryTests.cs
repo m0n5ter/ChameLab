@@ -159,7 +159,7 @@ public partial class MifareWorkflowTests
         var dump = KnownCard(); dump.KeyB[4] = null;
         var transport = AutoTransport(MifareClassicPrngType.Weak, (_, _) => null);
         var reply = transport.Response!;
-        transport.Response = r => r.Command == Command.Mf1NestedAcquire ? (Status.MfErrAuth, Array.Empty<byte>()) : reply(r);
+        transport.Response = r => r.Command == Command.Mf1NestedAcquire ? (Status.MfErrAuth, []) : reply(r);
         var hard = new HardnestedEngine();
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();

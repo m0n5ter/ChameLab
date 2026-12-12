@@ -98,7 +98,7 @@ public interface IFolderLibrary
 /// </summary>
 public sealed class FolderList<T>(List<T> items, Func<T, string> getFolder, Action<T, string> setFolder)
 {
-    private readonly List<string> _paths = new();
+    private readonly List<string> _paths = [];
 
     public IReadOnlyList<string> Paths => _paths;
 

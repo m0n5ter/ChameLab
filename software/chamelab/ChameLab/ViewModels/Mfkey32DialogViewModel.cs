@@ -84,7 +84,7 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
     private CardSave? _card;
     private Mfkey32Session? _session;
-    private IReadOnlyList<SlotInfo> _slots = Array.Empty<SlotInfo>();
+    private IReadOnlyList<SlotInfo> _slots = [];
     private CancellationTokenSource? _opCts;
     private Task? _activeOpTask;
     private bool _isClosing;
@@ -126,9 +126,9 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         CloseCommand = ReactiveCommand.CreateFromTask(CloseAsync);
     }
 
-    public ObservableCollection<SlotTargetViewModel> SlotTargets { get; } = new();
-    public ObservableCollection<Mfkey32NonceGroupViewModel> NonceGroups { get; } = new();
-    public ObservableCollection<Mfkey32RecoveredKeyViewModel> RecoveredKeys { get; } = new();
+    public ObservableCollection<SlotTargetViewModel> SlotTargets { get; } = [];
+    public ObservableCollection<Mfkey32NonceGroupViewModel> NonceGroups { get; } = [];
+    public ObservableCollection<Mfkey32RecoveredKeyViewModel> RecoveredKeys { get; } = [];
 
     public ICommand SelectSlotCommand { get; }
     public ICommand ComputeKeysCommand { get; }

@@ -154,7 +154,7 @@ public partial class MifareWorkflowTests
         var respond = transport.Response!;
         var reads = 0;
         transport.Response = r => r.Command == Command.Hf14aRaw && r.Data[6] == 3
-            ? (Status.HfTagOk, new byte[] { 0, 0, 0, (byte)++reads }) : respond(r);
+            ? (Status.HfTagOk, [0, 0, 0, (byte)++reads]) : respond(r);
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         Assert.Null((await new ChameleonClient(connection).InspectMifareClassicAsync(InspectionTag)).StaticNonce);
@@ -169,9 +169,9 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.Hf14aRaw when r.Data[5] == 0x64 => (Status.HfTagOk, new byte[4]),
-            Command.GetDeviceCapabilities => (Status.Success, new byte[] { 0x07, 0xDE }), // 2014
+            Command.GetDeviceCapabilities => (Status.Success, [0x07, 0xDE]), // 2014
             Command.Mf1EncNestedAcquire => ++attempts == 1
-                ? (Status.MfErrAuth, Array.Empty<byte>()) : (Status.HfTagOk, EncryptedCapture(1)),
+                ? (Status.MfErrAuth, []) : (Status.HfTagOk, EncryptedCapture(1)),
             _ => respond(r),
         };
         await using var connection = new ChameleonConnection(transport);
@@ -196,8 +196,8 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.Hf14aRaw when r.Data[5] == 0x64 => (Status.HfTagOk, new byte[4]),
-            Command.GetDeviceCapabilities => (Status.Success, supported ? new byte[] { 0x07, 0xDE } : []),
-            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, Array.Empty<byte>()),
+            Command.GetDeviceCapabilities => (Status.Success, supported ? [0x07, 0xDE] : []),
+            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
             _ => respond(r),
         };
         await using var connection = new ChameleonConnection(transport);
@@ -213,7 +213,7 @@ public partial class MifareWorkflowTests
         var transport = new CardTransport
         {
             Response = r => r.Command is Command.Hf14aRaw or Command.Mf1DetectPrng
-                ? (Status.InvalidCmd, Array.Empty<byte>()) : null,
+                ? (Status.InvalidCmd, []) : null,
         };
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
@@ -227,7 +227,7 @@ public partial class MifareWorkflowTests
         var transport = InspectionTransport(127);
         var respond = transport.Response!;
         transport.Response = r => r.Command == Command.Hf14aRaw && r.Data[6] == 80
-            ? (Status.HfErrParity, Array.Empty<byte>()) : respond(r);
+            ? (Status.HfErrParity, []) : respond(r);
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         Assert.Null((await new ChameleonClient(connection).InspectMifareClassicAsync(InspectionTag)).Type);
@@ -241,7 +241,7 @@ public partial class MifareWorkflowTests
         var respond = transport.Response!;
         var scans = 0;
         transport.Response = r => r.Command == Command.Hf14aScan && ++scans > 1
-            ? (Status.HfTagOk, new byte[] { 4, 5, 6, 7, 8, 0x44, 0, 8, 0 }) : respond(r);
+            ? (Status.HfTagOk, [4, 5, 6, 7, 8, 0x44, 0, 8, 0]) : respond(r);
         await using var connection = new ChameleonConnection(transport);
         await connection.OpenAsync();
         await Assert.ThrowsAsync<InvalidOperationException>(() => new ChameleonClient(connection).InspectMifareClassicAsync(InspectionTag));

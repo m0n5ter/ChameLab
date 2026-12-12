@@ -289,7 +289,7 @@ internal sealed class BrowserSqliteConnection(string databaseName) : ISqliteConn
 
     private static byte[] EncodeParams(IReadOnlyList<SqliteParam>? parameters)
     {
-        if (parameters is null || parameters.Count == 0) return Array.Empty<byte>();
+        if (parameters is null || parameters.Count == 0) return [];
         using var ms = new MemoryStream();
         Span<byte> buf = stackalloc byte[8];
         BinaryPrimitives.WriteInt32LittleEndian(buf, parameters.Count);
@@ -322,7 +322,7 @@ internal sealed class BrowserSqliteConnection(string databaseName) : ISqliteConn
                     ms.Write(textBytes);
                     break;
                 case SqliteValueKind.Blob:
-                    var blob = p.Value.BlobValue ?? Array.Empty<byte>();
+                    var blob = p.Value.BlobValue ?? [];
                     BinaryPrimitives.WriteInt32LittleEndian(buf, blob.Length);
                     ms.Write(buf[..4]);
                     ms.Write(blob);
@@ -335,7 +335,7 @@ internal sealed class BrowserSqliteConnection(string databaseName) : ISqliteConn
     private static IReadOnlyList<SqliteRow> DecodeRows(byte[] raw)
     {
         var span = raw.AsSpan();
-        if (span.Length < 8) return Array.Empty<SqliteRow>();
+        if (span.Length < 8) return [];
         var rowCount = BinaryPrimitives.ReadInt32LittleEndian(span);
         var colCount = BinaryPrimitives.ReadInt32LittleEndian(span[4..]);
         var offset = 8;
