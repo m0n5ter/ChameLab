@@ -5493,4 +5493,16 @@ B - importé</value>
   <data name="Tools_PluginNoOutput" xml:space="preserve">
     <value>L’outil s’est terminé sans sortie.</value>
   </data>
+  <data name="Tools_ImportUrl" xml:space="preserve">
+    <value>Importer depuis une URL</value>
+  </data>
+  <data name="Tools_ImportUrlHint" xml:space="preserve">
+    <value>Collez un lien direct vers le ZIP d’un plugin (1 Mio maximum).</value>
+  </data>
+  <data name="Tools_DownloadInstall" xml:space="preserve">
+    <value>Télécharger et installer</value>
+  </data>
+  <data name="Tools_DownloadingTool" xml:space="preserve">
+    <value>Téléchargement de l’outil...</value>
+  </data>
 </root>

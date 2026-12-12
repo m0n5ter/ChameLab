@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:ChameLab.Controls" xmlns:vm="using:ChameLab.ViewModels"
+             x:Class="ChameLab.Controls.FolderPicker" x:Name="Root" x:DataType="c:FolderPicker">
+  <!-- The library's folder picker: root stays above the scrolling, indented folder rows. -->
+  <StackPanel>
+    <ListBox x:Name="RootList" ItemsSource="{Binding #Root.RootOptions}" SelectionChanged="OnSelectionChanged"
+             Background="Transparent" BorderThickness="0">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:FolderOption">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <PathIcon Width="16" Height="16" Opacity="0.75" VerticalAlignment="Center"
+                      Data="{Binding $parent[c:FolderPicker].RootIcon}" />
+            <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <Separator Margin="0,4" IsVisible="{Binding #Root.HasFolders}" />
+    <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+      <ListBox x:Name="FolderList" ItemsSource="{Binding #Root.ItemsSource}" SelectionChanged="OnSelectionChanged"
+               Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:FolderOption">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="{Binding Indent}">
+              <PathIcon Width="16" Height="16" Opacity="0.75" VerticalAlignment="Center" Data="{StaticResource Icon.folder}" />
+              <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" Padding="0,0,0,5"
+                         TextWrapping="Wrap" MaxLines="2" LineSpacing="-4" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="caption" VerticalAlignment="Center"
+                         IsVisible="{Binding $parent[c:FolderPicker].ShowCounts}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </ScrollViewer>
+  </StackPanel>
+</UserControl>

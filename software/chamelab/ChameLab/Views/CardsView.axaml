@@ -534,43 +534,10 @@
               </StackPanel>
               <Button.Flyout>
                 <Flyout Placement="BottomEdgeAlignedLeft">
-                  <!-- Fixed width: long names wrap onto a second line, tightly spaced, then trim; folders in
-                       others are indented. No folder (back to Cards) stands apart above the folders; one choice
-                       across both lists. -->
-                  <StackPanel Width="260">
-                    <ListBox ItemsSource="{Binding FolderTree.RootOptions}" SelectedItem="{Binding SelectedCardFolder}"
-                             Background="Transparent" BorderThickness="0" Tapped="OnFlyoutPickTapped">
-                      <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:FolderOption">
-                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                            <PathIcon Grid.Column="0" Width="16" Height="16" Opacity="0.75" VerticalAlignment="Center"
-                                      Data="{StaticResource Icon.cards}" />
-                            <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
-                          </Grid>
-                        </DataTemplate>
-                      </ListBox.ItemTemplate>
-                    </ListBox>
-                    <Separator Margin="0,4" IsVisible="{Binding FolderTree.HasFolders}" />
-                    <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
-                      <ListBox ItemsSource="{Binding FolderTree.Options}" SelectedItem="{Binding SelectedCardFolder}"
-                               Background="Transparent" BorderThickness="0"
-                               ScrollViewer.HorizontalScrollBarVisibility="Disabled" Tapped="OnFlyoutPickTapped">
-                        <ListBox.ItemTemplate>
-                          <DataTemplate x:DataType="vm:FolderOption">
-                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="{Binding Indent}">
-                              <PathIcon Grid.Column="0" Width="16" Height="16" Opacity="0.75" VerticalAlignment="Center"
-                                        Data="{StaticResource Icon.folder}" />
-                              <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" Padding="0,0,0,5"
-                                         TextWrapping="Wrap" MaxLines="2" LineSpacing="-4"
-                                         TextTrimming="CharacterEllipsis" />
-                              <TextBlock Grid.Column="2" Text="{Binding Count}" Classes="caption"
-                                         VerticalAlignment="Center" />
-                            </Grid>
-                          </DataTemplate>
-                        </ListBox.ItemTemplate>
-                      </ListBox>
-                    </ScrollViewer>
-                  </StackPanel>
+                  <c:FolderPicker Width="260" RootOptions="{Binding FolderTree.RootOptions}"
+                                  ItemsSource="{Binding FolderTree.Options}" SelectedItem="{Binding SelectedCardFolder}"
+                                  HasFolders="{Binding FolderTree.HasFolders}" RootIcon="{StaticResource Icon.cards}"
+                                  Tapped="OnFlyoutPickTapped" />
                 </Flyout>
               </Button.Flyout>
             </Button>

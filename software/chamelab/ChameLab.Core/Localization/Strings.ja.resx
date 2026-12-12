@@ -5493,4 +5493,16 @@ B - インポート</value>
   <data name="Tools_PluginNoOutput" xml:space="preserve">
     <value>ツールは出力なしで完了しました。</value>
   </data>
+  <data name="Tools_ImportUrl" xml:space="preserve">
+    <value>URL からインポート</value>
+  </data>
+  <data name="Tools_ImportUrlHint" xml:space="preserve">
+    <value>プラグインの ZIP への直接リンクを貼り付けてください (最大 1 MiB)。</value>
+  </data>
+  <data name="Tools_DownloadInstall" xml:space="preserve">
+    <value>ダウンロードしてインストール</value>
+  </data>
+  <data name="Tools_DownloadingTool" xml:space="preserve">
+    <value>ツールをダウンロード中...</value>
+  </data>
 </root>

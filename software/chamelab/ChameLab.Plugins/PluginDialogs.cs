@@ -4,7 +4,7 @@ using ChameLab.Protocol;
 
 namespace ChameLab.Plugins;
 
-public enum PluginDialogKind { Message, Confirm, Input, Choice, Slot, Card, Dictionary }
+public enum PluginDialogKind { Message, Confirm, Input, Choice, Slot, Card, Dictionary, CardFolder, DictionaryFolder }
 public sealed record PluginDialogOption(string Value, string Label, string Description = "");
 public sealed record PluginDialogRequest(PluginDialogKind Kind, string PluginName, string Title, string Message)
 {
@@ -17,6 +17,7 @@ public sealed record PluginDialogRequest(PluginDialogKind Kind, string PluginNam
     public IReadOnlyList<SlotInfo> Slots { get; init; } = [];
     public IReadOnlyList<CardSummary> Cards { get; init; } = [];
     public IReadOnlyList<DictionarySummary> Dictionaries { get; init; } = [];
+    public IReadOnlyList<string> Folders { get; init; } = [];
 }
 
 public static class PluginChoices

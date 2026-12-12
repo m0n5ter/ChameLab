@@ -5493,4 +5493,16 @@ B - 가져온 항목</value>
   <data name="Tools_PluginNoOutput" xml:space="preserve">
     <value>도구가 출력 없이 완료되었습니다.</value>
   </data>
+  <data name="Tools_ImportUrl" xml:space="preserve">
+    <value>URL에서 가져오기</value>
+  </data>
+  <data name="Tools_ImportUrlHint" xml:space="preserve">
+    <value>플러그인 ZIP 파일의 직접 링크를 붙여넣으세요 (최대 1 MiB).</value>
+  </data>
+  <data name="Tools_DownloadInstall" xml:space="preserve">
+    <value>다운로드 및 설치</value>
+  </data>
+  <data name="Tools_DownloadingTool" xml:space="preserve">
+    <value>도구 다운로드 중...</value>
+  </data>
 </root>

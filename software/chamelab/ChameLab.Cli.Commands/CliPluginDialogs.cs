@@ -10,6 +10,19 @@ internal sealed class CliPluginDialogs(CliHost host, TextWriter output) : IPlugi
     {
         output.WriteLine($"[{request.PluginName}] {request.Title}");
         output.WriteLine(request.Message);
+        if (request.Kind is PluginDialogKind.CardFolder or PluginDialogKind.DictionaryFolder)
+        {
+            for (var i = 0; i < request.Options.Count; i++)
+                output.WriteLine($"  {i + 1}: {request.Options[i].Label}");
+            var defaultIndex = request.Options.ToList().FindIndex(o => o.Value == request.DefaultValue) + 1;
+            output.Write($"Choose a number [{defaultIndex}], or 'cancel': ");
+            var answer = await host.ReadLineAsync(ct);
+            if (answer is null || answer.Equals("cancel", StringComparison.OrdinalIgnoreCase)) return new(false);
+            var selected = answer.Length == 0 ? defaultIndex
+                : int.TryParse(answer, out var index) ? index : 0;
+            if (selected < 1 || selected > request.Options.Count) throw new ArgumentException("Unknown folder choice: " + answer);
+            return new(true, request.Options[selected - 1].Value);
+        }
         if (request.Kind is PluginDialogKind.Choice or PluginDialogKind.Slot or PluginDialogKind.Card or PluginDialogKind.Dictionary)
         {
             foreach (var option in request.Options) output.WriteLine($"  {option.Value}: {option.Label} {option.Description}");

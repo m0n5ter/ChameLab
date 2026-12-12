@@ -66,6 +66,74 @@ public sealed class PluginDialogTests
         await Assert.ThrowsAnyAsync<Exception>(() => Install(package).RunAsync("test.dialogs", "run", "{}", host));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FolderPickersUseTheirOwnLibraryAndIncludeEmptyNestedFolders(bool cards)
+    {
+        var api = cards ? "select_card_folder" : "select_dictionary_folder";
+        var path = cards ? "Work/Empty" : "Keys/Empty";
+        var dialogs = new Dialogs { Respond = _ => new(true, path) };
+        var package = Package($"return chamelab.ui.{api}({{title='Destination',default='{path.ToLowerInvariant()}'}})", "[\"library.read\"]");
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            Dialogs = dialogs,
+            ListCardFolders = _ => Task.FromResult<IReadOnlyList<string>>(["Work/Empty", "Work"]),
+            ListDictionaryFolders = _ => Task.FromResult<IReadOnlyList<string>>(["Keys/Empty", "Keys"]),
+        };
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(path), await Install(package).RunAsync("test.dialogs", "run", "{}", host));
+        var request = Assert.Single(dialogs.Requests);
+        Assert.Equal(cards ? PluginDialogKind.CardFolder : PluginDialogKind.DictionaryFolder, request.Kind);
+        Assert.Equal("Destination", request.Title);
+        Assert.Equal(path, request.DefaultValue);
+        Assert.Equal(new[] { path.Split('/')[0], path }, request.Folders);
+        Assert.Equal("", request.Options[0].Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FolderSelectionDistinguishesRootFromCancellationAndRejectsUnknownPaths(bool cards)
+    {
+        var api = cards ? "select_card_folder" : "select_dictionary_folder";
+        var package = Package($"return chamelab.ui.{api}()", "[\"library.read\"]");
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            Dialogs = new Dialogs { Respond = _ => new(true, "") },
+            ListCardFolders = _ => Task.FromResult<IReadOnlyList<string>>([]),
+            ListDictionaryFolders = _ => Task.FromResult<IReadOnlyList<string>>([]),
+        };
+        var manager = Install(package);
+        Assert.Equal("\"\"", await manager.RunAsync("test.dialogs", "run", "{}", host));
+        Assert.Equal("null", await manager.RunAsync("test.dialogs", "run", "{}",
+            host with { Dialogs = new Dialogs { Respond = _ => new(false) } }));
+        await Assert.ThrowsAnyAsync<Exception>(() => manager.RunAsync("test.dialogs", "run", "{}",
+            host with { Dialogs = new Dialogs { Respond = _ => new(true, "missing") } }));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FolderSelectionDemandsLibraryReadBeforeListingFolders(bool cards)
+    {
+        var listed = false;
+        Task<IReadOnlyList<string>> List(CancellationToken ct)
+        {
+            listed = true;
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+        var api = cards ? "select_card_folder" : "select_dictionary_folder";
+        var package = Package($"return chamelab.ui.{api}()");
+        var dialogs = new Dialogs();
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            Dialogs = dialogs, ListCardFolders = List, ListDictionaryFolders = List,
+        };
+        await Assert.ThrowsAnyAsync<Exception>(() => Install(package).RunAsync("test.dialogs", "run", "{}", host));
+        Assert.False(listed);
+        Assert.Empty(dialogs.Requests);
+    }
+
     [Fact]
     public async Task ProgressReturnsTheCallbackResultAndClosesOnError()
     {

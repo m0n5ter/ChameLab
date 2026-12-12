@@ -18,6 +18,8 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
         ["trial_combinations"] = new LuaFunction(TrialCombinationsAsync),
         ["select_card"] = new LuaFunction(SelectCardAsync),
         ["select_dictionary"] = new LuaFunction(SelectDictionaryAsync),
+        ["select_card_folder"] = new LuaFunction((context, ct) => SelectFolderAsync(context, ct, true)),
+        ["select_dictionary_folder"] = new LuaFunction((context, ct) => SelectFolderAsync(context, ct, false)),
         ["message"] = new LuaFunction(async (context, ct) =>
         {
             checkCall();

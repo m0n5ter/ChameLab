@@ -424,19 +424,17 @@
           <!-- Keep the button theme's disabled fill off the label; PART_Bg owns the segment fill. -->
           <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent"
                             Foreground="{TemplateBinding Foreground}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
         </Border>
       </ControlTemplate>
     </Setter>
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
     <!-- The disabled-button style copies the button's Background onto the label's presenter;
          the theme's radio fill is near black, so it showed as a dark block around the text. -->
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-  </Style>
-  <Style Selector="c|ChoiceSelector RadioButton.choice-pill /template/ Border#PART_Bg">
-    <Setter Property="CornerRadius" Value="20" />
   </Style>
   <Style Selector="RadioButton.segment:pointerover /template/ Border#PART_Bg">
     <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />

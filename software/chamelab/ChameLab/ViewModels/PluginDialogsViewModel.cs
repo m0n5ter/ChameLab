@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using ChameLab.Localization;
 using ChameLab.Plugins;
 using ChameLab.Protocol;
+using ChameLab.Models;
 using ChameLab.Services;
 using ReactiveUI;
 using System.Collections.Generic;
@@ -33,26 +34,26 @@ public sealed class PluginDialogsViewModel : ViewModelBase, IPluginDialogs
 
     public async Task<PluginDialogResult> ShowAsync(PluginDialogRequest request, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-        var dialog = new PluginDialogViewModel(this, request);
-        await OpenAsync(dialog);
+        var dialog = await OpenAsync(() => new(this, request), ct);
         try { return await dialog.Answer.Task.WaitAsync(ct).ConfigureAwait(false); }
         finally { await CloseAsync(dialog); }
     }
 
     public async Task<IPluginProgressDialog> OpenProgressAsync(PluginProgressRequest request, Action cancel, CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-        var dialog = new PluginDialogViewModel(this, request, cancel);
-        await OpenAsync(dialog);
+        var dialog = await OpenAsync(() => new(this, request, cancel), ct);
         dialog.RegisterCancellation(ct);
         return dialog;
     }
 
-    private async Task OpenAsync(PluginDialogViewModel dialog) => await Dispatcher.UIThread.InvokeAsync(() =>
+    private async Task<PluginDialogViewModel> OpenAsync(Func<PluginDialogViewModel> create, CancellationToken ct) => await Dispatcher.UIThread.InvokeAsync(() =>
     {
+        ct.ThrowIfCancellationRequested();
         if (Active is not null) throw new InvalidOperationException("Close the current plugin dialog before opening another.");
+        // Picker rows can create Avalonia brushes that must belong to the UI thread.
+        var dialog = create();
         Active = dialog;
+        return dialog;
     });
 
     internal async Task CloseAsync(PluginDialogViewModel dialog) => await Dispatcher.UIThread.InvokeAsync(() =>
@@ -91,12 +92,16 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
             PluginDialogKind.Choice => Strings.Plugins_Choose,
             PluginDialogKind.Card => Strings.Common_Card,
             PluginDialogKind.Dictionary => Strings.KeyRecovery_KeyDictionariesHeader,
+            PluginDialogKind.CardFolder or PluginDialogKind.DictionaryFolder => Strings.Cards_Folder,
             _ => Strings.Plugins_Title,
         };
         foreach (var option in request.Options) Options.Add(option);
         SelectedChoice = (Options.FirstOrDefault(o => o.Value == request.DefaultValue) ?? Options.FirstOrDefault())?.Value;
         foreach (var card in request.Cards) Cards.Add(new(card));
         SelectedCard = Cards.FirstOrDefault(c => c.Id == request.DefaultValue);
+        var step = FolderViewModel.IndentStepForMaxDepth(request.Folders.Count == 0 ? 0 : request.Folders.Max(FolderPath.Depth));
+        foreach (var folder in request.Folders) Folders.Add(new(folder, FolderPath.Name(folder), Step: step));
+        SelectedFolder = RootFolders.Concat(Folders).FirstOrDefault(f => f.Path == request.DefaultValue);
         foreach (var slot in request.Slots) Slots.Add(new(slot, request.Sense));
         foreach (var dictionary in request.Dictionaries)
         {
@@ -109,7 +114,8 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
         SelectSlotCommand = ReactiveCommand.Create<SlotTargetViewModel>(slot =>
             Answer.TrySetResult(new(true, slot.Index.ToString(CultureInfo.InvariantCulture))));
         AcceptCommand = ReactiveCommand.Create(() => Answer.TrySetResult(new(true,
-            IsChoice ? SelectedChoice : IsCard ? SelectedCard?.Id : IsDictionary ? Dictionaries.FirstOrDefault(d => d.IsSelected)?.Id : Value)),
+            IsChoice ? SelectedChoice : IsCard ? SelectedCard?.Id : IsFolder ? SelectedFolder?.Path
+                : IsDictionary ? Dictionaries.FirstOrDefault(d => d.IsSelected)?.Id : Value)),
             this.WhenAnyValue(x => x.CanAccept));
         CancelCommand = ReactiveCommand.Create(() => Answer.TrySetResult(new(false)));
         FinishCommand = ReactiveCommand.Create(() => { });
@@ -145,6 +151,10 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public bool IsCard => _question?.Kind == PluginDialogKind.Card;
     public VerticalAlignment DialogVerticalAlignment => IsCard ? VerticalAlignment.Stretch : VerticalAlignment.Center;
     public bool IsDictionary => _question?.Kind == PluginDialogKind.Dictionary;
+    public bool IsFolder => _question?.Kind is PluginDialogKind.CardFolder or PluginDialogKind.DictionaryFolder;
+    public bool IsCardFolder => _question?.Kind == PluginDialogKind.CardFolder;
+    public bool IsDictionaryFolder => _question?.Kind == PluginDialogKind.DictionaryFolder;
+    public bool HasFolders => Folders.Count > 0;
     public bool ShowAccept => IsQuestion && !IsSlot;
     public string Presentation => _question?.Presentation ?? "dropdown";
     public bool IsProgress => _progress is not null;
@@ -152,7 +162,8 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public bool IsCombinationTrial => _progress?.CombinationTrial == true;
     public bool HasFinishAction => IsNonceCollection || IsCombinationTrial;
     public bool CanAccept => IsQuestion && (!IsChoice || Options.Any(o => o.Value == SelectedChoice))
-        && (!IsCard || SelectedCard is not null) && (!IsDictionary || Dictionaries.Any(d => d.IsSelected));
+        && (!IsCard || SelectedCard is not null) && (!IsDictionary || Dictionaries.Any(d => d.IsSelected))
+        && (!IsFolder || SelectedFolder is not null);
     public bool CanFinish => (IsNonceCollection || IsCombinationTrial) && _state.CanFinish && !FinishRequested;
     public bool FinishRequested => Volatile.Read(ref _finished) != 0;
     public int? FinishedTrialIndex => FinishRequested && IsCombinationTrial ? Volatile.Read(ref _finishedTrial) : null;
@@ -170,6 +181,17 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public ObservableCollection<CardItemViewModel> Cards { get; } = new();
     public ObservableCollection<SlotTargetViewModel> Slots { get; } = new();
     public ObservableCollection<DumpKeySourceViewModel> Dictionaries { get; } = new();
+    public IReadOnlyList<FolderOption> RootFolders { get; } = [new("", Strings.Cards_NoFolder)];
+    public ObservableCollection<FolderOption> Folders { get; } = new();
+    public FolderOption? SelectedFolder
+    {
+        get;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(CanAccept));
+        }
+    }
     public string DictionaryCountText => Loc.Plural(Strings.Plural_Keys, Dictionaries.Where(d => d.IsSelected).Sum(d => d.KeyCount));
     public ObservableCollection<PluginNonceRowViewModel> NonceGroups { get; } = new();
     public string Value { get; set; } = "";

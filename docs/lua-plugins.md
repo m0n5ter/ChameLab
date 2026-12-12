@@ -24,7 +24,9 @@ chamelab -c "plugin pack --folder software/chamelab/ChameLab.Plugins/Examples/he
 chamelab -c "plugin install --file hello.zip"
 ```
 
-In the GUI, click **Tools > Add tool > Import ZIP** and choose a ChameLab ZIP. The imported tool opens with **Tool details** expanded so you can inspect its identity and compact permission breadcrumbs, check the trust box, and enable it. It appears alongside the built-in tools in the Tools list. Open its tile, select an action if it has more than one, fill any input fields, and press Run. Cancel stops the active invocation. Tool details has one responsive action row with icons for enable/disable, **Edit Lua**, **Update tool**, and deletion. It shows no SHA fingerprint, previous-version control, or version history. Updating accepts only a ZIP with the same ID; use Add tool for a different tool. Existing installed packages appear automatically in the list. The same `plugin` commands work in Tools > Console; relative paths there use the console's chosen folder.
+In the GUI, click **Tools > Add tool > Import ZIP** and choose a ChameLab ZIP, or choose **Import from URL**, paste a direct HTTP/HTTPS link to the ZIP, and press **Download and install**. URL imports show cancellable download progress, enforce the same 1 MiB archive limit even when the server omits its length, and time out after two minutes. Downloads are validated before installation and do not run plugin code. In the browser build, the download server must allow cross-origin requests (CORS); a website's HTML download page is not a ZIP link.
+
+The imported tool opens with **Tool details** expanded so you can inspect its identity and compact permission breadcrumbs, check the trust box, and enable it. It appears alongside the built-in tools in the Tools list. Open its tile, select an action if it has more than one, fill any input fields, and press Run. Cancel stops the active invocation. Tool details has one responsive action row with icons for enable/disable, **Edit Lua**, **Update tool**, and deletion. It shows no SHA fingerprint, previous-version control, or version history. Updating accepts only a ZIP with the same ID; use Add tool for a different tool. Existing installed packages appear automatically in the list. The same `plugin` commands work in Tools > Console; relative paths there use the console's chosen folder.
 
 **Tools > Add tool > New tool** opens the Lua editor with a ready-to-run greeting and a generated local tool ID. Choose `main.lua`, another packaged Lua module, or `manifest.json` from the file selector. The editor supports line numbers, four-space Tab indentation, Shift+Tab to unindent, automatic indentation on Enter, and undo/redo. Edit the manifest to change the name, actions, inputs, permissions, or version. **Check syntax** validates the manifest and compiles every Lua file without executing code or contacting a device. **Save** creates or updates the tool and opens its details for enabling. **Export** writes a portable ZIP without installing it. **Cancel** discards the draft. Installed tools open the same editor through **Tool details > Edit Lua**; their ID stays fixed, modules and icons are preserved, changed packages require review again, and stale edits cannot overwrite a newer installed package. There is no repository browser or catalog downloader.
 
@@ -118,11 +120,23 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 | `ui.select_slot({sense="hf"})` | Slot number 1-8, or nil; shows existing card names/types and initially selects the active slot |
 | `ui.select_card({tag="Mifare1024"})` | Selected card metadata, or nil; uses the dump comparer's full-height, searchable, folder-aware CardPicker, focuses search on opening, and accepts a selected card immediately |
 | `ui.select_dictionary({key_length=6})` | Selected dictionary summary, or nil; uses the existing DictionarySelector in single-selection mode |
+| `ui.select_card_folder({default="Work/Doors"})` | Selected card-library folder path, `""` for no folder, or nil on cancellation |
+| `ui.select_dictionary_folder({default="Keys"})` | Selected dictionary-library folder path, `""` for no folder, or nil on cancellation |
 | `ui.progress(title, message, function(report) ... end)` | Return the callback's values; close the progress panel afterward |
 | `ui.collect_nonces({timeout_seconds=30})` | Capture summary with `nonces`, `ready_groups`, and `finished_early` |
 | `ui.trial_combinations(keys, {timeout_seconds=900})` | Trial every Cartesian assignment across recovered sector/key-type positions; return `succeeded`, `total`, and a 1-based `index` on confirmation |
 
 Use the `chamelab.` prefix on the table above, for example `chamelab.ui.confirm(...)`. Empty titles select the host's localized default. Slot selection accepts optional `title`, `message`, and `sense` (`hf` or `lf`). It requires `device.read` and reads existing slots without changing them. It shares the SlotPicker and SlotBadge controls used by card loading and mfkey32. Confirmation is separate from slot selection, so an author can explain the specific change before applying it. Card/dictionary pickers require `library.read`, accept optional `title`, `message`, and default ID (`default`), and expose summaries without loading card dumps or dictionary keys. Card selection can filter by exact tag name; dictionary selection can filter by key length in bytes. Use `dictionaries.get(selected.id)` when keys are needed. Selection lists are limited to 4096 library summaries and cancellation returns nil.
+
+Folder selection requires `library.read` and shares the folder picker used by the Cards and Dictionaries pages. The optional settings table accepts `title`, `message`, and an existing folder path in `default` (case-insensitive; omitted or `""` selects no folder). Nested and empty folders are included, with at most 4096 folders per library. The returned path uses the library's spelling and `/` between levels. Check for nil explicitly: `""` is an accepted selection of the library root. In the CLI, choose a displayed number; Enter accepts the default and `cancel` returns nil.
+
+```lua
+local folder = chamelab.ui.select_card_folder({title="Choose a card folder"})
+if folder == nil then return {cancelled=true} end
+for _, card in ipairs(chamelab.library.cards()) do
+    if card.folder == folder then print(card.name) end
+end
+```
 
 Choices are limited to 64 unique nonempty IDs, titles to 200 characters, messages to 4096 characters, and input text to 8192 characters. `progress` supplies a function accepting `{message="Writing", current=3, total=16}`; percentages are optional. Uploading an MFC1K within a progress callback also forwards actual block progress automatically. Open dialogs sequentially; nested modal requests are rejected.
 

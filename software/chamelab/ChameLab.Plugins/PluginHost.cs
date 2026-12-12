@@ -8,6 +8,8 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
 {
     public Func<CancellationToken, Task<IReadOnlyList<CardSummary>>>? ListCards { get; init; }
     public Func<CancellationToken, Task<IReadOnlyList<DictionarySummary>>>? ListDictionaries { get; init; }
+    public Func<CancellationToken, Task<IReadOnlyList<string>>>? ListCardFolders { get; init; }
+    public Func<CancellationToken, Task<IReadOnlyList<string>>>? ListDictionaryFolders { get; init; }
     public Func<string, CancellationToken, Task<KeyDictionary?>>? GetDictionary { get; init; }
     public Func<KeyDictionary, CancellationToken, Task>? SaveDictionary { get; init; }
     public Func<CancellationToken, Task>? PrepareLibraryWrite { get; init; }
@@ -24,6 +26,20 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
     public static PluginHost Application(Func<ChameleonConnection?> connection, TextWriter output) => new(connection, output)
     {
         KeyRecovery = AppServices.KeyRecovery,
+        ListCardFolders = async ct =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!AppServices.Cards.IsReady) throw new InvalidOperationException(AppServices.Cards.LoadError ?? "Card library is not ready.");
+            return await AppServices.Cards.GetFoldersAsync(ct).ConfigureAwait(false);
+        },
+        ListDictionaryFolders = async ct =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!AppServices.Dictionaries.IsReady) throw new InvalidOperationException(AppServices.Dictionaries.LoadError ?? "Dictionary library is not ready.");
+            return await AppServices.Dictionaries.GetFoldersAsync(ct).ConfigureAwait(false);
+        },
         PrepareLibraryWrite = async ct =>
         {
             await AppServices.LoadLibrariesAsync().ConfigureAwait(false);

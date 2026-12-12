@@ -263,6 +263,8 @@ public sealed partial class ToolsViewModel
         PluginEditor.Suspend();
         if (PluginDialogs.IsOpen) _consoleCts?.Cancel();
         PluginDialogs.CancelActive();
+        _pluginImportCts?.Cancel();
+        await _pluginImportTask;
         _pluginCts?.Cancel();
         await _pluginRun;
         CancelGen4Confirm();

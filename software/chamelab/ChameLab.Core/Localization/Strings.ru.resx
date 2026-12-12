@@ -5493,4 +5493,16 @@ B - импортируемый объект</value>
   <data name="Tools_PluginNoOutput" xml:space="preserve">
     <value>Инструмент завершён без вывода.</value>
   </data>
+  <data name="Tools_ImportUrl" xml:space="preserve">
+    <value>Импорт по URL</value>
+  </data>
+  <data name="Tools_ImportUrlHint" xml:space="preserve">
+    <value>Вставьте прямую ссылку на ZIP плагина (до 1 МиБ).</value>
+  </data>
+  <data name="Tools_DownloadInstall" xml:space="preserve">
+    <value>Скачать и установить</value>
+  </data>
+  <data name="Tools_DownloadingTool" xml:space="preserve">
+    <value>Загрузка инструмента...</value>
+  </data>
 </root>

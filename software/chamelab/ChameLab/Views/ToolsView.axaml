@@ -295,6 +295,7 @@
           <Button.Flyout>
             <MenuFlyout>
               <MenuItem Header="{x:Static loc:Strings.Tools_ImportFile}" Command="{Binding ImportPluginCommand}" IsEnabled="{Binding CanUseFiles}" />
+              <MenuItem Header="{x:Static loc:Strings.Tools_ImportUrl}" Command="{Binding ImportPluginUrlCommand}" />
               <MenuItem Header="{x:Static loc:Strings.Tools_NewTool}" Command="{Binding CreatePluginCommand}" />
             </MenuFlyout>
           </Button.Flyout>
@@ -1713,37 +1714,45 @@
                          IsVisible="{Binding HasPluginDescription}" />
               <TextBlock Text="{x:Static loc:Strings.Tools_PluginReviewHint}" Classes="caption"
                          IsVisible="{Binding PluginNeedsReview}" TextWrapping="Wrap" />
-              <StackPanel Spacing="10" IsEnabled="{Binding !IsPluginRunning}">
-                <TextBlock Text="{x:Static loc:Strings.Plugins_Action}" Classes="caption" IsVisible="{Binding HasMultiplePluginActions}" />
-                <ComboBox ItemsSource="{Binding PluginActions}" SelectedItem="{Binding SelectedPluginAction}"
-                          IsVisible="{Binding HasMultiplePluginActions}" HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="{x:Static loc:Strings.Plugins_Action}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="p:PluginAction"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Text="{Binding PluginActionDescription}" Classes="caption" IsVisible="{Binding HasPluginActionDescription}" />
-                <ItemsControl ItemsSource="{Binding PluginInputs}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><c:FitGrid Columns="2" MinColumnWidth="300" ColumnSpacing="16" RowSpacing="12" /></ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:PluginInputValue">
-                      <StackPanel Spacing="6">
-                        <TextBlock Text="{Binding Label}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsBoolean}" />
-                        <TextBox Text="{Binding Value}" IsVisible="{Binding IsText}" AutomationProperties.Name="{Binding Label}" />
-                        <c:ChoiceSelector Options="{Binding Choices}" SelectedValue="{Binding Value}" Presentation="{Binding Presentation}" IsVisible="{Binding IsChoice}" AutomationProperties.Name="{Binding Label}" />
-                        <c:HexBox Text="{Binding Value}" ByteLengths="{Binding ByteLengths}" FixedLength="True" IsVisible="{Binding IsHexBox}" AutomationProperties.Name="{Binding Label}" />
-                        <ScrollViewer MaxHeight="320" IsVisible="{Binding IsHexDump}" HorizontalScrollBarVisibility="Disabled">
-                          <c:HexEditor Buffer="{Binding Dump}" ShowGroupHeaders="False" MinHeight="100" AutomationProperties.Name="{Binding Label}" />
-                        </ScrollViewer>
-                        <CheckBox IsChecked="{Binding BooleanValue}" IsVisible="{Binding IsBoolean}">
-                          <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
-                        </CheckBox>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
+              <StackPanel Spacing="12" IsEnabled="{Binding !IsPluginRunning}">
+                <StackPanel Spacing="6" IsVisible="{Binding HasMultiplePluginActions}">
+                  <TextBlock Text="{x:Static loc:Strings.Plugins_Action}" Classes="h2" />
+                  <ComboBox ItemsSource="{Binding PluginActions}" SelectedItem="{Binding SelectedPluginAction}"
+                            HorizontalAlignment="Stretch" MinHeight="42" Padding="12,6"
+                            BorderBrush="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}"
+                            AutomationProperties.Name="{x:Static loc:Strings.Plugins_Action}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="p:PluginAction">
+                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </StackPanel>
+                <TextBlock Text="{Binding PluginActionDescription}" Classes="caption" TextWrapping="Wrap"
+                           IsVisible="{Binding HasPluginActionDescription}" />
+                <Border Classes="inset" IsVisible="{Binding HasPluginInputs}">
+                  <ItemsControl ItemsSource="{Binding PluginInputs}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><c:FitGrid Columns="2" MinColumnWidth="300" ColumnSpacing="16" RowSpacing="12" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:PluginInputValue">
+                        <StackPanel Spacing="6">
+                          <TextBlock Text="{Binding Label}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !IsBoolean}" />
+                          <TextBox Text="{Binding TextValue}" IsVisible="{Binding IsText}" AutomationProperties.Name="{Binding Label}" />
+                          <c:ChoiceSelector Options="{Binding Choices}" SelectedValue="{Binding ChoiceValue}" Presentation="{Binding Presentation}" IsVisible="{Binding IsChoice}" AutomationProperties.Name="{Binding Label}" />
+                          <c:HexBox Text="{Binding HexValue}" ByteLengths="{Binding ByteLengths}" FixedLength="True" IsVisible="{Binding IsHexBox}" AutomationProperties.Name="{Binding Label}" />
+                          <ScrollViewer MaxHeight="320" IsVisible="{Binding IsHexDump}" HorizontalScrollBarVisibility="Disabled">
+                            <c:HexEditor Buffer="{Binding Dump}" ShowGroupHeaders="False" MinHeight="100" AutomationProperties.Name="{Binding Label}" />
+                          </ScrollViewer>
+                          <CheckBox IsChecked="{Binding BooleanValue}" IsVisible="{Binding IsBoolean}">
+                            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                          </CheckBox>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
               </StackPanel>
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="40">
                 <c:ActionRow HorizontalAlignment="Left" KeepPrimaryLabel="True">
@@ -1762,23 +1771,26 @@
                   </StackPanel>
                 </Button>
                 </c:ActionRow>
-                <Grid Grid.Column="1" RowDefinitions="Auto,4" RowSpacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding PluginRunStatus}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                             Classes.warning="{Binding PluginNeedsReview}" Classes.danger="{Binding PluginRunFailed}"
-                             Classes.success="{Binding PluginRunSucceeded}" />
-                  <ProgressBar Grid.Row="1" IsIndeterminate="True" IsVisible="{Binding IsPluginRunning}" Height="4" />
-                </Grid>
+                <TextBlock Grid.Column="1" Text="{Binding PluginRunStatus}" FontSize="11" FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           Classes.warning="{Binding PluginNeedsReview}" Classes.danger="{Binding PluginRunFailed}"
+                           Classes.success="{Binding PluginRunSucceeded}" />
               </Grid>
             </StackPanel>
           </Border>
-          <Border Classes="card" IsVisible="{Binding !PluginNeedsReview}">
+          <Border Classes="card" IsVisible="{Binding HasPluginOutput}">
             <StackPanel Spacing="12">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock Text="{x:Static loc:Strings.Tools_PluginOutput}" Classes="h2" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
-                  <ToggleButton Classes="icon" IsChecked="{Binding PluginOutputWrap}" Content="{x:Static loc:Strings.Tools_ConsoleWrap}"
-                                ToolTip.Tip="{x:Static loc:Strings.Tools_ConsoleWrap}" AutomationProperties.Name="{x:Static loc:Strings.Tools_ConsoleWrap}" />
-                  <Button Classes="icon" Click="OnCopyPluginOutput" IsEnabled="{Binding HasPluginOutput}"
+                  <ToggleButton Classes="option" IsChecked="{Binding PluginOutputWrap}"
+                                ToolTip.Tip="{x:Static loc:Strings.Tools_ConsoleWrap}" AutomationProperties.Name="{x:Static loc:Strings.Tools_ConsoleWrap}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <PathIcon Data="{StaticResource Icon.wrap}" />
+                      <TextBlock Text="{x:Static loc:Strings.Tools_ConsoleWrap}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </ToggleButton>
+                  <Button Classes="icon" Click="OnCopyPluginOutput"
                           ToolTip.Tip="{x:Static loc:Strings.Tools_PluginCopyOutput}" AutomationProperties.Name="{x:Static loc:Strings.Tools_PluginCopyOutput}">
                     <PathIcon Data="{StaticResource Icon.copy}" />
                   </Button>
@@ -1788,10 +1800,7 @@
                   </Button>
                 </StackPanel>
               </Grid>
-              <Border Classes="inset" IsVisible="{Binding !HasPluginOutput}" MinHeight="80">
-                <TextBlock Text="{Binding PluginOutputHint}" Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center" />
-              </Border>
-              <TextBox Text="{Binding PluginOutput}" IsVisible="{Binding HasPluginOutput}" IsReadOnly="True" AcceptsReturn="True"
+              <TextBox Text="{Binding PluginOutput}" IsReadOnly="True" AcceptsReturn="True"
                        FontFamily="{x:Static c:AppFonts.Mono}" FontSize="12" TextWrapping="{Binding PluginOutputWrapping}"
                        MinHeight="96" MaxHeight="420" BorderThickness="0" Padding="0" Background="Transparent"
                        AutomationProperties.Name="{x:Static loc:Strings.Tools_PluginOutput}" />
@@ -1906,12 +1915,16 @@
                   <TextBlock Text="{Binding TrialStatus}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />
                 </StackPanel>
-                <TextBox Text="{Binding Value}" MaxLength="8192" IsVisible="{Binding IsInput}" />
+                <TextBox Text="{Binding Value}" MaxLength="8192" IsVisible="{Binding IsInput}" b:FocusOnShow.IsEnabled="True" />
                 <ScrollViewer MaxHeight="300" IsVisible="{Binding IsChoice}" HorizontalScrollBarVisibility="Disabled">
                   <c:ChoiceSelector Options="{Binding Options}" SelectedValue="{Binding SelectedChoice}" Presentation="{Binding Presentation}" />
                 </ScrollViewer>
                 <c:SlotPicker ItemsSource="{Binding Slots}" SelectCommand="{Binding SelectSlotCommand}" IsVisible="{Binding IsSlot}" />
                 <c:DictionarySelector ItemsSource="{Binding Dictionaries}" CountText="{Binding DictionaryCountText}" AllowMultiple="False" IsVisible="{Binding IsDictionary}" />
+                <c:FolderPicker RootOptions="{Binding RootFolders}" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"
+                                HasFolders="{Binding HasFolders}" ShowCounts="False" RootIcon="{StaticResource Icon.cards}" IsVisible="{Binding IsCardFolder}" />
+                <c:FolderPicker RootOptions="{Binding RootFolders}" ItemsSource="{Binding Folders}" SelectedItem="{Binding SelectedFolder}"
+                                HasFolders="{Binding HasFolders}" ShowCounts="False" RootIcon="{StaticResource Icon.key}" IsVisible="{Binding IsDictionaryFolder}" />
                 <ProgressBar IsVisible="{Binding IsProgress}" IsIndeterminate="{Binding IsIndeterminate}" Value="{Binding ProgressValue}" Maximum="100" />
                 <StackPanel Spacing="8" IsVisible="{Binding IsNonceCollection}">
                   <TextBlock Text="{Binding NonceStatus}" TextWrapping="Wrap" FontWeight="SemiBold" />
@@ -1932,7 +1945,7 @@
               </StackPanel>
               <c:ActionRow Grid.Row="3" HorizontalAlignment="Right">
                 <Button Command="{Binding CancelCommand}" b:DialogKeys.IsCancel="True" c:ActionRow.Priority="0"
-                        ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}" AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}">
+                        AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource Icon.close}" />
                     <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
@@ -1940,7 +1953,7 @@
                 </Button>
                 <Button Classes.accent="{Binding !IsDestructive}" Classes.danger="{Binding IsDestructive}" Classes.solid="{Binding IsDestructive}"
                         Command="{Binding AcceptCommand}" IsVisible="{Binding ShowAccept}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
-                        ToolTip.Tip="{Binding AcceptLabel}" AutomationProperties.Name="{Binding AcceptLabel}">
+                        AutomationProperties.Name="{Binding AcceptLabel}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource Icon.check}" IsVisible="{Binding !IsDestructive}" />
                     <PathIcon Data="{StaticResource Icon.delete}" IsVisible="{Binding IsDestructive}" />
@@ -1948,7 +1961,7 @@
                   </StackPanel>
                 </Button>
                 <Button Classes="accent" Command="{Binding FinishCommand}" IsVisible="{Binding HasFinishAction}" b:DialogKeys.IsDefault="True" c:ActionRow.Priority="2"
-                        ToolTip.Tip="{Binding FinishLabel}" AutomationProperties.Name="{Binding FinishLabel}">
+                        AutomationProperties.Name="{Binding FinishLabel}">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <PathIcon Data="{StaticResource Icon.check}" />
                     <TextBlock Text="{Binding FinishLabel}" VerticalAlignment="Center" />

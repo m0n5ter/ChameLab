@@ -9,7 +9,19 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: refine Lua tool forms, output controls, and source editing; keep Run/Stop, status, and progress in one stable row so starting a tool does not shift the layout.
+ - ChameLab: give the plugin action selector more prominence and group action inputs in an inset panel.
+
+ - ChameLab: fix a crash in plugin pickers when rendering library colors, tighten choice labels and descriptions, left-align pills, remove redundant dialog button tooltips, and batch output updates to keep rapid reruns steady.
+
+ - ChameLab: fix plugin input forms altering text and numbers with hex formatting, and accept spaced bytes from HexBox and decimal input in the current locale.
+
+ - ChameLab: import tool plugins from direct ZIP URLs with download progress, cancellation, and the same validation and permission review as local files.
+
+ - ChameLab: add Lua APIs for selecting card and dictionary folders with the library's shared folder picker, including empty and nested folders.
+
+ - ChameLab: use the existing Emulator/Reader segmented selector style for plugin choice pills in tools and dialogs, and match the plugin output Wrap toggle to the Console tool.
+
+ - ChameLab: refine Lua tool forms, output controls, and source editing. Select the first action on opening a tool, show run progress in the global activity bar, and show the Output section only when it has content.
 
  - ChameLab: fix language-changing plugins saving the preference without refreshing the visible interface after a tool or embedded-console run.
 

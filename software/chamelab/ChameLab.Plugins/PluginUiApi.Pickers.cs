@@ -1,11 +1,40 @@
 using ChameLab.Models;
 using ChameLab.Protocol;
+using ChameLab.Localization;
 using Lua;
 
 namespace ChameLab.Plugins;
 
 internal sealed partial class PluginUiApi
 {
+    private async ValueTask<int> SelectFolderAsync(LuaFunctionExecutionContext context, CancellationToken ct, bool cards)
+    {
+        demand(PluginPermissions.LibraryRead);
+        var options = context.HasArgument(0) && context.GetArgument(0).Type != LuaValueType.Nil
+            ? context.GetArgument<LuaTable>(0) : new LuaTable();
+        var list = (cards ? host.ListCardFolders : host.ListDictionaryFolders)
+            ?? throw new NotSupportedException("Folder storage is unavailable in this host.");
+        var folders = await list(ct).ConfigureAwait(false);
+        if (folders.Count > 4096) throw new InvalidOperationException("Plugin folder selection is limited to 4096 folders.");
+        var paths = folders.Where(p => p.Length > 0).Distinct(StringComparer.Ordinal).Order(FolderPath.TreeOrder).ToArray();
+        var defaultPath = FolderPath.Normalize(OptionalText(options, "default", 8192));
+        if (defaultPath.Length > 0)
+            defaultPath = paths.FirstOrDefault(p => FolderPath.Same(p, defaultPath))
+                ?? throw new ArgumentException("Unknown default folder.");
+        var result = await Dialogs().ShowAsync(new(cards ? PluginDialogKind.CardFolder : PluginDialogKind.DictionaryFolder,
+            pluginName, OptionalText(options, "title", 200), OptionalText(options, "message", 4096))
+        {
+            Folders = paths,
+            DefaultValue = defaultPath,
+            Options = new[] { new PluginDialogOption("", Strings.Cards_NoFolder) }
+                .Concat(paths.Select(p => new PluginDialogOption(p, p))).ToArray(),
+        }, ct).ConfigureAwait(false);
+        if (!result.Accepted) return context.Return(LuaValue.Nil);
+        if (result.Value is null || result.Value.Length > 0 && !paths.Contains(result.Value, StringComparer.Ordinal))
+            throw new InvalidOperationException("The picker returned an unknown folder.");
+        return context.Return(result.Value);
+    }
+
     private async ValueTask<int> SelectCardAsync(LuaFunctionExecutionContext context, CancellationToken ct)
     {
         demand(PluginPermissions.LibraryRead);

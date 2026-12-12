@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Layout;
 using ChameLab.Plugins;
 
 namespace ChameLab.Controls;
@@ -42,7 +43,7 @@ public sealed class ChoiceSelector : UserControl
         {
             var dropdown = new ComboBox
             {
-                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
                 ItemsSource = Options,
                 ItemTemplate = new FuncDataTemplate<PluginDialogOption>((option, _) => Label(option)),
             };
@@ -55,12 +56,17 @@ public sealed class ChoiceSelector : UserControl
         }
         else
         {
-            Panel panel = Presentation == "pills" ? new WrapPanel { ItemSpacing = 6, LineSpacing = 6 } : new StackPanel { Spacing = 8 };
+            var pills = Presentation == "pills";
+            Panel panel = pills ? new FitGrid { Columns = Math.Max(1, Options?.Count ?? 0) } : new StackPanel { Spacing = 8 };
             var group = Guid.NewGuid().ToString();
             foreach (var option in Options ?? [])
             {
-                var button = new RadioButton { GroupName = group, Content = Label(option) };
-                if (Presentation == "pills") { button.Classes.Add("segment"); button.Classes.Add("choice-pill"); }
+                var button = new RadioButton { GroupName = group, Content = Label(option, pills) };
+                if (pills)
+                {
+                    button.Classes.Add("segment");
+                    button.HorizontalContentAlignment = HorizontalAlignment.Left;
+                }
                 button.PropertyChanged += (_, e) =>
                 {
                     if (!_syncing && e.Property == ToggleButton.IsCheckedProperty && button.IsChecked == true)
@@ -69,15 +75,27 @@ public sealed class ChoiceSelector : UserControl
                 _buttons.Add((button, option.Value));
                 panel.Children.Add(button);
             }
-            Content = panel;
+            if (pills)
+            {
+                var border = new Border { Child = panel };
+                border.Classes.Add("segmented");
+                border.Classes.Add("compact");
+                Content = border;
+            }
+            else Content = panel;
         }
         Sync();
     }
 
-    private static Control Label(PluginDialogOption? option)
+    private static Control Label(PluginDialogOption? option, bool pills = false)
     {
-        var panel = new StackPanel { Spacing = 3 };
-        panel.Children.Add(new TextBlock { Text = option?.Label, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock
+        {
+            Text = option?.Label,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            FontWeight = pills ? Avalonia.Media.FontWeight.SemiBold : Avalonia.Media.FontWeight.Normal,
+        });
         if (!string.IsNullOrEmpty(option?.Description))
         {
             var description = new TextBlock { Text = option.Description, TextWrapping = Avalonia.Media.TextWrapping.Wrap };

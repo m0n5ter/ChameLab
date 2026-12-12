@@ -5493,4 +5493,16 @@ B - 导入</value>
   <data name="Tools_PluginNoOutput" xml:space="preserve">
     <value>工具已完成，没有输出。</value>
   </data>
+  <data name="Tools_ImportUrl" xml:space="preserve">
+    <value>从 URL 导入</value>
+  </data>
+  <data name="Tools_ImportUrlHint" xml:space="preserve">
+    <value>粘贴插件 ZIP 的直接链接 (最大 1 MiB)。</value>
+  </data>
+  <data name="Tools_DownloadInstall" xml:space="preserve">
+    <value>下载并安装</value>
+  </data>
+  <data name="Tools_DownloadingTool" xml:space="preserve">
+    <value>正在下载工具...</value>
+  </data>
 </root>
