@@ -104,6 +104,9 @@ internal static partial class DesktopPackaging
         CopyTree(source, binaries);
         var resources = Path.Combine(contents, "Resources");
         Directory.CreateDirectory(resources);
+        // Keep third-party notices out of the bundle's signed code directory.
+        var notices = Path.Combine(binaries, "notices");
+        if (Directory.Exists(notices)) Directory.Move(notices, Path.Combine(resources, "notices"));
         File.Copy(Path.Combine(root, "LICENSE"), Path.Combine(resources, "LICENSE"));
         var iconset = Path.Combine(stage, "ChameLab.iconset");
         Directory.CreateDirectory(iconset);
