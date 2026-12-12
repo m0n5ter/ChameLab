@@ -19,6 +19,14 @@ public partial class ToolsView : UserControl
     public ToolsView()
     {
         InitializeComponent();
+        CardWriteDialog.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty || !CardWriteDialog.IsVisible) return;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (CardWriteDialog.IsEffectivelyVisible) CardWriteDialog.Focus();
+            }, Avalonia.Threading.DispatcherPriority.Loaded);
+        };
         LfWorkspace.SizeChanged += (_, e) => UpdateLfLayout(e.NewSize.Width);
         LfBitsText.CaretChanged += (_, position) =>
         {

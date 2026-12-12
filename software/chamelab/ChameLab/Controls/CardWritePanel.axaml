@@ -1,0 +1,240 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:ChameLab.Localization"
+             xmlns:vm="using:ChameLab.ViewModels"
+             xmlns:b="using:ChameLab.Behaviors"
+             xmlns:c="using:ChameLab.Controls"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
+             x:Class="ChameLab.Controls.CardWritePanel"
+             x:DataType="vm:CardsViewModel">
+  <Border Classes="card" IsVisible="{Binding IsWriteOpen}">
+    <StackPanel>
+      <!-- Write to a physical tag (replaces the editor; the list is locked) -->
+      <StackPanel Spacing="12" b:BringIntoViewOnShow.IsEnabled="True" IsVisible="{Binding IsWriteOpen}">
+        <TextBlock Text="{Binding WriteKind}" FontWeight="SemiBold" />
+
+        <!-- MIFARE Classic: pick the magic generation, or let the device detect it -->
+        <Panel IsVisible="{Binding IsMifareWrite}">
+          <c:MifareClassicWriteOptions DataContext="{Binding MifareWrite}" />
+        </Panel>
+
+        <!-- Ultralight / NTAG: optional password of the target card -->
+        <StackPanel Spacing="4" IsVisible="{Binding IsUltralightWrite}">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <TextBlock Text="{x:Static loc:Strings.Cards_CurrentCardPassword}" Classes="caption" VerticalAlignment="Center" />
+            <c:HexBox Grid.Column="1" Text="{Binding WritePassword}" ByteLengths="4"
+                      IsEnabled="{Binding !IsBusy}" PlaceholderText="{x:Static loc:Strings.Cards_Optional}"
+                      ToolTip.Tip="{x:Static loc:Strings.Cards_PWD4BytesOfTheTarget}" />
+          </Grid>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding WritePasswordError}"
+                     Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}"
+                     IsVisible="{Binding WritePasswordError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+
+        <!-- Ultralight EV1 / NTAG21x: password settings for the target, starting from this card's -->
+        <StackPanel Spacing="10" IsVisible="{Binding CanWriteProtection}" IsEnabled="{Binding !IsBusy}">
+          <!-- Laid out like a slot's LED color choice: label, then a compact segmented switch. -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="{x:Static loc:Strings.Cards_PasswordSettings}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Border Grid.Column="1" Classes="segmented compact">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton Classes="segment" IsChecked="{Binding KeepProtection}"
+                             ToolTip.Tip="{x:Static loc:Strings.Cards_LeaveTheTargetCardsPasswordPACK}">
+                  <TextBlock Text="{x:Static loc:Strings.Cards_Keep}" FontWeight="SemiBold" />
+                </RadioButton>
+                <RadioButton Classes="segment" IsChecked="{Binding RewriteProtection}"
+                             ToolTip.Tip="{x:Static loc:Strings.Cards_AfterThePagesWriteTheSettings}">
+                  <TextBlock Text="{x:Static loc:Strings.Cards_WriteNew}" FontWeight="SemiBold" />
+                </RadioButton>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Border Classes="inset" IsVisible="{Binding RewriteProtection}">
+            <c:ProtectionSettingsPanel DataContext="{Binding WriteProtection}" />
+          </Border>
+        </StackPanel>
+
+        <!-- EM410x: clone onto a T55xx (default) or an EM4205 / EM4305 -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding CanWriteEm4305}" IsEnabled="{Binding !IsBusy}">
+          <TextBlock Text="{x:Static loc:Strings.Cards_LfChip}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <Border Grid.Column="1" Classes="segmented compact">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Classes="segment" IsChecked="{Binding WriteToT55xx}">
+                <TextBlock Text="T55xx" FontWeight="SemiBold" />
+              </RadioButton>
+              <RadioButton Classes="segment" IsChecked="{Binding WriteToEm4305}">
+                <TextBlock Text="EM4305" FontWeight="SemiBold" />
+              </RadioButton>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Panel IsVisible="{Binding IsLfWrite}" IsEnabled="{Binding !IsBusy}">
+          <c:T55xxPasswordSettingsPanel DataContext="{Binding WriteLfSettings}" />
+        </Panel>
+        <!-- T55xx result, as in Tools / T55xx: the UID, the matching key and the new key, as hex. -->
+        <StackPanel Spacing="6" IsVisible="{Binding IsLfWrite}">
+          <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
+                IsVisible="{Binding WriteT55xxUid, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{x:Static loc:Strings.Tools_T55xxUid}" Classes="caption" VerticalAlignment="Center" />
+            <c:CopyableTextBlock Grid.Column="1" Text="{Binding WriteT55xxUid}" FontFamily="{x:Static c:AppFonts.Mono}" TextWrapping="Wrap" />
+          </Grid>
+          <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
+                IsVisible="{Binding WriteT55xxFoundKey, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{x:Static loc:Strings.Tools_T55xxFound}" Classes="caption" VerticalAlignment="Center" />
+            <c:CopyableTextBlock Grid.Column="1" Text="{Binding WriteT55xxFoundKey}" FontFamily="{x:Static c:AppFonts.Mono}"
+                                 FontWeight="SemiBold" TextWrapping="Wrap" />
+          </Grid>
+          <Grid ColumnDefinitions="72,*" ColumnSpacing="8"
+                IsVisible="{Binding WriteT55xxSetKey, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{x:Static loc:Strings.Tools_T55xxNew}" Classes="caption" VerticalAlignment="Center" />
+            <c:CopyableTextBlock Grid.Column="1" Text="{Binding WriteT55xxSetKey}" FontFamily="{x:Static c:AppFonts.Mono}"
+                                 FontWeight="SemiBold" TextWrapping="Wrap"
+                                 Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+          </Grid>
+        </StackPanel>
+
+        <Button IsVisible="{Binding IsLfWrite}" IsEnabled="{Binding !IsBusy}"
+                Command="{Binding CopyLfSourcePasswordCommand}"
+                Content="{x:Static loc:Strings.Cards_CopyLfSourcePassword}" />
+
+        <Border Classes="inset">
+          <StackPanel Spacing="8">
+            <TextBlock Text="{Binding WriteInstructions}" TextWrapping="Wrap" />
+            <TextBlock Classes="warning" Text="{Binding WriteWarning}" TextWrapping="Wrap"
+                       IsVisible="{Binding WriteWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+        </Border>
+        <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}"
+                   Text="{x:Static loc:Strings.Cards_ConnectAChameleonToWriteCards}" />
+        <TextBlock Classes="caption" Text="{Binding ProgressText}"
+                   b:BringIntoViewOnShow.IsEnabled="True" IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <StackPanel IsVisible="{Binding ShowWriteSectors}">
+          <c:KeyRecoveryPanel DataContext="{Binding WriteRecovery}" />
+        </StackPanel>
+        <TextBlock Classes="caption" Text="{Binding WriteKeyHint}" TextWrapping="Wrap"
+                   IsVisible="{Binding WriteKeyHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+        <!-- Block strip: one cell per block / page, as for a dump; kept after the write. -->
+        <StackPanel Spacing="4" b:BringIntoViewOnShow.IsEnabled="True" IsVisible="{Binding HasWriteBlocks}">
+          <c:BlockStrip Classes="write" States="{Binding WriteBlockStates}" Unit="{Binding WriteUnit}" IsWrite="True"
+                        HorizontalAlignment="Stretch" />
+          <WrapPanel ItemSpacing="14" LineSpacing="4">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Border Classes="blockcell blocklegend read" Margin="0" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Written}" Classes="caption" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Border Classes="blockcell blocklegend searching" Margin="0" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Writing}" Classes="caption" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Border Classes="blockcell blocklegend writeerror" Margin="0" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Error}" Classes="caption" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Border Classes="blockcell blocklegend" Margin="0" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Pending}" Classes="caption" />
+            </StackPanel>
+          </WrapPanel>
+        </StackPanel>
+
+        <!-- A T55xx write takes the button row's place: the bar with the key count, Cancel on the right. -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" IsVisible="{Binding IsLfWriting}">
+          <StackPanel Spacing="4" VerticalAlignment="Center">
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding WriteT55xxProgress}" />
+            <TextBlock Text="{Binding WriteProgressText}" Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="danger" Command="{Binding CancelWriteCommand}" VerticalAlignment="Center"
+                  b:DialogKeys.IsCancel="True" ToolTip.Tip="{Binding CancelWriteTip}"
+                  AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.close}" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <!-- The buttons are measured first with the whole width, so when it gets tight Save keys drops
+             its label first, then Write / Write another; the progress caption takes what is left. -->
+        <DockPanel IsVisible="{Binding !IsLfWriting}">
+          <c:ActionRow DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="8,0,0,0">
+          <!-- A T55xx password recovered by the write can be saved, as in Tools / T55xx. -->
+          <DropDownButton IsVisible="{Binding CanSaveWriteT55xxKey}"
+                          ToolTip.Tip="{x:Static loc:Strings.Cards_SaveTheCardsKeys}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.key}" />
+              <TextBlock Text="{x:Static loc:Strings.Cards_SaveKeys}" VerticalAlignment="Center" />
+            </StackPanel>
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="BottomEdgeAlignedRight">
+                <MenuItem Header="{x:Static loc:Strings.Cards_KeysToClipboard}" Click="OnCopyWriteT55xxKey">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource Icon.copy}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Classes="keystargets" Header="{x:Static loc:Strings.Cards_KeysToDictionary}"
+                          IsVisible="{Binding HasWriteT55xxKeysTargets}" ItemsSource="{Binding WriteT55xxKeysTargets}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource Icon.key}" /></MenuItem.Icon>
+                  <MenuItem.Styles>
+                    <Style Selector="MenuItem.keystargets > MenuItem" x:DataType="vm:KeysTargetViewModel">
+                      <Setter Property="Command" Value="{Binding SaveCommand}" />
+                      <Setter Property="Cursor" Value="Hand" />
+                      <Setter Property="Template">
+                        <ControlTemplate>
+                          <Border Name="PART_Row" Width="260" Margin="4,0" Padding="8,3" CornerRadius="6"
+                                  Background="Transparent" x:DataType="vm:KeysTargetViewModel">
+                            <c:DictionaryRow Color="{Binding Item.ColorBrush}" Title="{Binding Item.Name}"
+                                             Count="{Binding Item.Dictionary.Count}" />
+                          </Border>
+                        </ControlTemplate>
+                      </Setter>
+                    </Style>
+                    <Style Selector="MenuItem.keystargets > MenuItem:pointerover /template/ Border#PART_Row, MenuItem.keystargets > MenuItem:selected /template/ Border#PART_Row">
+                      <Setter Property="Background" Value="{actipro:ThemeResource ListItemBackgroundBrushPointerOver}" />
+                    </Style>
+                    <Style Selector="MenuItem.keystargets > MenuItem:pressed /template/ Border#PART_Row">
+                      <Setter Property="Background" Value="{actipro:ThemeResource ListItemBackgroundBrushPressed}" />
+                    </Style>
+                  </MenuItem.Styles>
+                </MenuItem>
+                <MenuItem Header="{x:Static loc:Strings.Cards_KeysToNewDictionary}"
+                          Command="{Binding SaveWriteT55xxKeyToNewDictionaryCommand}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource Icon.add}" /></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="{x:Static loc:Strings.Cards_KeysToFile}" Command="{Binding SaveWriteT55xxKeyToFileCommand}"
+                          IsEnabled="{Binding CanUseFiles}">
+                  <MenuItem.Icon><PathIcon Data="{StaticResource Icon.export}" /></MenuItem.Icon>
+                </MenuItem>
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <!-- While a write runs, Cancel stops it and the writer stays open to show the result;
+               otherwise the button is Close. -->
+          <Button Content="{Binding CancelWriteLabel}" Command="{Binding CancelWriteCommand}"
+                  Classes.danger="{Binding IsWriting}" c:ActionRow.Priority="2"
+                  ToolTip.Tip="{Binding CancelWriteTip}" />
+          <Button Classes="brandblue" Command="{Binding WriteNowCommand}"
+                  IsVisible="{Binding !IsWriteSuccessful}" c:ActionRow.Priority="1"
+                  ToolTip.Tip="{x:Static loc:Strings.Cards_Write}"
+                  IsEnabled="{Binding IsConnected}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.upload}" />
+              <TextBlock Text="{x:Static loc:Strings.Cards_Write}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Button Classes="brandblue" Command="{Binding WriteAnotherCommand}"
+                  IsVisible="{Binding IsWriteSuccessful}" c:ActionRow.Priority="1"
+                  ToolTip.Tip="{x:Static loc:Strings.Cards_WriteTheSameCardToAnother}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.upload}" />
+              <TextBlock Text="{x:Static loc:Strings.Cards_WriteAnother}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          </c:ActionRow>
+          <TextBlock Classes="caption" Text="{Binding WriteProgressText}"
+                     VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding IsWriting}" />
+        </DockPanel>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

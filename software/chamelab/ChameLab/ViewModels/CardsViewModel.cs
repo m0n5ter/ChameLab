@@ -208,7 +208,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         CloseCommand = ReactiveCommand.Create(() => LeaveThen(ClosePane));
         SaveAndLeaveCommand = AsyncCommand(async () => ResolveLeave(run: await SaveAsync()));
         DiscardAndLeaveCommand = ReactiveCommand.Create(() => ResolveLeave(run: true));
-        StayCommand = ReactiveCommand.Create(() => ResolveLeave(run: false));
+        StayCommand = ReactiveCommand.Create(() =>
+        {
+            ResolveLeave(run: false);
+            IsWriteDialogOpen = false;
+        });
 
         ScanHfCommand = ReactiveCommand.CreateFromTask(ScanHfAsync, connected);
         ScanLfCommand = ReactiveCommand.CreateFromTask(ScanLfAsync, connected);
@@ -284,8 +288,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         CancelWriteCommand = ReactiveCommand.Create(() =>
         {
             if (IsWriting) CancelWrite();
-            else Action = CardAction.None;
+            else
+            {
+                Action = CardAction.None;
+                IsWriteDialogOpen = false;
+            }
         });
+        CloseWriteDialogCommand = ReactiveCommand.CreateFromTask(CloseWriteDialogAsync);
         ConfirmDeleteCommand = AsyncCommand(ConfirmDeleteAsync);
         LoadToSlotCommand = ReactiveCommand.CreateFromTask<SlotTargetViewModel>(LoadToSlotAsync, connected);
         RefreshSlotsCommand = ReactiveCommand.CreateFromTask(RefreshSlotsAsync, connected);
@@ -309,6 +318,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (IsConnected) _ = RefreshSlotsAsync();
             if (!IsConnected)
             {
+                IsWriteDialogOpen = false;
                 _ = ContinuousScan.StopAsync();
                 Mfkey32.RefreshAvailability();
                 _slotInfos = [];
@@ -490,13 +500,45 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Opens a saved card in the editor (asked from another page), clearing filters that hide it.</summary>
     public void OpenCard(string id) => LeaveThen(() => RunAsyncOrSyncInTests(() => OpenCardAsync(id)));
 
-    public void OpenWriter(string id) => LeaveThen(() => RunAsync(async () =>
+    public bool IsWriteDialogOpen
     {
-        var card = await _library.GetCardAsync(id);
-        if (card is null || !card.Tag.CanWriteToTag()) return;
-        SetSelected(new CardItemViewModel(card));
-        if (CanWriteSelected) Toggle(CardAction.Write);
-    }));
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public ICommand CloseWriteDialogCommand { get; }
+
+    public Task OpenWriteDialogAsync(string id)
+    {
+        IsWriteDialogOpen = true;
+        var opening = Task.CompletedTask;
+        LeaveThen(() =>
+        {
+            Action = CardAction.None;
+            opening = RunAsync(async () =>
+            {
+                var card = await _library.GetCardAsync(id);
+                if (!IsWriteDialogOpen) return;
+                if (card is null) throw new InvalidOperationException(Strings.Cards_NotFound);
+                if (!card.Tag.CanWriteToTag()) throw new InvalidOperationException(Strings.Cards_CannotWriteType);
+                SetSelected(new CardItemViewModel(card));
+                Toggle(CardAction.Write);
+            });
+        });
+        return opening;
+    }
+
+    public async Task CloseWriteDialogAsync()
+    {
+        WriteRecovery.Cancel();
+        if (WriteRecovery.RunningTask is { IsCompleted: false } recovery) await recovery;
+        CancelWrite();
+        await _writeTask;
+        if (IsConfirmingLeave) ResolveLeave(run: false);
+        _afterSlotUpdate = null;
+        Action = CardAction.None;
+        IsWriteDialogOpen = false;
+    }
 
     /// <summary>Review a slot snapshot as a new card without adding it to the library.</summary>
     public void OpenUnsavedCard(CardSave card) => LeaveThen(() =>

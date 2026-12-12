@@ -108,15 +108,6 @@ public partial class CardsView : UserControl
     }
 
     // The T55xx password recovered while writing → clipboard, the same way.
-    private async void OnCopyWriteT55xxKey(object? sender, RoutedEventArgs e)
-    {
-        if (DataContext is not CardsViewModel vm || vm.WriteT55xxFoundKeyText() is not { } text
-            || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        try { await clipboard.SetTextAsync(text); }
-        catch { return; /* clipboard unavailable (browser without permission) */ }
-        vm.NotifyKeysCopied(1);
-    }
-
     // Picking a swatch (or a folder) closes the flyout it lives in.
     // Export → clipboard: a link that opens the card in ChameLab; the page notice confirms.
     private async void OnCopyCardLink(object? sender, RoutedEventArgs e)

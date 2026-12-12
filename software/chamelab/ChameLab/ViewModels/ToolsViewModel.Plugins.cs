@@ -38,12 +38,12 @@ public sealed partial class ToolsViewModel
 
     public bool IsPlugin => _tool == SniffTool.Plugin;
     public PluginDialogsViewModel PluginDialogs { get; } = new();
-    public event Func<string, Task>? WriteCardRequested;
+    public CardsViewModel? CardWriter { get; init; }
 
     private async Task OpenRequestedWriterAsync()
     {
-        if (PluginDialogs.TakeWriteCardRequest() is { } id && WriteCardRequested is { } open)
-            await open(id);
+        if (PluginDialogs.TakeWriteCardRequest() is { } id && CardWriter is { } writer)
+            await writer.OpenWriteDialogAsync(id);
     }
 
     private async Task FinishPluginRunAsync()

@@ -44,7 +44,7 @@ public sealed class MainViewModel : ViewModelBase
         Cards = new CardsViewModel(device, cards, dictionaries);
         Slots = new SlotsViewModel(device, cards, dictionaries, () => Cards.FolderTree.Location);
         Dictionaries = new DictionariesViewModel(dictionaries, cards);
-        Tools = new ToolsViewModel(device, dictionaries, cards);
+        Tools = new ToolsViewModel(device, dictionaries, cards) { CardWriter = Cards };
         AppUpdate = new AppUpdateViewModel();
         Settings = new SettingsViewModel(cards, dictionaries, AppUpdate);
 
@@ -144,11 +144,6 @@ public sealed class MainViewModel : ViewModelBase
         Tools.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ToolsViewModel.IsConsoleRunning)) this.RaisePropertyChanged(nameof(IsNavigationLocked));
-        };
-        Tools.WriteCardRequested += async id =>
-        {
-            await NavigateToContentAsync(Cards);
-            Cards.OpenWriter(id);
         };
         Cards.PropertyChanged += (_, e) =>
         {

@@ -35,6 +35,18 @@
       <Setter Property="Height" Value="16" />
     </Style>
 
+    <Style Selector="Border.plugin-version">
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{actipro:ThemeResource InfoBarBackgroundBrushSuccess}" />
+      <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+    </Style>
+    <Style Selector="Border.plugin-version.review">
+      <Setter Property="Background" Value="{DynamicResource BrandAmberSoftBrush}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource BrandAmberBrush}" />
+    </Style>
+
     <!-- Legend swatches under the waveform. -->
     <Style Selector="StackPanel.legend > TextBlock">
       <Setter Property="FontSize" Value="12" />
@@ -226,7 +238,11 @@
       <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
       <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
     </Style>
-    <Style Selector="ScrollViewer.lfscroll ScrollBar:vertical">
+    <Style Selector=".wide ScrollViewer.lfscroll">
+      <Setter Property="Theme" Value="{actipro:ControlTheme ScrollViewer}" />
+      <Setter Property="AllowAutoHide" Value="False" />
+    </Style>
+    <Style Selector=".wide ScrollViewer.lfscroll ScrollBar:vertical">
       <Setter Property="Width" Value="8" />
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="actipro:ThemeProperties.ScrollBarHasLineButtons" Value="False" />
@@ -491,9 +507,13 @@
                     </Panel>
                   </Border>
                   <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Border Grid.Column="1" Classes="plugin-version" Classes.review="{Binding NeedsReview}" IsVisible="{Binding IsPlugin}">
+                        <TextBlock Text="{Binding PluginVersion}" FontSize="10" FontWeight="SemiBold" />
+                      </Border>
+                    </Grid>
                     <TextBlock Text="{Binding Description}" Classes="caption" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding PluginStatus}" FontSize="11" Classes="caption" Classes.warning="{Binding NeedsReview}" IsVisible="{Binding IsPlugin}" Margin="0,4,0,0" />
                   </StackPanel>
                 </Grid>
               </Button>
@@ -1614,7 +1634,7 @@
             <Border Name="LfResults" Classes="card" Padding="16,12,8,12" VerticalAlignment="Top">
               <TabControl Height="446" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                 <TabItem Header="{x:Static loc:Strings.Tools_LabResults}">
-                  <ScrollViewer Classes="lfscroll" Theme="{actipro:ControlTheme ScrollViewer}" AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+                  <ScrollViewer Classes="lfscroll" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Spacing="16" Margin="0,12,4,0">
                       <TextBlock Classes="caption hint" Text="{x:Static loc:Strings.Tools_LabNoCards}" IsVisible="{Binding NoLabMatches}" TextWrapping="Wrap" />
                       <ItemsControl ItemsSource="{Binding LabMatches}" IsVisible="{Binding HasLabMatches}">
@@ -1669,7 +1689,7 @@
                       <ComboBox ItemsSource="{Binding LabRepeatOptions}" SelectedItem="{Binding LabRepeatBits}" />
                       <Button Classes="lfsmall" Content="{x:Static loc:Strings.Tools_LabRecover}" Command="{Binding RecoverLabRepeatsCommand}" />
                     </WrapPanel>
-                    <ScrollViewer Classes="lfscroll" Theme="{actipro:ControlTheme ScrollViewer}" AllowAutoHide="False" Name="LfBitsScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer Classes="lfscroll" Name="LfBitsScroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                       <StackPanel Spacing="12" Margin="0,0,4,0" IsVisible="{Binding HasBits}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                           <c:TouchSelectableText Name="LfBitsText" EnableCaretNavigation="True" Classes="mono" FontSize="12" Text="{Binding Bits}" TextWrapping="Wrap" />
@@ -1698,7 +1718,7 @@
                 <TabItem Header="{x:Static loc:Strings.Tools_Samples}">
                   <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,12,0,0">
                     <TextBlock Classes="caption hint" TextWrapping="Wrap" Text="{x:Static loc:Strings.Tools_OneBytePerCarrierCycleSelect}" />
-                    <ScrollViewer Classes="lfscroll" Theme="{actipro:ControlTheme ScrollViewer}" AllowAutoHide="False" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer Classes="lfscroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                       <c:HexEditor Name="LfSamplesHex" Margin="0,0,4,0" Buffer="{Binding SamplesBuffer}" ShowGroupHeaders="False" />
                     </ScrollViewer>
                   </Grid>
@@ -1888,6 +1908,32 @@
             </StackPanel>
           </Button>
         </c:ActionRow>
+      </Grid>
+    </Border>
+    <Border Classes="lightbox" Classes.on="{Binding CardWriter.IsWriteDialogOpen}" />
+    <Border Name="CardWriteDialog" Classes="savebar dialog picker" IsVisible="{Binding CardWriter.IsWriteDialogOpen}"
+            MaxWidth="720" Focusable="True" KeyboardNavigation.TabNavigation="Cycle">
+      <Grid RowDefinitions="Auto,*" RowSpacing="12">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <c:DialogHeader Title="{Binding CardWriter.Form.Name}" Icon="{StaticResource Icon.upload}" />
+          <Button Grid.Column="1" Classes="icon" Command="{Binding CardWriter.CloseWriteDialogCommand}"
+                  b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                  AutomationProperties.Name="{x:Static loc:Strings.Common_Close}">
+            <PathIcon Data="{StaticResource Icon.close}" />
+          </Button>
+        </Grid>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" DataContext="{Binding CardWriter}"
+                      x:DataType="vm:CardsViewModel" IsEnabled="{Binding !IsAsking}">
+          <StackPanel Spacing="12">
+            <TextBlock Text="{Binding Error}" Classes="danger" TextWrapping="Wrap"
+                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap"
+                       IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <c:CardWritePanel />
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.RowSpan="2" Classes="lightbox" Classes.on="{Binding CardWriter.IsAsking}" />
+        <c:CardPendingChanges Grid.RowSpan="2" DataContext="{Binding CardWriter}" />
       </Grid>
     </Border>
     <Panel IsVisible="{Binding PluginEditor.IsOpen}" Background="#80000000">

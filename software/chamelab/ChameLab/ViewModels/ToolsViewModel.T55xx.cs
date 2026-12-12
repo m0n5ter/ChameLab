@@ -259,6 +259,7 @@ public sealed partial class ToolsViewModel
 
     public override async Task OnDeactivatedAsync()
     {
+        if (CardWriter is { IsWriteDialogOpen: true } writer) await writer.CloseWriteDialogAsync();
         PluginEditor.Suspend();
         if (PluginDialogs.IsOpen) _consoleCts?.Cancel();
         PluginDialogs.CancelActive();

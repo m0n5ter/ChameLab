@@ -5,7 +5,6 @@ using Avalonia.Media.Imaging;
 using Avalonia.Media;
 using Avalonia.Svg.Skia;
 using ChameLab.Plugins;
-using ChameLab.Localization;
 using System.Buffers.Binary;
 
 namespace ChameLab.ViewModels;
@@ -60,7 +59,7 @@ public sealed class ToolTileViewModel : IDisposable
     public PluginInfo? Plugin { get; }
     public bool IsPlugin => Plugin is not null;
     public bool NeedsReview => Plugin is { Enabled: false };
-    public string PluginStatus => Plugin is { } plugin ? $"{plugin.Manifest.Version} / {(plugin.Enabled ? Strings.Tools_PluginReady : Strings.Tools_PluginReview)}" : "";
+    public string PluginVersion => Plugin?.Manifest.Version ?? "";
     public IImage? Image { get; }
     public bool HasImage => Image is not null;
     public void Dispose()

@@ -9,6 +9,12 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: open the shared card writing dialog over Lua tools with the selected card, write settings, progress, and cancellation.
+
+ - ChameLab: show plugin versions beside tile titles in compact green or orange status pills.
+
+ - ChameLab: shorten the API Demo and Device Demo plugin descriptions for narrow tool tiles.
+
  - ChameLab: highlight the active slot with a soft accent fill in the shared slot picker.
 
  - ChameLab: support SVG plugin icons and include Lucide SVG icons in the API Demo and Device Demo packages.
