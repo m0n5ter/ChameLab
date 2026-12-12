@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text;
 using ChameLab.Plugins;
 using ChameLab.Services;
 using Xunit;
@@ -51,7 +52,58 @@ public sealed class PluginIconTests
     [InlineData("/icon.png")]
     [InlineData("https://example.com/icon.png")]
     [InlineData("assets/icon.svg")]
-    public void IconMustBeALocalPackagedPng(string path) => Assert.Throws<FormatException>(() => Package(path, Png()));
+    public void IconMustBeALocalPackagedImage(string path) => Assert.Throws<FormatException>(() => Package(path, Png()));
+
+    [Fact]
+    public void SvgIconsSupportViewBoxAndSurviveSourceEdits()
+    {
+        var svg = Encoding.UTF8.GetBytes("""
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M2 12h20" />
+            </svg>
+            """);
+        var package = Package("assets/icon.SVG", svg);
+        Assert.Equal(svg, package.ReadIcon());
+        var edited = package.WithSources(new Dictionary<string, string> { ["main.lua"] = "return {run=function() return 2 end}" });
+        Assert.Equal(svg, edited.ReadIcon());
+        Assert.Equal(svg, new PluginManager(new MemoryKeyValueStore()).Install(edited).IconData);
+    }
+
+    [Theory]
+    [InlineData("<svg width='0' height='24'/>")]
+    [InlineData("<svg width='513' height='24'/>")]
+    [InlineData("<svg viewBox='0 0 NaN 24'/>")]
+    [InlineData("<svg viewBox='0 0 0 24'/>")]
+    [InlineData("<html/>")]
+    [InlineData("<svg width='24' height='24'>")]
+    [InlineData("<!DOCTYPE svg [<!ENTITY x SYSTEM 'file:///private'>]><svg width='24' height='24'>&x;</svg>")]
+    [InlineData("<?xml-stylesheet href='https://example.com/style.css'?><svg width='24' height='24'/>")]
+    [InlineData("<svg width='24' height='24'><script>alert(1)</script></svg>")]
+    [InlineData("<svg width='24' height='24' onload='alert(1)'/>")]
+    [InlineData("<svg width='24' height='24'><image href='https://example.com/image.png'/></svg>")]
+    [InlineData("<svg width='24' height='24'><path style='fill:url(https://example.com/paint)'/></svg>")]
+    [InlineData("<svg width='24' height='24'><path style='fill:u\\72l(https://example.com/paint)'/></svg>")]
+    public void RejectsMalformedOrExternallyLoadedSvg(string svg) =>
+        Assert.Throws<FormatException>(() => Package("icon.svg", Encoding.UTF8.GetBytes(svg)));
+
+    [Fact]
+    public void SvgIconsSupportLocalGradientsAndEnforceComplexityBounds()
+    {
+        var svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+              <defs><linearGradient id="paint"><stop stop-color="#38bdf8" /></linearGradient></defs>
+              <path fill="url(#paint)" d="M0 0h24v24z" />
+            </svg>
+            """;
+        Assert.NotNull(Package("icon.svg", Encoding.UTF8.GetBytes(svg)).ReadIcon());
+        var deep = "<svg width='24' height='24'>" + string.Concat(Enumerable.Repeat("<g>", 33))
+            + string.Concat(Enumerable.Repeat("</g>", 33)) + "</svg>";
+        Assert.Throws<FormatException>(() => Package("icon.svg", Encoding.UTF8.GetBytes(deep)));
+        var many = "<svg width='24' height='24'>" + string.Concat(Enumerable.Repeat("<path/>", 1024)) + "</svg>";
+        Assert.Throws<FormatException>(() => Package("icon.svg", Encoding.UTF8.GetBytes(many)));
+        var oversized = "<svg width='24' height='24'><!--" + new string('x', PluginPackage.MaxIconBytes) + "--></svg>";
+        Assert.Throws<FormatException>(() => Package("icon.svg", Encoding.UTF8.GetBytes(oversized)));
+    }
 
     [Fact]
     public void RejectsMissingMalformedAndOversizedIconAssets()

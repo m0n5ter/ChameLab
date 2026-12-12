@@ -34,6 +34,8 @@ Plugins can also use ChameLab's shared dialogs. The GUI renders these as native 
 
 The `dialog-demo` example exercises confirmation, text input, choices, and cancellable progress without any connected hardware or device/data permissions.
 
+For a broader tour, the [API demo](../software/chamelab/ChameLab.Plugins/Examples/api-demo/README.md) has 12 actions for inputs, dialogs, library pickers, settings, and simulated traces. The [Device Demo](../software/chamelab/ChameLab.Plugins/Examples/device-demo/README.md) adds public HF card scanning, slot switching on RF taps, selecting multiple dictionaries, and local dump inspection. Each example includes packaging and install instructions.
+
 For device-info, connect first, install the `device-info` example, enable its fingerprint with `--grant device.read`, then run action `inspect`.
 
 For a complete device workflow, see the [MFC1K capture example](../software/chamelab/ChameLab.Plugins/Examples/mfc1k-capture/README.md). It generates a random UID, replaces a chosen HF slot with a blank MFC1K, captures reader authentications for the selected duration, recovers keys, and merges them into Known card keys. Its additional permissions are `recovery.mfkey32` and `known-keys.write`.
@@ -66,7 +68,7 @@ Packages are ZIP archives with `manifest.json` at the root:
 }
 ```
 
-An optional `icon` manifest field names a PNG inside the package, for example `"icon": "assets/icon.png"`. PNG headers are checked before a platform decoder is used: dimensions must be 1-512 pixels on each axis and the file must be at most 128 KiB. A square image with transparency works well. The icon appears on the tool's tile and page header. Packages without an icon, or with an image that the platform decoder cannot read, use the standard tool symbol. Icon paths use the same package-local path rules as other assets; external URLs and absolute paths are not accepted. Icon bytes are not embedded in CLI info output.
+An optional `icon` manifest field names a PNG or SVG inside the package, for example `"icon": "assets/icon.svg"`. Both formats are limited to 128 KiB. PNG headers are checked before a platform decoder is used, with dimensions of 1-512 pixels on each axis. SVG icons use static vector shapes, groups, gradients, and clipping, with a finite positive `viewBox` or explicit dimensions up to 512 pixels. SVG files are limited to 1024 elements and 32 nesting levels. Scripts, event handlers, DTDs, processing instructions, embedded images, text, and external resources are rejected. Inline styling can reference local paint and clipping definitions. SVGs render as vectors on both the tool tile and page header. A square image with transparency works well. Packages without an icon, or with an image that the platform decoder cannot read, use the standard tool symbol. Icon paths use the same package-local path rules as other assets. Icon bytes are not embedded in CLI info output.
 
 `main.lua` returns a table mapping action IDs to functions:
 
@@ -125,6 +127,7 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 | `ui.select_dictionary_folder({default="Keys"})` | Selected dictionary-library folder path, `""` for no folder, or nil on cancellation |
 | `ui.progress(title, message, function(report) ... end)` | Return the callback's values; close the progress panel afterward |
 | `ui.collect_nonces({timeout_seconds=30})` | Capture summary with `nonces`, `ready_groups`, and `finished_early` |
+| `ui.write_card(card_id)` | Request the existing Cards writing panel for a saved writable card after successful invocation completion; requires `library.read`, `device.read`, and `device.write`. Available in the GUI and embedded console. |
 | `ui.trial_combinations(keys, {timeout_seconds=900})` | Trial every Cartesian assignment across recovered sector/key-type positions; return `succeeded`, `total`, and a 1-based `index` on confirmation |
 
 Use the `chamelab.` prefix on the table above, for example `chamelab.ui.confirm(...)`. Empty titles select the host's localized default. Slot selection accepts optional `title`, `message`, and `sense` (`hf` or `lf`). It requires `device.read` and reads existing slots without changing them. It shares the SlotPicker and SlotBadge controls used by card loading and mfkey32. Confirmation is separate from slot selection, so an author can explain the specific change before applying it. Card/dictionary pickers require `library.read`, accept optional `title`, `message`, and default ID (`default`), and expose summaries without loading card dumps or dictionary keys. Card selection can filter by exact tag name; dictionary selection can filter by key length in bytes. Use `dictionaries.get(selected.id)` when keys are needed. Selection lists are limited to 4096 library summaries and cancellation returns nil.
@@ -181,6 +184,7 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.device.capabilities()` | `device.read` | Sorted array of supported command IDs |
 | `chamelab.device.active_slot()` | `device.read` | Read the active slot, 1-8 |
 | `chamelab.device.scan_hf()` | `device.read`, plus `device.write` if the device must switch to Reader mode | Scan for ISO 14443-A tags and return public `uid`, `atqa`, `sak`, and `ats` as hex strings. Returns an empty table when no card is found and restores the prior device mode after the scan. |
+| `chamelab.device.wait_for_tap(timeout_seconds)` | `device.read` | Wait for one RF field entry and removal in emulator mode. Return true after 850 ms outside the field, or false after the timeout (an integer from 1 to 60 seconds). Requires firmware with `DeviceState` support. |
 | `chamelab.device.set_active_slot(slot)` | `device.write` | Select a slot, 1-8 |
 | `chamelab.library.cards()` | `library.read` | Copied card metadata: id, name, folder, UID hex, tag, and has_data |
 | `chamelab.settings.get(key)` | `settings.read` | Read `theme` or `language` |
@@ -194,6 +198,7 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.mifare.prepare_1k(slot, uid_hex, options)` | `device.read`, `device.write` | Upload a blank MFC1K with a 4- or 7-byte UID to HF slot 1-8 and start detection; optional `uid_in_block1=true` copies the UID into block 1 |
 | `chamelab.mifare.poll()` | `device.read` | Merge matching non-nested authentications; return `nonces` and `ready_groups` |
 | `chamelab.mifare.recover()` | `device.read`, `recovery.mfkey32` | Recover keys from this invocation's capture; return records with `sector`, `key_type`, and hex `key` |
+| `chamelab.mifare.attack({method="auto", seed=keys})` | `device.read`, `device.write`, `recovery.device` | Run shared reader recovery against one physical MFC1K. Methods are `auto`, `darkside`, `nested`, `static-nested`, `hardnested`, and `static-encrypted`. Optional seed records use sector/key_type/key and are authenticated first. Return uid, keys, key_count, and complete. Restore the prior mode during cleanup. |
 | `chamelab.mifare.trial(keys)` | `device.read`, `device.write` | Apply exactly one key per supplied position to the prepared image; no flash or library save |
 | `chamelab.mifare.commit(name)` | `device.read`, `device.write`, `library.write`, `known-keys.write` | Read the last applied trial image, persist the slot, save a new card, and remember its confirmed key positions; return `card_id`, `uid`, `saved_records`, and actual hex `keys` |
 | `chamelab.known_keys.remember_mifare(uid_hex, keys)` | `known-keys.write` | Merge 1-64 validated MFC1K key records into Known card keys; return the number of unique records supplied |

@@ -145,6 +145,11 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (e.PropertyName == nameof(ToolsViewModel.IsConsoleRunning)) this.RaisePropertyChanged(nameof(IsNavigationLocked));
         };
+        Tools.WriteCardRequested += async id =>
+        {
+            await NavigateToContentAsync(Cards);
+            Cards.OpenWriter(id);
+        };
         Cards.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CardsViewModel.CurrentFolder)) RaiseNavSelection();

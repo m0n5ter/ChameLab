@@ -107,9 +107,11 @@ public sealed class PluginPackage
         if (manifest.Icon is { } iconPath)
         {
             ValidatePath(iconPath);
-            if (!iconPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || !files.TryGetValue(iconPath, out var icon))
-                throw new FormatException("Plugin icon must name a packaged PNG file.");
-            ValidateIcon(icon);
+            if (!files.TryGetValue(iconPath, out var icon))
+                throw new FormatException("Plugin icon must name a packaged PNG or SVG file.");
+            if (iconPath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) PluginSvgIcon.Validate(icon);
+            else if (iconPath.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) ValidateIcon(icon);
+            else throw new FormatException("Plugin icon must name a packaged PNG or SVG file.");
         }
         foreach (var (path, data) in files)
             if (path.EndsWith(".lua", StringComparison.Ordinal))
@@ -241,7 +243,7 @@ public sealed class PluginPackage
             }
         return Read(output.ToArray());
     }
-    /// <summary>Optional sized PNG asset; callers receive their own copy.</summary>
+    /// <summary>Optional validated PNG or SVG asset; callers receive their own copy.</summary>
     public byte[]? ReadIcon() => Manifest.Icon is { } path ? _files[path].ToArray() : null;
     internal string ToBase64() => Convert.ToBase64String(_archive);
     internal static void ValidatePath(string? path)

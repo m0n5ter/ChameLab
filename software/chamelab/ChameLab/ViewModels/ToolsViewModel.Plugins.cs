@@ -38,6 +38,19 @@ public sealed partial class ToolsViewModel
 
     public bool IsPlugin => _tool == SniffTool.Plugin;
     public PluginDialogsViewModel PluginDialogs { get; } = new();
+    public event Func<string, Task>? WriteCardRequested;
+
+    private async Task OpenRequestedWriterAsync()
+    {
+        if (PluginDialogs.TakeWriteCardRequest() is { } id && WriteCardRequested is { } open)
+            await open(id);
+    }
+
+    private async Task FinishPluginRunAsync()
+    {
+        await _pluginRun;
+        await OpenRequestedWriterAsync();
+    }
     public PluginEditorViewModel PluginEditor { get; private set; } = null!;
     public ObservableCollection<ToolTileViewModel> ToolTiles { get; } = [];
     public ObservableCollection<PluginInputValue> PluginInputs { get; } = [];
@@ -72,7 +85,7 @@ public sealed partial class ToolsViewModel
         }
     } = true;
     public Avalonia.Media.TextWrapping PluginOutputWrapping => PluginOutputWrap ? Avalonia.Media.TextWrapping.Wrap : Avalonia.Media.TextWrapping.NoWrap;
-    public Avalonia.Media.Imaging.Bitmap? SelectedPluginIcon => ToolTiles.FirstOrDefault(t => t.Plugin?.Manifest.Id == SelectedPlugin?.Manifest.Id)?.Image;
+    public Avalonia.Media.IImage? SelectedPluginIcon => ToolTiles.FirstOrDefault(t => t.Plugin?.Manifest.Id == SelectedPlugin?.Manifest.Id)?.Image;
     public bool HasSelectedPluginIcon => SelectedPluginIcon is not null;
     public string PluginDetails => SelectedPlugin is { } plugin
         ? $"{plugin.Manifest.Id} {plugin.Manifest.Version}\n{plugin.Manifest.Description}"
@@ -401,10 +414,12 @@ public sealed partial class ToolsViewModel
             }
             catch (OperationCanceledException ex) when (cts.IsCancellationRequested || ex is PluginDialogCancelledException)
             {
+                PluginDialogs.CompleteInvocation(false);
                 state = PluginRunState.Canceled;
             }
             catch (Exception ex)
             {
+                PluginDialogs.CompleteInvocation(false);
                 state = PluginRunState.Failed;
                 output.WriteLine(ex.Message);
                 DiagnosticLog.Record("Plugin action failed", ex);
@@ -421,7 +436,7 @@ public sealed partial class ToolsViewModel
                 });
             }
         });
-        return _pluginRun;
+        return FinishPluginRunAsync();
     }
 
     private void PublishPluginOutput()

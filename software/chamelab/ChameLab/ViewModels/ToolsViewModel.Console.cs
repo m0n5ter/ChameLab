@@ -259,6 +259,8 @@ public sealed partial class ToolsViewModel
             IsConsoleStopping = false;
             ApplyPluginPreferences();
         }
+        if (cts.IsCancellationRequested) PluginDialogs.CompleteInvocation(false);
+        else await OpenRequestedWriterAsync();
     }
 
     private Task<string?> ReadConsoleLineAsync(CancellationToken ct)

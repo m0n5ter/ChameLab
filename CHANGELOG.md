@@ -9,6 +9,14 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: support SVG plugin icons and include Lucide SVG icons in the API Demo and Device Demo packages.
+
+ - ChameLab: add real nonce capture, MFKey32 recovery, MIFARE Classic attacks, and the existing card writing panel to the Lua Device Demo.
+
+ - ChameLab: include the Lua API and Device Demo plugin sources in the repository with packaging instructions.
+
+ - ChameLab: switch between two slots on RF taps in the Lua Device Demo.
+
  - ChameLab: allow Lua tools to select multiple dictionaries using the library's existing dictionary picker.
 
  - ChameLab: add a Lua API for scanning public ISO 14443-A card identifiers and activation metadata.

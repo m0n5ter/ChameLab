@@ -153,6 +153,7 @@ public sealed class PluginManager(IKeyValueStore store)
         limits?.Validate();
         await RunGate.WaitAsync(ct).ConfigureAwait(false);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var succeeded = false;
         try
         {
             PluginPackage package;
@@ -210,6 +211,7 @@ public sealed class PluginManager(IKeyValueStore store)
                     Save(registry);
                 }
             }
+            succeeded = true;
             return result!;
         }
         catch (PluginDialogCancelledException) { throw; }
@@ -220,7 +222,8 @@ public sealed class PluginManager(IKeyValueStore store)
         finally
         {
             lock (_sync) { _active = null; _activeId = null; }
-            RunGate.Release();
+            try { host.Dialogs?.CompleteInvocation(succeeded); }
+            finally { RunGate.Release(); }
         }
     }
 

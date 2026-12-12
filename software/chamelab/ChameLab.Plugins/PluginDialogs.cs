@@ -53,6 +53,9 @@ public sealed record PluginProgressState(string Message = "", double? Fraction =
 /// <summary>UI-independent requests. Plugins receive values, never native controls or view models.</summary>
 public interface IPluginDialogs
 {
+    Task RequestWriteCardAsync(string cardId, CancellationToken ct) =>
+        throw new NotSupportedException("The card writing dialog is available in the ChameLab GUI.");
+    void CompleteInvocation(bool succeeded) { }
     Task<PluginDialogResult> ShowAsync(PluginDialogRequest request, CancellationToken ct);
     Task<IPluginProgressDialog> OpenProgressAsync(PluginProgressRequest request, Action cancel, CancellationToken ct);
 }

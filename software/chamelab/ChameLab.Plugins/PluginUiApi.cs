@@ -15,6 +15,20 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
     public LuaTable CreateTable() => new()
     {
         ["available"] = host.Dialogs is not null,
+        ["write_card"] = new LuaFunction(async (context, ct) =>
+        {
+            checkCall();
+            demand(PluginPermissions.LibraryRead);
+            device(PluginPermissions.DeviceRead);
+            demand(PluginPermissions.DeviceWrite);
+            var id = Text(context.GetArgument<string>(0), 80);
+            var list = host.ListCards ?? throw new NotSupportedException("Card library access is unavailable.");
+            var cards = await list(ct).ConfigureAwait(false);
+            if (!cards.Any(card => card.Id == id && card.Tag.CanWriteToTag()))
+                throw new ArgumentException("Select a writable card from the library.");
+            await Dialogs().RequestWriteCardAsync(id, ct).ConfigureAwait(false);
+            return context.Return();
+        }),
         ["trial_combinations"] = new LuaFunction(TrialCombinationsAsync),
         ["select_card"] = new LuaFunction(SelectCardAsync),
         ["select_dictionary"] = new LuaFunction((context, ct) => SelectDictionaryAsync(context, ct, false)),
@@ -166,6 +180,9 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
 
     public void ReportUpload(MifareProgress progress) => _activeProgress?.Report(new(Fraction:
         progress.Total > 0 ? Math.Clamp((double)progress.Done / progress.Total, 0, 1) : null));
+
+    public void ReportRecovery(ChameLab.Services.KeyRecoveryProgress progress) =>
+        _activeProgress?.Report(new(progress.Status));
 
     private PluginDialogRequest Request(PluginDialogKind kind, LuaFunctionExecutionContext context) => new(kind, pluginName,
         Text(context.GetArgument<string>(0), 200), Text(context.GetArgument<string>(1), 4096));

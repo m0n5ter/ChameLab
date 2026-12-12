@@ -21,6 +21,22 @@ namespace ChameLab.ViewModels;
 /// <summary>The common plugin modal surface, shared by Tools actions and the embedded console.</summary>
 public sealed class PluginDialogsViewModel : ViewModelBase, IPluginDialogs
 {
+    private string? _writeCardRequest;
+    public Task RequestWriteCardAsync(string cardId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (Interlocked.CompareExchange(ref _writeCardRequest, cardId, null) is not null)
+            throw new InvalidOperationException("Only one card writing dialog may be requested per invocation.");
+        return Task.CompletedTask;
+    }
+
+    public void CompleteInvocation(bool succeeded)
+    {
+        if (!succeeded) Interlocked.Exchange(ref _writeCardRequest, null);
+    }
+
+    public string? TakeWriteCardRequest() => Interlocked.Exchange(ref _writeCardRequest, null);
+
     public PluginDialogViewModel? Active
     {
         get;

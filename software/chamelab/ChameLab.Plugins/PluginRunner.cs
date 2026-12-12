@@ -25,6 +25,7 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         await using var mifare = new PluginMifareApi(host, Device, Demand, WriteLine);
         var ui = new PluginUiApi(package.Manifest.Name, host, mifare, Device, Demand, CheckCall, lifetime);
         mifare.UploadProgress = ui.ReportUpload;
+        mifare.RecoveryProgress = ui.ReportRecovery;
         try { return await ExecuteAsync(action, inputs, mifare, ui, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ui.UserCancelled) { throw new PluginDialogCancelledException(); }
     }
@@ -246,6 +247,7 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         ["active_slot"] = new LuaFunction(async (context, ct) =>
             context.Return(await Device(PluginPermissions.DeviceRead).GetActiveSlotAsync(ct).ConfigureAwait(false))),
         ["scan_hf"] = new LuaFunction(ScanHfAsync),
+        ["wait_for_tap"] = new LuaFunction(WaitForTapAsync),
         ["set_active_slot"] = new LuaFunction(async (context, ct) =>
         {
             var client = Device(PluginPermissions.DeviceWrite);
@@ -255,6 +257,32 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
             return context.Return();
         }),
     };
+
+    private async ValueTask<int> WaitForTapAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        var client = Device(PluginPermissions.DeviceRead);
+        var seconds = context.GetArgument<double>(0);
+        if (seconds is not (>= 1 and <= 60) || seconds != Math.Truncate(seconds))
+            throw new ArgumentException("Tap timeout must be an integer from 1 to 60 seconds.");
+
+        var capabilities = await client.GetCapabilitiesAsync(ct).ConfigureAwait(false);
+        if (!capabilities.Contains((ushort)Command.DeviceState))
+            throw new NotSupportedException("Waiting for an RF tap requires firmware with DeviceState support.");
+        if (await client.GetDeviceModeAsync(ct).ConfigureAwait(false) != DeviceMode.Tag)
+            throw new InvalidOperationException("Switch the Chameleon to emulator mode before waiting for an RF tap.");
+
+        await using var fields = new PluginFieldMonitor(client, host.PreserveDeviceStateSubscription);
+        await fields.StartAsync(ct).ConfigureAwait(false);
+        var timer = Stopwatch.StartNew();
+        var timeout = TimeSpan.FromSeconds(seconds);
+        while (timer.Elapsed < timeout)
+        {
+            if (fields.TapCompleted) return context.Return(true);
+            await Task.Delay(150, ct).ConfigureAwait(false);
+            await fields.PollAsync(ct).ConfigureAwait(false);
+        }
+        return context.Return(false);
+    }
 
     private async ValueTask<int> ScanHfAsync(LuaFunctionExecutionContext context, CancellationToken ct)
     {

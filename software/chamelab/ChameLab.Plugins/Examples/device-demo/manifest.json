@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.api-demo.device",
+  "name": "ChameLab API demo (device)",
+  "version": "1.5.2",
+  "description": "Work with a connected Chameleon: capture reader authentications, recover MFKey32 keys, run MIFARE Classic attacks, switch slots on taps, and open the card writing dialog.",
+  "permissions": [
+    "device.read",
+    "device.write",
+    "library.read",
+    "recovery.mfkey32",
+    "recovery.device",
+    "known-keys.write"
+  ],
+  "actions": [
+    {
+      "id": "scan-hf",
+      "name": "Scan an HF card",
+      "description": "Read UID, ATQA, SAK, and ATS with the Chameleon and restore the previous device mode.",
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "switch-slots-on-tap",
+      "name": "Switch slots on RF taps",
+      "description": "Alternate between the current and selected slots after each presentation to and removal from an HF reader.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        {
+          "name": "taps",
+          "label": "Number of taps (1-8)",
+          "type": "integer",
+          "default": 4
+        }
+      ]
+    },
+    {
+      "id": "dictionaries",
+      "name": "Select multiple dictionaries",
+      "description": "Use the existing dictionary picker with checkboxes and folder shortcuts.",
+      "timeoutSeconds": 180,
+      "inputs": [
+        {
+          "name": "key_length",
+          "label": "Dictionary key length filter",
+          "type": "choice",
+          "default": "any",
+          "presentation": "pills",
+          "choices": [
+            {
+              "value": "any",
+              "label": "Any length"
+            },
+            {
+              "value": "4",
+              "label": "4 bytes"
+            },
+            {
+              "value": "6",
+              "label": "6 bytes"
+            },
+            {
+              "value": "16",
+              "label": "16 bytes"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dump-preview",
+      "name": "Inspect a local dump",
+      "description": "Paste bytes into HexEditor or inspect the supplied fictional dump. Output shows hex rows and offsets.",
+      "timeoutSeconds": 180,
+      "inputs": [
+        {
+          "name": "dump",
+          "label": "Dump bytes",
+          "type": "bytes",
+          "maxBytes": 4096,
+          "default": "000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F202122232425262728292A2B2C2D2E2F303132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F505152535455565758595A5B5C5D5E5F606162636465666768696A6B6C6D6E6F707172737475767778797A7B7C7D7E7F808182"
+        }
+      ]
+    },
+    {
+      "id": "dictionary-preview",
+      "name": "Simulate a dictionary check",
+      "description": "Choose library dictionary summaries and review a fictional check result.",
+      "timeoutSeconds": 180,
+      "inputs": [
+        {
+          "name": "key_length",
+          "label": "Dictionary key length filter",
+          "type": "choice",
+          "default": "any",
+          "presentation": "pills",
+          "choices": [
+            {
+              "value": "any",
+              "label": "Any length"
+            },
+            {
+              "value": "4",
+              "label": "4 bytes"
+            },
+            {
+              "value": "6",
+              "label": "6 bytes"
+            },
+            {
+              "value": "16",
+              "label": "16 bytes"
+            }
+          ]
+        },
+        {
+          "name": "preview_limit",
+          "label": "Maximum sources to review (1-12)",
+          "type": "integer",
+          "default": 3
+        },
+        {
+          "name": "outcome",
+          "label": "Fictional verdict",
+          "type": "choice",
+          "default": "match",
+          "presentation": "pills",
+          "choices": [
+            {
+              "value": "match",
+              "label": "Match"
+            },
+            {
+              "value": "no-match",
+              "label": "No match"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "auto-demo",
+      "name": "Simulate an automatic workflow",
+      "description": "Compare fictional traces with a fallback or early finish.",
+      "timeoutSeconds": 180,
+      "inputs": [
+        {
+          "name": "trace",
+          "label": "Fictional trace",
+          "type": "choice",
+          "default": "fallback",
+          "presentation": "pills",
+          "choices": [
+            {
+              "value": "fallback",
+              "label": "Fallback succeeds"
+            },
+            {
+              "value": "stop",
+              "label": "No accepted result"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nonce-demo",
+      "name": "Simulate nonce collection",
+      "description": "Compare fresh and repeated samples using a fictional trace.",
+      "timeoutSeconds": 180,
+      "inputs": [
+        {
+          "name": "scenario",
+          "label": "Fictional trace",
+          "type": "choice",
+          "default": "repeated",
+          "presentation": "pills",
+          "choices": [
+            {
+              "value": "fresh",
+              "label": "Fresh samples"
+            },
+            {
+              "value": "repeated",
+              "label": "Repeated samples"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mfkey32-demo",
+      "name": "Simulate the MFKey32 workflow",
+      "description": "Follow sample collection, readiness, and a fictional key result.",
+      "timeoutSeconds": 180,
+      "inputs": [
+        {
+          "name": "trace",
+          "label": "Fictional trace",
+          "type": "choice",
+          "default": "enough",
+          "presentation": "pills",
+          "choices": [
+            {
+              "value": "enough",
+              "label": "Sample is ready"
+            },
+            {
+              "value": "incomplete",
+              "label": "Sample is incomplete"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "device-info",
+      "name": "Device information and capabilities",
+      "description": "Read-only model, firmware, git version, mode, capabilities, and active slot.",
+      "timeoutSeconds": 300,
+      "inputs": []
+    },
+    {
+      "id": "slot-pickers",
+      "name": "HF and LF slot pickers",
+      "description": "Shows both slot picker variants without activating or overwriting a slot.",
+      "timeoutSeconds": 300,
+      "inputs": []
+    },
+    {
+      "id": "activate-slot",
+      "name": "Activate a slot",
+      "description": "Changes the active slot after confirmation. Optionally restores the previous selection.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        {
+          "name": "restore",
+          "label": "Restore the original active slot on completion",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "capture-nonces",
+      "name": "Collect real reader nonces",
+      "description": "Replace a selected HF slot with a blank MFC1K and collect reader authentications. The generated card remains in the slot.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        {
+          "name": "uid",
+          "label": "Emulated UID (4 bytes, first byte must differ from 88)",
+          "type": "bytes",
+          "byteLength": 4,
+          "default": "11223344"
+        },
+        {
+          "name": "capture_seconds",
+          "label": "Capture duration (5-120 seconds)",
+          "type": "integer",
+          "default": 30
+        }
+      ]
+    },
+    {
+      "id": "recover-mfkey32",
+      "name": "Capture and recover MFKey32 keys",
+      "description": "Collect real reader authentications, calculate keys, and optionally save them to Known card keys.",
+      "timeoutSeconds": 600,
+      "inputs": [
+        {
+          "name": "uid",
+          "label": "Emulated UID (4 bytes, first byte must differ from 88)",
+          "type": "bytes",
+          "byteLength": 4,
+          "default": "11223344"
+        },
+        {
+          "name": "capture_seconds",
+          "label": "Capture duration (5-120 seconds)",
+          "type": "integer",
+          "default": 30
+        },
+        {
+          "name": "remember",
+          "label": "Save recovered keys to Known card keys",
+          "type": "boolean",
+          "default": true
+        }
+      ]
+    },
+    {
+      "id": "attack-card",
+      "name": "Run a MIFARE Classic 1K attack",
+      "description": "Run the shared recovery engine against a physical card. Nested and Hardnested require an authenticated seed key. Auto starts with built-in keys.",
+      "timeoutSeconds": 1800,
+      "inputs": [
+        {
+          "name": "method",
+          "label": "Recovery method",
+          "type": "choice",
+          "default": "auto",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Automatic"
+            },
+            {
+              "value": "darkside",
+              "label": "Darkside"
+            },
+            {
+              "value": "nested",
+              "label": "Nested"
+            },
+            {
+              "value": "static-nested",
+              "label": "Static nested"
+            },
+            {
+              "value": "hardnested",
+              "label": "Hardnested"
+            },
+            {
+              "value": "static-encrypted",
+              "label": "Static encrypted nested"
+            }
+          ]
+        },
+        {
+          "name": "use_seed",
+          "label": "Use a known seed key",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "name": "seed_sector",
+          "label": "Seed sector (0-15)",
+          "type": "integer",
+          "default": 0
+        },
+        {
+          "name": "seed_type",
+          "label": "Seed key type",
+          "type": "choice",
+          "default": "A",
+          "choices": [
+            {
+              "value": "A",
+              "label": "A"
+            },
+            {
+              "value": "B",
+              "label": "B"
+            }
+          ]
+        },
+        {
+          "name": "seed_key",
+          "label": "Seed key (6 bytes)",
+          "type": "bytes",
+          "byteLength": 6,
+          "default": "FFFFFFFFFFFF"
+        }
+      ]
+    },
+    {
+      "id": "write-card",
+      "name": "Open the card writing dialog",
+      "description": "Select a library card and open its existing Cards writing panel after the plugin completes. Confirm writing in that panel.",
+      "timeoutSeconds": 300
+    }
+  ],
+  "icon": "icon.svg"
+}

@@ -7,16 +7,18 @@ using Lua;
 namespace ChameLab.Plugins;
 
 /// <summary>One bounded capture session per invocation; cleanup runs before the host releases device ownership.</summary>
-internal sealed class PluginMifareApi(PluginHost host, Func<string, ChameleonClient> device,
+internal sealed partial class PluginMifareApi(PluginHost host, Func<string, ChameleonClient> device,
     Action<string> demand, Action<string> log) : IAsyncDisposable
 {
     private Mfkey32Session? _session;
     private IReadOnlyList<KnownMifareKey>? _trialKeys;
     private bool _committed;
     public Action<MifareProgress>? UploadProgress { private get; set; }
+    public Action<KeyRecoveryProgress>? RecoveryProgress { private get; set; }
 
     public LuaTable CreateTable() => new()
     {
+        ["attack"] = new LuaFunction(AttackAsync),
         ["prepare_1k"] = new LuaFunction(async (context, ct) =>
         {
             var client = device(PluginPermissions.DeviceWrite);

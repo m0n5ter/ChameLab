@@ -52,9 +52,10 @@ public static class PluginPermissions
     public const string SettingsWrite = "settings.write";
     public const string OfflineRecovery = "recovery.offline";
     public const string Mfkey32 = "recovery.mfkey32";
+    public const string DeviceRecovery = "recovery.device";
     public const string KnownKeysWrite = "known-keys.write";
     internal static readonly string[] All = [Storage, DeviceRead, DeviceWrite, LibraryRead, LibraryWrite,
-        SettingsRead, SettingsWrite, OfflineRecovery, Mfkey32, KnownKeysWrite];
+        SettingsRead, SettingsWrite, OfflineRecovery, Mfkey32, DeviceRecovery, KnownKeysWrite];
 }
 
 public sealed record PluginAction
