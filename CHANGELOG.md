@@ -15,6 +15,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
  - ChameLab: shorten the API Demo and Device Demo plugin descriptions for narrow tool tiles.
 
+ - ChameLab: draw thin vertical scrollbars outside the compact scroll viewport without resizing it when they appear.
+
  - ChameLab: highlight the active slot with a soft accent fill in the shared slot picker.
 
  - ChameLab: support SVG plugin icons and include Lucide SVG icons in the API Demo and Device Demo packages.

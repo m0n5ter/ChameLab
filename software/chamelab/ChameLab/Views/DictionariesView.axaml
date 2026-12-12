@@ -397,7 +397,7 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
           </Grid>
-          <ScrollViewer Grid.Row="2" Name="KnownScroll" Classes="reservebar" VerticalScrollBarVisibility="Auto"
+          <ScrollViewer Grid.Row="2" Name="KnownScroll" VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled">
           <c:BalancedSplit MinHeight="{Binding #KnownScroll.Bounds.Height}">
           <!-- MinHeight: three rows, kept in step with the theme's row height by the code-behind. -->
