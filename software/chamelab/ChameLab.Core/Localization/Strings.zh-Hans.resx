@@ -5508,4 +5508,19 @@ B - 导入</value>
   <data name="Tools_DownloadingTool" xml:space="preserve">
     <value>正在下载工具...</value>
   </data>
+  <data name="Tools_Pcf7931EditHint" xml:space="preserve">
+    <value>直接在任意块中修改十六进制字节，并点击右侧的写入。</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockAll" xml:space="preserve">
+    <value>解锁全部块 (0x1E=00, 0x1F=07)</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockHint" xml:space="preserve">
+    <value>部分块被 RFB/RLB 隐藏。写入块 1 第 14-15 字节 (0x1E=00, 0x1F=07) 并重读即可显示全部 8 个块。</value>
+  </data>
+  <data name="Tools_Pcf7931WriteAllEdits" xml:space="preserve">
+    <value>全部写入 ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
+    <value>写入 ({0})</value>
+  </data>
 </root>

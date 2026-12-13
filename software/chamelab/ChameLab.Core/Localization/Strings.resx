@@ -5511,4 +5511,19 @@ B - imported</value>
   <data name="Tools_DownloadingTool" xml:space="preserve">
     <value>Downloading tool...</value>
   </data>
+  <data name="Tools_Pcf7931EditHint" xml:space="preserve">
+    <value>Edit hex bytes inside any block and press Write beside it, or click Write all.</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockAll" xml:space="preserve">
+    <value>Unlock all blocks (0x1E=00, 0x1F=07)</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockHint" xml:space="preserve">
+    <value>Some blocks are hidden (RFB/RLB). Write Block 1 bytes 14-15 (0x1E=00, 0x1F=07) and re-read to reveal all 8 blocks.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteAllEdits" xml:space="preserve">
+    <value>Write all ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
+    <value>Write ({0})</value>
+  </data>
 </root>

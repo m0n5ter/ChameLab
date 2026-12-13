@@ -5508,4 +5508,19 @@ B - импортируемый объект</value>
   <data name="Tools_DownloadingTool" xml:space="preserve">
     <value>Загрузка инструмента...</value>
   </data>
+  <data name="Tools_Pcf7931EditHint" xml:space="preserve">
+    <value>Редактируйте hex-байты прямо в нужном блоке и нажмите Записать рядом с ним.</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockAll" xml:space="preserve">
+    <value>Открыть все блоки (0x1E=00, 0x1F=07)</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockHint" xml:space="preserve">
+    <value>Часть блоков скрыта настройками RFB/RLB. Записать байты 14-15 блока 1 (0x1E=00, 0x1F=07) и перечитать все 8 блоков.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteAllEdits" xml:space="preserve">
+    <value>Записать все ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
+    <value>Записать ({0})</value>
+  </data>
 </root>

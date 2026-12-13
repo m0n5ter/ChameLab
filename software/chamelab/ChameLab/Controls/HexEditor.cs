@@ -763,7 +763,7 @@ public sealed class HexEditor : Control
             var b = read ? buf[offset] : template ?? 0;
             var known = !read && buf.IsTemplateKnown(offset);
             var brush = !read && !known ? dim
-                : buf.IsChanged(offset) ? changed
+                : buf.IsByteModified(offset) ? changed
                 : buf.Marked(buf.RowAt(offset), buf.ColumnAt(offset)) ? marked
                 : KindBrush(buf.Classify(buf.RowAt(offset), buf.ColumnAt(offset)), fg);
             Add(read ? HexText(buf, offset, b) : template is not null ? HexBytes[b] : "--", brush, ByteX(col) + _digitW);
@@ -931,7 +931,7 @@ public sealed class HexEditor : Control
                 else
                 {
                     var b = buf[offset];
-                    brush = buf.IsChanged(offset) ? changed : KindBrush(buf.Classify(cellRow, rowCol), fg);
+                    brush = buf.IsByteModified(offset) ? changed : KindBrush(buf.Classify(cellRow, rowCol), fg);
                     hex = HexText(buf, offset, b);
                     ascii = buf.KnownNibbles(offset) == 3 ? AsciiBytes[b] : "·";
                 }

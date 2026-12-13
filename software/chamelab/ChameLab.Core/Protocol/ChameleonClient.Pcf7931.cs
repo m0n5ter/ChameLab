@@ -33,6 +33,19 @@ public sealed record Pcf7931Dump(
     public bool HasBlock0 => IsBlockValid(0);
     public bool HasBlock1 => IsBlockValid(1);
 
+    /// <summary>True when Block 1 confirmed block numbering, so Block 0 metadata (PAC/BWP) is authoritative.</summary>
+    public bool HasConfirmedBlock0 => NumberedFromBlock1 && HasBlock0;
+
+    /// <summary>True when some blocks are missing from the cyclic broadcast or numbering is only assumed.</summary>
+    public bool HasHiddenBlocks => !NumberedFromBlock1 || BlockValidMask != 0xFF;
+
+    /// <summary>Standard unlock sequence: clears RB1/RFB (0x1E=00) and sets RLB=7 (0x1F=07) in Block 1.</summary>
+    public static IReadOnlyList<Pcf7931ByteWrite> UnlockAllWrites { get; } =
+    [
+        new(1, 14, 0x00),
+        new(1, 15, 0x07),
+    ];
+
     /// <summary>PAC bit (block 0, byte 7, bit 0): when set, password is required and reads as zero.</summary>
     public bool PasswordRequired => HasBlock0 && (Memory[7] & 1) != 0;
 
@@ -195,7 +208,7 @@ public sealed partial class ChameleonClient
         if (currentDump is null)
             throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, "PCF7931", Status.LfTagNoFound.Describe()), Status.LfTagNoFound);
 
-        if (currentDump.HasBlock0)
+        if (currentDump.HasConfirmedBlock0)
         {
             foreach (var w in writes)
             {
@@ -206,11 +219,16 @@ public sealed partial class ChameleonClient
                 throw new InvalidOperationException("The tag requires a password (PAC=1).");
         }
 
+        // Only treat initial block contents as confirmed when Block 1 verified numbering;
+        // otherwise RFB>0 shifts blocks down and comparing against assumed slots could wrongly skip writes.
         var currentBlocks = new byte[]?[Pcf7931Dump.BlockCount];
-        for (var b = 0; b < Pcf7931Dump.BlockCount; b++)
+        if (currentDump.NumberedFromBlock1)
         {
-            if (currentDump.IsBlockValid(b))
-                currentBlocks[b] = currentDump.GetBlock(b);
+            for (var b = 0; b < Pcf7931Dump.BlockCount; b++)
+            {
+                if (currentDump.IsBlockValid(b))
+                    currentBlocks[b] = currentDump.GetBlock(b);
+            }
         }
 
         var outcomes = new List<Pcf7931ByteWriteOutcome>(writes.Count);

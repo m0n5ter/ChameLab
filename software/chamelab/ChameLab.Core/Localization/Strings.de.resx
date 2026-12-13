@@ -5508,4 +5508,19 @@ B - importiert</value>
   <data name="Tools_DownloadingTool" xml:space="preserve">
     <value>Tool wird heruntergeladen...</value>
   </data>
+  <data name="Tools_Pcf7931EditHint" xml:space="preserve">
+    <value>Hex-Bytes direkt im Block bearbeiten und daneben auf Schreiben klicken.</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockAll" xml:space="preserve">
+    <value>Alle Bloecke entsperren (0x1E=00, 0x1F=07)</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockHint" xml:space="preserve">
+    <value>Einige Bloecke sind ausgeblendet (RFB/RLB). Bytes 14-15 in Block 1 (0x1E=00, 0x1F=07) schreiben und erneut lesen.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteAllEdits" xml:space="preserve">
+    <value>Alle schreiben ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
+    <value>Schreiben ({0})</value>
+  </data>
 </root>

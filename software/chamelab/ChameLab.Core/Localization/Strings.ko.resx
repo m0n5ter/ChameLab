@@ -5508,4 +5508,19 @@ B - 가져온 항목</value>
   <data name="Tools_DownloadingTool" xml:space="preserve">
     <value>도구 다운로드 중...</value>
   </data>
+  <data name="Tools_Pcf7931EditHint" xml:space="preserve">
+    <value>원하는 블록의 16진수 바이트를 수정하고 옆의 쓰기 버튼을 누르세요.</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockAll" xml:space="preserve">
+    <value>전체 블록 잠금 해제 (0x1E=00, 0x1F=07)</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockHint" xml:space="preserve">
+    <value>일부 블록이 RFB/RLB로 숨겨져 있습니다. 블록 1의 바이트 14-15 (0x1E=00, 0x1F=07)를 쓰고 다시 읽습니다.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteAllEdits" xml:space="preserve">
+    <value>모두 쓰기 ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
+    <value>쓰기 ({0})</value>
+  </data>
 </root>

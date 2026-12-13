@@ -171,6 +171,66 @@ public class Pcf7931Tests
         Assert.Equal(expected, actual);
     }
 
+    [Fact]
+    public async Task AssumedNumberingIgnoresBlock0GuardsAndDoesNotSkipUnlockWrites()
+    {
+        // Slot 0 has Tag Block 2 when RFB != 0; bytes [7] and [8] must not act as PAC/BWP,
+        // and slot 1 bytes [14..15] must not falsely skip UnlockAllWrites (0x1E=00, 0x1F=07).
+        var assumedMem = new byte[Pcf7931Dump.MemorySize];
+        assumedMem[7] = 0x01;
+        assumedMem[8] = 0xFF;
+        assumedMem[16 + 14] = 0x00;
+        assumedMem[16 + 15] = 0x07;
+
+        var realBlock1 = new byte[Pcf7931Dump.BlockSize];
+        realBlock1[14] = 0x02;
+        realBlock1[15] = 0x76;
+
+        var readPayload = new byte[1 + Pcf7931Dump.MemorySize + 2 + Pcf7931Dump.BlockCount];
+        readPayload[0] = 0x1F;
+        assumedMem.CopyTo(readPayload, 1);
+        readPayload[1 + 128] = 5;
+        readPayload[2 + 128] = 0; // NumberedFromBlock1 = false
+
+        var writes = 0;
+        var transport = new Pcf7931Transport(r =>
+        {
+            if (r.Command == Command.Pcf7931Read)
+                return ((byte[])readPayload.Clone(), Status.LfTagOk);
+            if (r.Command == Command.Pcf7931Write)
+            {
+                writes++;
+                Assert.Equal((byte)1, r.Data[0]);
+                realBlock1[r.Data[1]] = r.Data[2];
+                var reply = new byte[30];
+                reply[0] = 1;
+                reply[1] = 1;
+                Array.Copy(realBlock1, 0, reply, 2, Pcf7931Dump.BlockSize);
+                return (reply, Status.LfTagOk);
+            }
+            return ([], Status.Success);
+        });
+
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        var dump = await client.ReadPcf7931Async();
+        Assert.False(dump.HasConfirmedBlock0);
+        Assert.True(dump.HasHiddenBlocks);
+
+        var outcomes = await client.WritePcf7931BytesAsync(
+            Pcf7931Dump.UnlockAllWrites, password: null, force: false, noSkip: false, currentDump: dump);
+
+        Assert.Equal(2, writes);
+        Assert.Equal(2, outcomes.Count);
+        Assert.All(outcomes, o =>
+        {
+            Assert.False(o.Skipped);
+            Assert.True(o.Verified);
+        });
+    }
+
     private sealed class Pcf7931Transport(Func<ChameleonFrame, (byte[] Data, Status Status)> handler) : ITransport
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();

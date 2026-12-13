@@ -159,7 +159,7 @@ public sealed partial class CliSession
                 var ascii = new string(chunk.Select(b => b is >= 32 and < 127 ? (char)b : '.').ToArray());
                 Print($" blk {blk}: {Hex.Spaced(chunk)}  |{ascii}|  x{dump.Copies[blk]}");
             }
-            if (dump.HasBlock0)
+            if (dump.HasConfirmedBlock0)
             {
                 var prot = Enumerable.Range(0, Pcf7931Dump.BlockCount).Where(dump.IsBlockWriteProtected).ToArray();
                 var pwdText = dump.PasswordRequired ? "hidden (reads as zero)" : Hex.Spaced(dump.Password);
@@ -201,7 +201,7 @@ public sealed partial class CliSession
             var client = Client;
             var initial = await client.TryReadPcf7931Async(tries: 2, ct)
                 ?? throw new IOException("Could not read the tag; nothing written.");
-            if (initial.HasBlock0)
+            if (initial.HasConfirmedBlock0)
             {
                 if (initial.IsBlockWriteProtected(block))
                     throw new IOException($"Block {block} is write-protected (BWP=0x{initial.WriteProtectionMask:x2}); the tag will refuse it.");

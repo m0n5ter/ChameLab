@@ -31,6 +31,9 @@ public sealed class HexBuffer
     private readonly List<byte[]> _rows;
     // What each row held when the buffer was created; null for a row added since.
     private readonly List<byte[]?> _original;
+    // Which offsets were explicitly written by the user (only populated when TrackEditedOffsets is set).
+    private readonly List<bool[]?> _touched;
+    private readonly bool _trackEditedOffsets;
     private readonly Stack<Edit> _undo = new();
     private readonly Stack<Edit> _redo = new();
     private long _typingOffset = -1;
@@ -78,6 +81,7 @@ public sealed class HexBuffer
         _rows = rows;
         RowLength = rowLength;
         _original = rows.Select(r => (byte[]?)r.Clone()).ToList();
+        _touched = rows.Select(_ => (bool[]?)null).ToList();
     }
 
     public int RowCount => _parent is null ? _rows.Count : _viewRows;
@@ -95,6 +99,17 @@ public sealed class HexBuffer
 
     /// <summary>The editor only shows and copies the bytes: typing, pasting and undo are off.</summary>
     public bool IsReadOnly { get; init; }
+
+    /// <summary>
+    /// Tracks which bytes in originally unread rows were explicitly typed or pasted, so
+    /// <see cref="IsEdited"/> / <see cref="IsByteModified"/> ignore auto-zero-filled siblings
+    /// while still recognizing intentional <c>00</c> writes.
+    /// </summary>
+    public bool TrackEditedOffsets
+    {
+        get => _parent?.TrackEditedOffsets ?? _trackEditedOffsets;
+        init => _trackEditedOffsets = value;
+    }
 
     /// <summary>Known nibble mask: bit 1 is high, bit 0 is low; missing data is shown and copied as '?'.</summary>
     public Func<long, byte> KnownNibbles { get; set; } = _ => 3;
@@ -269,6 +284,28 @@ public sealed class HexBuffer
         return was.Length <= col || was[col] != now[col];
     }
 
+    /// <summary>
+    /// The byte should be treated as an intentional edit: either its read value changed, or
+    /// (when <see cref="TrackEditedOffsets"/> is set) it was explicitly written inside an
+    /// originally unread row.
+    /// </summary>
+    public bool IsEdited(long offset)
+    {
+        if (_parent is { } parent) return parent.IsEdited((long)_firstRow * RowLength + offset);
+        if (!TrackEditedOffsets) return IsChanged(offset);
+        int row = RowAt(offset), col = ColumnAt(offset);
+        if (row >= _rows.Count) return false;
+        var now = _rows[row];
+        var was = _original[row];
+        if (VariableRowLength) return IsChanged(offset);
+        if (now.Length == 0) return was is { Length: > 0 };
+        if (was is { Length: > 0 }) return was.Length <= col || was[col] != now[col];
+        return _touched[row] is { } touched && col < touched.Length && touched[col];
+    }
+
+    /// <summary>Visual modified highlight used by <see cref="HexEditor"/>.</summary>
+    public bool IsByteModified(long offset) => TrackEditedOffsets ? IsEdited(offset) : IsChanged(offset);
+
     public bool CanUndo => _parent?.CanUndo ?? (_undo.Count > 0);
     public bool CanRedo => _parent?.CanRedo ?? (_redo.Count > 0);
 
@@ -303,7 +340,8 @@ public sealed class HexBuffer
             return;
         }
         var empty = Enumerable.Range(0, count).Select(_ => Array.Empty<byte>()).ToArray();
-        Apply(new Edit(first, Snapshot(first, count), Originals(first, count), empty, Originals(first, count)));
+        Apply(new Edit(first, Snapshot(first, count), Originals(first, count), TouchedSnapshot(first, count),
+            empty, Originals(first, count), new bool[]?[count]));
     }
 
     /// <summary>Inserts <paramref name="count"/> unread (empty) rows before row <paramref name="at"/>.</summary>
@@ -313,7 +351,7 @@ public sealed class HexBuffer
         at = Math.Clamp(at, 0, RowCount);
         var rows = new byte[count][];
         for (var i = 0; i < count; i++) rows[i] = [];
-        Apply(new Edit(at, [], [], rows, new byte[]?[count]));
+        Apply(new Edit(at, [], [], [], rows, new byte[]?[count], new bool[]?[count]));
     }
 
     /// <summary>Removes <paramref name="count"/> rows starting at row <paramref name="first"/>.</summary>
@@ -322,8 +360,8 @@ public sealed class HexBuffer
         if (!CanResize || first < 0 || first >= RowCount) return;
         count = Math.Min(count, RowCount - first);
         if (count <= 0) return;
-        Apply(new Edit(first, Snapshot(first, count), Originals(first, count),
-            [], []));
+        Apply(new Edit(first, Snapshot(first, count), Originals(first, count), TouchedSnapshot(first, count),
+            [], [], []));
     }
 
     public bool Undo() => _parent?.Undo() ?? Step(_undo, _redo, undo: true);
@@ -439,22 +477,31 @@ public sealed class HexBuffer
         var existing = Math.Max(0, Math.Min(last, RowCount - 1) - first + 1);
         var before = Snapshot(first, existing);
         var beforeOrig = Originals(first, existing);
+        var beforeTouched = TouchedSnapshot(first, existing);
         while (RowCount <= last)
         {
             _rows.Add([]);
             _original.Add(null);
+            _touched.Add(null);
         }
 
         for (var i = 0; i < count; i++)
         {
             var o = offset + i;
             var row = (int)(o / RowLength);
+            var col = (int)(o % RowLength);
             if (_rows[row].Length == 0)
                 _rows[row] = Template(row) is { } t && t.Length == RowLength ? (byte[])t.Clone() : new byte[RowLength];
-            _rows[row][o % RowLength] = bytes[i];
+            _rows[row][col] = bytes[i];
+            if (TrackEditedOffsets)
+            {
+                var touched = _touched[row] ??= new bool[RowLength];
+                touched[col] = true;
+            }
         }
 
-        Commit(new Edit(first, before, beforeOrig, Snapshot(first, last - first + 1), Originals(first, last - first + 1)), merge);
+        Commit(new Edit(first, before, beforeOrig, beforeTouched,
+            Snapshot(first, last - first + 1), Originals(first, last - first + 1), TouchedSnapshot(first, last - first + 1)), merge);
         return count;
     }
 
@@ -464,13 +511,32 @@ public sealed class HexBuffer
         var existing = Math.Clamp(RowCount - first, 0, rows.Length);
         var before = Snapshot(first, existing);
         var beforeOrig = Originals(first, existing);
+        var beforeTouched = TouchedSnapshot(first, existing);
         while (RowCount < first + rows.Length)
         {
             _rows.Add([]);
             _original.Add(null);
+            _touched.Add(null);
         }
-        for (var i = 0; i < rows.Length; i++) _rows[first + i] = rows[i];
-        Commit(new Edit(first, before, beforeOrig, Snapshot(first, rows.Length), Originals(first, rows.Length)), merge);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            _rows[first + i] = rows[i];
+            if (TrackEditedOffsets)
+            {
+                if (rows[i].Length == 0)
+                {
+                    _touched[first + i] = null;
+                }
+                else
+                {
+                    var touched = new bool[rows[i].Length];
+                    Array.Fill(touched, true);
+                    _touched[first + i] = touched;
+                }
+            }
+        }
+        Commit(new Edit(first, before, beforeOrig, beforeTouched,
+            Snapshot(first, rows.Length), Originals(first, rows.Length), TouchedSnapshot(first, rows.Length)), merge);
     }
 
     /// <summary>Records an edit already made for undo (merged into the last one when typing a byte's second nibble).</summary>
@@ -479,7 +545,7 @@ public sealed class HexBuffer
         if (merge && _undo.TryPeek(out var top) && top.FirstRow == edit.FirstRow && top.After.Length == edit.After.Length)
         {
             _undo.Pop();
-            edit = edit with { Before = top.Before, BeforeOriginal = top.BeforeOriginal };
+            edit = edit with { Before = top.Before, BeforeOriginal = top.BeforeOriginal, BeforeTouched = top.BeforeTouched };
         }
         _undo.Push(edit);
         _redo.Clear();
@@ -491,7 +557,7 @@ public sealed class HexBuffer
     private void Apply(Edit edit)
     {
         _typingOffset = -1;
-        Replace(edit.FirstRow, edit.Before.Length, edit.After, edit.AfterOriginal);
+        Replace(edit.FirstRow, edit.Before.Length, edit.After, edit.AfterOriginal, edit.AfterTouched);
         Commit(edit, merge: false);
     }
 
@@ -500,20 +566,22 @@ public sealed class HexBuffer
         _typingOffset = -1;
         if (from.Count == 0) return false;
         var edit = from.Pop();
-        if (undo) Replace(edit.FirstRow, edit.After.Length, edit.Before, edit.BeforeOriginal);
-        else Replace(edit.FirstRow, edit.Before.Length, edit.After, edit.AfterOriginal);
+        if (undo) Replace(edit.FirstRow, edit.After.Length, edit.Before, edit.BeforeOriginal, edit.BeforeTouched);
+        else Replace(edit.FirstRow, edit.Before.Length, edit.After, edit.AfterOriginal, edit.AfterTouched);
         to.Push(edit);
         _changed?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
     /// <summary>Puts <paramref name="rows"/> in place of the <paramref name="count"/> rows at <paramref name="first"/>.</summary>
-    private void Replace(int first, int count, byte[][] rows, byte[]?[] originals)
+    private void Replace(int first, int count, byte[][] rows, byte[]?[] originals, bool[]?[] touched)
     {
         _rows.RemoveRange(first, count);
         _rows.InsertRange(first, rows.Select(r => (byte[])r.Clone()));
         _original.RemoveRange(first, count);
         _original.InsertRange(first, originals);
+        _touched.RemoveRange(first, count);
+        _touched.InsertRange(first, touched.Select(t => (bool[]?)t?.Clone()));
         _starts = null;
     }
 
@@ -526,9 +594,23 @@ public sealed class HexBuffer
 
     private byte[]?[] Originals(int first, int count) => _original.GetRange(first, count).ToArray();
 
+    private bool[]?[] TouchedSnapshot(int first, int count)
+    {
+        var s = new bool[]?[count];
+        for (var i = 0; i < count; i++) s[i] = (bool[]?)_touched[first + i]?.Clone();
+        return s;
+    }
+
     /// <summary>
     /// Rows <see cref="FirstRow"/>.. held <see cref="Before"/> and now hold <see cref="After"/>
     /// (as many for an overwrite, fewer or more when rows were removed or added).
     /// </summary>
-    private sealed record Edit(int FirstRow, byte[][] Before, byte[]?[] BeforeOriginal, byte[][] After, byte[]?[] AfterOriginal);
+    private sealed record Edit(
+        int FirstRow,
+        byte[][] Before,
+        byte[]?[] BeforeOriginal,
+        bool[]?[] BeforeTouched,
+        byte[][] After,
+        byte[]?[] AfterOriginal,
+        bool[]?[] AfterTouched);
 }

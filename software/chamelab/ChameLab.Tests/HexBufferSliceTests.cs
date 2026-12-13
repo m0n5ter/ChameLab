@@ -62,4 +62,52 @@ public class HexBufferSliceTests
         var memory = new HexBuffer(rows, 4) { RowsPerLine = 4 };
         Assert.Equal(4, memory.Slice(4, 8).RowsPerLine);
     }
+
+    [Fact]
+    public void TrackedBufferMarksOnlyWrittenBytesInsideUnreadRowsAcrossSlicesAndUndo()
+    {
+        var readRow = Enumerable.Range(0, 16).Select(i => (byte)(0x10 + i)).ToArray();
+        var memory = new HexBuffer([readRow, []], 16) { TrackEditedOffsets = true };
+        var blk0 = memory.Slice(0, 1);
+        var blk1 = memory.Slice(1, 1);
+
+        Assert.True(blk1.TrackEditedOffsets);
+        Assert.False(blk1.IsRead(0));
+
+        // Simulate typing 0x1E=00 and 0x1F=07 in an initially unread block without clobbering 0..13.
+        blk1.Write(14, [0x00]);
+        blk1.Write(15, [0x07]);
+
+        Assert.True(blk1.IsRead(0));
+        for (var col = 0; col < 14; col++)
+        {
+            Assert.False(blk1.IsEdited(col));
+            Assert.False(blk1.IsByteModified(col));
+            Assert.False(memory.IsEdited(16 + col));
+        }
+        Assert.True(blk1.IsEdited(14));
+        Assert.True(blk1.IsByteModified(14));
+        Assert.True(blk1.IsEdited(15));
+        Assert.True(blk1.IsByteModified(15));
+        Assert.True(memory.IsEdited(16 + 14));
+        Assert.True(memory.IsEdited(16 + 15));
+
+        Assert.True(blk1.Undo());
+        Assert.True(blk1.IsEdited(14));
+        Assert.False(blk1.IsEdited(15));
+
+        Assert.True(blk1.Undo());
+        Assert.False(blk1.IsRead(0));
+        Assert.False(blk1.IsEdited(14));
+
+        Assert.True(blk1.Redo());
+        Assert.True(blk1.IsEdited(14));
+        Assert.False(blk1.IsEdited(15));
+
+        // On an originally read row, reverting to the original byte clears IsEdited.
+        blk0.Write(0, [0x99]);
+        Assert.True(blk0.IsEdited(0));
+        blk0.Write(0, [0x10]);
+        Assert.False(blk0.IsEdited(0));
+    }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reactive.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
@@ -23,6 +24,56 @@ public sealed record Pcf7931BlockChip(
     bool IsSelected,
     ICommand SelectCommand);
 
+public sealed class Pcf7931BlockRowViewModel : ViewModelBase
+{
+    public Pcf7931BlockRowViewModel(
+        int block,
+        string title,
+        string addressRange,
+        string copiesText,
+        bool isValid,
+        bool isProtected,
+        HexBuffer buffer)
+    {
+        Block = block;
+        Title = title;
+        AddressRange = addressRange;
+        CopiesText = copiesText;
+        IsValid = isValid;
+        IsProtected = isProtected;
+        Buffer = buffer;
+    }
+
+    public int Block { get; }
+    public string Title { get; }
+    public string AddressRange { get; }
+    public string CopiesText { get; }
+    public bool IsValid { get; }
+    public bool IsProtected { get; }
+    public HexBuffer Buffer { get; }
+    public ICommand WriteCommand { get; private set; } = null!;
+
+    internal void SetWriteCommand(ICommand command) => WriteCommand = command;
+
+    public int EditedCount
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(HasEdits));
+            this.RaisePropertyChanged(nameof(WriteLabel));
+        }
+    }
+
+    public bool HasEdits => EditedCount > 0;
+
+    public string WriteLabel => EditedCount > 0
+        ? string.Format(Strings.Tools_Pcf7931WriteBlockEdits, EditedCount)
+        : Strings.Tools_Pcf7931Write;
+}
+
 /// <summary>
 /// PCF7931 (Philips PIT) 125 kHz transponder reader and bytewise EEPROM programmer:
 /// decodes the tag's cyclic CDP transmission, shows Block 0 (PAC, password, BWP) and
@@ -35,6 +86,7 @@ public sealed partial class ToolsViewModel
     private CancellationTokenSource? _pcf7931Cts;
     private Task _pcf7931Run = Task.CompletedTask;
     private Func<Task>? _pcf7931PendingAction;
+    private IObservable<bool>? _pcf7931CanUse;
 
     private void InitPcf7931(IObservable<bool> idle)
     {
@@ -42,15 +94,20 @@ public sealed partial class ToolsViewModel
         var canUse = this.WhenAnyValue(
             x => x.IsBusy, x => x.IsConnected, x => x.IsPcf7931Supported, x => x.IsPcf7931Running,
             (busy, connected, supported, running) => !busy && connected && supported != false && !running);
+        _pcf7931CanUse = canUse;
         var canSave = this.WhenAnyValue(x => x.IsBusy, x => x.Pcf7931HasDump,
             (busy, has) => !busy && has);
         var canWriteEdits = this.WhenAnyValue(
             x => x.IsBusy, x => x.IsConnected, x => x.IsPcf7931Supported, x => x.IsPcf7931Running, x => x.Pcf7931HasEdits,
             (busy, connected, supported, running, hasEdits) => !busy && connected && supported != false && !running && hasEdits);
+        var canUnlockAll = this.WhenAnyValue(
+            x => x.IsBusy, x => x.IsConnected, x => x.IsPcf7931Supported, x => x.IsPcf7931Running, x => x.Pcf7931HasHiddenBlocks,
+            (busy, connected, supported, running, hidden) => !busy && connected && supported != false && !running && hidden);
 
         Pcf7931ReadCommand = ReactiveCommand.CreateFromTask(ReadPcf7931Async, canUse);
         Pcf7931WriteCommand = ReactiveCommand.Create(RequestPcf7931Write, canUse);
         Pcf7931WriteEditsCommand = ReactiveCommand.Create(RequestPcf7931WriteEdits, canWriteEdits);
+        Pcf7931UnlockAllCommand = ReactiveCommand.Create(RequestPcf7931UnlockAll, canUnlockAll);
         Pcf7931CancelCommand = ReactiveCommand.Create(() => _pcf7931Cts?.Cancel(),
             this.WhenAnyValue(x => x.IsPcf7931Running));
         Pcf7931SaveBinCommand = ReactiveCommand.CreateFromTask(SavePcf7931BinAsync, canSave);
@@ -63,6 +120,7 @@ public sealed partial class ToolsViewModel
     public ICommand Pcf7931ReadCommand { get; private set; } = null!;
     public ICommand Pcf7931WriteCommand { get; private set; } = null!;
     public ICommand Pcf7931WriteEditsCommand { get; private set; } = null!;
+    public ICommand Pcf7931UnlockAllCommand { get; private set; } = null!;
     public ICommand Pcf7931CancelCommand { get; private set; } = null!;
     public ICommand Pcf7931SaveBinCommand { get; private set; } = null!;
     public ICommand CancelPcf7931ConfirmCommand { get; private set; } = null!;
@@ -81,8 +139,9 @@ public sealed partial class ToolsViewModel
     public bool IsPcf7931Unsupported => IsPcf7931Supported == false;
     public bool IsPcf7931Running { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public bool Pcf7931HasDump => _pcf7931Dump is not null;
-    public bool Pcf7931HasBlock0 => _pcf7931Dump?.HasBlock0 == true;
+    public bool Pcf7931HasBlock0 => _pcf7931Dump?.HasConfirmedBlock0 == true;
     public bool Pcf7931HasBlock1 => _pcf7931Dump?.HasBlock1 == true;
+    public bool Pcf7931HasHiddenBlocks => _pcf7931Dump?.HasHiddenBlocks == true;
 
     public string Pcf7931Password
     {
@@ -167,21 +226,21 @@ public sealed partial class ToolsViewModel
         ? Strings.Tools_Pcf7931NumberedFromBlock1
         : Strings.Tools_Pcf7931NumberingAssumed;
 
-    public string Pcf7931PacValue => _pcf7931Dump is { HasBlock0: true } d
+    public string Pcf7931PacValue => _pcf7931Dump is { HasConfirmedBlock0: true } d
         ? $"{(d.PasswordRequired ? 1 : 0)} ({(d.PasswordRequired ? Strings.Tools_Pcf7931PwdRequired : Strings.Tools_Pcf7931PwdNotRequired)})"
         : string.Empty;
 
-    public string Pcf7931PasswordValue => _pcf7931Dump is { HasBlock0: true } d
+    public string Pcf7931PasswordValue => _pcf7931Dump is { HasConfirmedBlock0: true } d
         ? d.PasswordRequired ? Strings.Tools_Pcf7931PwdHidden : Hex.Spaced(d.Password)
         : string.Empty;
 
-    public bool Pcf7931PasswordIsHex => _pcf7931Dump is { HasBlock0: true, PasswordRequired: false };
+    public bool Pcf7931PasswordIsHex => _pcf7931Dump is { HasConfirmedBlock0: true, PasswordRequired: false };
 
     public string Pcf7931ProtectedValue
     {
         get
         {
-            if (_pcf7931Dump is not { HasBlock0: true } d) return string.Empty;
+            if (_pcf7931Dump is not { HasConfirmedBlock0: true } d) return string.Empty;
             var prot = Enumerable.Range(0, Pcf7931Dump.BlockCount).Where(d.IsBlockWriteProtected).ToArray();
             return prot.Length > 0 ? string.Join(", ", prot) : Strings.Common_None;
         }
@@ -194,6 +253,7 @@ public sealed partial class ToolsViewModel
         : string.Empty;
 
     public IReadOnlyList<Pcf7931BlockChip> Pcf7931BlockChips { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = [];
+    public IReadOnlyList<Pcf7931BlockRowViewModel> Pcf7931BlockRows { get; private set => this.RaiseAndSetIfChanged(ref field, value); } = [];
 
     public HexBuffer? Pcf7931MemoryBuffer
     {
@@ -215,11 +275,13 @@ public sealed partial class ToolsViewModel
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(Pcf7931HasEdits));
             this.RaisePropertyChanged(nameof(Pcf7931WriteEditsLabel));
+            this.RaisePropertyChanged(nameof(Pcf7931WriteAllLabel));
         }
     }
 
     public bool Pcf7931HasEdits => Pcf7931EditedByteCount > 0;
     public string Pcf7931WriteEditsLabel => string.Format(Strings.Tools_Pcf7931WriteEdits, Pcf7931EditedByteCount);
+    public string Pcf7931WriteAllLabel => string.Format(Strings.Tools_Pcf7931WriteAllEdits, Pcf7931EditedByteCount);
 
     public string Pcf7931DumpText => _pcf7931Dump is { } d
         ? string.Join('\n', Enumerable.Range(0, Pcf7931Dump.BlockCount).Select(b =>
@@ -310,6 +372,23 @@ public sealed partial class ToolsViewModel
         StartOrConfirmPcf7931Writes(writes, password, forceBlock0: Pcf7931AllowBlock0, noSkip: !Pcf7931SkipUnchanged);
     }
 
+    private void RequestPcf7931UnlockAll()
+    {
+        ClearError();
+        byte[]? password;
+        try
+        {
+            password = ParseOptionalPcf7931Password();
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+            return;
+        }
+
+        StartOrConfirmPcf7931Writes(Pcf7931Dump.UnlockAllWrites, password, forceBlock0: false, noSkip: true);
+    }
+
     private void RequestPcf7931WriteEdits()
     {
         if (Pcf7931MemoryBuffer is not { } buf) return;
@@ -325,7 +404,7 @@ public sealed partial class ToolsViewModel
                 for (var col = 0; col < Pcf7931Dump.BlockSize; col++)
                 {
                     var offset = (long)row * Pcf7931Dump.BlockSize + col;
-                    if (buf.IsChanged(offset))
+                    if (buf.IsEdited(offset))
                         writes.Add(new Pcf7931ByteWrite((byte)row, (byte)col, buf[offset]));
                 }
             }
@@ -338,13 +417,48 @@ public sealed partial class ToolsViewModel
         if (writes.Count == 0) return;
 
         var touchesBlock0 = writes.Any(w => w.Block == 0);
-        if (touchesBlock0 && !Pcf7931AllowBlock0)
+        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: touchesBlock0, noSkip: true);
+    }
+
+    private void RequestPcf7931WriteBlockEdits(int block)
+    {
+        if (Pcf7931MemoryBuffer is not { } buf || _pcf7931Dump is not { } dump) return;
+        ClearError();
+        byte[]? password;
+        List<Pcf7931ByteWrite> writes = [];
+        bool hasEdits;
+        try
         {
-            ReportError(Strings.Tools_Pcf7931AllowBlock0);
+            password = ParseOptionalPcf7931Password();
+            if (!buf.IsRead(block)) return;
+            for (var col = 0; col < Pcf7931Dump.BlockSize; col++)
+            {
+                var offset = (long)block * Pcf7931Dump.BlockSize + col;
+                if (buf.IsEdited(offset))
+                    writes.Add(new Pcf7931ByteWrite((byte)block, (byte)col, buf[offset]));
+            }
+            hasEdits = writes.Count > 0;
+            if (!hasEdits && dump.IsBlockValid(block))
+            {
+                for (var col = 0; col < Pcf7931Dump.BlockSize; col++)
+                {
+                    var offset = (long)block * Pcf7931Dump.BlockSize + col;
+                    writes.Add(new Pcf7931ByteWrite((byte)block, (byte)col, buf[offset]));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
             return;
         }
+        if (writes.Count == 0) return;
 
-        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: touchesBlock0 && Pcf7931AllowBlock0, noSkip: false);
+        // Direct edits from the grid use the Block 0 confirmation dialog for safety instead of
+        // requiring the lower form's checkbox first, and always apply intentional edits without skip.
+        var touchesBlock0 = block == 0;
+        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: touchesBlock0,
+            noSkip: hasEdits || !Pcf7931SkipUnchanged);
     }
 
     private void StartOrConfirmPcf7931Writes(
@@ -353,7 +467,7 @@ public sealed partial class ToolsViewModel
         bool forceBlock0,
         bool noSkip)
     {
-        if (_pcf7931Dump is { HasBlock0: true } d)
+        if (_pcf7931Dump is { HasConfirmedBlock0: true } d)
         {
             foreach (var w in writes)
             {
@@ -418,7 +532,7 @@ public sealed partial class ToolsViewModel
                 var current = _pcf7931Dump ?? await client.TryReadPcf7931Async(tries: 2, cts.Token)
                     ?? throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, "PCF7931", Status.LfTagNoFound.Describe()), Status.LfTagNoFound);
 
-                if (current.HasBlock0)
+                if (current.HasConfirmedBlock0)
                 {
                     foreach (var w in writes)
                     {
@@ -453,7 +567,7 @@ public sealed partial class ToolsViewModel
                     ct: cts.Token);
 
                 if (failedOutcome is null && written > 0)
-                    refreshed = await client.TryReadPcf7931Async(tries: 1, CancellationToken.None);
+                    refreshed = await client.TryReadPcf7931Async(tries: 2, CancellationToken.None);
             }
             finally
             {
@@ -522,6 +636,7 @@ public sealed partial class ToolsViewModel
         _pcf7931Dump = dump;
         if (dump is null)
         {
+            Pcf7931BlockRows = [];
             Pcf7931MemoryBuffer = null;
             Pcf7931BlockChips = [];
             PopulatePcf7931BlockFields();
@@ -531,12 +646,36 @@ public sealed partial class ToolsViewModel
             var rows = Enumerable.Range(0, Pcf7931Dump.BlockCount)
                 .Select(b => dump.IsBlockValid(b) ? dump.GetBlock(b) : [])
                 .ToList();
-            Pcf7931MemoryBuffer = new HexBuffer(rows, Pcf7931Dump.BlockSize)
+            var buf = new HexBuffer(rows, Pcf7931Dump.BlockSize)
             {
-                RowLabel = row => $"Blk {row}",
+                RowLabel = row => $"{row * Pcf7931Dump.BlockSize:X2}",
                 Classify = ClassifyPcf7931Byte,
                 Describe = DescribePcf7931Byte,
+                TrackEditedOffsets = true,
             };
+            var canUse = _pcf7931CanUse ?? Observable.Return(false);
+            Pcf7931BlockRows = Enumerable.Range(0, Pcf7931Dump.BlockCount).Select(b =>
+            {
+                var valid = dump.IsBlockValid(b);
+                var prot = dump.HasConfirmedBlock0 && dump.IsBlockWriteProtected(b);
+                var countPart = valid ? $"×{dump.Copies[b]}" : "--";
+                var rowVm = new Pcf7931BlockRowViewModel(
+                    b,
+                    $"Blk {b}",
+                    $"{b * Pcf7931Dump.BlockSize:X2}-{b * Pcf7931Dump.BlockSize + Pcf7931Dump.BlockSize - 1:X2}",
+                    countPart,
+                    valid,
+                    prot,
+                    buf.Slice(b, 1));
+                rowVm.SetWriteCommand(ReactiveCommand.Create(
+                    () => RequestPcf7931WriteBlockEdits(b),
+                    Observable.CombineLatest(
+                        canUse,
+                        rowVm.WhenAnyValue(r => r.HasEdits),
+                        (usable, hasEdits) => usable && (hasEdits || valid))));
+                return rowVm;
+            }).ToArray();
+            Pcf7931MemoryBuffer = buf;
             if (!dump.IsBlockValid(Pcf7931SelectedBlock))
             {
                 var firstWritable = Enumerable.Range(2, 6).FirstOrDefault(dump.IsBlockValid);
@@ -548,6 +687,7 @@ public sealed partial class ToolsViewModel
         this.RaisePropertyChanged(nameof(Pcf7931HasDump));
         this.RaisePropertyChanged(nameof(Pcf7931HasBlock0));
         this.RaisePropertyChanged(nameof(Pcf7931HasBlock1));
+        this.RaisePropertyChanged(nameof(Pcf7931HasHiddenBlocks));
         this.RaisePropertyChanged(nameof(Pcf7931CycleValue));
         this.RaisePropertyChanged(nameof(Pcf7931NumberingText));
         this.RaisePropertyChanged(nameof(Pcf7931PacValue));
@@ -559,18 +699,23 @@ public sealed partial class ToolsViewModel
         this.RaisePropertyChanged(nameof(Pcf7931DumpText));
     }
 
-    private static string DescribePcf7931Byte(int row, int col) => row switch
+    private static string DescribePcf7931Byte(int row, int col)
     {
-        0 when col < 7 => string.Format(Strings.Tools_Pcf7931ByteDescPassword, col),
-        0 when col == 7 => Strings.Tools_Pcf7931ByteDescPac,
-        0 when col == 8 => Strings.Tools_Pcf7931ByteDescBwp,
-        0 => Strings.Tools_Pcf7931ByteDescControl,
-        1 when col < 8 => string.Format(Strings.Tools_Pcf7931ByteDescSync, col),
-        1 when col == 14 => Strings.Tools_Pcf7931ByteDescRfb,
-        1 when col == 15 => Strings.Tools_Pcf7931ByteDescRlb,
-        1 => Strings.Tools_Pcf7931ByteDescControl,
-        _ => Strings.Tools_Pcf7931ByteDescUser,
-    };
+        var addr = row * Pcf7931Dump.BlockSize + col;
+        var label = row switch
+        {
+            0 when col < 7 => string.Format(Strings.Tools_Pcf7931ByteDescPassword, col),
+            0 when col == 7 => Strings.Tools_Pcf7931ByteDescPac,
+            0 when col == 8 => Strings.Tools_Pcf7931ByteDescBwp,
+            0 => Strings.Tools_Pcf7931ByteDescControl,
+            1 when col < 8 => string.Format(Strings.Tools_Pcf7931ByteDescSync, col),
+            1 when col == 14 => Strings.Tools_Pcf7931ByteDescRfb,
+            1 when col == 15 => Strings.Tools_Pcf7931ByteDescRlb,
+            1 => Strings.Tools_Pcf7931ByteDescControl,
+            _ => Strings.Tools_Pcf7931ByteDescUser,
+        };
+        return $"0x{addr:X2}: {label}";
+    }
 
     private void RebuildPcf7931Chips()
     {
@@ -582,7 +727,7 @@ public sealed partial class ToolsViewModel
         Pcf7931BlockChips = Enumerable.Range(0, Pcf7931Dump.BlockCount).Select(b =>
         {
             var valid = d.IsBlockValid(b);
-            var prot = d.IsBlockWriteProtected(b);
+            var prot = d.HasConfirmedBlock0 && d.IsBlockWriteProtected(b);
             var countPart = valid ? $"×{d.Copies[b]}" : "--";
             var detail = prot ? $"{countPart} WP" : countPart;
             return new Pcf7931BlockChip(b, $"B{b}", detail, valid, prot, b == Pcf7931SelectedBlock,
@@ -633,19 +778,25 @@ public sealed partial class ToolsViewModel
     {
         if (Pcf7931MemoryBuffer is not { } buf)
         {
+            foreach (var rowVm in Pcf7931BlockRows) rowVm.EditedCount = 0;
             Pcf7931EditedByteCount = 0;
             return;
         }
-        var count = 0;
+        var total = 0;
         for (var r = 0; r < Pcf7931Dump.BlockCount; r++)
         {
-            if (!buf.IsRead(r)) continue;
-            for (var c = 0; c < Pcf7931Dump.BlockSize; c++)
+            var rowCount = 0;
+            if (buf.IsRead(r))
             {
-                if (buf.IsChanged((long)r * Pcf7931Dump.BlockSize + c)) count++;
+                for (var c = 0; c < Pcf7931Dump.BlockSize; c++)
+                {
+                    if (buf.IsEdited((long)r * Pcf7931Dump.BlockSize + c)) rowCount++;
+                }
             }
+            if (r < Pcf7931BlockRows.Count) Pcf7931BlockRows[r].EditedCount = rowCount;
+            total += rowCount;
         }
-        Pcf7931EditedByteCount = count;
+        Pcf7931EditedByteCount = total;
     }
 
     private void ResetPcf7931OnDisconnect()

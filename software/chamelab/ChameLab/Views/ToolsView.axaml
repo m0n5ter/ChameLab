@@ -1056,10 +1056,27 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <Border Classes="inset" Padding="10,8" IsVisible="{Binding Pcf7931HasHiddenBlocks}">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                             Text="{x:Static loc:Strings.Tools_Pcf7931UnlockHint}" />
+                  <c:ActionRow>
+                    <Button Command="{Binding Pcf7931UnlockAllCommand}" c:ActionRow.Priority="2"
+                            ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931UnlockAll}"
+                            AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931UnlockAll}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource Icon.upload}" />
+                        <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931UnlockAll}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </c:ActionRow>
+                </StackPanel>
+              </Border>
             </StackPanel>
           </Border>
 
-          <!-- Interactive 8 x 16 memory dump -->
+          <!-- Interactive 8 x 16 memory dump with inline per-block editing & immediate write -->
           <Border Classes="card" IsVisible="{Binding Pcf7931HasDump}">
             <StackPanel Spacing="10">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -1072,7 +1089,54 @@
                   <PathIcon Data="{StaticResource Icon.copy}" />
                 </Button>
               </Grid>
-              <c:HexEditor Buffer="{Binding Pcf7931MemoryBuffer}" ShowGroupHeaders="False" />
+              <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                         Text="{x:Static loc:Strings.Tools_Pcf7931EditHint}" />
+              <c:ActionRow IsVisible="{Binding Pcf7931HasEdits}">
+                <Button Classes="accent" Command="{Binding Pcf7931WriteEditsCommand}" c:ActionRow.Priority="2"
+                        ToolTip.Tip="{Binding Pcf7931WriteAllLabel}"
+                        AutomationProperties.Name="{Binding Pcf7931WriteAllLabel}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.upload}" />
+                    <TextBlock Text="{Binding Pcf7931WriteAllLabel}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </c:ActionRow>
+              <ItemsControl ItemsSource="{Binding Pcf7931BlockRows}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:Pcf7931BlockRowViewModel">
+                    <Border Classes="inset" Padding="10,8">
+                      <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="2" VerticalAlignment="Center">
+                            <TextBlock Classes="mono" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Text="{Binding Title}" />
+                            <TextBlock Classes="mono caption hint" VerticalAlignment="Center"
+                                       Text="{Binding AddressRange}" />
+                            <TextBlock Classes="mono caption hint" VerticalAlignment="Center"
+                                       Text="{Binding CopiesText}" />
+                            <TextBlock Classes="caption warning" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Text="WP" IsVisible="{Binding IsProtected}" />
+                          </WrapPanel>
+                          <Button Grid.Column="1" Classes.accent="{Binding HasEdits}"
+                                  Padding="10,4" MinHeight="30" FontSize="12"
+                                  Command="{Binding WriteCommand}" VerticalAlignment="Center"
+                                  ToolTip.Tip="{Binding WriteLabel}"
+                                  AutomationProperties.Name="{Binding WriteLabel}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                              <PathIcon Data="{StaticResource Icon.upload}" Width="14" Height="14" />
+                              <TextBlock Text="{Binding WriteLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                        </Grid>
+                        <c:HexEditor Buffer="{Binding Buffer}" ShowGroupHeaders="False" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
 

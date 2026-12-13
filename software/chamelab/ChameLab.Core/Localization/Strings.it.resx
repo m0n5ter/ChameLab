@@ -5508,4 +5508,19 @@ B - importato</value>
   <data name="Tools_DownloadingTool" xml:space="preserve">
     <value>Download dello strumento...</value>
   </data>
+  <data name="Tools_Pcf7931EditHint" xml:space="preserve">
+    <value>Modifica i byte hex in ogni blocco e premi Scrivi accanto al blocco.</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockAll" xml:space="preserve">
+    <value>Sblocca blocchi (0x1E=00, 0x1F=07)</value>
+  </data>
+  <data name="Tools_Pcf7931UnlockHint" xml:space="preserve">
+    <value>Alcuni blocchi sono nascosti (RFB/RLB). Scrivi i byte 14-15 del blocco 1 (0x1E=00, 0x1F=07) e rileggi.</value>
+  </data>
+  <data name="Tools_Pcf7931WriteAllEdits" xml:space="preserve">
+    <value>Scrivi tutto ({0})</value>
+  </data>
+  <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
+    <value>Scrivi ({0})</value>
+  </data>
 </root>
