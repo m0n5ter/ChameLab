@@ -18,6 +18,7 @@ public sealed partial class CliSession
         ("viking", TagSpecificType.Viking, 3004, 3005),
         ("jablotron", TagSpecificType.Jablotron, 3019, 3020),
         ("idteck", TagSpecificType.Idteck, 3022, 3018),
+        ("indala", TagSpecificType.Indala, (int)Command.Indala, (int)Command.Indala),
         ("pyramid", TagSpecificType.FarpointePyramid, 3021, (int)Command.LfT55xxWrite)
     ];
 
@@ -30,6 +31,11 @@ public sealed partial class CliSession
                 if (family.Type == TagSpecificType.Em410x)
                 {
                     var card = await Client.Em410xScanAsync(ct); Print($"{card.Type}: {card.IdHex}");
+                }
+                else if (family.Type == TagSpecificType.Indala)
+                {
+                    var card = await Client.LfScanAsync(family.Type, ct);
+                    PrintLf(card.Type, card.Id);
                 }
                 else
                 {
@@ -321,10 +327,10 @@ public sealed partial class CliSession
 
     private async Task WriteLf(TagSpecificType type, int command, byte[] id, CancellationToken ct)
     {
-        if (type == TagSpecificType.FarpointePyramid)
+        if (type is TagSpecificType.FarpointePyramid or TagSpecificType.Indala)
         {
             await Client.WriteLfToT55xxAsync(type, id, ct: ct);
-            Print("Pyramid frame written to T55xx and verified.");
+            Print($"{type.DisplayName()} frame written to T55xx and verified.");
             return;
         }
         var expected = type.LfIdLength();
@@ -362,6 +368,10 @@ public sealed partial class CliSession
                 var id = a.Hex("id"); if (id.Length == 4) id = [0x49, 0x44, 0x54, 0x4B, .. id];
                 if (id.Length != 8) throw new ArgumentException("IDTECK ID must contain four or eight bytes.");
                 return id;
+            case TagSpecificType.Indala:
+                var indala = a.Hex("id"); if (indala.Length == 4) indala = [0xA0, 0x00, 0x00, 0x00, .. indala];
+                if (indala.Length != 8) throw new ArgumentException("Indala ID must contain four or eight bytes.");
+                return indala;
             default: return a.Hex("id", type.LfIdLength());
         }
     }

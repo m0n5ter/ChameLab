@@ -1153,6 +1153,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Jablotron => (Command.JablotronScan, []),
             TagSpecificType.FarpointePyramid => (Command.PyramidScan, Array.Empty<byte>()),
             TagSpecificType.Idteck => (Command.IdteckScan, Array.Empty<byte>()),
+            TagSpecificType.Indala => (Command.Indala, [0]),
             _ => throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, type.DisplayName())),
         };
 
@@ -1169,6 +1170,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     [
         TagSpecificType.Em410x, TagSpecificType.Viking, TagSpecificType.Jablotron, TagSpecificType.HidProx,
         TagSpecificType.IoProx, TagSpecificType.FarpointePyramid, TagSpecificType.Pac, TagSpecificType.Idteck,
+        TagSpecificType.Indala,
     ];
 
     /// <summary>
@@ -1199,7 +1201,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 return new LfScanResult(tag.Type, tag.Id);
             }
             catch (ChameleonException e) when (e.Status == Status.LfTagNoFound ||
-                (type == TagSpecificType.Idteck && e.Status is Status.InvalidCmd or Status.NotImplemented)) { }
+                (type is TagSpecificType.Idteck or TagSpecificType.Indala && e.Status is Status.InvalidCmd or Status.NotImplemented)) { }
         }
         throw new ChameleonException(string.Format(Strings.Device_NoLfTag, Status.LfTagNoFound.Describe()), Status.LfTagNoFound);
     }
@@ -1263,6 +1265,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Pac => Command.PacWriteToT55xx,
             TagSpecificType.Jablotron => Command.JablotronWriteToT55xx,
             TagSpecificType.Idteck => Command.IdteckWriteToT55xx,
+            TagSpecificType.Indala => Command.Indala,
             TagSpecificType.FarpointePyramid => Command.LfT55xxWrite,
             _ => throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, type.DisplayName())),
         };
@@ -1295,7 +1298,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         }
         else
         {
-            var buf = new List<byte>(id);
+            var buf = new List<byte>();
+            if (type == TagSpecificType.Indala) buf.Add(1);
+            buf.AddRange(id);
             buf.AddRange(newKey);
             foreach (var k in oldKeys) buf.AddRange(k);
             var f = await conn.SendAsync(cmd, [.. buf], timeoutMs: 5000, ct: ct);
@@ -1806,8 +1811,15 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         conn.SendExpectAsync(Command.Hf14aSetAntiCollData, Status.Success, EncodeHf14aAntiColl(uid, atqa, sak, ats), ct: ct);
 
     /// <summary>Sets the ID emulated by the active LF slot for the given LF tag type.</summary>
-    public Task SetLfEmulatorIdAsync(TagSpecificType type, byte[] id, CancellationToken ct = default)
+    public async Task SetLfEmulatorIdAsync(TagSpecificType type, byte[] id, CancellationToken ct = default)
     {
+        if (type == TagSpecificType.Indala)
+        {
+            if (!await HasCommandAsync(Command.LfSetSlotEmuId, ct))
+                throw new NotSupportedException(string.Format(Strings.Device_CannotEmulate, type.DisplayName()));
+            await SetLfEmulatorIdAsync(await GetActiveSlotAsync(ct), type, id, ct);
+            return;
+        }
         var cmd = type switch
         {
             _ when type.IsEm410x() => Command.Em410xSetEmuId,
@@ -1823,7 +1835,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var len = type.LfIdLength();
         if (len > 0 && id.Length != len)
             throw new ArgumentException(string.Format(Strings.Device_IdLengthGot, type.DisplayName(), len, id.Length));
-        return conn.SendExpectAsync(cmd, Status.Success, id, ct: ct);
+        await conn.SendExpectAsync(cmd, Status.Success, id, ct: ct);
     }
 
     /// <summary>Writes whole 4-byte pages into the active Ultralight / NTAG slot.</summary>
@@ -2362,6 +2374,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// <summary>Reads the ID emulated by the active LF slot.</summary>
     public async Task<byte[]> GetLfEmulatorIdAsync(TagSpecificType type, CancellationToken ct = default)
     {
+        if (type == TagSpecificType.Indala)
+        {
+            if (!await HasCommandAsync(Command.LfGetSlotEmuId, ct))
+                throw new NotSupportedException(string.Format(Strings.Device_CannotReadFromSlot, type.DisplayName()));
+            return await GetLfEmulatorIdAsync(await GetActiveSlotAsync(ct), type, ct);
+        }
         var cmd = type switch
         {
             _ when type.IsEm410x() => Command.Em410xGetEmuId,

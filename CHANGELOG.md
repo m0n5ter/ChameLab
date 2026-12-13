@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: add reading, auto-scan, emulation, LF cycling, verified T55xx writing, and CLI commands for 64-bit Indala (PSK1 RF/32).
+
 ## [v1.15.78][2026-12-13] · firmware v2.4.46-cl
 
 ### Summary

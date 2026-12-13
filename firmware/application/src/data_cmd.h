@@ -249,6 +249,7 @@
 #define DATA_CMD_LF_GET_FREQ                    (5903)
 #define DATA_CMD_LF_GET_ALL_FREQS               (5904)
 #define DATA_CMD_LF_GET_CYCLE_POS               (5905)
+#define DATA_CMD_INDALA                         (5906)  /* Ultra: 0 = read, 1 = write to T55xx */
 #define DATA_CMD_LF_GET_SLOT_EMU_ID             (5913)
 #define DATA_CMD_LF_SET_SLOT_EMU_ID             (5914)
 #define DATA_CMD_LF_SET_SLOT_CYCLE              (5915)

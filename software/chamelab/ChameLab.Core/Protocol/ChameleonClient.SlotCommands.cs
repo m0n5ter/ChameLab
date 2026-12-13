@@ -248,6 +248,8 @@ public sealed partial class ChameleonClient
         {
             var f = await conn.SendExpectAsync(Command.LfGetSlotEmuId, Status.Success, [(byte)(slot1Based - 1)], ct: ct);
             if (f.Data.Length < 3) throw new System.IO.InvalidDataException(Strings.Device_IncompleteResponse);
+            if (type == TagSpecificType.Indala && BinaryPrimitives.ReadUInt16BigEndian(f.Data) != (ushort)type)
+                throw new ChameleonException(Status.InvalidSlotType.Describe(), Status.InvalidSlotType);
             return f.Data[2..];
         }
         var previous = await GetActiveSlotAsync(ct);

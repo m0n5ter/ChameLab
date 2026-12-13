@@ -11,6 +11,7 @@ uint16_t lf_tag_id_size(tag_specific_type_t type) {
         case TAG_TYPE_EM410X: return 5;
         case TAG_TYPE_HID_PROX: return 13;
         case TAG_TYPE_IDTECK: return 8;
+        case TAG_TYPE_INDALA: return 8;
         case TAG_TYPE_FARPOINTE_PYRAMID: return 16;
         default: return 0;
     }

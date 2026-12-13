@@ -160,6 +160,7 @@
     "LF_SET_FREQ": 5902,
     "LF_GET_FREQ": 5903,
     "LF_GET_ALL_FREQS": 5904,
+    "INDALA": 5906,
     "LF_SET_CYCLE": 5907,
     "LF_GET_CYCLE": 5908,
     "LF_GET_ALL_CYCLES": 5909,
@@ -171,7 +172,8 @@
     "LF_SNIFF_CHUNK": 3032,
     "EM410X_WRITE_TO_EM4X05": 3034,
     "EM4X05_WRITE_WORD": 3035,
-    "EM4X05_READ_WORD": 3036
+    "EM4X05_READ_WORD": 3036,
+    "LF_AUTO_SCAN": 3037
   },
   "Status": {
     "HF_TAG_OK": 0,
@@ -231,6 +233,7 @@
     "HIDProx": 200,
     "ioProx": 201,
     "Pyramid": 202,
+    "Indala": 300,
     "IDTECK": 310,
     "TAG_TYPES_LF_END": 999,
     "MIFARE_Mini": 1000,

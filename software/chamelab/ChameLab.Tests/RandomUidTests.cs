@@ -57,6 +57,7 @@ public class RandomUidTests
 
     [Theory]
     [InlineData(TagSpecificType.IoProx)]
+    [InlineData(TagSpecificType.Indala)]
     [InlineData(TagSpecificType.Idteck)]
     public void FramesWithCheckFieldsAreNotOffered(TagSpecificType tag) => Assert.False(RandomUid.Supports(tag));
 

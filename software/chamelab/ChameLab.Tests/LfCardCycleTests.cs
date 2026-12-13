@@ -39,6 +39,7 @@ public class LfCardCycleTests
         Assert.Equal(1 + 7 * 18, cycle.Encode().Length);
         Assert.True(cycle.SameAs(LfCardCycle.Decode(cycle.Encode())));
         var more = new LfCardCycle([Card(TagSpecificType.Idteck, "4944544BDEADBEEF"),
+            Card(TagSpecificType.Indala, "A000000087AE90E1"),
             new LfCycleCard(TagSpecificType.FarpointePyramid, new byte[16])]);
         Assert.True(more.SameAs(LfCardCycle.Decode(more.Encode())));
     }

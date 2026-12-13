@@ -18,7 +18,7 @@ public class CommandTests
     {
         using var output = new StringWriter(); using var error = new StringWriter();
         await using var cli = new CliSession(output, error);
-        Assert.Equal(136, CommandCatalog.Commands.Count);
+        Assert.Equal(139, CommandCatalog.Commands.Count);
         Assert.Equal(CommandCatalog.Commands.Select(c => c.Name).Order(), cli.ImplementedCommands.Order());
         foreach (var command in CommandCatalog.Commands)
         {
@@ -253,6 +253,28 @@ public class CommandTests
         Assert.Equal(0, await cli.ExecuteAsync("lf idteck read"));
         Assert.Contains(Convert.ToHexString(id), output.ToString());
         Assert.Empty(Assert.Single(device.Requests, r => r.Command == Command.IdteckScan).Data);
+        Assert.Equal(DeviceMode.Tag, mode);
+    }
+
+    [Fact]
+    public async Task IndalaReadUsesNativeScanAndRestoresEmulatorMode()
+    {
+        byte[] id = Convert.FromHexString("A000000087AE90E1");
+        var mode = DeviceMode.Tag;
+        using var output = new StringWriter();
+        await using var cli = new CliSession(output, TextWriter.Null);
+        var device = new ScriptedTransport(request =>
+        {
+            if (request.Command == Command.ChangeDeviceMode) mode = (DeviceMode)request.Data[0];
+            return ScriptedTransport.Reply(request,
+                request.Command == Command.GetDeviceMode ? [(byte)mode] :
+                request.Command == Command.Indala ? id : [],
+                request.Command == Command.Indala ? Status.LfTagOk : Status.Success);
+        });
+        await cli.AttachAsync(device);
+        Assert.Equal(0, await cli.ExecuteAsync("lf indala read"));
+        Assert.Contains(Convert.ToHexString(id), output.ToString());
+        Assert.Equal(new byte[] { 0 }, Assert.Single(device.Requests, r => r.Command == Command.Indala).Data);
         Assert.Equal(DeviceMode.Tag, mode);
     }
 
