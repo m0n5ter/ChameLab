@@ -3171,8 +3171,8 @@
   <data name="Tools_LoadLfTitle" xml:space="preserve">
     <value>LF-Aufzeichnung laden</value>
   </data>
-  <data name="Tools_LookAtWhatGoesOverThe" xml:space="preserve">
-    <value>Sehen Sie, was zwischen Lesegeräten und Karten über die Luft geht.</value>
+  <data name="Tools_Overview" xml:space="preserve">
+    <value>Analysieren Sie RFID-Signale, vergleichen Sie Kartendumps, führen Sie Konsolenbefehle aus und fügen Sie Lua-Werkzeuge hinzu.</value>
   </data>
   <data name="Tools_Low" xml:space="preserve">
     <value>(niedrig)</value>
@@ -5363,6 +5363,9 @@ B - importiert</value>
   </data>
   <data name="Plugins_NonceInstructions" xml:space="preserve">
     <value>Halten Sie den Chameleon wiederholt an das Lesegerät und entfernen Sie ihn zwischen den Versuchen aus dem HF-Feld.</value>
+  </data>
+  <data name="Tools_Add" xml:space="preserve">
+    <value>Hinzufügen</value>
   </data>
   <data name="Tools_AddTool" xml:space="preserve">
     <value>Werkzeug hinzufügen</value>

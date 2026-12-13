@@ -3171,8 +3171,8 @@
   <data name="Tools_LoadLfTitle" xml:space="preserve">
     <value>LF キャプチャを読み込む</value>
   </data>
-  <data name="Tools_LookAtWhatGoesOverThe" xml:space="preserve">
-    <value>リーダーとカードの間でやり取りされる無線通信を確認します。</value>
+  <data name="Tools_Overview" xml:space="preserve">
+    <value>RFID信号の解析、カードダンプの比較、コンソールでのコマンド実行、Luaツールの追加ができます。</value>
   </data>
   <data name="Tools_Low" xml:space="preserve">
     <value>（Low）</value>
@@ -5363,6 +5363,9 @@ B - インポート</value>
   </data>
   <data name="Plugins_NonceInstructions" xml:space="preserve">
     <value>Chameleon をリーダーに繰り返しかざし、試行の間は RF フィールドから離してください。</value>
+  </data>
+  <data name="Tools_Add" xml:space="preserve">
+    <value>追加</value>
   </data>
   <data name="Tools_AddTool" xml:space="preserve">
     <value>ツールを追加</value>

@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: shorten and highlight the Add button in Tools and update the tab description.
+
  - ChameLab: add reading, auto-scan, emulation, LF cycling, verified T55xx writing, and CLI commands for 64-bit Indala (PSK1 RF/32).
  - ChameLab: display local firmware versions with the `.dev.N` suffix.
 

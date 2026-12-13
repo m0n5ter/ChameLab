@@ -1188,8 +1188,8 @@
   <data name="Tools_Load" xml:space="preserve">
     <value>Загрузить</value>
   </data>
-  <data name="Tools_LookAtWhatGoesOverThe" xml:space="preserve">
-    <value>Смотрите, что передаётся по радиоканалу между считывателями и картами.</value>
+  <data name="Tools_Overview" xml:space="preserve">
+    <value>Анализируйте сигналы RFID, сравнивайте дампы карт, выполняйте команды в консоли и добавляйте Lua-инструменты.</value>
   </data>
   <data name="Tools_MIFAREClassicKeys" xml:space="preserve">
     <value>Ключи MIFARE Classic</value>
@@ -5363,6 +5363,9 @@ B - импортируемый объект</value>
   </data>
   <data name="Plugins_NonceInstructions" xml:space="preserve">
     <value>Прикладывайте Chameleon к считывателю несколько раз, убирая его из поля между попытками.</value>
+  </data>
+  <data name="Tools_Add" xml:space="preserve">
+    <value>Добавить</value>
   </data>
   <data name="Tools_AddTool" xml:space="preserve">
     <value>Добавить инструмент</value>

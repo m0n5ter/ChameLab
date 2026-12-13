@@ -301,13 +301,11 @@
     <!-- ==================== Header: stays put while the results scroll ==================== -->
     <StackPanel Grid.Row="0" Spacing="10">
       <!-- The list of tools -->
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding IsHome}">
-        <StackPanel Spacing="2">
-          <TextBlock Text="{x:Static loc:Strings.Tools_Tools}" Classes="h1" />
-          <TextBlock Classes="caption hint" TextWrapping="Wrap"
-                     Text="{x:Static loc:Strings.Tools_LookAtWhatGoesOverThe}" />
-        </StackPanel>
-        <Button Grid.Column="1" VerticalAlignment="Top">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="2"
+            IsVisible="{Binding IsHome}">
+        <TextBlock Text="{x:Static loc:Strings.Tools_Tools}" Classes="h1" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="accent" VerticalAlignment="Center"
+                ToolTip.Tip="{x:Static loc:Strings.Tools_AddTool}" AutomationProperties.Name="{x:Static loc:Strings.Tools_AddTool}">
           <Button.Flyout>
             <MenuFlyout>
               <MenuItem Header="{x:Static loc:Strings.Tools_ImportFile}" Command="{Binding ImportPluginCommand}" IsEnabled="{Binding CanUseFiles}" />
@@ -317,9 +315,11 @@
           </Button.Flyout>
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{StaticResource Icon.add}" />
-            <TextBlock Text="{x:Static loc:Strings.Tools_AddTool}" VerticalAlignment="Center" />
+            <TextBlock Text="{x:Static loc:Strings.Tools_Add}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption hint" TextWrapping="Wrap"
+                   Text="{x:Static loc:Strings.Tools_Overview}" />
       </Grid>
 
       <!-- A tool: Back to the list, as in Add card. -->

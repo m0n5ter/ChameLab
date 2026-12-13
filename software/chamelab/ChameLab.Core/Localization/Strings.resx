@@ -1191,8 +1191,8 @@
   <data name="Tools_Load" xml:space="preserve">
     <value>Load</value>
   </data>
-  <data name="Tools_LookAtWhatGoesOverThe" xml:space="preserve">
-    <value>Look at what goes over the air between readers and cards.</value>
+  <data name="Tools_Overview" xml:space="preserve">
+    <value>Analyze RFID signals, compare card dumps, run console commands, and add Lua tools.</value>
   </data>
   <data name="Tools_MIFAREClassicKeys" xml:space="preserve">
     <value>MIFARE Classic keys</value>
@@ -5366,6 +5366,9 @@ B - imported</value>
   </data>
   <data name="Plugins_NonceInstructions" xml:space="preserve">
     <value>Present the Chameleon to your reader repeatedly, removing it from the RF field between taps.</value>
+  </data>
+  <data name="Tools_Add" xml:space="preserve">
+    <value>Add</value>
   </data>
   <data name="Tools_AddTool" xml:space="preserve">
     <value>Add tool</value>

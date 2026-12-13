@@ -3171,8 +3171,8 @@
   <data name="Tools_LoadLfTitle" xml:space="preserve">
     <value>加载 LF 捕获</value>
   </data>
-  <data name="Tools_LookAtWhatGoesOverThe" xml:space="preserve">
-    <value>查看读卡器与卡片之间的空中通信。</value>
+  <data name="Tools_Overview" xml:space="preserve">
+    <value>分析 RFID 信号、比较卡片转储、运行控制台命令并添加 Lua 工具。</value>
   </data>
   <data name="Tools_Low" xml:space="preserve">
     <value>（低）</value>
@@ -5363,6 +5363,9 @@ B - 导入</value>
   </data>
   <data name="Plugins_NonceInstructions" xml:space="preserve">
     <value>请反复将 Chameleon 靠近读卡器，并在两次尝试之间移出射频场。</value>
+  </data>
+  <data name="Tools_Add" xml:space="preserve">
+    <value>添加</value>
   </data>
   <data name="Tools_AddTool" xml:space="preserve">
     <value>添加工具</value>

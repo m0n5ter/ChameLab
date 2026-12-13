@@ -3171,8 +3171,8 @@
   <data name="Tools_LoadLfTitle" xml:space="preserve">
     <value>Charger une capture LF</value>
   </data>
-  <data name="Tools_LookAtWhatGoesOverThe" xml:space="preserve">
-    <value>Observez ce qui circule par radio entre lecteurs et cartes.</value>
+  <data name="Tools_Overview" xml:space="preserve">
+    <value>Analysez les signaux RFID, comparez des dumps de cartes, exécutez des commandes dans la console et ajoutez des outils Lua.</value>
   </data>
   <data name="Tools_Low" xml:space="preserve">
     <value>(bas)</value>
@@ -5363,6 +5363,9 @@ B - importé</value>
   </data>
   <data name="Plugins_NonceInstructions" xml:space="preserve">
     <value>Présentez plusieurs fois le Chameleon au lecteur en le retirant du champ RF entre les tentatives.</value>
+  </data>
+  <data name="Tools_Add" xml:space="preserve">
+    <value>Ajouter</value>
   </data>
   <data name="Tools_AddTool" xml:space="preserve">
     <value>Ajouter un outil</value>
