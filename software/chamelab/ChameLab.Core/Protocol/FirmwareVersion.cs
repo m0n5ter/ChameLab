@@ -7,12 +7,13 @@ namespace ChameLab.Protocol;
 /// A firmware version: <c>v2.3.2-cl</c> for a release (the label only names the
 /// firmware line and doesn't take part in comparisons), plus the number of firmware
 /// commits after it for development builds (<c>v2.3.2-cl-4-gabc1234</c>), which
-/// makes them newer than the release itself.
+/// makes them newer than the release itself. Local builds can also add a
+/// <c>.dev.N</c> suffix to the label.
 /// </summary>
 public readonly partial record struct FirmwareVersion(int Major, int Minor, int Patch, int Commits, string? Label = null)
     : IComparable<FirmwareVersion>
 {
-    [GeneratedRegex(@"^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-(?!dirty$)([a-z][a-z0-9]*))?(?:-(\d+)-g[0-9a-f]+)?(?:-dirty)?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^v?(\d+)\.(\d+)(?:\.(\d+))?(?:-(?!dirty$)([a-z][a-z0-9]*(?:\.dev\.[0-9]+)?))?(?:-(\d+)-g[0-9a-f]+)?(?:-dirty)?$", RegexOptions.IgnoreCase)]
     private static partial Regex Pattern();
 
     /// <summary>Parses a version, a firmware <c>git describe</c>-like string or a plain <c>major.minor</c>.</summary>
