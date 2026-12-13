@@ -9,9 +9,20 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: shorten and highlight the Add button in Tools and update the tab description.
+## [v1.15.79][2026-12-13] · firmware v2.4.47-cl
 
- - ChameLab: add reading, auto-scan, emulation, LF cycling, verified T55xx writing, and CLI commands for 64-bit Indala (PSK1 RF/32).
+### Summary
+
+ - Firmware v2.4.47-cl & ChameLab: **64-bit Indala (PSK1 RF/32)** support - reading, auto-scan, emulation, LF cycling, verified T55xx writing, and CLI commands.
+ - ChameLab: **PCF7931 inline block editing and one-click unlock** - edit hex bytes directly in any block with per-block **Write** / **Write all** buttons, and reveal hidden sectors (`0x1E=00`, `0x1F=07`).
+ - ChameLab: **Tools UI & version polish** - highlight the Add button in Tools, update tab description, and show `.dev.N` suffixes on local development firmware builds.
+
+### Details
+
+ - Firmware v2.4.47-cl & ChameLab: add reading, auto-scan, emulation, LF cycling, verified T55xx writing, and CLI commands for 64-bit Indala (PSK1 RF/32).
+ - ChameLab: add inline per-block editing and immediate **Write** / **Write (N)** and **Write all (N)** actions to the PCF7931 memory grid, plus **Unlock all blocks (0x1E=00, 0x1F=07)** with automatic re-read when blocks are hidden (`RFB/RLB`) or numbering is assumed.
+ - ChameLab: guard PCF7931 Block 0 PAC/BWP checks and skip-unchanged comparisons on confirmed numbering (`NumberedFromBlock1`), and track explicitly edited byte offsets in unread `HexBuffer` rows so single-byte edits never clobber untouched zero-filled siblings.
+ - ChameLab: shorten and highlight the Add button in Tools and update the tab description.
  - ChameLab: display local firmware versions with the `.dev.N` suffix.
 
 ## [v1.15.78][2026-12-13] · firmware v2.4.46-cl
