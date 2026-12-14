@@ -5523,4 +5523,10 @@ B - importado</value>
   <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
     <value>Gravar ({0})</value>
   </data>
+  <data name="Tools_Pcf7931LockAfterWrite" xml:space="preserve">
+    <value>Bloquear config apos gravar (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
+    <value>Bloquear config (0x1E=02, 0x1F=02)</value>
+  </data>
 </root>

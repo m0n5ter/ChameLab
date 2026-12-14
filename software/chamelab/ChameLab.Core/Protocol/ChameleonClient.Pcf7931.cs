@@ -46,6 +46,29 @@ public sealed record Pcf7931Dump(
         new(1, 15, 0x07),
     ];
 
+    /// <summary>
+    /// Common lock/close config: sets RLB=2 (0x1F=02) then RFB=2, RB1=0 (0x1E=02) in Block 1
+    /// so only Block 2 stays in the cyclic broadcast while keeping Block 1 visible after write 1.
+    /// </summary>
+    public static IReadOnlyList<Pcf7931ByteWrite> LockConfigWrites { get; } =
+    [
+        new(1, 15, 0x02),
+        new(1, 14, 0x02),
+    ];
+
+    /// <summary>Appends <see cref="LockConfigWrites"/> after normal writes, replacing any earlier 0x1E/0x1F writes in the batch.</summary>
+    public static IReadOnlyList<Pcf7931ByteWrite> WithLockConfig(IReadOnlyList<Pcf7931ByteWrite> writes)
+    {
+        var result = new List<Pcf7931ByteWrite>(writes.Count + LockConfigWrites.Count);
+        foreach (var w in writes)
+        {
+            if (w.Block == 1 && w.ByteAddress is 14 or 15) continue;
+            result.Add(w);
+        }
+        result.AddRange(LockConfigWrites);
+        return result;
+    }
+
     /// <summary>PAC bit (block 0, byte 7, bit 0): when set, password is required and reads as zero.</summary>
     public bool PasswordRequired => HasBlock0 && (Memory[7] & 1) != 0;
 

@@ -108,6 +108,7 @@ public sealed partial class ToolsViewModel
         Pcf7931WriteCommand = ReactiveCommand.Create(RequestPcf7931Write, canUse);
         Pcf7931WriteEditsCommand = ReactiveCommand.Create(RequestPcf7931WriteEdits, canWriteEdits);
         Pcf7931UnlockAllCommand = ReactiveCommand.Create(RequestPcf7931UnlockAll, canUnlockAll);
+        Pcf7931LockConfigCommand = ReactiveCommand.Create(RequestPcf7931LockConfig, canUse);
         Pcf7931CancelCommand = ReactiveCommand.Create(() => _pcf7931Cts?.Cancel(),
             this.WhenAnyValue(x => x.IsPcf7931Running));
         Pcf7931SaveBinCommand = ReactiveCommand.CreateFromTask(SavePcf7931BinAsync, canSave);
@@ -121,6 +122,7 @@ public sealed partial class ToolsViewModel
     public ICommand Pcf7931WriteCommand { get; private set; } = null!;
     public ICommand Pcf7931WriteEditsCommand { get; private set; } = null!;
     public ICommand Pcf7931UnlockAllCommand { get; private set; } = null!;
+    public ICommand Pcf7931LockConfigCommand { get; private set; } = null!;
     public ICommand Pcf7931CancelCommand { get; private set; } = null!;
     public ICommand Pcf7931SaveBinCommand { get; private set; } = null!;
     public ICommand CancelPcf7931ConfirmCommand { get; private set; } = null!;
@@ -216,6 +218,7 @@ public sealed partial class ToolsViewModel
 
     public bool Pcf7931SkipUnchanged { get; set => this.RaiseAndSetIfChanged(ref field, value); } = true;
     public bool Pcf7931AllowBlock0 { get; set => this.RaiseAndSetIfChanged(ref field, value); }
+    public bool Pcf7931LockAfterWrite { get; set => this.RaiseAndSetIfChanged(ref field, value); }
 
     // Tag summary, one short value per field so FormColumns can stack label over value on narrow screens.
     public string Pcf7931CycleValue => _pcf7931Dump is { } d
@@ -369,7 +372,8 @@ public sealed partial class ToolsViewModel
             return;
         }
 
-        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: Pcf7931AllowBlock0, noSkip: !Pcf7931SkipUnchanged);
+        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: Pcf7931AllowBlock0,
+            noSkip: !Pcf7931SkipUnchanged, appendLockConfig: Pcf7931LockAfterWrite);
     }
 
     private void RequestPcf7931UnlockAll()
@@ -387,6 +391,23 @@ public sealed partial class ToolsViewModel
         }
 
         StartOrConfirmPcf7931Writes(Pcf7931Dump.UnlockAllWrites, password, forceBlock0: false, noSkip: true);
+    }
+
+    private void RequestPcf7931LockConfig()
+    {
+        ClearError();
+        byte[]? password;
+        try
+        {
+            password = ParseOptionalPcf7931Password();
+        }
+        catch (Exception ex)
+        {
+            ReportError(ex.Message);
+            return;
+        }
+
+        StartOrConfirmPcf7931Writes(Pcf7931Dump.LockConfigWrites, password, forceBlock0: false, noSkip: true);
     }
 
     private void RequestPcf7931WriteEdits()
@@ -417,7 +438,8 @@ public sealed partial class ToolsViewModel
         if (writes.Count == 0) return;
 
         var touchesBlock0 = writes.Any(w => w.Block == 0);
-        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: touchesBlock0, noSkip: true);
+        StartOrConfirmPcf7931Writes(writes, password, forceBlock0: touchesBlock0, noSkip: true,
+            appendLockConfig: Pcf7931LockAfterWrite);
     }
 
     private void RequestPcf7931WriteBlockEdits(int block)
@@ -458,15 +480,18 @@ public sealed partial class ToolsViewModel
         // requiring the lower form's checkbox first, and always apply intentional edits without skip.
         var touchesBlock0 = block == 0;
         StartOrConfirmPcf7931Writes(writes, password, forceBlock0: touchesBlock0,
-            noSkip: hasEdits || !Pcf7931SkipUnchanged);
+            noSkip: hasEdits || !Pcf7931SkipUnchanged, appendLockConfig: Pcf7931LockAfterWrite);
     }
 
     private void StartOrConfirmPcf7931Writes(
         IReadOnlyList<Pcf7931ByteWrite> writes,
         byte[]? password,
         bool forceBlock0,
-        bool noSkip)
+        bool noSkip,
+        bool appendLockConfig = false)
     {
+        if (appendLockConfig) writes = Pcf7931Dump.WithLockConfig(writes);
+
         if (_pcf7931Dump is { HasConfirmedBlock0: true } d)
         {
             foreach (var w in writes)

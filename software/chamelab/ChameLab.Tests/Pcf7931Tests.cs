@@ -231,6 +231,31 @@ public class Pcf7931Tests
         });
     }
 
+    [Fact]
+    public void WithLockConfigAppends0x1F02Then0x1E02WithoutDuplicateBlock1ConfigWrites()
+    {
+        Assert.Equal(
+            [new Pcf7931ByteWrite(1, 15, 0x02), new Pcf7931ByteWrite(1, 14, 0x02)],
+            Pcf7931Dump.LockConfigWrites);
+
+        var combined = Pcf7931Dump.WithLockConfig(
+        [
+            new Pcf7931ByteWrite(2, 0, 0xAA),
+            new Pcf7931ByteWrite(1, 14, 0x00),
+            new Pcf7931ByteWrite(1, 15, 0x07),
+            new Pcf7931ByteWrite(3, 1, 0xBB),
+        ]);
+
+        Assert.Equal(
+            [
+                new Pcf7931ByteWrite(2, 0, 0xAA),
+                new Pcf7931ByteWrite(3, 1, 0xBB),
+                new Pcf7931ByteWrite(1, 15, 0x02),
+                new Pcf7931ByteWrite(1, 14, 0x02),
+            ],
+            combined);
+    }
+
     private sealed class Pcf7931Transport(Func<ChameleonFrame, (byte[] Data, Status Status)> handler) : ITransport
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();

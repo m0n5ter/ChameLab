@@ -1056,17 +1056,30 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
-              <Border Classes="inset" Padding="10,8" IsVisible="{Binding Pcf7931HasHiddenBlocks}">
+              <Border Classes="inset" Padding="10,8">
                 <StackPanel Spacing="8">
                   <TextBlock Classes="caption hint" TextWrapping="Wrap"
+                             IsVisible="{Binding Pcf7931HasHiddenBlocks}"
                              Text="{x:Static loc:Strings.Tools_Pcf7931UnlockHint}" />
                   <c:ActionRow>
-                    <Button Command="{Binding Pcf7931UnlockAllCommand}" c:ActionRow.Priority="2"
+                    <Button Command="{Binding Pcf7931UnlockAllCommand}"
+                            IsVisible="{Binding Pcf7931HasHiddenBlocks}"
+                            c:ActionRow.Priority="2"
                             ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931UnlockAll}"
                             AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931UnlockAll}">
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <PathIcon Data="{StaticResource Icon.upload}" />
                         <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931UnlockAll}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Command="{Binding Pcf7931LockConfigCommand}"
+                            c:ActionRow.Priority="2"
+                            ToolTip.Tip="{x:Static loc:Strings.Tools_Pcf7931LockConfig}"
+                            AutomationProperties.Name="{x:Static loc:Strings.Tools_Pcf7931LockConfig}">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource Icon.lock}" />
+                        <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931LockConfig}" TextWrapping="Wrap"
                                    VerticalAlignment="Center" />
                       </StackPanel>
                     </Button>
@@ -1091,6 +1104,9 @@
               </Grid>
               <TextBlock Classes="caption hint" TextWrapping="Wrap"
                          Text="{x:Static loc:Strings.Tools_Pcf7931EditHint}" />
+              <CheckBox IsChecked="{Binding Pcf7931LockAfterWrite}">
+                <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931LockAfterWrite}" TextWrapping="Wrap" />
+              </CheckBox>
               <c:ActionRow IsVisible="{Binding Pcf7931HasEdits}">
                 <Button Classes="accent" Command="{Binding Pcf7931WriteEditsCommand}" c:ActionRow.Priority="2"
                         ToolTip.Tip="{Binding Pcf7931WriteAllLabel}"
@@ -1192,6 +1208,9 @@
                   </CheckBox>
                   <CheckBox IsChecked="{Binding Pcf7931AllowBlock0}">
                     <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931AllowBlock0}" TextWrapping="Wrap" />
+                  </CheckBox>
+                  <CheckBox IsChecked="{Binding Pcf7931LockAfterWrite}">
+                    <TextBlock Text="{x:Static loc:Strings.Tools_Pcf7931LockAfterWrite}" TextWrapping="Wrap" />
                   </CheckBox>
                 </StackPanel>
               </StackPanel>

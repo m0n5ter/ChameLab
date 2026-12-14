@@ -5523,4 +5523,10 @@ B - importé</value>
   <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
     <value>Ecrire ({0})</value>
   </data>
+  <data name="Tools_Pcf7931LockAfterWrite" xml:space="preserve">
+    <value>Verrouiller config apres ecriture (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
+    <value>Verrouiller config (0x1E=02, 0x1F=02)</value>
+  </data>
 </root>

@@ -5523,4 +5523,10 @@ B - 导入</value>
   <data name="Tools_Pcf7931WriteBlockEdits" xml:space="preserve">
     <value>写入 ({0})</value>
   </data>
+  <data name="Tools_Pcf7931LockAfterWrite" xml:space="preserve">
+    <value>写入后锁定配置 (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
+    <value>锁定配置 (0x1E=02, 0x1F=02)</value>
+  </data>
 </root>
