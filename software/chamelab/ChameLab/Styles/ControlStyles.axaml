@@ -901,8 +901,15 @@
   <Style Selector="ListBox.librarytiles ListBoxItem">
     <Setter Property="Padding" Value="0,4" />
   </Style>
+  <!-- Match the gap between rows while keeping the outer columns flush with the filters. -->
+  <Style Selector="ListBox.librarytiles c|VirtualizingTileGrid">
+    <Setter Property="ColumnSpacing" Value="8" />
+  </Style>
   <Style Selector="StackPanel.libraryfolders">
     <Setter Property="Margin" Value="0,4,0,12" />
+  </Style>
+  <Style Selector="StackPanel.libraryfolders c|TileGrid">
+    <Setter Property="ColumnSpacing" Value="8" />
   </Style>
   <Style Selector="TextBlock.librarymessage">
     <Setter Property="Margin" Value="0,0,0,8" />

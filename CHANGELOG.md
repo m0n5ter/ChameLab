@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: restore horizontal spacing between tiles on the Cards, Slots, and Dictionaries pages.
+
 ## [v1.15.79][2026-12-13] · firmware v2.4.47-cl
 
 ### Summary
