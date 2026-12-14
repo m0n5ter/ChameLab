@@ -5,6 +5,7 @@
              xmlns:vm="using:ChameLab.ViewModels"
              xmlns:b="using:ChameLab.Behaviors"
              xmlns:c="using:ChameLab.Controls"
+             xmlns:v="using:ChameLab.Views"
              xmlns:conv="using:ChameLab.Converters"
              xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
              x:Class="ChameLab.Views.SlotsView"
@@ -63,20 +64,71 @@
     <Style Selector="Grid.inactive c|SlotBadge Panel.inactive">
       <Setter Property="Opacity" Value="1" />
     </Style>
+
+    <Style Selector="Grid.slotcard">
+      <Setter Property="ColumnSpacing" Value="12" />
+    </Style>
+    <Style Selector="Grid.slottile">
+      <Setter Property="ColumnSpacing" Value="14" />
+    </Style>
+    <Style Selector="Grid.slotband">
+      <Setter Property="ColumnSpacing" Value="8" />
+    </Style>
+    <Style Selector="UniformGrid.slotstripes">
+      <Setter Property="Width" Value="8" />
+      <Setter Property="Background" Value="{actipro:ThemeResource DefaultForegroundBrushDisabled}" />
+    </Style>
+    <Style Selector="Border.slotnumber">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container3BorderBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.slotrow.active Border.slotnumber">
+      <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPointerOver}" />
+    </Style>
+
+    <!-- Narrow cards use one section per band, with the LED stripe as the cue. -->
+    <Style Selector="ListBox.slottiles.compactcards.shownumbers Border.slotnumber">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Border.slotclip">
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Grid.slotcard">
+      <Setter Property="ColumnSpacing" Value="7" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Grid.slotcard.empty">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards UniformGrid.slotstripes">
+      <Setter Property="Width" Value="5" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Border.slotrow.active">
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Grid.slottile c|SlotBadge, ListBox.slottiles.compactcards Grid.slottile Border.chip">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Grid.slottile, ListBox.slottiles.compactcards Grid.slotband">
+      <Setter Property="ColumnSpacing" Value="0" />
+    </Style>
+    <Style Selector="ListBox.slottiles.compactcards Grid.slottile">
+      <Setter Property="Margin" Value="0,0,8,0" />
+    </Style>
   </UserControl.Styles>
 
   <UserControl.Resources>
-    <!-- A slot: its number, then the HF card above the LF card (name, type below), a line between them.
-         An LF side that cycles through several cards lists all their names on its line.
-         The list rows and the editor header. An empty frequency keeps its two lines, hidden, so every
-         slot is the same height; "Empty" sits centered over them. -->
+    <!-- HF above LF, separated by a line. On wide screens, the number and band badges sit beside the names.
+         A cycling LF band lists all its card names. Empty bands keep the height of both text lines. -->
     <DataTemplate x:Key="SlotTile" x:DataType="vm:SlotItemViewModel">
-      <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="2">
+      <Grid Classes="slottile" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="2">
         <c:SlotBadge Grid.Column="0" Grid.RowSpan="3" VerticalAlignment="Top"
                      Index="{Binding Index}" IsActive="{Binding IsActive}"
                      IsEmpty="{Binding IsEmpty}" IsSlotEnabled="{Binding IsEnabled}"
                      LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
-        <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <Grid Grid.Column="1" Classes="slotband" ColumnDefinitions="Auto,*">
           <Border Classes="chip hf" Classes.off="{Binding !HasHf}" VerticalAlignment="Center">
             <TextBlock Text="HF" />
           </Border>
@@ -90,7 +142,7 @@
           </Panel>
         </Grid>
         <Border Grid.Row="1" Grid.Column="1" Classes="tilesep" />
-        <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <Grid Grid.Row="2" Grid.Column="1" Classes="slotband" ColumnDefinitions="Auto,*">
           <Border Classes="chip lf" Classes.off="{Binding !HasLf}" VerticalAlignment="Center">
             <TextBlock Text="LF" />
           </Border>
@@ -348,24 +400,33 @@
            and a slot dropped onto another swaps contents with it. -->
       <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll" IsVisible="{Binding !IsEmpty}"
                     HorizontalScrollBarVisibility="Disabled">
-        <ListBox Name="SlotList" Classes="cards librarytiles" ItemsSource="{Binding Slots}"
-                 SelectedItem="{Binding Selected}">
+        <ListBox Name="SlotList" Classes="cards librarytiles slottiles" ItemsSource="{Binding Slots}"
+                 SelectedItem="{Binding Selected}" VerticalAlignment="Top">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" /></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SlotItemViewModel">
               <Panel>
-                <Border Classes="cardrow" ToolTip.Tip="{Binding Summary}"><Border Classes="cardclip">
-                  <Grid ColumnDefinitions="8,*" ColumnSpacing="12" Classes.inactive="{Binding !IsEnabled}">
-                    <!-- The LED colors of the slot's cards, HF above LF. -->
-                    <UniformGrid Grid.Column="0" Columns="1">
-                      <Border IsVisible="{Binding HasHf}"
-                              Background="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                      <Border IsVisible="{Binding HasLf}"
-                              Background="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                    </UniformGrid>
-                    <ContentControl Grid.Column="1" Margin="0,10" Content="{Binding}"
-                                    ContentTemplate="{StaticResource SlotTile}" />
-                  </Grid>
-                </Border></Border>
+                <Border Classes="cardrow slotrow" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Summary}">
+                  <Border Classes="cardclip slotclip">
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Classes="slotcard"
+                          Classes.inactive="{Binding !IsEnabled}" Classes.empty="{Binding IsEmpty}">
+                      <Border Grid.ColumnSpan="2" Classes="slotnumber" Padding="12,0,8,0"
+                              Height="{x:Static v:SlotsView.CompactSlotNumberHeight}">
+                        <TextBlock Classes="caption" Text="{Binding Header}" VerticalAlignment="Center"
+                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      </Border>
+                      <!-- HF above LF. An empty band leaves the neutral background visible. -->
+                      <UniformGrid Grid.Row="1" Grid.Column="0" Classes="slotstripes" Columns="1">
+                        <Border Background="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
+                        <Border Background="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
+                      </UniformGrid>
+                      <ContentControl Grid.Row="1" Grid.Column="1" Margin="0,10" Content="{Binding}"
+                                      ContentTemplate="{StaticResource SlotTile}" />
+                    </Grid>
+                  </Border>
+                </Border>
                 <Border Classes="dragframe" />
               </Panel>
             </DataTemplate>

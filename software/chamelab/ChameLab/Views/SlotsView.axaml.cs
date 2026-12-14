@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using ChameLab.Behaviors;
 using ChameLab.ViewModels;
@@ -11,6 +13,9 @@ namespace ChameLab.Views;
 
 public partial class SlotsView : UserControl
 {
+    public const double CompactSlotNumberHeight = 20;
+    private const double WideSlotCardMinWidth = 280;
+
     private readonly ConditionalWeakTable<ListBox, ListReorder> _lfReorders = new();
 
     private void OnSlotCardListLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -35,6 +40,7 @@ public partial class SlotsView : UserControl
         InitializeComponent();
         // Opening slots with a click, and dropping one onto another to swap them.
         _ = new ListReorder(SlotList, ListScroll);
+        ListScroll.LayoutUpdated += (_, _) => UpdateSlotLayout();
         // The card picker opens ready to search.
         PickerDialog.PropertyChanged += (_, e) =>
         {
@@ -44,6 +50,32 @@ public partial class SlotsView : UserControl
         // The page only opens a slot by itself while the list and the details fit side by side.
         Split.Classes.CollectionChanged += (_, _) => SyncSinglePane();
         DataContextChanged += (_, _) => SyncSinglePane();
+    }
+
+    private void UpdateSlotLayout()
+    {
+        var viewportHeight = ListScroll.Viewport.Height;
+        if (!ListScroll.IsEffectivelyVisible || viewportHeight <= 0 ||
+            SlotList.ItemsPanelRoot is not UniformGrid { Columns: > 0 } grid || grid.Bounds.Width <= 0) return;
+
+        // The editor can leave little room for two cards even when the window is wide.
+        var cardWidth = (grid.Bounds.Width - (grid.Columns - 1) * grid.ColumnSpacing) / grid.Columns;
+        var compact = cardWidth < WideSlotCardMinWidth ||
+            SlotList.GetLogicalAncestors().OfType<StyledElement>().Any(ancestor => ancestor.Classes.Contains("compact"));
+        if (compact != SlotList.Classes.Contains("compactcards"))
+        {
+            SlotList.Classes.Set("compactcards", compact);
+            SlotList.Classes.Set("shownumbers", false);
+            return;
+        }
+        if (!compact) return;
+
+        // Top alignment keeps DesiredSize at the list's natural height. When the numbers are hidden,
+        // add one label's height per row to decide whether the numbered list would fit.
+        var rows = (SlotList.ItemCount + grid.Columns - 1) / grid.Columns;
+        var numberedHeight = SlotList.DesiredSize.Height;
+        if (!SlotList.Classes.Contains("shownumbers")) numberedHeight += rows * CompactSlotNumberHeight;
+        SlotList.Classes.Set("shownumbers", numberedHeight <= viewportHeight);
     }
 
     private void SyncSinglePane()

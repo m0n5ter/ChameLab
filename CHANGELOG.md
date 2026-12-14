@@ -10,6 +10,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 ## [unreleased][unreleased]
 
  - ChameLab: restore horizontal spacing between tiles on the Cards, Slots, and Dictionaries pages.
+ - ChameLab: arrange the eight emulation slots in two columns at any window width. The cards use a compact layout when the slot list is narrow, including beside the editor. Compact cards hide HF/LF badges and show slot numbers in a shaded header when all four rows fit. The active slot's header and its bottom divider use soft accent colors. The compact LED stripe is wider, and empty bands are gray in both layouts.
 
 ## [v1.15.79][2026-12-13] · firmware v2.4.47-cl
 
