@@ -435,7 +435,7 @@ public sealed class LibrarySqliteTests : IDisposable
         editor.Keys.InsertRows(0, 1);
         editor.Keys.Write(0, [0x11, 0x22]);
 
-        await ((ReactiveUI.ReactiveCommand<System.Reactive.Unit, System.Reactive.Unit>)editor.NextPageCommand).Execute().ToTask();
+        await ((ReactiveUI.ReactiveCommand<ReactiveUI.Primitives.RxVoid, ReactiveUI.Primitives.RxVoid>)editor.NextPageCommand).Execute().ToTask();
         Assert.NotNull(error);
         Assert.Equal(0, editor.CurrentPage);
     }

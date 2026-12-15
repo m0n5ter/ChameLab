@@ -9,6 +9,15 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.15.82][2026-12-15] · firmware v2.4.47-cl
+
+### Summary
+
+ - ChameLab: **Android startup & background stability** - prevent crashes when slot polling is canceled, connection state changes, or device queries fail during navigation, slot switching, or disconnection.
+ - ChameLab: **Safer error handling across pages** - report failures cleanly instead of closing on QR/link imports, card comparisons, saving slots, HF recovery, dictionary paging, and sync.
+
+### Details
+
  - ChameLab: prevent crashes when background slot polling is canceled, a device query fails, or connection state changes during navigation, slot switching, or disconnection.
  - ChameLab: report errors without closing the app across page navigation, card/dictionary actions, HF key recovery, sync operations, external links, QR/link card imports, comparison picking, and saving slots to the library. Fix a crash when discarding a card while a continuous scan result is checked against the library.
 
