@@ -1,6 +1,8 @@
 local H = require("helpers")
 
 local actions = {
+    ["auto-read-mifare"] = require("auto-read"),
+    ["read-mifare1k"] = require("read"),
     ["scan-hf"] = require("scan"),
     ["switch-slots-on-tap"] = require("tap"),
     ["device-info"] = function()
@@ -36,4 +38,5 @@ local actions = {
 
 for name, action in pairs(require("workflow")) do actions[name] = action end
 for name, action in pairs(require("device")) do actions[name] = action end
+for name, action in pairs(require("read-examples")) do actions[name] = action end
 return actions

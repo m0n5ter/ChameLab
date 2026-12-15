@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using ChameLab.Models;
 using ChameLab.Plugins;
 using ChameLab.Protocol;
@@ -201,6 +203,124 @@ public sealed class PluginMifareTests
         Assert.Equal(300, package.Manifest.Actions[0].TimeoutSeconds);
         await Assert.ThrowsAsync<InvalidOperationException>(() => Install(package).RunAsync("test.mfc1k", "run", "{}",
             new(() => null, TextWriter.Null), new() { TimeLimit = TimeSpan.FromMilliseconds(10) }));
+    }
+
+    [Fact]
+    public async Task AutoReadRecoversKeysFromDictionariesAppliesSearchOptionsReadsFullDumpAndPersistsResults()
+    {
+        var customKey = Convert.FromHexString("AABBCCDDEEFF");
+        var mode = DeviceMode.Tag;
+        Command[] capabilities = [Command.Mf1CheckKeysOnBlock, Command.Mf1EncNestedAcquire, Command.Mf1DarksideAcquire, Command.Mf1CheckKeysOfSectors];
+        var transport = new ScriptedTransport(r =>
+        {
+            switch (r.Command)
+            {
+                case Command.GetDeviceMode: return ScriptedTransport.Reply(r, [(byte)mode]);
+                case Command.ChangeDeviceMode: mode = (DeviceMode)r.Data[0]; return ScriptedTransport.Reply(r);
+                case Command.Hf14aScan: return ScriptedTransport.Reply(r, [4, 1, 2, 3, 4, 4, 0, 9, 0], Status.HfTagOk);
+                case Command.Hf14aRaw: return ScriptedTransport.Reply(r, status: Status.InvalidCmd);
+                case Command.GetDeviceCapabilities:
+                    return ScriptedTransport.Reply(r, capabilities.SelectMany(c =>
+                    {
+                        var bytes = new byte[2]; BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)c); return bytes;
+                    }).ToArray());
+                case Command.Mf1DetectPrng: return ScriptedTransport.Reply(r, [(byte)MifareClassicPrngType.Hard], Status.HfTagOk);
+                case Command.Mf1EncNestedAcquire: return ScriptedTransport.Reply(r, status: Status.MfErrAuth);
+                case Command.Mf1DarksideAcquire: return ScriptedTransport.Reply(r, [(byte)DarksideResult.Fixed], Status.HfTagOk);
+                case Command.Mf1AuthOneKeyBlock:
+                    return ScriptedTransport.Reply(r, status: r.Data.AsSpan(2).SequenceEqual(customKey) ? Status.HfTagOk : Status.MfErrAuth);
+                case Command.Mf1ReadOneBlock:
+                    return ScriptedTransport.Reply(r,
+                        MifareClassic.IsTrailer(r.Data[1])
+                            ? Convert.FromHexString("0000000000007F078869000000000000")
+                            : Enumerable.Repeat((byte)(r.Data[1] + 1), 16).ToArray(),
+                        Status.HfTagOk);
+                default: return ScriptedTransport.Reply(r);
+            }
+        });
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        IReadOnlyList<string>? requestedDictionaries = null;
+        IReadOnlyList<KnownMifareKey>? remembered = null;
+        CardSave? savedCard = null;
+        var host = new PluginHost(() => connection, TextWriter.Null)
+        {
+            PrepareKnownKeys = _ => Task.CompletedTask,
+            PrepareLibraryWrite = _ => Task.CompletedTask,
+            GetMifareDictionaryKeys = (ids, _) => { requestedDictionaries = ids; return Task.FromResult<IReadOnlyList<byte[]>>([customKey]); },
+            RememberMifareKeys = (_, keys, _) => { remembered = keys; return Task.CompletedTask; },
+            SaveCard = (card, _) => { savedCard = card; return Task.CompletedTask; },
+        };
+        var package = Package("""
+            return {run=function()
+              return chamelab.mifare.auto_read({
+                dictionary_ids = {'dict-1'},
+                use_builtin_keys = false,
+                use_known_keys = false,
+                search_method = 'single-key',
+                start = 'selected',
+                selected_sector = 3,
+                order = 'sequential',
+                remember_keys = true,
+                save_card = true,
+                card_name = 'Auto Card'
+              })
+            end}
+            """, "[\"device.read\",\"device.write\",\"library.read\",\"library.write\",\"recovery.device\",\"known-keys.write\"]");
+
+        using var doc = JsonDocument.Parse(await Install(package).RunAsync("test.mfc1k", "run", "{}", host));
+        var root = doc.RootElement;
+        Assert.Equal(["dict-1"], requestedDictionaries);
+        Assert.Equal("01020304", root.GetProperty("uid").GetString());
+        Assert.Equal("Mini", root.GetProperty("type").GetString());
+        Assert.Equal(5, root.GetProperty("sectors").GetInt32());
+        Assert.Equal(20, root.GetProperty("blocks_read").GetInt32());
+        Assert.True(root.GetProperty("complete").GetBoolean());
+        Assert.Equal(10, root.GetProperty("key_count").GetInt32());
+        var dumpBytes = Convert.FromHexString(root.GetProperty("dump_hex").GetString()!);
+        Assert.Equal(320, dumpBytes.Length);
+        Assert.Equal(customKey, dumpBytes[(3 * 16)..(3 * 16 + 6)]);
+        Assert.Equal(customKey, dumpBytes[(3 * 16 + 10)..(3 * 16 + 16)]);
+        Assert.Equal(10, remembered!.Count);
+        Assert.Equal("Auto Card", savedCard!.Name);
+        Assert.Equal(20, savedCard.Data.Count);
+        Assert.Equal(DeviceMode.Tag, mode);
+        var auths = transport.Requests.Where(r => r.Command == Command.Mf1AuthOneKeyBlock).ToArray();
+        Assert.Equal(12, auths[0].Data[1]); // Sector 3 trailer block 12 checked first.
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1CheckKeysOfSectors);
+    }
+
+    [Fact]
+    public async Task AutoReadChecksOptionalPermissionsBeforeDeviceAccess()
+    {
+        var transport = new ScriptedTransport(r => ScriptedTransport.Reply(r));
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var host = new PluginHost(() => connection, TextWriter.Null);
+        var noLibraryRead = Package("return {run=function() return chamelab.mifare.auto_read({dictionary_ids={'d1'}}) end}",
+            "[\"device.read\",\"device.write\",\"recovery.device\"]");
+        var readError = await Assert.ThrowsAsync<Lua.LuaRuntimeException>(() =>
+            Install(noLibraryRead).RunAsync("test.mfc1k", "run", "{}", host));
+        Assert.IsType<UnauthorizedAccessException>(readError.InnerException);
+        var noLibraryWrite = Package("return {run=function() return chamelab.mifare.auto_read({save_card=true}) end}",
+            "[\"device.read\",\"device.write\",\"recovery.device\"]");
+        var writeError = await Assert.ThrowsAsync<Lua.LuaRuntimeException>(() =>
+            Install(noLibraryWrite).RunAsync("test.mfc1k", "run", "{}", host));
+        Assert.IsType<UnauthorizedAccessException>(writeError.InnerException);
+        Assert.Empty(transport.Requests);
+    }
+
+    [Fact]
+    public void DeviceDemoPackageIncludesValidAutoReadExample()
+    {
+        var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "ChameLab.Plugins", "Examples", "device-demo"));
+        var package = PluginPackage.FromDirectory(dir);
+        package.ValidateSources();
+        var action = Assert.Single(package.Manifest.Actions, a => a.Id == "auto-read-mifare");
+        Assert.Contains(action.Inputs, i => i.Name == "search_method");
+        Assert.Contains(action.Inputs, i => i.Name == "start_sector");
+        Assert.Contains(action.Inputs, i => i.Name == "sector_order");
+        Assert.Contains(action.Inputs, i => i.Name == "select_dictionaries");
     }
 
     private sealed class FixtureEngine : IKeyRecoveryEngine

@@ -181,8 +181,13 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
     public void ReportUpload(MifareProgress progress) => _activeProgress?.Report(new(Fraction:
         progress.Total > 0 ? Math.Clamp((double)progress.Done / progress.Total, 0, 1) : null));
 
-    public void ReportRecovery(ChameLab.Services.KeyRecoveryProgress progress) =>
-        _activeProgress?.Report(new(progress.Status));
+    public void ReportRecovery(ChameLab.Services.KeyRecoveryProgress progress)
+    {
+        var prefix = progress.Sector >= 0 ? $"Sector {progress.Sector} ({progress.KeyType}): " : "";
+        var detail = string.IsNullOrEmpty(progress.Detail) ? "" : $" - {progress.Detail}";
+        double? fraction = progress.Total > 0 ? Math.Clamp((double)progress.Tried / progress.Total, 0, 1) : null;
+        _activeProgress?.Report(new(prefix + progress.Status + detail, fraction));
+    }
 
     private PluginDialogRequest Request(PluginDialogKind kind, LuaFunctionExecutionContext context) => new(kind, pluginName,
         Text(context.GetArgument<string>(0), 200), Text(context.GetArgument<string>(1), 4096));

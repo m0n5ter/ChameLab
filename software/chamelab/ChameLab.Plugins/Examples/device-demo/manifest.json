@@ -3,17 +3,96 @@
   "apiVersion": 1,
   "id": "chamelab.api-demo.device",
   "name": "ChameLab API demo (device)",
-  "version": "1.5.4",
+  "version": "1.8.0",
   "description": "Nonces, key recovery, and writing.",
   "permissions": [
     "device.read",
     "device.write",
     "library.read",
+    "library.write",
     "recovery.mfkey32",
     "recovery.device",
     "known-keys.write"
   ],
   "actions": [
+    {
+      "id": "auto-read-mifare",
+      "name": "Auto-read MIFARE Classic dump",
+      "description": "Choose key dictionaries and search parameters, recover keys automatically (Auto mode), and read the complete card dump.",
+      "timeoutSeconds": 1800,
+      "inputs": [
+        { "name": "use_known_keys", "label": "Use Known card keys for this UID", "type": "boolean", "default": true },
+        { "name": "use_builtin_keys", "label": "Use built-in default keys", "type": "boolean", "default": true },
+        { "name": "select_dictionaries", "label": "Select library dictionaries", "type": "boolean", "default": true },
+        { "name": "search_method", "label": "Search method", "type": "choice", "presentation": "pills", "default": "one-sector", "choices": [
+          { "value": "one-sector", "label": "Batches in one sector" },
+          { "value": "all-sectors", "label": "Batches across all sectors" },
+          { "value": "single-key", "label": "One key at a time" }
+        ] },
+        { "name": "start_sector", "label": "Start sector", "type": "choice", "presentation": "pills", "default": "beginning", "choices": [
+          { "value": "beginning", "label": "First sector" },
+          { "value": "selected", "label": "Selected sector" }
+        ] },
+        { "name": "selected_sector", "label": "Selected start sector (0-39)", "type": "integer", "default": 0 },
+        { "name": "sector_order", "label": "Sector order", "type": "choice", "presentation": "pills", "default": "sequential", "choices": [
+          { "value": "sequential", "label": "Sequential" },
+          { "value": "random", "label": "Random" }
+        ] },
+        { "name": "use_seed", "label": "Use a known seed key", "type": "boolean", "default": false },
+        { "name": "seed_sector", "label": "Seed sector (0-39)", "type": "integer", "default": 0 },
+        { "name": "seed_type", "label": "Seed key type", "type": "choice", "presentation": "pills", "default": "A", "choices": [
+          { "value": "A", "label": "Key A" },
+          { "value": "B", "label": "Key B" }
+        ] },
+        { "name": "seed_key", "label": "Seed key (6 bytes)", "type": "bytes", "byteLength": 6, "default": "FFFFFFFFFFFF" },
+        { "name": "remember_keys", "label": "Save recovered keys to Known card keys", "type": "boolean", "default": true },
+        { "name": "save_card", "label": "Save read dump to Card library", "type": "boolean", "default": false }
+      ]
+    },
+    {
+      "id": "read-one-block",
+      "name": "Read one MIFARE Classic 1K block",
+      "description": "Read 16 bytes with an explicitly supplied key. Trailer key fields retain the card's masking.",
+      "timeoutSeconds": 120,
+      "inputs": [
+        { "name": "block", "label": "Block (0-63)", "type": "integer", "default": 0 },
+        { "name": "key_type", "label": "Key type", "type": "choice", "presentation": "pills", "default": "A", "choices": [
+          { "value": "A", "label": "Key A" }, { "value": "B", "label": "Key B" }
+        ] },
+        { "name": "key", "label": "Known key (6 bytes)", "type": "bytes", "byteLength": 6, "default": "FFFFFFFFFFFF" }
+      ]
+    },
+    {
+      "id": "read-with-dictionary-key",
+      "name": "Read MIFARE 1K with chosen dictionary keys",
+      "description": "Choose dictionary sources and explicitly select a known key for all sectors or one for each sector, then read 64 blocks.",
+      "timeoutSeconds": 900,
+      "inputs": [
+        { "name": "key_mode", "label": "Known-key assignment", "type": "choice", "presentation": "pills", "default": "common", "choices": [
+          { "value": "common", "label": "Common key" }, { "value": "per-sector", "label": "One key per sector" }
+        ] },
+        { "name": "key_type", "label": "Key type", "type": "choice", "presentation": "pills", "default": "A", "choices": [
+          { "value": "A", "label": "Key A" }, { "value": "B", "label": "Key B" }
+        ] }
+      ]
+    },
+    {
+      "id": "read-mifare1k",
+      "name": "Read a complete MIFARE Classic 1K dump",
+      "description": "Read all 64 blocks with known keys. Supply one common key or 16 sector keys. The result reports unreadable blocks and includes dump_hex when all 1024 bytes were read. Card-masked trailer key fields stay masked.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "key_mode", "label": "Keys", "type": "choice", "presentation": "pills", "default": "common", "choices": [
+          { "value": "common", "label": "Common key" }, { "value": "per-sector", "label": "One key per sector" }
+        ] },
+        { "name": "key_type", "label": "Authentication key type", "type": "choice", "presentation": "pills", "default": "A", "choices": [
+          { "value": "A", "label": "Key A" }, { "value": "B", "label": "Key B" }
+        ] },
+        { "name": "key", "label": "Common key (6 bytes)", "type": "bytes", "byteLength": 6, "default": "FFFFFFFFFFFF" },
+        { "name": "sector_keys", "label": "Sector keys (16 x 6 bytes, sector 0 first)", "type": "bytes", "byteLength": 96,
+          "default": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF" }
+      ]
+    },
     {
       "id": "scan-hf",
       "name": "Scan an HF card",

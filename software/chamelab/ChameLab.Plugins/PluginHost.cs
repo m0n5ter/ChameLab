@@ -21,6 +21,9 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
     public bool PreserveDeviceStateSubscription { get; init; }
     public Func<CancellationToken, Task>? PrepareKnownKeys { get; init; }
     public Func<byte[], IReadOnlyList<KnownMifareKey>, CancellationToken, Task>? RememberMifareKeys { get; init; }
+    public Func<byte[], CancellationToken, Task<IReadOnlyList<byte[]>>>? GetKnownMifareKeys { get; init; }
+    public Func<byte[], CancellationToken, Task<IReadOnlyList<KnownMifareKey>>>? GetKnownMifarePositions { get; init; }
+    public Func<IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<byte[]>>>? GetMifareDictionaryKeys { get; init; }
 
     /// <summary>Platform-neutral adapters for the app's live services, including the browser recovery worker.</summary>
     public static PluginHost Application(Func<ChameleonConnection?> connection, TextWriter output) => new(connection, output)
@@ -94,5 +97,23 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
         },
         RememberMifareKeys = (uid, keys, ct) => AppServices.Dictionaries.KnownKeys.RememberPositionsAsync(
             uid, keys, TagSpecificType.Mifare1024, ct),
+        GetKnownMifareKeys = async (uid, ct) =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return await AppServices.Dictionaries.KnownKeys.ForUidAsync(uid, ct).ConfigureAwait(false);
+        },
+        GetKnownMifarePositions = async (uid, ct) =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return await AppServices.Dictionaries.KnownKeys.PositionsForUidAsync(uid, ct).ConfigureAwait(false);
+        },
+        GetMifareDictionaryKeys = async (ids, ct) =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            return ids.Count == 0 ? [] : await AppServices.Dictionaries.GetKeysFromDictionariesAsync(ids, 6, ct).ConfigureAwait(false);
+        },
     };
 }

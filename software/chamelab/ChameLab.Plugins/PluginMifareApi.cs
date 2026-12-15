@@ -18,6 +18,9 @@ internal sealed partial class PluginMifareApi(PluginHost host, Func<string, Cham
 
     public LuaTable CreateTable() => new()
     {
+        ["read_1k"] = new LuaFunction(Read1KAsync),
+        ["read_block"] = new LuaFunction(ReadBlockAsync),
+        ["auto_read"] = new LuaFunction(AutoReadAsync),
         ["attack"] = new LuaFunction(AttackAsync),
         ["prepare_1k"] = new LuaFunction(async (context, ct) =>
         {
@@ -165,12 +168,12 @@ internal sealed partial class PluginMifareApi(PluginHost host, Func<string, Cham
         }),
     };
 
-    internal static IReadOnlyList<KnownMifareKey> ReadKeys(LuaTable rows)
+    internal static IReadOnlyList<KnownMifareKey> ReadKeys(LuaTable rows, int maxSector = 15, int maxCount = 64)
     {
-        var entries = rows.Take(65).ToArray();
-        if (entries.Length is < 1 or > 64 || entries.Any(p => !p.Key.TryRead<double>(out var key)
+        var entries = rows.Take(maxCount + 1).ToArray();
+        if (entries.Length < 1 || entries.Length > maxCount || entries.Any(p => !p.Key.TryRead<double>(out var key)
             || key < 1 || key > entries.Length || key != Math.Truncate(key)))
-            throw new ArgumentException("Expected a contiguous array of 1-64 recovered key records.");
+            throw new ArgumentException($"Expected a contiguous array of 1-{maxCount} recovered key records.");
         var keys = new List<KnownMifareKey>();
         for (var i = 1; i <= entries.Length; i++)
         {
@@ -179,7 +182,7 @@ internal sealed partial class PluginMifareApi(PluginHost host, Func<string, Cham
                 || !row["key"].TryRead<string>(out var keyHex) || keyHex.Length != 12)
                 throw new ArgumentException("Key records require sector, key_type (A/B), and a 12-digit hexadecimal key.");
             var key = Convert.FromHexString(keyHex);
-            keys.Add(new(Integer(sector, 0, 15, "Sector"), keyType == "A" ? MfKeyType.A : MfKeyType.B, key));
+            keys.Add(new(Integer(sector, 0, maxSector, "Sector"), keyType == "A" ? MfKeyType.A : MfKeyType.B, key));
         }
         return keys;
     }

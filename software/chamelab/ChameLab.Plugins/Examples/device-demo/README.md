@@ -14,6 +14,14 @@ The action waits up to 25 seconds per tap and leaves the last selected slot acti
 
 ## Device workflows
 
+**Auto-read MIFARE Classic dump** mirrors ChameLab's Auto mode for Mini, 1K, 2K, and 4K cards. Choose whether to include Known card keys, built-in default keys, and multiple 6-byte library dictionaries (via the multi-selection dictionary picker, with no 4096-entry limit), configure key search options (search method, start sector, and sector order) plus an optional seed key, then run automatic recovery and read every readable block into a complete dump (with recovered keys filled into sector trailers). Optionally save recovered keys to Known card keys or save the card to the Card library. Requires `mifare.auto_read()`.
+
+**Read one MIFARE Classic 1K block** takes a block number 0-63, Key A or B, and a known 6-byte key. It returns the 16 bytes read, with UID and block metadata. Requires `mifare.read_block()`.
+
+**Read MIFARE 1K with chosen dictionary keys** opens the multi-selection dictionary picker, lets you choose one source and explicitly assign a common key or one key per sector, and reads the card. Key menus use pages of 60 entries. Dictionary reads support up to 4096 entries per source. Authentication or access failures appear in the dump result.
+
+**Read a complete MIFARE Classic 1K dump** reads 64 blocks of 16 bytes using known keys. Choose Key A or Key B, then supply a common 6-byte key or 96 bytes containing one 6-byte key per sector, starting at sector 0. Keep the card on the HF antenna during reading. Output contains numbered block rows and `blocks_read`. A complete read returns `complete=true` and a 2048-character `dump_hex` containing the 1024 card-returned bytes. Authentication or access failures are reported per block and omit `dump_hex`. Sector trailer key fields retain the card's masking, so reading all blocks does not reveal masked keys. The previous device mode is restored on completion or cancellation. Requires a build with `mifare.read_1k()`.
+
 Use these actions with your own cards and readers or equipment you are authorized to test.
 
 - **Collect real reader nonces** asks for a slot, persistently replaces its HF card with a blank MFC1K using the entered UID, and opens the existing nonce collection dialog. Present the Chameleon to the reader repeatedly and remove it between taps. The result reports captured authentications and recoverable groups. This capture belongs to the current invocation.
@@ -23,7 +31,7 @@ Use these actions with your own cards and readers or equipment you are authorize
 
 Capture cleanup restores the previous active slot, device mode, and capture settings. The generated HF image remains in its selected slot. Reader attacks restore the previous device mode, including after cancellation. Recovered keys returned by reader attacks remain in the action result.
 
-The package requests `recovery.mfkey32`, `recovery.device`, and `known-keys.write` in addition to its device and library permissions. Reinstall the updated package and review these permissions before enabling it.
+The package requests `library.write`, `recovery.mfkey32`, `recovery.device`, and `known-keys.write` in addition to its device and library-read permissions. Reinstall the updated package and review these permissions before enabling it.
 
 Use a ChameLab build with `device.scan_hf()` and `ui.select_dictionaries()`. From the repository root, package the example with the ChameLab CLI:
 

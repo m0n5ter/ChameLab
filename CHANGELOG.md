@@ -9,6 +9,12 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: add Device Demo examples for reading one MFC1K block and reading a card with explicitly selected dictionary keys.
+
+ - ChameLab: add complete MIFARE Classic 1K dump reading with supplied sector keys to the Lua Device Demo, with block progress and explicit read failures.
+
+ - ChameLab: add `chamelab.mifare.auto_read()` and an Auto-read MIFARE Classic dump example to the Lua Device Demo with dictionary selection, search options, full dump reading, and optional known-key/card saving.
+
 ## [v1.15.80][2026-12-14] · firmware v2.4.47-cl
 
 ### Summary
