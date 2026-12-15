@@ -1703,7 +1703,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var byDump = scanned.Data.Any(d => d.Length > 0);
         var match = byDump
             ? await _library.FindScanMatchByMemoryAsync(scanned, SameMemory, ct)
-            : await FindScanMatchAsync(scanned);
+            : await _library.FindScanMatchAsync(scanned, ct);
         return (match, byDump);
     }
 
@@ -1726,6 +1726,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private async Task SetScanMatchesAsync(CardSave? scanned)
     {
+        var form = Form;
         _scanMatchesCts?.Cancel();
         _scanMatchesCts?.Dispose();
         _scanMatchesCts = null;
@@ -1740,7 +1741,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             try
             {
                 var (match, byDump) = await ResolveScanMatchAsync(scanned, ct);
-                if (!ct.IsCancellationRequested)
+                if (!ct.IsCancellationRequested && ReferenceEquals(Form, form))
                     ApplyScanMatch(scanned, match, byDump);
                 return;
             }
@@ -1817,7 +1818,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         OnContentClosed();
     }
 
-    private async Task OpenContinuousCardAsync(CardItemViewModel row)
+    private Task OpenContinuousCardAsync(CardItemViewModel row) => RunAsync(async () =>
     {
         if (Pane != CardsPane.Scan) return;
         var card = row.Card;
@@ -1832,15 +1833,18 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         ResetAddState();
         Pane = CardsPane.Add;
+        var previousForm = Form;
         if (_library.IsReady) card.Name = await _library.FreeNameAsync(card.Name);
+        if (Pane != CardsPane.Add || !ReferenceEquals(Form, previousForm)) return;
         _scannedAts = card.Ats;
-        Form = new CardEditorViewModel(card, sameFrequency: true);
+        var form = new CardEditorViewModel(card, sameFrequency: true);
+        Form = form;
         if (row.Inspection is { } info) ApplyCardInspection(info, live: true);
-        await SetScanMatchesAsync(card);
         FormSource = band == CardBand.Hf
-            ? string.Format(Strings.Cards_SourceTypeUid, Form.Tag.DisplayName(), Convert.ToHexString(card.Uid))
+            ? string.Format(Strings.Cards_SourceTypeUid, form.Tag.DisplayName(), Convert.ToHexString(card.Uid))
             : string.Format(Strings.Cards_SourceTag, card.Tag.DisplayName());
-    }
+        await SetScanMatchesAsync(card);
+    });
 
     private Task ScanHfAsync() => RunAsync(async () =>
     {

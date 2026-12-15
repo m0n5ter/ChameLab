@@ -215,19 +215,32 @@ public sealed partial class CardsViewModel
             return new QrScanStep(false, status);
         }
 
-        Dispatcher.UIThread.Post(async () =>
+        Dispatcher.UIThread.Post(() => _ = FinishQrImportAsync(card!));
+        return new QrScanStep(true, Strings.Qr_CardReceived);
+    }
+
+    private async Task FinishQrImportAsync(CardSave card)
+    {
+        try
         {
+            if (Pane != CardsPane.Add) return;
             ScanFeedback.Found();
             // Reviewed (name, color, identity) before it is saved, like an imported file.
             ResetAddState();
             QrScanStatus = null;
-            card!.Folder = FolderTree.Location;
+            var previousForm = Form;
+            card.Folder = FolderTree.Location;
             if (_library.IsReady) card.Name = await _library.FreeNameAsync(card.Name);
+            if (Pane != CardsPane.Add || !ReferenceEquals(Form, previousForm)) return;
             Form = new CardEditorViewModel(card);
-            await SetScanMatchesAsync(card);
             FormSource = Strings.Qr_FromQrCode;
-        });
-        return new QrScanStep(true, Strings.Qr_CardReceived);
+            await SetScanMatchesAsync(card);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("QR card import failed", ex);
+            ReportError(ex.Message);
+        }
     }
 
     /// <summary>“Part 2 of 3 read. Missing: 1, 3.” for the series being collected.</summary>

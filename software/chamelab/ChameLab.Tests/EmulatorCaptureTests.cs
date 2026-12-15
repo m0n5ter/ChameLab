@@ -159,6 +159,64 @@ public class EmulatorCaptureTests
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LfCyclePollingCancellationDoesNotEscapeTheTimerWhenPageOrEditorCloses(bool closePage)
+    {
+        var transport = new CaptureTransport { SupportsLfCycle = true, HoldActiveSlot = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        await client.GetCapabilitiesAsync();
+        var (page, editor, _) = CreatePollingPageWithLibraries(client, true, new SlotInfo
+        {
+            Index = 3, LfType = TagSpecificType.Em410x,
+            LfCycle = new LfCardCycle([new LfCycleCard(TagSpecificType.Em410x, [1, 2, 3, 4, 5])]),
+        });
+        Assert.True(editor.CanRefreshCyclePosition);
+        page.StartCaptureRefresh();
+        try
+        {
+            var tick = page.TickCaptureRefreshAsync();
+            await transport.ActiveSlotRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            if (closePage) page.StopCaptureRefresh();
+            else typeof(SlotsViewModel).GetProperty(nameof(SlotsViewModel.Editor))!.SetValue(page, null);
+            await tick.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Null(page.Error);
+            Assert.DoesNotContain(transport.Requests, r => r.Command == Command.LfGetCyclePos);
+        }
+        finally { page.StopCaptureRefresh(); }
+    }
+
+    [Fact]
+    public async Task LfCyclePollingFailureDoesNotEscapeTheTimerAndNextTickRetries()
+    {
+        var transport = new CaptureTransport { SupportsLfCycle = true, ActiveSlotError = new IOException("Device read failed.") };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        await client.GetCapabilitiesAsync();
+        var (page, editor, _) = CreatePollingPageWithLibraries(client, true, new SlotInfo
+        {
+            Index = 3, LfType = TagSpecificType.Em410x,
+            LfCycle = new LfCardCycle([new LfCycleCard(TagSpecificType.Em410x, [1, 2, 3, 4, 5])]),
+        });
+        Assert.True(editor.CanRefreshCyclePosition);
+        page.StartCaptureRefresh();
+        try
+        {
+            await page.TickCaptureRefreshAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Null(page.Error);
+            Assert.DoesNotContain(transport.Requests, r => r.Command == Command.LfGetCyclePos);
+            transport.ActiveSlotError = null;
+            await page.TickCaptureRefreshAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(2, transport.Requests.Count(r => r.Command == Command.GetActiveSlot));
+            Assert.Contains(transport.Requests, r => r.Command == Command.LfGetCyclePos);
+        }
+        finally { page.StopCaptureRefresh(); }
+    }
+
     [Fact]
     public async Task RepeatedBackgroundReadsReuseKeysUntilNonceContentsChange()
     {
@@ -242,7 +300,7 @@ public class EmulatorCaptureTests
     }
 
     private static (SlotsViewModel Page, SlotEditorViewModel Editor, DictionaryLibrary Dictionaries) CreatePollingPageWithLibraries(
-        ChameleonClient client, bool isMifare)
+        ChameleonClient client, bool isMifare, SlotInfo? slot = null)
     {
         var device = new DeviceService([]);
         typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
@@ -252,7 +310,7 @@ public class EmulatorCaptureTests
         var dictionaries = new DictionaryLibrary(store);
         var page = new SlotsViewModel(device, cards, dictionaries);
         var editor = new SlotEditorViewModel(device, cards,
-            new SlotInfo { Index = 3, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
+            slot ?? new SlotInfo { Index = 3, HfType = isMifare ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag213 },
             () => { }, _ => { }, dictionaries) { PostToUi = a => a(), AutoSaveDelay = TimeSpan.FromHours(1) };
         typeof(SlotsViewModel).GetProperty(nameof(SlotsViewModel.Editor))!.SetValue(page, editor);
         return (page, editor, dictionaries);
@@ -753,6 +811,10 @@ public class EmulatorCaptureTests
         public byte ActiveSlot { get; set; } = 2;
         public DeviceMode Mode { get; set; } = DeviceMode.Reader;
         public bool DetectionEnabled { get; init; } = true;
+        public bool SupportsLfCycle { get; init; }
+        public bool HoldActiveSlot { get; init; }
+        public Exception? ActiveSlotError { get; set; }
+        public TaskCompletionSource ActiveSlotRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public byte[]? PasswordBatch { get; init; }
         public TransportKind Kind => TransportKind.Tcp;
         public string DisplayName => "Capture test";
@@ -763,11 +825,20 @@ public class EmulatorCaptureTests
             foreach (var request in _parser.Push(data))
             {
                 Requests.Add(request);
+                if (request.Command == Command.GetActiveSlot)
+                {
+                    ActiveSlotRequested.TrySetResult();
+                    if (ActiveSlotError is { } error) throw error;
+                    if (HoldActiveSlot) continue;
+                }
                 if (request.Command == Command.SetActiveSlot) ActiveSlot = request.Data[0];
                 if (request.Command == Command.ChangeDeviceMode) Mode = (DeviceMode)request.Data[0];
                 byte[] payload = request.Command switch
                 {
+                    Command.GetDeviceCapabilities when SupportsLfCycle => new[] { Command.LfSetCycle, Command.LfGetCycle, Command.LfGetCyclePos }
+                        .SelectMany(c => new[] { (byte)((ushort)c >> 8), (byte)c }).ToArray(),
                     Command.GetActiveSlot => [ActiveSlot],
+                    Command.LfGetCyclePos => [0, 2, 0],
                     Command.GetDeviceMode => [(byte)Mode],
                     Command.Hf14aGetAntiCollData => [4, 0x12, 0x34, 0x56, 0x78, 4, 0, 8, 0],
                     Command.Mf1GetEmulatorConfig => [(byte)(DetectionEnabled ? 1 : 0), 0, 0, 0, 0],

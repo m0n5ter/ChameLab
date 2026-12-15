@@ -219,13 +219,24 @@ public sealed partial class ToolsViewModel
             var side = _pickingSide;
             if (value is null || side == CompareSide.None) return;
             // The list is still committing the selection: emptying it now would break that.
-            Dispatcher.UIThread.Post(async () =>
-            {
-                if (_pickingSide != side) return;
-                CloseComparePicker();
-                var card = value.LoadedCard ?? (_cards.IsReady ? await _cards.GetCardAsync(value.Id) : null);
-                if (card is not null) SetSide(side, card);
-            });
+            var items = ComparePickerCards;
+            Dispatcher.UIThread.Post(() => _ = SelectCompareCardAsync(value, side, items));
+        }
+    }
+
+    private async Task SelectCompareCardAsync(CardItemViewModel item, CompareSide side, ObservableCollection<CardItemViewModel> items)
+    {
+        if (_pickingSide != side || !ReferenceEquals(ComparePickerCards, items)) return;
+        try
+        {
+            CloseComparePicker();
+            var card = item.LoadedCard ?? (_cards.IsReady ? await _cards.GetCardAsync(item.Id) : null);
+            if (card is not null && IsCompare && ReferenceEquals(ComparePickerCards, items)) SetSide(side, card);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Comparison card load failed", ex);
+            ReportError(ex.Message);
         }
     }
 

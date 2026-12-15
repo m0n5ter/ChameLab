@@ -625,14 +625,20 @@ public sealed class SyncViewModel : ViewModelBase
     private async Task ConfirmLeaveAsync()
     {
         IsConfirmingLeave = false;
-        await LeaveAsync();
-    }
-
-    private async Task LeaveAsync()
-    {
-        await _sync.LeaveAsync();
-        _notice(Strings.Sync_Left);
-        Refresh();
+        try
+        {
+            await _sync.LeaveAsync();
+            _notice(Strings.Sync_Left);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Leaving the sync group failed", ex);
+            _error(ex.Message);
+        }
+        finally
+        {
+            Refresh();
+        }
     }
 
     /// <summary>Keep syncing with the window closed (tray icon); desktop only.</summary>

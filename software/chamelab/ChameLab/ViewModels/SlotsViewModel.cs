@@ -347,6 +347,15 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         // One-shot scheduling: the one-second pause starts only after the refresh has finished.
         _captureTimer?.Stop();
         try { await RefreshCaptureAsync(); }
+        catch (OperationCanceledException)
+        {
+            // Leaving the page or replacing its editor cancels the pending background read.
+        }
+        catch (Exception ex)
+        {
+            // A background read must not escape the timer's async void event handler.
+            DiagnosticLog.Record("Slot background refresh failed", ex);
+        }
         finally
         {
             ScheduleCaptureRefresh();
