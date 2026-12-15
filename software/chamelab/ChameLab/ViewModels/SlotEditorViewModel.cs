@@ -577,17 +577,24 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         if (client is null || !ReferenceEquals(_device.Client, client) || !CanRefreshCyclePosition) return;
         int? cyclePos = null;
         var updated = false;
-        await client.WithSlotLockAsync(async () =>
+        try
         {
-            await client.Connection.TryRunWhenIdleAsync(async () =>
+            await client.WithSlotLockAsync(async () =>
             {
-                if (await client.GetActiveSlotAsync(ct) != _slot || _device.LiveState?.FieldActive == true) return;
-                var pos = await client.GetLfCyclePositionAsync(ct);
-                cyclePos = pos.Count > 1 ? pos.Index : null;
-                updated = true;
-            });
-        }, ct);
-        if (!updated) return;
+                await client.Connection.TryRunWhenIdleAsync(async () =>
+                {
+                    if (await client.GetActiveSlotAsync(ct) != _slot || _device.LiveState?.FieldActive == true) return;
+                    var pos = await client.GetLfCyclePositionAsync(ct);
+                    cyclePos = pos.Count > 1 ? pos.Index : null;
+                    updated = true;
+                });
+            }, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+        if (!updated || ct.IsCancellationRequested) return;
         PostToUi(() =>
         {
             if (!_closed && !LfCards.IsDirty) SetCurrentCyclePosition(cyclePos);

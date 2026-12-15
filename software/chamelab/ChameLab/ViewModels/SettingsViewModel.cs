@@ -320,10 +320,18 @@ public sealed class SettingsViewModel : PageViewModelBase
     /// <summary>Opens a community link in the browser.</summary>
     public ICommand OpenLinkCommand { get; }
 
-    private static async Task OpenLinkAsync(string url)
+    private async Task OpenLinkAsync(string url)
     {
-        if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)
-            await launcher.LaunchUriAsync(new Uri(url));
+        try
+        {
+            if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)
+                await launcher.LaunchUriAsync(new Uri(url));
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening external link failed", ex);
+            ReportError(ex.Message);
+        }
     }
 }
 

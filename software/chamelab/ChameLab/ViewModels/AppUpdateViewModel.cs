@@ -183,7 +183,15 @@ public sealed class AppUpdateViewModel : ViewModelBase
         var url = Latest?.IsDevelopment == true
             ? "https://m0n5ter.github.io/ChameLab/download/#dev"
             : "https://m0n5ter.github.io/ChameLab/download/#stable";
-        if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)
-            await launcher.LaunchUriAsync(new Uri(url));
+        try
+        {
+            if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)
+                await launcher.LaunchUriAsync(new Uri(url));
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening update download failed", ex);
+            Message = string.Format(Strings.Update_CheckFailed, ex.Message);
+        }
     }
 }

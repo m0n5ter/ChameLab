@@ -126,8 +126,16 @@ public sealed class MainViewModel : ViewModelBase
         Slots.CompareCardsRequested += (saved, slot) => _ = CompareSlotCardAsync(saved, slot);
         Chameleon.EditSlotRequested += async index =>
         {
-            Slots.RequestOpenSlot(index);
-            await NavigateToContentAsync(Slots);
+            try
+            {
+                Slots.RequestOpenSlot(index);
+                await NavigateToContentAsync(Slots);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Record("Opening slot editor failed", ex);
+                Chameleon.ReportError(ex.Message);
+            }
         };
         Chameleon.ScanRequested += async (band, continuous) =>
         {
@@ -175,16 +183,18 @@ public sealed class MainViewModel : ViewModelBase
     private async Task RefreshLiveDeviceAsync()
     {
         if (_liveRefreshing) return;
-        var client = _device.Client;
-        if (client is null || _device.LiveState is not { } state)
-        {
-            _liveRefreshTimer.Stop();
-            return;
-        }
-        if (CurrentPage.HasActivity || Cards.ContinuousScan.IsRunning || Slots.HasActivity || Slots.IsApplying || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
-        _liveRefreshing = true;
+        var entered = false;
         try
         {
+            var client = _device.Client;
+            if (client is null || _device.LiveState is not { } state)
+            {
+                _liveRefreshTimer.Stop();
+                return;
+            }
+            if (CurrentPage.HasActivity || Cards.ContinuousScan.IsRunning || Slots.HasActivity || Slots.IsApplying || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
+            _liveRefreshing = true;
+            entered = true;
             if (_liveSlotsDirty != 0)
             {
                 var dirty = _liveSlotsDirty;
@@ -217,14 +227,25 @@ public sealed class MainViewModel : ViewModelBase
             // Keep invalidations for retry without disrupting the current page with background errors.
             DiagnosticLog.Record("Live device refresh failed", ex);
         }
-        finally { _liveRefreshing = false; }
+        finally
+        {
+            if (entered) _liveRefreshing = false;
+        }
     }
 
     private async Task OpenLinkAsync(string link)
     {
         if (!CardQr.TryParse(link, out _)) return;
-        await NavigateAsync(Cards);
-        Cards.ReceiveQrLink(link);
+        try
+        {
+            await NavigateAsync(Cards);
+            Cards.ReceiveQrLink(link);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening card link failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     public ConnectViewModel Connect => _connect;
@@ -418,8 +439,16 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task OpenFolderAsync(FolderViewModel folder)
     {
-        await NavigateAsync(PageOf(folder.Owner));
-        ShowFolder(folder.Owner, folder.Path);
+        try
+        {
+            await NavigateAsync(PageOf(folder.Owner));
+            ShowFolder(folder.Owner, folder.Path);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening folder failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     private void ShowFolder(FolderBrowser tree, string? path)
@@ -570,9 +599,20 @@ public sealed class MainViewModel : ViewModelBase
         if (!ReferenceEquals(leaving, page))
         {
             leaving.ClearMessages();
-            await leaving.OnDeactivatedAsync();
+            try { await leaving.OnDeactivatedAsync(); }
+            catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Record($"Page deactivation failed: {leaving.Icon}", ex);
+            }
         }
-        await page.OnActivatedAsync();
+        try { await page.OnActivatedAsync(); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record($"Page activation failed: {page.Icon}", ex);
+            page.ReportError(ex.Message);
+        }
     }
 
     private void UpdateContentBackTarget() => Cards.BackPageTitle =
@@ -587,29 +627,61 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task OpenSlotCardAsync(CardSave card)
     {
-        await NavigateToContentAsync(Cards);
-        if (!ReferenceEquals(CurrentPage, Cards)) return;
-        if (await _cards.GetCardAsync(card.Id) is not null) Cards.OpenCard(card.Id);
-        else Cards.OpenUnsavedCard(card);
+        try
+        {
+            await NavigateToContentAsync(Cards);
+            if (!ReferenceEquals(CurrentPage, Cards)) return;
+            if (await _cards.GetCardAsync(card.Id) is not null) Cards.OpenCard(card.Id);
+            else Cards.OpenUnsavedCard(card);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening slot card failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     private async Task CompareSlotCardAsync(CardSave saved, CardSave slot)
     {
-        await NavigateToContentAsync(Tools);
-        if (ReferenceEquals(CurrentPage, Tools)) Tools.OpenComparison(saved, slot);
+        try
+        {
+            await NavigateToContentAsync(Tools);
+            if (ReferenceEquals(CurrentPage, Tools)) Tools.OpenComparison(saved, slot);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening slot card comparison failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     private async Task AddCardAsync()
     {
-        await NavigateAsync(Cards);
-        // Cards may have been left with the source buttons up: then they are simply shown again.
-        if (Cards.AddCommand.CanExecute(null)) Cards.AddCommand.Execute(null);
+        try
+        {
+            await NavigateAsync(Cards);
+            // Cards may have been left with the source buttons up: then they are simply shown again.
+            if (Cards.AddCommand.CanExecute(null)) Cards.AddCommand.Execute(null);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening Add card failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     private async Task AddDictionaryAsync()
     {
-        await NavigateAsync(Dictionaries);
-        if (Dictionaries.AddCommand.CanExecute(null)) Dictionaries.AddCommand.Execute(null);
+        try
+        {
+            await NavigateAsync(Dictionaries);
+            if (Dictionaries.AddCommand.CanExecute(null)) Dictionaries.AddCommand.Execute(null);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening Add dictionary failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     private async Task PrepareDeviceForUpdateAsync()
@@ -621,8 +693,17 @@ public sealed class MainViewModel : ViewModelBase
     private async Task DisconnectAsync()
     {
         _connect.SuppressAutoConnect();
-        await Slots.FlushPendingAsync();
-        await _device.DisconnectAsync();
+        try { await Slots.FlushPendingAsync(); }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Slot flush before disconnect failed", ex);
+        }
+        try { await _device.DisconnectAsync(); }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Device disconnect failed", ex);
+            CurrentPage.ReportError(ex.Message);
+        }
     }
 
     /// <summary>Drops the device connection as the app closes; a failure only gets logged.</summary>
@@ -674,7 +755,12 @@ public sealed class MainViewModel : ViewModelBase
     private void OnStateChanged(ConnectionState state)
     {
         DiagnosticLog.Record($"Device connection: {state}");
-        Dispatcher.UIThread.Post(async () =>
+        Dispatcher.UIThread.Post(() => _ = HandleStateChangedAsync(state));
+    }
+
+    private async Task HandleStateChangedAsync(ConnectionState state)
+    {
+        try
         {
             IsConnected = state == ConnectionState.Connected;
             if (state == ConnectionState.Connected)
@@ -700,7 +786,11 @@ public sealed class MainViewModel : ViewModelBase
                     await NavigateAsync(_connect, remember: false, returnOnContentClose: false);
             }
             RaiseHeaderBatteryChanged();
-        });
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Device state transition failed", ex);
+        }
     }
 
     /// <summary>The header's device line, in the current UI language.</summary>
@@ -748,7 +838,11 @@ public sealed class MainViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(LibraryStatusText));
     }
 
-    private static Task RetryLibraryAsync() => AppServices.RetryLibrariesAsync();
+    private static async Task RetryLibraryAsync()
+    {
+        try { await AppServices.RetryLibrariesAsync(); }
+        catch (Exception ex) { DiagnosticLog.Record("Library retry failed", ex); }
+    }
 
     private async Task ExportLegacyBackupAsync()
     {

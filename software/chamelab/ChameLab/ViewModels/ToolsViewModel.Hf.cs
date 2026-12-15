@@ -405,6 +405,12 @@ public sealed partial class ToolsViewModel
                 HfRecoveryCompleted++;
             }
         }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("HF key recovery failed", ex);
+            ReportError(ex.Message);
+        }
         finally
         {
             HfIsRecoveringAll = false;

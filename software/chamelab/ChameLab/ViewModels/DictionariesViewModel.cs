@@ -83,6 +83,8 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
     private readonly string _id;
     private readonly string _folder;
     private readonly DictionaryLibrary? _library;
+    private readonly Action<string>? _reportError;
+    private readonly Action? _clearError;
     private readonly string _origName;
     private readonly string _origColor;
     private readonly int _originalTotalCount;
@@ -128,11 +130,15 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
         DictionarySummary summary,
         DictionaryLibrary library,
         IReadOnlyList<byte[]> initialPageKeys,
-        int pageSize = DefaultPageSize)
+        int pageSize = DefaultPageSize,
+        Action<string>? reportError = null,
+        Action? clearError = null)
     {
         _id = summary.Id;
         _folder = summary.Folder;
         _library = library;
+        _reportError = reportError;
+        _clearError = clearError;
         _origName = summary.Name;
         _origColor = CardSave.NormalizeColor(summary.Color);
         _name = summary.Name;
@@ -143,9 +149,9 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
         _originalTotalCount = summary.KeyCount;
         _rows = initialPageKeys.Select(k => (byte[])k.Clone()).ToList();
         _originalPageKeyCount = _rows.Count;
-        PrevPageCommand = ReactiveCommand.CreateFromTask(() => GoToPageAsync(_currentPage - 1),
+        PrevPageCommand = ReactiveCommand.CreateFromTask(() => SwitchPageAsync(_currentPage - 1),
             this.WhenAnyValue(x => x.CanPrevPage));
-        NextPageCommand = ReactiveCommand.CreateFromTask(() => GoToPageAsync(_currentPage + 1),
+        NextPageCommand = ReactiveCommand.CreateFromTask(() => SwitchPageAsync(_currentPage + 1),
             this.WhenAnyValue(x => x.CanNextPage));
         Keys = CreateBuffer();
         Analyze();
@@ -311,6 +317,20 @@ public sealed class DictionaryEditorViewModel : ViewModelBase
             var valid = _rows.Where(r => r.Length > 0).Select(r => (byte[])r.Clone()).ToArray();
             _modifiedPages[_currentPage] = valid;
             _pageCountDeltas[_currentPage] = valid.Length - _originalPageKeyCount;
+        }
+    }
+
+    private async Task SwitchPageAsync(int page)
+    {
+        _clearError?.Invoke();
+        try
+        {
+            await GoToPageAsync(page);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Dictionary page switch failed", ex);
+            _reportError?.Invoke(ex.Message);
         }
     }
 
@@ -936,7 +956,8 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             var firstPage = await _library.GetKeysPageAsync(row.Id, 0, DictionaryEditorViewModel.DefaultPageSize, ct);
             var latestSummary = await _library.GetSummaryAsync(row.Id, ct) ?? row.DictionarySummary;
             if (ct.IsCancellationRequested || !ReferenceEquals(_selected, row)) return;
-            Form = new DictionaryEditorViewModel(latestSummary, _library, firstPage);
+            Form = new DictionaryEditorViewModel(latestSummary, _library, firstPage,
+                reportError: ReportSaveError, clearError: ClearSaveError);
             Pane = DictionariesPane.Dictionary;
         }
         catch (OperationCanceledException) { }
@@ -1196,14 +1217,23 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             catch (FormatException ex) { ReportSaveError(ex.Message); return false; }
             catch (Exception ex) { ReportSaveError(string.Format(Strings.Common_CouldNotSave, ex.Message)); return false; }
 
-            var freshSummary = await _library.GetSummaryAsync(form.Id);
-            if (freshSummary is not null)
+            try
             {
-                var firstPage = await _library.GetKeysPageAsync(freshSummary.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
-                _selected = Dictionaries.FirstOrDefault(item => item.Id == freshSummary.Id)
-                    ?? new DictionaryItemViewModel(freshSummary);
-                this.RaisePropertyChanged(nameof(Selected));
-                Form = new DictionaryEditorViewModel(freshSummary, _library, firstPage);
+                var freshSummary = await _library.GetSummaryAsync(form.Id);
+                if (freshSummary is not null)
+                {
+                    var firstPage = await _library.GetKeysPageAsync(freshSummary.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
+                    _selected = Dictionaries.FirstOrDefault(item => item.Id == freshSummary.Id)
+                        ?? new DictionaryItemViewModel(freshSummary);
+                    this.RaisePropertyChanged(nameof(Selected));
+                    Form = new DictionaryEditorViewModel(freshSummary, _library, firstPage,
+                        reportError: ReportSaveError, clearError: ClearSaveError);
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Record("Refreshing saved paged dictionary failed", ex);
+                ReportError(ex.Message);
             }
             return true;
         }
@@ -1241,15 +1271,24 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     private async Task DiscardAsync()
     {
         ClearSaveError();
-        if (IsKnownKeys) { await KnownEditor.ResetAsync(); return; }
-        if (_selected is not { } s) return;
-        if (s.LoadedDictionary is { } loaded)
-            Form = new DictionaryEditorViewModel(loaded);
-        else if (_library.IsReady)
+        try
         {
-            var firstPage = await _library.GetKeysPageAsync(s.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
-            var summary = await _library.GetSummaryAsync(s.Id) ?? s.DictionarySummary;
-            Form = new DictionaryEditorViewModel(summary, _library, firstPage);
+            if (IsKnownKeys) { await KnownEditor.ResetAsync(); return; }
+            if (_selected is not { } s) return;
+            if (s.LoadedDictionary is { } loaded)
+                Form = new DictionaryEditorViewModel(loaded);
+            else if (_library.IsReady)
+            {
+                var firstPage = await _library.GetKeysPageAsync(s.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
+                var summary = await _library.GetSummaryAsync(s.Id) ?? s.DictionarySummary;
+                Form = new DictionaryEditorViewModel(summary, _library, firstPage,
+                    reportError: ReportSaveError, clearError: ClearSaveError);
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Discarding dictionary edits failed", ex);
+            ReportError(ex.Message);
         }
     }
 
@@ -1259,11 +1298,25 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         KeyDictionary dict;
         try { dict = await form.BuildFullAsync(_library); }
         catch (FormatException ex) { ReportError(ex.Message); return; }
-        // The copy takes the unsaved edits; the original stays as last saved.
-        var copy = dict.Clone();
-        copy.Name = await _library.FreeNameAsync(dict.Name);
-        await _library.AddAsync(copy);
-        await SelectByIdAsync(copy.Id);
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Preparing dictionary copy failed", ex);
+            ReportError(ex.Message);
+            return;
+        }
+        try
+        {
+            // The copy takes the unsaved edits; the original stays as last saved.
+            var copy = dict.Clone();
+            copy.Name = await _library.FreeNameAsync(dict.Name);
+            await _library.AddAsync(copy);
+            await SelectByIdAsync(copy.Id);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Duplicating dictionary failed", ex);
+            ReportError(ex.Message);
+        }
     }
 
     private async Task ConfirmDeleteAsync()
@@ -1271,7 +1324,15 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         if (_selected is not { } s || !_library.IsReady) return;
         var id = s.Id;
         SetSelected(null);
-        await _library.RemoveAsync(id);
+        try
+        {
+            await _library.RemoveAsync(id);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Deleting dictionary failed", ex);
+            ReportError(ex.Message);
+        }
     }
 
     private Task ImportAsync() => RunAsync(async () =>

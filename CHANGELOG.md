@@ -9,8 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: prevent crashes when background slot polling is canceled or a device query fails while switching slots, leaving the Slots page, or disconnecting.
- - ChameLab: report errors without closing the app when importing a card from a QR code or link, selecting a card for comparison, saving a slot to the library, or leaving a sync group. Fix a crash when discarding a card while a continuous scan result is checked against the library.
+ - ChameLab: prevent crashes when background slot polling is canceled, a device query fails, or connection state changes during navigation, slot switching, or disconnection.
+ - ChameLab: report errors without closing the app across page navigation, card/dictionary actions, HF key recovery, sync operations, external links, QR/link card imports, comparison picking, and saving slots to the library. Fix a crash when discarding a card while a continuous scan result is checked against the library.
 
 ## [v1.15.81][2026-12-15] · firmware v2.4.47-cl
 

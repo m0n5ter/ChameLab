@@ -190,6 +190,27 @@ public class EmulatorCaptureTests
     }
 
     [Fact]
+    public async Task RefreshCyclePositionCancellationCompletesWithoutThrowing()
+    {
+        var transport = new CaptureTransport { SupportsLfCycle = true, HoldActiveSlot = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        await client.GetCapabilitiesAsync();
+        var (_, editor, _) = CreatePollingPageWithLibraries(client, true, new SlotInfo
+        {
+            Index = 3, LfType = TagSpecificType.Em410x,
+            LfCycle = new LfCardCycle([new LfCycleCard(TagSpecificType.Em410x, [1, 2, 3, 4, 5])]),
+        });
+        using var cts = new CancellationTokenSource();
+        var refresh = editor.RefreshCyclePositionAsync(cts.Token);
+        await transport.ActiveSlotRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Cancel();
+        await refresh.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.LfGetCyclePos);
+    }
+
+    [Fact]
     public async Task LfCyclePollingFailureDoesNotEscapeTheTimerAndNextTickRetries()
     {
         var transport = new CaptureTransport { SupportsLfCycle = true, ActiveSlotError = new IOException("Device read failed.") };

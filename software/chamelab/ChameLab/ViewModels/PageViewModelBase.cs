@@ -107,7 +107,7 @@ public abstract class PageViewModelBase : ViewModelBase
     });
 
     /// <summary>Reports a failure under the page. It stays until dismissed, replaced or outdated.</summary>
-    protected void ReportError(string message) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    protected internal void ReportError(string message) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
     {
         Notice = null;
         Error = message;

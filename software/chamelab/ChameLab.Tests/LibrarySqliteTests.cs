@@ -413,6 +413,34 @@ public sealed class LibrarySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task PagedDictionaryEditorInvalidKeyReportsErrorInsteadOfThrowingFromPageCommand()
+    {
+        var kv = new MemoryKeyValueStore();
+        await using var store = new LibraryStore(kv, new NativeSqliteConnectionFactory().Create(kv));
+        await store.OpenAndMigrateAsync();
+        var dicts = new DictionaryLibrary(store, ensureReadySync: false);
+        var keys = Enumerable.Range(0, DictionaryEditorViewModel.DefaultPageSize + 5)
+            .Select(i => new byte[] { 0xA0, 0x00, 0x00, 0x00, (byte)(i >> 8), (byte)i })
+            .ToList();
+        var source = new KeyDictionary { Name = "Paged Validation", Keys = keys };
+        await dicts.AddAsync(source);
+        var summary = Assert.Single((await dicts.QueryPageAsync(new DictionaryQuery(), 0, 10)).Items);
+        var page0 = await dicts.GetKeysPageAsync(source.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
+
+        string? error = null;
+        var editor = new DictionaryEditorViewModel(summary, dicts, page0, DictionaryEditorViewModel.DefaultPageSize,
+            reportError: msg => error = msg, clearError: () => error = null);
+        // Replace row 0 with a 2-byte key (below KeyDictionary.MinKeyLength).
+        editor.Keys.RemoveRows(0, 1);
+        editor.Keys.InsertRows(0, 1);
+        editor.Keys.Write(0, [0x11, 0x22]);
+
+        await ((ReactiveUI.ReactiveCommand<System.Reactive.Unit, System.Reactive.Unit>)editor.NextPageCommand).Execute().ToTask();
+        Assert.NotNull(error);
+        Assert.Equal(0, editor.CurrentPage);
+    }
+
+    [Fact]
     public async Task Migration_LegacyJson_RoundTrip_FoldersPositionsKnownKeysAndLeftoverStagingRecovery()
     {
         var dir = CreateTempDir();
