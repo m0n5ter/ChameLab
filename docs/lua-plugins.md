@@ -120,7 +120,7 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 | `ui.input(title, message, default_value)` | Entered string, or nil on cancellation |
 | `ui.choose(title, message, choices, options)` | Chosen ID, or nil; each choice has `id`, `label`, and optional `description`; options accept `presentation` (`dropdown`, `radio`, `pills`) and `default` |
 | `ui.select_slot({sense="hf"})` | Slot number 1-8, or nil; shows existing card names/types and initially selects the active slot |
-| `ui.select_card({tag="Mifare1024"})` | Selected card metadata, or nil; uses the dump comparer's full-height, searchable, folder-aware CardPicker, focuses search on opening, and accepts a selected card immediately |
+| `ui.select_card({tag="Mifare1024"})` | Selected card metadata, or nil; optional `sense="hf"` or `"lf"` filters by frequency. Uses the dump comparer's full-height, searchable, folder-aware CardPicker, focuses search on opening, and accepts a selected card immediately |
 | `ui.select_dictionary({key_length=6})` | Selected dictionary summary, or nil; uses the existing DictionarySelector in single-selection mode |
 | `ui.select_dictionaries({key_length=6})` | Array of selected dictionary summaries in library order, or nil on cancellation; uses the same selector with checkboxes and All/None shortcuts |
 | `ui.select_card_folder({default="Work/Doors"})` | Selected card-library folder path, `""` for no folder, or nil on cancellation |
@@ -186,6 +186,9 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.device.scan_hf()` | `device.read`, plus `device.write` if the device must switch to Reader mode | Scan for ISO 14443-A tags and return public `uid`, `atqa`, `sak`, and `ats` as hex strings. Returns an empty table when no card is found and restores the prior device mode after the scan. |
 | `chamelab.device.wait_for_tap(timeout_seconds)` | `device.read` | Wait for one RF field entry and removal in emulator mode. Return true after 850 ms outside the field, or false after the timeout (an integer from 1 to 60 seconds). Requires firmware with `DeviceState` support. |
 | `chamelab.device.set_active_slot(slot)` | `device.write` | Select a slot, 1-8 |
+| `chamelab.device.load_card(slot, card, options)` | `device.write`; `library.read` for a library ID | Load a saved library card ID or an in-memory card table into the corresponding HF/LF side of slot 1-8 and persist it. Optional `activate=true` selects the slot in emulator mode; default false preserves the previous active slot and mode. No picker is opened. |
+| `chamelab.device.clear_slot(slot, sense)` | `device.write` | Remove and persist only the `hf` or `lf` side of slot 1-8. Clearing LF removes its entire cycling list. |
+| `chamelab.device.load_lf_cards(slot, cards, options)` | `device.write`; `library.read` for library IDs | Replace the LF side with an ordered array of 1-8 library card IDs and/or in-memory LF card tables. Options: `mode="each-tap"` (default) or `"in-field"`, `bursts=1` (1-10), `gap_ms=0` (0-3000 in steps of 100), `activate=false`. Requires LF cycle firmware support. No picker is opened. |
 | `chamelab.library.cards()` | `library.read` | Copied card metadata: id, name, folder, UID hex, tag, and has_data |
 | `chamelab.settings.get(key)` | `settings.read` | Read `theme` or `language` |
 | `chamelab.settings.set(key, value)` | `settings.write` | Save a theme (`Default`, `Light`, `Dark`) or installed language code (empty means system) |
@@ -205,6 +208,27 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.mifare.trial(keys)` | `device.read`, `device.write` | Apply exactly one key per supplied position to the prepared image; no flash or library save |
 | `chamelab.mifare.commit(name)` | `device.read`, `device.write`, `library.write`, `known-keys.write` | Read the last applied trial image, persist the slot, save a new card, and remember its confirmed key positions; return `card_id`, `uid`, `saved_records`, and actual hex `keys` |
 | `chamelab.known_keys.remember_mifare(uid_hex, keys)` | `known-keys.write` | Merge 1-64 validated MFC1K key records into Known card keys; return the number of unique records supplied |
+
+Slot uploads accept a library ID directly, without requiring a picker, or a Lua-owned card table with `tag` (an exact tag name), `uid` (compact hex), optional `name` and `color`, and HF identity fields `sak` (byte number), `atqa` and `ats` (compact hex). LF IDs must match their tag's length. HF UIDs are 4, 7, or 10 bytes; Classic supports 4/7 and Ultralight/NTAG requires 7. Defaults select the usual SAK/ATQA and generate factory-blank block/page memory with matching UID and default access settings. To supply memory, use either `data_hex` (the complete dump) or `data` (a contiguous array of hex block/page strings starting at Lua index 1, which maps to block/page 0). Classic entries are 16 bytes, Ultralight/NTAG entries 4 bytes; any omitted suffix keeps the generated blank contents. The table is validated and copied before uploading, and is never saved to the library. The LF list can mix library IDs and generated tables, including different LF types. Existing slot contents are replaced; cancellation or an I/O failure can leave a partial upload. These writes are not rolled back.
+
+```lua
+-- Library card ID, no picker:
+chamelab.device.load_card(2, "saved-card-id", { activate = true })
+
+-- HF card generated entirely in memory; no library permissions or save needed:
+local uid = chamelab.bytes.random(4)
+if uid[1] == 0x88 then uid[1] = 0x04 end
+local hf = { tag = "Mifare1024", uid = chamelab.bytes.to_hex(uid), name = "Generated HF" }
+chamelab.device.load_card(2, hf, { activate = true })
+
+-- A single LF card or a mixed-source LF list, also without pickers:
+local lf = { tag = "Em410x", uid = "0102030405", name = "Generated LF" }
+chamelab.device.load_card(3, lf)
+chamelab.device.load_lf_cards(3, { lf, "saved-lf-card-id" }, {
+    mode = "in-field", bursts = 2, gap_ms = 200, activate = true
+})
+chamelab.device.clear_slot(3, "lf")
+```
 
 The MIFARE API has one capture session per invocation, limited to 1024 distinct matching authentications. `prepare_1k` persistently replaces only the selected slot's HF image. UID hex must contain eight or fourteen digits; a four-byte UID must not begin with 88, the cascade marker. Slot data contains a matching manufacturer block/BCC, SAK 08, ATQA 0400 (4400 for seven-byte UIDs), default trailers, and weak PRNG emulation where supported. Sector positions use 0-15, key types use `A` or `B`, and keys use 12 hexadecimal digits. Known-key writes use the normal database and its existing deduplication/sync behavior. They are independent of plugin-owned storage and persist once committed.
 

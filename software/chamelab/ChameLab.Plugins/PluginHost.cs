@@ -7,6 +7,7 @@ namespace ChameLab.Plugins;
 public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWriter Output)
 {
     public Func<CancellationToken, Task<IReadOnlyList<CardSummary>>>? ListCards { get; init; }
+    public Func<string, CancellationToken, Task<CardSave?>>? GetCard { get; init; }
     public Func<CancellationToken, Task<IReadOnlyList<DictionarySummary>>>? ListDictionaries { get; init; }
     public Func<CancellationToken, Task<IReadOnlyList<string>>>? ListCardFolders { get; init; }
     public Func<CancellationToken, Task<IReadOnlyList<string>>>? ListDictionaryFolders { get; init; }
@@ -29,6 +30,13 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
     public static PluginHost Application(Func<ChameleonConnection?> connection, TextWriter output) => new(connection, output)
     {
         KeyRecovery = AppServices.KeyRecovery,
+        GetCard = async (id, ct) =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!AppServices.Cards.IsReady) throw new InvalidOperationException(AppServices.Cards.LoadError ?? "Card library is not ready.");
+            return await AppServices.Cards.GetCardAsync(id, ct).ConfigureAwait(false);
+        },
         ListCardFolders = async ct =>
         {
             await AppServices.LoadLibrariesAsync().ConfigureAwait(false);

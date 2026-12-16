@@ -9,6 +9,17 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.15.83][2026-12-16] · firmware v2.4.47-cl
+
+### Summary
+
+ - ChameLab: **Android compatibility and layout** - return to .NET 10 with Mono and API 23+ support to fix startup crashes, and improve layout around system bars and display cutouts.
+ - ChameLab: **Lua HF/LF slot management** - upload saved or in-memory cards, clear HF/LF slot sides, and configure multi-card LF switching, with new Device Demo examples.
+ - ChameLab: **Recovery stability** - fix unsupported-platform errors in web Auto recovery and preserve partial results when stopping MIFARE Classic key recovery.
+
+### Details
+
+ - ChameLab: add Lua APIs and Device Demo examples for loading library or in-memory HF/LF cards into slots, clearing HF/LF sides, and uploading ordered LF lists with selectable switching modes.
  - ChameLab: reserve space for the slot strip and HF/LF summary on the Chameleon page while slots load.
  - ChameLab: enable edge-to-edge layout on older Android versions and keep controls clear of system bars, window title bars, and display cutouts.
  - ChameLab: keep partial MIFARE Classic results without showing a cancellation error when stopping automatic key recovery.

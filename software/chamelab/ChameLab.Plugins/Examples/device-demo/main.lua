@@ -39,4 +39,5 @@ local actions = {
 for name, action in pairs(require("workflow")) do actions[name] = action end
 for name, action in pairs(require("device")) do actions[name] = action end
 for name, action in pairs(require("read-examples")) do actions[name] = action end
+for name, action in pairs(require("slots")) do actions[name] = action end
 return actions

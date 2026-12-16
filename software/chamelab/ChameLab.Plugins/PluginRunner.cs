@@ -78,7 +78,10 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         });
         api["storage"] = CreateStorage();
         api["bytes"] = CreateBytes();
-        api["device"] = CreateDevice();
+        var device = CreateDevice();
+        var slots = new PluginSlotApi(host, Device, Demand, ui.ReportUpload, WriteLine);
+        slots.AddTo(device);
+        api["device"] = device;
         api["library"] = CreateLibrary();
         api["mifare"] = mifare.CreateTable();
         api["known_keys"] = mifare.CreateKnownKeysTable();

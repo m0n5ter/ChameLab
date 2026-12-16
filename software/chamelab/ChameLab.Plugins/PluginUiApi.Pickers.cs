@@ -45,7 +45,10 @@ internal sealed partial class PluginUiApi
         var tag = OptionalText(options, "tag", 80);
         if (tag.Length > 0 && (!Enum.TryParse<TagSpecificType>(tag, out var parsed) || parsed.ToString() != tag))
             throw new ArgumentException("Unknown card tag filter.");
-        var filtered = cards.Where(c => tag.Length == 0 || c.Tag.ToString() == tag).ToArray();
+        var sense = OptionalText(options, "sense", 2);
+        if (sense is not ("" or "hf" or "lf")) throw new ArgumentException("Card sense must be hf or lf.");
+        var filtered = cards.Where(c => (tag.Length == 0 || c.Tag.ToString() == tag)
+            && (sense.Length == 0 || c.Tag.SenseType() == (sense == "hf" ? TagSenseType.Hf : TagSenseType.Lf))).ToArray();
         var result = await Dialogs().ShowAsync(new(PluginDialogKind.Card, pluginName,
             OptionalText(options, "title", 200), OptionalText(options, "message", 4096))
         {

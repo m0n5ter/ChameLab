@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "chamelab.api-demo.device",
   "name": "ChameLab API demo (device)",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "Nonces, key recovery, and writing.",
   "permissions": [
     "device.read",
@@ -15,6 +15,79 @@
     "known-keys.write"
   ],
   "actions": [
+    {
+      "id": "load-slot-card-by-id",
+      "name": "Load a saved HF/LF card by ID without pickers",
+      "description": "Upload an existing library card directly by its ID. Replaces that card's HF or LF side without a confirmation dialog.",
+      "timeoutSeconds": 120,
+      "inputs": [
+        { "name": "slot", "label": "Destination slot (1-8, existing card will be replaced)", "type": "integer", "default": 1 },
+        { "name": "card_id", "label": "Library card ID", "type": "string", "default": "" },
+        { "name": "activate", "label": "Activate the slot in emulator mode", "type": "boolean", "default": true }
+      ]
+    },
+    {
+      "id": "generate-hf-slot-card",
+      "name": "Generate and load an HF card without pickers",
+      "description": "Build all 64 MFC1K blocks with a random UID and a demo message in block 1, then upload directly to the entered slot. Replaces HF without a confirmation dialog or library save.",
+      "timeoutSeconds": 120,
+      "inputs": [
+        { "name": "slot", "label": "Destination slot (1-8, HF will be replaced)", "type": "integer", "default": 1 },
+        { "name": "activate", "label": "Activate the slot in emulator mode", "type": "boolean", "default": true }
+      ]
+    },
+    {
+      "id": "generate-lf-slot-cards",
+      "name": "Generate and load LF cards without pickers",
+      "description": "Create random EM410x IDs in memory and upload a single card or a two-card list. Replaces LF without a confirmation dialog or library save.",
+      "timeoutSeconds": 120,
+      "inputs": [
+        { "name": "slot", "label": "Destination slot (1-8, LF will be replaced)", "type": "integer", "default": 1 },
+        { "name": "multiple", "label": "Upload two cards as an LF list", "type": "boolean", "default": true },
+        { "name": "mode", "label": "Switching mode", "type": "choice", "presentation": "pills", "default": "each-tap", "choices": [
+          { "value": "each-tap", "label": "Each tap" }, { "value": "in-field", "label": "In the field" }
+        ] },
+        { "name": "activate", "label": "Activate the slot in emulator mode", "type": "boolean", "default": true }
+      ]
+    },
+    {
+      "id": "load-slot-card",
+      "name": "Load a library card into a slot",
+      "description": "Pick an HF or LF library card and replace that side of a device slot.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "sense", "label": "Slot side", "type": "choice", "presentation": "pills", "default": "hf", "choices": [
+          { "value": "hf", "label": "HF" }, { "value": "lf", "label": "LF" }
+        ] },
+        { "name": "activate", "label": "Activate the slot in emulator mode", "type": "boolean", "default": true }
+      ]
+    },
+    {
+      "id": "clear-slot-side",
+      "name": "Clear the HF or LF side of a slot",
+      "description": "Remove the selected slot side after confirmation. Clearing LF also removes its cycling list.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "sense", "label": "Slot side", "type": "choice", "presentation": "pills", "default": "hf", "choices": [
+          { "value": "hf", "label": "HF" }, { "value": "lf", "label": "LF" }
+        ] }
+      ]
+    },
+    {
+      "id": "load-lf-list",
+      "name": "Load multiple LF cards into a slot",
+      "description": "Pick 1-8 LF cards in order and choose when the device switches between them.",
+      "timeoutSeconds": 600,
+      "inputs": [
+        { "name": "count", "label": "Number of LF cards (1-8)", "type": "integer", "default": 2 },
+        { "name": "mode", "label": "Switching mode", "type": "choice", "presentation": "pills", "default": "each-tap", "choices": [
+          { "value": "each-tap", "label": "Each tap" }, { "value": "in-field", "label": "In the field" }
+        ] },
+        { "name": "bursts", "label": "Bursts per card in the field (1-10)", "type": "integer", "default": 1 },
+        { "name": "gap_ms", "label": "Silence between cards (0-3000 ms, step 100)", "type": "integer", "default": 0 },
+        { "name": "activate", "label": "Activate the slot in emulator mode", "type": "boolean", "default": true }
+      ]
+    },
     {
       "id": "auto-read-mifare",
       "name": "Auto-read MIFARE Classic dump",

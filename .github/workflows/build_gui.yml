@@ -419,7 +419,7 @@ jobs:
           path: chamelab-google-play.aab
 
   build_ios:
-    name: Build GUI (iOS, ${{ matrix.rid }})
+    name: Build GUI (iOS)
     runs-on: macos-26
     needs: version
     concurrency:
@@ -433,10 +433,6 @@ jobs:
       IOS_WORKLOAD_VERSION: '10.0.302.0'
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        rid: [ios-arm64, iossimulator-arm64]
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -462,7 +458,7 @@ jobs:
         # and tells itself apart by the bundle version (the Android versionCode)
         run: >
           dotnet build software/chamelab/ChameLab.iOS/ChameLab.iOS.csproj
-          -c Release -r ${{ matrix.rid }}
+          -c Release -r ios-arm64
           -p:Version="$VERSION"
           -p:ApplicationDisplayVersion="${VERSION%%-*}"
           -p:ApplicationVersion="$CODE"
@@ -470,10 +466,9 @@ jobs:
       - name: Upload the unsigned app
         uses: actions/upload-artifact@v7
         with:
-          name: gui-${{ matrix.rid }}-unsigned
-          path: software/chamelab/ChameLab.iOS/bin/Release/net10.0-ios/${{ matrix.rid }}/*.app
+          name: gui-ios-arm64-unsigned
+          path: software/chamelab/ChameLab.iOS/bin/Release/net10.0-ios/ios-arm64/*.app
       - name: Package the .ipa for sideloading
-        if: matrix.rid == 'ios-arm64'
         # A packaging problem leaves the release without the .ipa instead of holding it up
         continue-on-error: true
         # Apple only installs apps signed for the device, so the .ipa is ad-hoc signed: a
@@ -494,7 +489,6 @@ jobs:
           (cd ipa && ditto -c -k --norsrc --keepParent Payload "$GITHUB_WORKSPACE/chamelab-ios.ipa")
           unzip -l chamelab-ios.ipa | tail -1
       - name: Upload release artifacts
-        if: matrix.rid == 'ios-arm64'
         uses: actions/upload-artifact@v7
         with:
           name: release-artifacts-gui-ios

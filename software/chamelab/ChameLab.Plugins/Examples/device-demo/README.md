@@ -14,6 +14,16 @@ The action waits up to 25 seconds per tap and leaves the last selected slot acti
 
 ## Device workflows
 
+**Load a saved HF/LF card by ID without pickers** uploads a library card using only the card ID and slot number entered in the form. The card's type determines which side is replaced. IDs are available to Lua through `library.cards()`; no card or slot picker is required by the upload API.
+
+**Generate and load an HF card without pickers** builds all 64 MFC1K blocks in Lua memory with a random UID, matching manufacturer block, default trailers, and a demo message in block 1, then directly replaces the entered slot's HF side. **Generate and load LF cards without pickers** builds random EM410x cards in memory and uploads either one card or a two-card list with the chosen switching mode. These actions use the form's slot number and open no dialogs. Generated cards are not saved in the library. The API also accepts explicit full dumps (`data_hex`) or block/page arrays (`data`) for HF cards.
+
+**Load a library card into a slot** chooses HF or LF, opens the existing card and slot pickers, and asks before replacing that side. Loading one LF card replaces any previous LF list. Enable **Activate the slot in emulator mode** to begin emulating immediately; otherwise the previous active slot and mode are preserved.
+
+**Clear the HF or LF side of a slot** selects a slot and confirms removal. Clearing LF removes its primary card and all additional cycling cards. The other frequency is preserved.
+
+**Load multiple LF cards into a slot** selects 1-8 LF library cards in switching order using the existing picker. The first card becomes the primary card. Choose **Each tap** to switch with each reader field, or **In the field** to cycle while the field is present. The latter uses 1-10 bursts per card and 0-3000 ms of silence in 100 ms steps. The action checks firmware support before replacing the slot. All three slot actions persist their changes, including when the demo's activation option is disabled. They require a build with `device.load_card()`, `device.clear_slot()`, and `device.load_lf_cards()`.
+
 **Auto-read MIFARE Classic dump** mirrors ChameLab's Auto mode for Mini, 1K, 2K, and 4K cards. Choose whether to include Known card keys, built-in default keys, and multiple 6-byte library dictionaries (via the multi-selection dictionary picker, with no 4096-entry limit), configure key search options (search method, start sector, and sector order) plus an optional seed key, then run automatic recovery and read every readable block into a complete dump (with recovered keys filled into sector trailers). Optionally save recovered keys to Known card keys or save the card to the Card library. Requires `mifare.auto_read()`.
 
 **Read one MIFARE Classic 1K block** takes a block number 0-63, Key A or B, and a known 6-byte key. It returns the 16 bytes read, with UID and block metadata. Requires `mifare.read_block()`.
