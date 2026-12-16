@@ -30,6 +30,8 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
     KnownCardKeys? knownKeys = null, IKeyRecoveryEngine? keyRecovery = null, TimeProvider? timeProvider = null,
     MifareSectorControl? sectorControl = null)
 {
+    private readonly object _rememberGate = new();
+    private readonly List<Task> _pendingRemember = [];
     private readonly MifareSectorControl _sectors = sectorControl ?? new();
     private readonly IHardnestedEngine _hardnested = hardnested ?? new UnavailableHardnestedEngine();
     private readonly IKeyRecoveryEngine _keyRecovery = keyRecovery ?? AppServices.KeyRecovery;
@@ -64,14 +66,14 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         bool Known(int s, MfKeyType kt) => (kt == MfKeyType.A ? dump.KeyA : dump.KeyB)[s] is not null;
         void Mark(int s, MfKeyType kt, KeyMark mark, string status) =>
             progress?.Report(new KeyRecoveryProgress(status, s, kt, mark));
-        void Store(int s, MfKeyType kt, byte[] key)
+        async Task Store(int s, MfKeyType kt, byte[] key)
         {
             (kt == MfKeyType.A ? dump.KeyA : dump.KeyB)[s] = key;
             var value = KeyValue(key);
             reusable.TryAdd(value, key);
             successes[value] = successes.GetValueOrDefault(value) + 1;
             progress?.Report(new KeyRecoveryProgress(Strings.Recovery_FoundKey, s, kt, KeyMark.Found, key));
-            knownKeys?.RememberPosition(dump.Uid, s, kt, key, MifareClassic.ToSlotTagType(dump.Type));
+            await RememberPositionAsync(dump, s, kt, key).ConfigureAwait(false);
         }
         async Task<bool> TryKnownKeysAsync(int s, MfKeyType kt, CancellationToken token)
         {
@@ -87,7 +89,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                 var confirmed = await TryAuthAsync(block, kt, keys[i].Value, token, rejected, session);
                 timing?.RecordKeyAttempt(_timeProvider.GetElapsedTime(started));
                 if (!confirmed) continue;
-                Store(s, kt, keys[i].Value);
+                await Store(s, kt, keys[i].Value);
                 return true;
             }
             Mark(s, kt, KeyMark.None, Strings.Recovery_NoKnownConfirmed);
@@ -103,13 +105,15 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
 
         if (method == MifareRecoveryMethod.Darkside)
         {
-            await TryDarksideAsync(dump, authUid, Store, progress, ct);
+            try { await TryDarksideAsync(dump, authUid, Store, progress, ct); }
+            finally { await FlushRememberedKeysAsync(); }
             return;
         }
 
         if (method == MifareRecoveryMethod.StaticEncryptedNested)
         {
-            await StaticEncryptedNestedAsync(dump, Store, progress, ct);
+            try { await StaticEncryptedNestedAsync(dump, Store, progress, ct); }
+            finally { await FlushRememberedKeysAsync(); }
             return;
         }
 
@@ -128,129 +132,136 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
 
         var initialSectors = Enumerable.Range(0, dump.SectorCount)
             .Where(s => !Known(s, MfKeyType.A) || !Known(s, MfKeyType.B));
-        using var pass = _sectors.EnterPass(initialSectors);
-        await SpreadKnownKeysAsync();
-        pass.CompleteWhere(s => Known(s, MfKeyType.A) && Known(s, MfKeyType.B));
-        var finishedKeys = new HashSet<(int Sector, MfKeyType Type)>();
-        while (pass.TryNext(out var s))
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            if (Known(s, MfKeyType.A) && Known(s, MfKeyType.B))
-            {
-                pass.Complete(s);
-                continue;
-            }
-            var skipped = false;
-            foreach (var kt in new[] { MfKeyType.A, MfKeyType.B })
+            using var pass = _sectors.EnterPass(initialSectors);
+            await SpreadKnownKeysAsync();
+            pass.CompleteWhere(s => Known(s, MfKeyType.A) && Known(s, MfKeyType.B));
+            var finishedKeys = new HashSet<(int Sector, MfKeyType Type)>();
+            while (pass.TryNext(out var s))
             {
                 ct.ThrowIfCancellationRequested();
-                if (Known(s, kt) || finishedKeys.Contains((s, kt))) continue;
-                var abortFamily = false;
-                var completed = await _sectors.RunAsync(s, ct, async token =>
+                if (Known(s, MfKeyType.A) && Known(s, MfKeyType.B))
                 {
-                    var target = MifareClassic.SectorTrailerBlock(s);
-                    if (session?.Refused.Contains((target, kt)) == true) return;
-                    var untestedKeys = reusable.Count(k => !rejected.Contains((target, kt, k.Key)));
-                    var knownFirst = timing?.ShouldCheckKnownKeys(untestedKeys) ?? true;
-                    if (knownFirst && await TryKnownKeysAsync(s, kt, token)) return;
-                    if (!knownFirst && untestedKeys > 0 &&
-                        timing?.EstimateKnownKeys(untestedKeys) is { } knownCost && timing.RecoveryTime is { } nestedCost)
-                        progress?.Report(new KeyRecoveryProgress(Strings.Recovery_UsingNested, s, kt,
-                            KeyMark.Checking, Detail: $"Known keys ({untestedKeys}): {knownCost.TotalMilliseconds:F0} ms · " +
-                            $"nested: {nestedCost.TotalMilliseconds:F0} ms"));
-                    var seed = FirstKnownKey(dump)!.Value;
-                    Mark(s, kt, KeyMark.Checking,
-                        isHardnested ? Strings.Recovery_CollectingHardnested :
-                        isStatic ? Strings.Recovery_CollectingStaticNested : Strings.Recovery_CollectingNested);
-                    var attempts = session is not null && method == MifareRecoveryMethod.Nested ? 2 : 1;
-                    for (var attempt = 0; attempt < attempts; attempt++)
-                    {
-                        try
-                        {
-                            var started = timing is null ? 0 : _timeProvider.GetTimestamp();
-                            var candidates = isHardnested
-                                ? await HardnestedSectorAsync(dump.Uid, authUid, seed, target, kt, progress, token)
-                                : isStatic
-                                ? await StaticNestedSectorAsync(seed, target, kt, progress, token)
-                                : await NestedSectorAsync(seed, target, kt, progress, token, session);
-                            Mark(s, kt, KeyMark.Checking, string.Format(Strings.Recovery_CheckingCandidatesN, candidates.Count));
-                            var hit = await FirstWorkingKeyAsync(target, kt, candidates, progress, token, rejected: rejected, session: session);
-                            if (hit is { } key)
-                            {
-                                timing?.RecordRecovery(_timeProvider.GetElapsedTime(started));
-                                Store(s, kt, key);
-                                break;
-                            }
-                            Mark(s, kt, KeyMark.None, Strings.Recovery_KeyNotRecovered);
-                        }
-                        catch (HardnestedStaticNonceException ex) when (session is not null)
-                        {
-                            // Auto resumes dictionary/SEN evidence after this method;
-                            // a static target must not abort the whole recovery run.
-                            Mark(s, kt, KeyMark.None, ex.Message);
-                            abortFamily = true;
-                            return;
-                        }
-                        catch (ChameleonException ex)
-                        {
-                            if (session is not null && ex.Status == Status.HfTagNo) throw;
-                            Mark(s, kt, KeyMark.None, Strings.Recovery_NonceFailed);
-                            if (session is not null && ex.Status == Status.MfErrAuth)
-                            { session.Refused.Add((target, kt)); break; }
-                        }
-                        if (session is not null && method == MifareRecoveryMethod.Nested)
-                        {
-                            session.Distances.Clear();
-                            if (attempt == attempts - 1) session.NestedUnreliable = true;
-                        }
-                    }
-                    // A fast attack is only the preferred first path. Preserve reuse
-                    // as a fallback, with rejected combinations filtered as usual.
-                    if (!knownFirst && !Known(s, kt)) await TryKnownKeysAsync(s, kt, token);
-                });
-                if (abortFamily) return;
-                if (!completed) { skipped = true; break; }
-                finishedKeys.Add((s, kt));
-                await SpreadKnownKeysAsync();
-                pass.CompleteWhere(sec => Known(sec, MfKeyType.A) && Known(sec, MfKeyType.B));
-                // Two inconclusive Nested attempts are enough to reconsider the
-                // family, rather than repeat the same failure across the whole card.
-                if (method == MifareRecoveryMethod.Nested && session?.NestedUnreliable == true) return;
-            }
-            if (!skipped) pass.Complete(s);
-        }
-        pass.Dispose();
-        // A later sector may reveal a key for an earlier failed attack. Only untested
-        // combinations (and inconclusive RF failures) need another authentication.
-        var retrySectors = Enumerable.Range(0, dump.SectorCount)
-            .Where(s => new[] { MfKeyType.A, MfKeyType.B }.Any(kt => !Known(s, kt) &&
-                reusable.Any(k => !rejected.Contains((MifareClassic.SectorTrailerBlock(s), kt, k.Key)))))
-            .ToArray();
-        if (retrySectors.Length > 0)
-        {
-            using var retryPass = _sectors.EnterPass(retrySectors);
-            var finishedRetry = new HashSet<(int Sector, MfKeyType Type)>();
-            while (retryPass.TryNext(out var s))
-            {
-                ct.ThrowIfCancellationRequested();
+                    pass.Complete(s);
+                    continue;
+                }
                 var skipped = false;
                 foreach (var kt in new[] { MfKeyType.A, MfKeyType.B })
                 {
                     ct.ThrowIfCancellationRequested();
-                    if (Known(s, kt) || finishedRetry.Contains((s, kt))) continue;
-                    var completed = await _sectors.RunAsync(s, ct, async token => { await TryKnownKeysAsync(s, kt, token); });
+                    if (Known(s, kt) || finishedKeys.Contains((s, kt))) continue;
+                    var abortFamily = false;
+                    var completed = await _sectors.RunAsync(s, ct, async token =>
+                    {
+                        var target = MifareClassic.SectorTrailerBlock(s);
+                        if (session?.Refused.Contains((target, kt)) == true) return;
+                        var untestedKeys = reusable.Count(k => !rejected.Contains((target, kt, k.Key)));
+                        var knownFirst = timing?.ShouldCheckKnownKeys(untestedKeys) ?? true;
+                        if (knownFirst && await TryKnownKeysAsync(s, kt, token)) return;
+                        if (!knownFirst && untestedKeys > 0 &&
+                            timing?.EstimateKnownKeys(untestedKeys) is { } knownCost && timing.RecoveryTime is { } nestedCost)
+                            progress?.Report(new KeyRecoveryProgress(Strings.Recovery_UsingNested, s, kt,
+                                KeyMark.Checking, Detail: $"Known keys ({untestedKeys}): {knownCost.TotalMilliseconds:F0} ms · " +
+                                $"nested: {nestedCost.TotalMilliseconds:F0} ms"));
+                        var seed = FirstKnownKey(dump)!.Value;
+                        Mark(s, kt, KeyMark.Checking,
+                            isHardnested ? Strings.Recovery_CollectingHardnested :
+                            isStatic ? Strings.Recovery_CollectingStaticNested : Strings.Recovery_CollectingNested);
+                        var attempts = session is not null && method == MifareRecoveryMethod.Nested ? 2 : 1;
+                        for (var attempt = 0; attempt < attempts; attempt++)
+                        {
+                            try
+                            {
+                                var started = timing is null ? 0 : _timeProvider.GetTimestamp();
+                                var candidates = isHardnested
+                                    ? await HardnestedSectorAsync(dump.Uid, authUid, seed, target, kt, progress, token)
+                                    : isStatic
+                                    ? await StaticNestedSectorAsync(seed, target, kt, progress, token)
+                                    : await NestedSectorAsync(seed, target, kt, progress, token, session);
+                                Mark(s, kt, KeyMark.Checking, string.Format(Strings.Recovery_CheckingCandidatesN, candidates.Count));
+                                var hit = await FirstWorkingKeyAsync(target, kt, candidates, progress, token, rejected: rejected, session: session);
+                                if (hit is { } key)
+                                {
+                                    timing?.RecordRecovery(_timeProvider.GetElapsedTime(started));
+                                    await Store(s, kt, key);
+                                    break;
+                                }
+                                Mark(s, kt, KeyMark.None, Strings.Recovery_KeyNotRecovered);
+                            }
+                            catch (HardnestedStaticNonceException ex) when (session is not null)
+                            {
+                                // Auto resumes dictionary/SEN evidence after this method;
+                                // a static target must not abort the whole recovery run.
+                                Mark(s, kt, KeyMark.None, ex.Message);
+                                abortFamily = true;
+                                return;
+                            }
+                            catch (ChameleonException ex)
+                            {
+                                if (session is not null && ex.Status == Status.HfTagNo) throw;
+                                Mark(s, kt, KeyMark.None, Strings.Recovery_NonceFailed);
+                                if (session is not null && ex.Status == Status.MfErrAuth)
+                                { session.Refused.Add((target, kt)); break; }
+                            }
+                            if (session is not null && method == MifareRecoveryMethod.Nested)
+                            {
+                                session.Distances.Clear();
+                                if (attempt == attempts - 1) session.NestedUnreliable = true;
+                            }
+                        }
+                        // A fast attack is only the preferred first path. Preserve reuse
+                        // as a fallback, with rejected combinations filtered as usual.
+                        if (!knownFirst && !Known(s, kt)) await TryKnownKeysAsync(s, kt, token);
+                    });
+                    if (abortFamily) return;
                     if (!completed) { skipped = true; break; }
-                    finishedRetry.Add((s, kt));
+                    finishedKeys.Add((s, kt));
+                    await SpreadKnownKeysAsync();
+                    pass.CompleteWhere(sec => Known(sec, MfKeyType.A) && Known(sec, MfKeyType.B));
+                    // Two inconclusive Nested attempts are enough to reconsider the
+                    // family, rather than repeat the same failure across the whole card.
+                    if (method == MifareRecoveryMethod.Nested && session?.NestedUnreliable == true) return;
                 }
-                if (!skipped) retryPass.Complete(s);
+                if (!skipped) pass.Complete(s);
             }
+            pass.Dispose();
+            // A later sector may reveal a key for an earlier failed attack. Only untested
+            // combinations (and inconclusive RF failures) need another authentication.
+            var retrySectors = Enumerable.Range(0, dump.SectorCount)
+                .Where(s => new[] { MfKeyType.A, MfKeyType.B }.Any(kt => !Known(s, kt) &&
+                    reusable.Any(k => !rejected.Contains((MifareClassic.SectorTrailerBlock(s), kt, k.Key)))))
+                .ToArray();
+            if (retrySectors.Length > 0)
+            {
+                using var retryPass = _sectors.EnterPass(retrySectors);
+                var finishedRetry = new HashSet<(int Sector, MfKeyType Type)>();
+                while (retryPass.TryNext(out var s))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var skipped = false;
+                    foreach (var kt in new[] { MfKeyType.A, MfKeyType.B })
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (Known(s, kt) || finishedRetry.Contains((s, kt))) continue;
+                        var completed = await _sectors.RunAsync(s, ct, async token => { await TryKnownKeysAsync(s, kt, token); });
+                        if (!completed) { skipped = true; break; }
+                        finishedRetry.Add((s, kt));
+                    }
+                    if (!skipped) retryPass.Complete(s);
+                }
+            }
+            progress?.Report(new KeyRecoveryProgress(Strings.Recovery_Finished));
         }
-        progress?.Report(new KeyRecoveryProgress(Strings.Recovery_Finished));
+        finally
+        {
+            await FlushRememberedKeysAsync();
+        }
     }
 
     // ---- attack helpers ---------------------------------------------------
 
-    private async Task StaticEncryptedNestedAsync(MifareDump dump, Action<int, MfKeyType, byte[]> store,
+    private async Task StaticEncryptedNestedAsync(MifareDump dump, Func<int, MfKeyType, byte[], Task> store,
         IProgress<KeyRecoveryProgress>? progress, CancellationToken ct)
     {
         var capabilities = await client.GetCapabilitiesAsync(ct);
@@ -300,7 +311,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
     }
 
     private async Task TryDarksideAsync(
-        MifareDump dump, uint authUid, Action<int, MfKeyType, byte[]> store,
+        MifareDump dump, uint authUid, Func<int, MfKeyType, byte[], Task> store,
         IProgress<KeyRecoveryProgress>? progress, CancellationToken ct, MifareRecoverySession? session = null, bool seedOnly = false)
     {
         var missingSectors = Enumerable.Range(0, dump.SectorCount)
@@ -349,7 +360,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                         var candidates = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.Darkside)
                             { Uid = authUid, Items = items.ToArray() }, token);
                         var hit = await FirstWorkingKeyAsync(target, kt, candidates, progress, token, detail);
-                        if (hit is { } key) { store(sector, kt, key); foundSeed = true; return; }
+                        if (hit is { } key) { await store(sector, kt, key); foundSeed = true; return; }
                     }
                     progress?.Report(new KeyRecoveryProgress(Strings.Recovery_KeyNotRecovered, sector, kt));
                 });
@@ -468,6 +479,36 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         if (uid.Length is not (4 or 7 or 10))
             throw new ArgumentException("Expected a 4-, 7- or 10-byte card UID.", nameof(uid));
         return BinaryPrimitives.ReadUInt32BigEndian(uid.AsSpan(uid.Length - 4));
+    }
+
+    private Task RememberPositionAsync(MifareDump dump, int sector, MfKeyType type, byte[] key) =>
+        knownKeys is null || knownKeys.LoadError is not null
+            ? Task.CompletedTask
+            : knownKeys.RememberPositionAsync(dump.Uid, sector, type, key, MifareClassic.ToSlotTagType(dump.Type));
+
+    private void QueueStore(Func<int, MfKeyType, byte[], Task> store, int sector, MfKeyType type, byte[] key)
+    {
+        var task = store(sector, type, key);
+        lock (_rememberGate) _pendingRemember.Add(task);
+    }
+
+    private void QueueRememberPosition(MifareDump dump, int sector, MfKeyType type, byte[] key)
+    {
+        if (knownKeys is null || knownKeys.LoadError is not null) return;
+        var task = RememberPositionAsync(dump, sector, type, key);
+        lock (_rememberGate) _pendingRemember.Add(task);
+    }
+
+    private async Task FlushRememberedKeysAsync()
+    {
+        Task[] tasks;
+        lock (_rememberGate)
+        {
+            if (_pendingRemember.Count == 0) return;
+            tasks = [.. _pendingRemember];
+            _pendingRemember.Clear();
+        }
+        await Task.WhenAll(tasks).ConfigureAwait(false);
     }
 
     private static byte[] KeyBytes(ulong key)

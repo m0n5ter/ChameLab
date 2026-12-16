@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using ChameLab.Localization;
+using ChameLab.Sync;
 
 namespace ChameLab.Models;
 
@@ -146,7 +146,7 @@ public static class CardQr
         new(Convert.FromHexString(hex).Select(b => (JsonNode)(int)b).ToArray());
 
     private static string IdOf(byte[] payload) =>
-        Convert.ToHexString(SHA256.HashData(payload), 0, 4).ToLowerInvariant();
+        Convert.ToHexString(SyncCrypto.Sha256(payload), 0, 4).ToLowerInvariant();
 
     private static bool IsBase64Url(char c) =>
         c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_';

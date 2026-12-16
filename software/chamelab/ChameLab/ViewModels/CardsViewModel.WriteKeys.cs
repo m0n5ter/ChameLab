@@ -104,9 +104,6 @@ public sealed partial class CardsViewModel
         }
     }
 
-    private CardSave ResolveRecoveryTargetCard(MifareDump target) =>
-        ResolveRecoveryTargetCardAsync(target).GetAwaiter().GetResult();
-
     private async Task<CardSave> ResolveRecoveryTargetCardAsync(MifareDump target)
     {
         var expectedTag = MifareClassic.ToSlotTagType(target.Type);

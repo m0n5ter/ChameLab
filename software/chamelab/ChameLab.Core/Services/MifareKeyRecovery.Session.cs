@@ -13,7 +13,7 @@ public sealed partial class MifareKeyRecovery
 {
     private static readonly string[] SenBackdoorKeys = ["A396EFA4E24F", "A31667A8CEC1", "518B3354E760", "73B9836CF168"];
 
-    private async Task ReadableKeysBAsync(MifareDump dump, Action<int, MfKeyType, byte[]> store,
+    private async Task ReadableKeysBAsync(MifareDump dump, Func<int, MfKeyType, byte[], Task> store,
         MifareRecoverySession session, CancellationToken ct)
     {
         foreach (var sector in _sectors.OrderSectors(Enumerable.Range(0, dump.SectorCount)))
@@ -28,7 +28,7 @@ public sealed partial class MifareKeyRecovery
                     if (trailer.Length != 16 || !MifareClassic.AccessBitsValid(trailer)) break;
                     session.TrailersChecked.Add(sector);
                     dump.SetTrailerFromCard(sector, trailer);
-                    if (MifareClassic.KeyBReadable(trailer)) store(sector, MfKeyType.B, trailer[10..16]);
+                    if (MifareClassic.KeyBReadable(trailer)) await store(sector, MfKeyType.B, trailer[10..16]);
                     break;
                 }
                 catch (ChameleonException ex) when (ex.Status is not Status.HfTagNo)
@@ -40,11 +40,14 @@ public sealed partial class MifareKeyRecovery
     }
 
     private async Task KnownUidKeysAsync(MifareDump dump, MifareRecoverySession session,
-        Action<int, MfKeyType, byte[]> store, IProgress<KeyRecoveryProgress>? progress, CancellationToken ct)
+        Func<int, MfKeyType, byte[], Task> store, IProgress<KeyRecoveryProgress>? progress, CancellationToken ct)
     {
-        if (knownKeys is null) return;
+        if (knownKeys is null || knownKeys.LoadError is not null) return;
+        IReadOnlyList<KnownMifareKey> positions;
+        try { positions = await knownKeys.PositionsForUidAsync(dump.Uid, ct).ConfigureAwait(false); }
+        catch (Services.Sqlite.LibraryDatabaseException) { return; }
         var queue = new Queue<KnownMifareKey>(
-            knownKeys.PositionsForUid(dump.Uid).Where(p => p.Sector < dump.SectorCount));
+            positions.Where(p => p.Sector < dump.SectorCount));
         while (queue.Count > 0)
         {
             var p = queue.Dequeue();
@@ -53,20 +56,24 @@ public sealed partial class MifareKeyRecovery
             progress?.Report(new(Strings.Recovery_CheckingPrevious, p.Sector, p.KeyType, KeyMark.Checking));
             if (await TryAuthAsync(MifareClassic.SectorTrailerBlock(p.Sector), p.KeyType, p.Key, ct, session.Rejected, session))
             {
-                store(p.Sector, p.KeyType, p.Key);
+                await store(p.Sector, p.KeyType, p.Key);
                 if (p.KeyType == MfKeyType.A) await ReadableKeysBAsync(dump, store, session, ct);
             }
             if (sectorScope.Canceled)
                 queue.Enqueue(p);
         }
-        var saved = knownKeys.ForUid(dump.Uid);
+        var saved = await knownKeys.ForUidAsync(dump.Uid, ct).ConfigureAwait(false);
         if (saved.Count == 0 || dump.KeyA.Concat(dump.KeyB).All(k => k is not null)) return;
         var updates = new AutoDictionaryProgress(p =>
         {
-            if (p.Phase == MifareKeyPhase.Found && p.Key is { } key) store(p.Sector, p.KeyType, key);
+            if (p.Phase == MifareKeyPhase.Found && p.Key is { } key) QueueStore(store, p.Sector, p.KeyType, key);
             else progress?.Report(new(Strings.Recovery_CheckingPrevious, p.Sector, p.KeyType, KeyMark.Checking));
         });
-        await client.FindMifareKeysAsync(dump, saved, updates, ct,
-            new() { Session = session, SectorControl = _sectors });
+        try
+        {
+            await client.FindMifareKeysAsync(dump, saved, updates, ct,
+                new() { Session = session, SectorControl = _sectors });
+        }
+        finally { await FlushRememberedKeysAsync(); }
     }
 }

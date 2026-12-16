@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
+using Org.BouncyCastle.Crypto.Digests;
 
 namespace ChameLab.Services;
 
@@ -15,7 +15,7 @@ public sealed partial class MifareKeyRecovery
     // SEN follows Proxmark3 cmdhfmfsen.c at c7b80e1bc89ed03983832f93b1d2b5f980c8bc9b (GPLv3).
     // Device I/O and confirmed-key persistence stay here; candidate preparation runs in the CPU engine.
     private async Task RecoverSenAsync(MifareDump dump, IReadOnlyList<byte[]> dictionary,
-        MifareRecoverySession session, Action<int, MfKeyType, byte[]> store, IProgress<KeyRecoveryProgress>? progress,
+        MifareRecoverySession session, Func<int, MfKeyType, byte[], Task> store, IProgress<KeyRecoveryProgress>? progress,
         Func<Task> spread, IReadOnlyList<ushort> capabilities, CancellationToken ct, bool manual = false,
         Func<Task<bool>>? replanAfterSeed = null)
     {
@@ -40,9 +40,9 @@ public sealed partial class MifareKeyRecovery
         ulong? Known(int sector, MfKeyType type) => sector < dump.SectorCount
             ? (type == MfKeyType.A ? dump.KeyA : dump.KeyB)[sector] is { } key ? KeyValue(key) : null
             : session.SenExtraKeys.GetValueOrDefault(type);
-        void Store(int sector, MfKeyType type, byte[] key)
+        void StoreInCallback(int sector, MfKeyType type, byte[] key)
         {
-            if (sector < dump.SectorCount) store(sector, type, key);
+            if (sector < dump.SectorCount) QueueStore(store, sector, type, key);
             else session.SenExtraKeys[type] = KeyValue(key);
         }
         if (session.SenCapture is null)
@@ -150,9 +150,11 @@ public sealed partial class MifareKeyRecovery
         (NestedNonce A, NestedNonce B) Pair(int sector) => sector == 32 && capture.Extra is { } extra ? extra : capture.Sectors[sector];
         NestedNonce Nonce(int sector, MfKeyType type) => type == MfKeyType.A ? Pair(sector).A : Pair(sector).B;
         var values = dictionary.Where(k => k.Length == 6).Select(KeyValue).Distinct().ToArray();
-        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var value in values) digest.AppendData(KeyBytes(value));
-        var dictionaryId = Convert.ToHexString(digest.GetHashAndReset());
+        var digest = new Sha256Digest();
+        foreach (var value in values) digest.BlockUpdate(KeyBytes(value));
+        Span<byte> hash = stackalloc byte[32];
+        digest.DoFinal(hash);
+        var dictionaryId = Convert.ToHexString(hash);
         var matchesByNonce = new Dictionary<NestedNonce, IReadOnlyList<ulong>>();
 
         async Task<(bool Completed, bool Found)> Check(int sector, MfKeyType type, IReadOnlyList<ulong> candidates)
@@ -181,11 +183,12 @@ public sealed partial class MifareKeyRecovery
                     try
                     {
                         hit = await client.CheckMifareKeysOnBlockAsync(block, type, keys, token, session,
-                            key => Store(sector, type, key));
+                            key => StoreInCallback(sector, type, key));
                         break;
                     }
                     catch (ChameleonException ex) when (attempt < 1 && ex.Status is
                         Status.HfErrStat or Status.HfErrCrc or Status.HfCollision or Status.HfErrBcc or Status.HfErrParity or Status.HfErrAts) { }
+                    finally { await FlushRememberedKeysAsync(); }
                 if (hit is not null)
                 {
                     await spread();
@@ -317,10 +320,15 @@ public sealed partial class MifareKeyRecovery
                 Report(0);
                 if (capabilities.Contains((ushort)Command.Mf1CheckKeysOfSectors))
                 {
-                    var found = await client.CheckMifareKeysOfSectorsAsync(wanted, remaining.Select(KeyBytes).ToArray(),
-                        keysChecked: new SenBatchProgress(Report),
-                        onFound: (p, key) => Store(p.Sector, p.Type, key), ct: ct, session: session,
-                        stopAfterFirstKey: replanAfterSeed is not null, sectorControl: _sectors);
+                    IReadOnlyDictionary<(int Sector, MfKeyType Type), byte[]> found;
+                    try
+                    {
+                        found = await client.CheckMifareKeysOfSectorsAsync(wanted, remaining.Select(KeyBytes).ToArray(),
+                            keysChecked: new SenBatchProgress(Report),
+                            onFound: (p, key) => StoreInCallback(p.Sector, p.Type, key), ct: ct, session: session,
+                            stopAfterFirstKey: replanAfterSeed is not null, sectorControl: _sectors);
+                    }
+                    finally { await FlushRememberedKeysAsync(); }
                     await spread();
                     PruneSenPass();
                     if (Complete() || mayReplan && await Replan()) return;

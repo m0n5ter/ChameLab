@@ -1,7 +1,7 @@
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ChameLab.Sync;
 
 namespace ChameLab.Plugins;
 
@@ -30,7 +30,7 @@ internal static class CuguiPluginImport
             var originalId = root.TryGetProperty("id", out var id) ? id.GetString() : root.GetProperty("name").GetString();
             var manifest = new PluginManifest
             {
-                Id = "cugui." + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(originalId ?? code)))[..32],
+                Id = "cugui." + Convert.ToHexStringLower(SyncCrypto.Sha256(Encoding.UTF8.GetBytes(originalId ?? code)))[..32],
                 Name = root.GetProperty("name").GetString()!,
                 Description = root.TryGetProperty("description", out var description) ? description.GetString()! : "",
                 Version = "1.0.0", Compatibility = "cugui",

@@ -27,6 +27,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     private readonly IHardnestedEngine _hardnested;
     private readonly Action? _cancelWrite;
     private readonly Func<MifareDump, CardSave> _targetCard;
+    private readonly Func<MifareDump, Task<CardSave>>? _targetCardAsync;
+    private CardSave? _resolvedTarget;
     private CancellationTokenSource? _cts;
     private MifareSectorControl? _sectorControl;
     private MifareClassicPrngType? _prng;
@@ -53,7 +55,8 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public MifareKeyRecoveryViewModel(Func<ChameleonClient?> client, DictionaryLibrary dictionaries,
         Func<IReadOnlyList<SlotInfo>> slots, Func<IReadOnlyList<byte[]>> sourceKeys,
         Func<Func<Task>, Task> run, IHardnestedEngine? hardnested = null, Action? cancelWrite = null,
-        Func<MifareDump, CardSave>? targetCard = null)
+        Func<MifareDump, CardSave>? targetCard = null,
+        Func<MifareDump, Task<CardSave>>? targetCardAsync = null)
     {
         _client = client;
         _dictionaries = dictionaries;
@@ -63,6 +66,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         _hardnested = hardnested ?? AppServices.Hardnested;
         _cancelWrite = cancelWrite;
         _targetCard = targetCard ?? (target => CardFormats.FromMifareDump(target));
+        _targetCardAsync = targetCardAsync;
         var idle = this.WhenAnyValue(x => x.CanOperate);
         DumpCommand = ReactiveCommand.CreateFromTask(() => StartAsync(SearchAsync), idle);
         AutoRecoveryCommand = ReactiveCommand.CreateFromTask(() => StartAsync((client, ct) => RecoverAsync(client, null, ct)), idle);
@@ -170,7 +174,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public bool ShowMfkey32 => false;
     public bool CanRunMfkey32 => ShowMfkey32 && CanOperate && Target is not null && Mfkey32Slot is not null;
     private SlotInfo? Mfkey32Slot => Target is { } target
-        ? Mfkey32Wizard.FindSlot(_slots(), _targetCard(target)) : null;
+        ? Mfkey32Wizard.FindSlot(_slots(), _resolvedTarget ?? _targetCard(target)) : null;
     public string Mfkey32Tip => Target is null ? Strings.Recovery_ScanTargetFirst
         : Mfkey32Slot is null ? Strings.Recovery_LoadTargetIntoSlot
         : Strings.Recovery_Mfkey32Tip;
@@ -321,6 +325,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         Cancel();
         _version++;
         Target = null;
+        _resolvedTarget = null;
         _prng = null;
         _darkside = false;
         _writing = false;
@@ -478,18 +483,22 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
         ct.ThrowIfCancellationRequested();
         if (Target is { } current && !current.Uid.AsSpan().SequenceEqual(tag.Uid) && !allowChange)
             throw new InvalidOperationException(Strings.Recovery_TargetChanged);
-        if (Target is null || !Target.Uid.AsSpan().SequenceEqual(tag.Uid))
+        var changed = Target is null || !Target.Uid.AsSpan().SequenceEqual(tag.Uid);
+        if (changed)
         {
             _showWriteProgress = false;
             var type = await client.DetectMifareClassicTypeAsync(ct) ?? MifareClassic.FromSak(tag.Sak);
             Target = new MifareDump(type, tag.Uid, tag.Atqa, tag.Sak);
+            _resolvedTarget = null;
             _prng = null;
             _darkside = false;
             ResizeSectors(Target.SectorCount);
             SetKeySources(DumpKeySources.Where(s => !s.IsKnownCardKeys));
         }
+        if ((changed || _resolvedTarget is null) && _targetCardAsync is not null)
+            _resolvedTarget = await _targetCardAsync(Target!);
         Refresh();
-        return Target;
+        return Target!;
     }
 
     private async Task ProbeCurrentAsync(ChameleonClient client, CancellationToken ct, bool allowChange)
@@ -574,7 +583,10 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
             _foundKey = p.KeyFound ?? _foundKey;
             Refresh();
         }));
-        await new Mfkey32Wizard(client, _dictionaries.KnownKeys).RunAsync(_targetCard(target),
+        var card = _targetCardAsync is not null
+            ? (_resolvedTarget = await _targetCardAsync(target))
+            : _targetCard(target);
+        await new Mfkey32Wizard(client, _dictionaries.KnownKeys).RunAsync(card,
             progress, keys => client.FindMifareKeysAsync(target, keys, KeyProgress(), ct,
                 KeySearchSettings.CreateOptions(RecoverySelectedSector) with { SectorControl = _sectorControl }), ct);
     }

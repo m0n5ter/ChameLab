@@ -2,10 +2,10 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using ChameLab.Protocol;
 using ChameLab.Localization;
+using Org.BouncyCastle.Crypto.Digests;
 
 namespace ChameLab.Models;
 
@@ -74,42 +74,42 @@ public sealed class CardSave
     /// </summary>
     public string ContentHash()
     {
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = new Sha256Digest();
         Span<byte> buf = stackalloc byte[4];
 
         BinaryPrimitives.WriteUInt16BigEndian(buf, (ushort)ChameleonClient.SlotTypeFor(Tag));
-        hash.AppendData(buf[..2]);
+        hash.BlockUpdate(buf[..2]);
 
         AppendBytes(hash, Uid, buf);
         buf[0] = Sak;
-        hash.AppendData(buf[..1]);
+        hash.BlockUpdate(buf[..1]);
         AppendBytes(hash, Atqa, buf);
         AppendBytes(hash, Ats, buf);
 
         BinaryPrimitives.WriteInt32BigEndian(buf, Data.Count);
-        hash.AppendData(buf);
+        hash.BlockUpdate(buf);
         foreach (var block in Data) AppendBytes(hash, block, buf);
 
         AppendBytes(hash, Extra.UltralightVersion, buf);
         AppendBytes(hash, Extra.UltralightSignature, buf);
         BinaryPrimitives.WriteInt32BigEndian(buf, Extra.UltralightCounters.Count);
-        hash.AppendData(buf);
+        hash.BlockUpdate(buf);
         foreach (var counter in Extra.UltralightCounters)
         {
             BinaryPrimitives.WriteInt32BigEndian(buf, counter);
-            hash.AppendData(buf);
+            hash.BlockUpdate(buf);
         }
 
         Span<byte> digest = stackalloc byte[32];
-        hash.GetHashAndReset(digest);
+        hash.DoFinal(digest);
         return Convert.ToHexString(digest);
     }
 
-    private static void AppendBytes(IncrementalHash hash, byte[] bytes, Span<byte> lenBuf)
+    private static void AppendBytes(Sha256Digest hash, byte[] bytes, Span<byte> lenBuf)
     {
         BinaryPrimitives.WriteInt32BigEndian(lenBuf, bytes.Length);
-        hash.AppendData(lenBuf);
-        if (bytes.Length > 0) hash.AppendData(bytes);
+        hash.BlockUpdate(lenBuf);
+        if (bytes.Length > 0) hash.BlockUpdate(bytes);
     }
 
     /// <summary>SHA-256 of slot type, UID and every sector's key A and key B.
@@ -117,10 +117,10 @@ public sealed class CardSave
     public string? IdentityKeysHash()
     {
         if (Uid.Length == 0) return null;
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var hash = new Sha256Digest();
         Span<byte> buf = stackalloc byte[4];
         BinaryPrimitives.WriteUInt16BigEndian(buf, (ushort)ChameleonClient.SlotTypeFor(Tag));
-        hash.AppendData(buf[..2]);
+        hash.BlockUpdate(buf[..2]);
         AppendBytes(hash, Uid, buf);
         if (Tag.IsMifareClassic())
         {
@@ -136,11 +136,13 @@ public sealed class CardSave
                 var trailer = MifareClassic.SectorTrailerBlock(sector);
                 if (trailer >= Data.Count || Data[trailer].Length != 16
                     || Extra.UnknownKeyA.Contains(sector) || Extra.UnknownKeyB.Contains(sector)) return null;
-                hash.AppendData(Data[trailer].AsSpan(0, 6));
-                hash.AppendData(Data[trailer].AsSpan(10, 6));
+                hash.BlockUpdate(Data[trailer].AsSpan(0, 6));
+                hash.BlockUpdate(Data[trailer].AsSpan(10, 6));
             }
         }
-        return Convert.ToHexString(hash.GetHashAndReset());
+        Span<byte> digest = stackalloc byte[32];
+        hash.DoFinal(digest);
+        return Convert.ToHexString(digest);
     }
 
     /// <summary>

@@ -55,6 +55,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         Func<IReadOnlyList<SlotInfo>>? slots = null,
         Func<IReadOnlyList<byte[]>>? sourceKeys = null,
         Func<MifareDump, CardSave>? targetCard = null,
+        Func<MifareDump, Task<CardSave>>? targetCardAsync = null,
         Func<bool>? isConnected = null,
         Func<bool>? isHostBusy = null,
         Func<bool>? assumeDefaultKeys = null,
@@ -101,7 +102,8 @@ public sealed class MifareWriteViewModel : ViewModelBase
             GetSourceWriteKeys,
             work => _runAwake(work),
             cancelWrite: cancelWrite ?? CancelWrite,
-            targetCard: targetCard);
+            targetCard: targetCard,
+            targetCardAsync: targetCardAsync);
         WriteRecovery.SetGeneration(SelectedGeneration);
         WriteRecovery.WhenAnyValue(x => x.AllTargetKeysRecovered, x => x.AllPlannedSectorsWritten,
             (keys, written) => (keys, written)).Subscribe(_ =>

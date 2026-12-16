@@ -179,7 +179,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             ReportError,
             slots: () => _slotInfos,
             sourceKeys: SourceWriteKeys,
-            targetCard: ResolveRecoveryTargetCard,
+            targetCardAsync: ResolveRecoveryTargetCardAsync,
             isConnected: () => IsConnected,
             isHostBusy: () => IsBusy,
             unknownKeyWarning: () => _form?.UnknownKeyWarning,

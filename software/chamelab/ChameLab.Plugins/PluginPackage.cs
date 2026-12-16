@@ -1,8 +1,8 @@
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Buffers.Binary;
+using ChameLab.Sync;
 using Lua;
 
 namespace ChameLab.Plugins;
@@ -25,7 +25,7 @@ public sealed class PluginPackage
         _archive = archive;
         _files = files;
         Manifest = manifest;
-        Sha256 = Convert.ToHexStringLower(SHA256.HashData(archive));
+        Sha256 = Convert.ToHexStringLower(SyncCrypto.Sha256(archive));
     }
 
     public static PluginPackage Read(ReadOnlySpan<byte> bytes)

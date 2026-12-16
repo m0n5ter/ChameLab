@@ -7,6 +7,8 @@ using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
+using ChameLab.Services.Sqlite;
+using ChameLab.Sqlite;
 using Xunit;
 
 namespace ChameLab.Tests;
@@ -449,6 +451,49 @@ public partial class MifareWorkflowTests
         Assert.DoesNotContain(transport.Requests, IsAttack);
     }
 
+    [Fact]
+    public async Task Auto_WithAsyncOnlySqliteAndSenBackdoor_DoesNotBlockSynchronously()
+    {
+        var kv = new MemoryKeyValueStore();
+        await using var innerConn = new NativeSqliteConnectionFactory().Create(kv);
+        await using var store = new LibraryStore(kv, new AsyncOnlySqliteConnection(innerConn));
+        var known = new KnownCardKeys(store, ensureReadySync: false);
+
+        var recovered = Convert.FromHexString("112233445566");
+        var dump = new MifareDump(MifareClassicType.Mini, [1, 2, 3, 4]);
+        await store.OpenAndMigrateAsync();
+        await known.RememberPositionAsync(dump.Uid, 0, MfKeyType.A, Key);
+
+        var transport = AutoTransport(MifareClassicPrngType.Hard,
+            (s, kt) => s == 0 && kt == MfKeyType.A ? Key : recovered, backdoor: true);
+        var baseResponse = transport.Response!;
+        transport.Response = r => r.Command == Command.Mf1EncNestedAcquire
+            ? (Status.HfTagOk, EncryptedCapture(5))
+            : baseResponse(r);
+        var engine = new AutoSenTestEngine();
+
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+
+        var previousCtx = SynchronizationContext.Current;
+        var ctx = new NoSyncWaitSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(ctx);
+        try
+        {
+            var result = await new MifareKeyRecovery(new ChameleonClient(connection), knownKeys: known, keyRecovery: engine)
+                .RecoverAutomaticallyAsync(dump, [Key]);
+
+            Assert.True(result.Complete);
+            Assert.Equal(Key, dump.KeyA[0]);
+            Assert.Equal(recovered, dump.KeyB[0]);
+            Assert.Contains(await known.ForUidAsync(dump.Uid), key => key.SequenceEqual(recovered));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previousCtx);
+        }
+    }
+
     private static bool IsAttack(ChameleonFrame r) => r.Command is Command.Mf1NestedAcquire
         or Command.Mf1StaticNestedAcquire or Command.Mf1HardnestedAcquire or Command.Mf1EncNestedAcquire or Command.Mf1DarksideAcquire;
 
@@ -485,5 +530,91 @@ public partial class MifareWorkflowTests
                 return Task.FromResult(ManagedKeyRecoveryEngine.Execute(request, ct));
             return Task.FromResult(result);
         }
+    }
+
+    private sealed class AutoSenTestEngine : IKeyRecoveryEngine
+    {
+        public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            IReadOnlyList<ulong> keys = request.Operation switch
+            {
+                KeyRecoveryOperation.StaticEncryptedNested => [0x112233445566UL],
+                KeyRecoveryOperation.FilterStaticEncrypted => [],
+                KeyRecoveryOperation.OrderStaticEncrypted => request.Keys,
+                KeyRecoveryOperation.MatchStaticEncrypted => ManagedKeyRecoveryEngine.Execute(request, ct),
+                _ => throw new InvalidOperationException("Unexpected recovery operation."),
+            };
+            return Task.FromResult(keys);
+        }
+    }
+
+    private sealed class NoSyncWaitSynchronizationContext : SynchronizationContext
+    {
+        public NoSyncWaitSynchronizationContext() => SetWaitNotificationRequired();
+
+        public override void Post(SendOrPostCallback d, object? state) =>
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var prev = Current;
+                SetSynchronizationContext(this);
+                try { d(state); }
+                finally { SetSynchronizationContext(prev); }
+            });
+
+        public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout) =>
+            throw new PlatformNotSupportedException("Arg_PlatformNotSupported");
+    }
+
+    private sealed class AsyncOnlySqliteConnection(ISqliteConnection inner) : ISqliteConnection
+    {
+        public bool IsInMemory => inner.IsInMemory;
+
+        private static async Task DelayAsync(CancellationToken ct) =>
+            await Task.Delay(10, ct).ConfigureAwait(false);
+
+        public async Task OpenAsync(string locale, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            await inner.OpenAsync(locale, ct).ConfigureAwait(false);
+        }
+
+        public async Task SetLocaleAsync(string locale, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            await inner.SetLocaleAsync(locale, ct).ConfigureAwait(false);
+        }
+
+        public async Task<IReadOnlyList<SqliteRow>> QueryAsync(string sql, IReadOnlyList<SqliteParam>? parameters = null, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            return await inner.QueryAsync(sql, parameters, ct).ConfigureAwait(false);
+        }
+
+        public async Task<int> ExecuteAsync(string sql, IReadOnlyList<SqliteParam>? parameters = null, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            return await inner.ExecuteAsync(sql, parameters, ct).ConfigureAwait(false);
+        }
+
+        public async Task ExecuteBatchAsync(IReadOnlyList<SqliteStatement> statements, bool transactional = true, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            await inner.ExecuteBatchAsync(statements, transactional, ct).ConfigureAwait(false);
+        }
+
+        public async Task BulkInsertCardsAsync(string cardsTable, string payloadsTable, IReadOnlyList<CardBulkInsertRow> rows, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            await inner.BulkInsertCardsAsync(cardsTable, payloadsTable, rows, ct).ConfigureAwait(false);
+        }
+
+        public async Task BulkInsertDictionaryKeysAsync(string keysTable, string dictionaryId, int startPosition, IReadOnlyList<byte[]> keys, CancellationToken ct = default)
+        {
+            await DelayAsync(ct).ConfigureAwait(false);
+            await inner.BulkInsertDictionaryKeysAsync(keysTable, dictionaryId, startPosition, keys, ct).ConfigureAwait(false);
+        }
+
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 }
