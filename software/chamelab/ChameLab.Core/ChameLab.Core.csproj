@@ -5,7 +5,8 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>ChameLab</RootNamespace>
     <NeutralLanguage>en</NeutralLanguage>
-    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Keep AOT/trim analysis on RID-less builds without forcing class libraries to restore RID-specific runtime packs (none exists for android-arm on net10). -->
+    <IsAotCompatible Condition="'$(RuntimeIdentifier)' == ''">true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" />

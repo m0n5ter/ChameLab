@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <RootNamespace>ChameLab.Sqlite</RootNamespace>
-    <IsAotCompatible>true</IsAotCompatible>
+    <IsAotCompatible Condition="'$(RuntimeIdentifier)' == ''">true</IsAotCompatible>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
