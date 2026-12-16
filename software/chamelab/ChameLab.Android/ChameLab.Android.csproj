@@ -19,6 +19,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Work around ILC ILScanner ScannerFailedException (dotnet/runtime#139017) on Plugin.BLE generic virtuals. -->
+    <IlcArg Include="--noscan" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AndroidResource Include="Icon.png">
       <Link>Resources\drawable\Icon.png</Link>
     </AndroidResource>
