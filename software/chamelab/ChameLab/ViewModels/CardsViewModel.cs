@@ -2140,13 +2140,21 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             learnedDump = dump;
             dump.FillRecoveredKeys();
             clock.Stop();
-            var stopped = cts.IsCancellationRequested;
-            if (!stopped) ScanFeedback.Found();
+            if (!cts.IsCancellationRequested) ScanFeedback.Found();
             var stats = BuildDumpStats(dump, clock.Elapsed);
             var card = CardFormats.FromMifareDump(dump);
             card.Ats = _scannedAts;
             var freeCardName = _library.IsReady ? await _library.FreeNameAsync(card.Name) : card.Name;
-            var (scanMatch, scanByDump) = await ResolveScanMatchAsync(card, cts.Token);
+            (CardSave? Match, bool ByDump) scanMatch = default;
+            try
+            {
+                cts.Token.ThrowIfCancellationRequested();
+                scanMatch = await ResolveScanMatchAsync(card, cts.Token);
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                // Stop can skip the library comparison, but the partial dump still goes to the editor.
+            }
             await InvokeOnUiAsync(() =>
             {
                 if (ReferenceEquals(_discardedDump, cts)) return;
@@ -2162,11 +2170,12 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 if (Form is { } form) form.ReplaceContent(card);
                 else Form = new CardEditorViewModel(card, sameFrequency: true);
                 _applyingDump = false;
-                ApplyScanMatch(card, scanMatch, scanByDump);
+                ApplyScanMatch(card, scanMatch.Match, scanMatch.ByDump);
                 _hasDump = true;
                 RaiseSaveLabel();
             });
-            Notify(stopped
+            if (ReferenceEquals(_discardedDump, cts)) return;
+            Notify(cts.IsCancellationRequested
                 ? string.Format(Strings.Cards_DumpStoppedKept, ReadSectorCount(dump), dump.SectorCount, dump.UidHex)
                 : string.Format(Strings.Cards_ReadSectorsFrom, ReadSectorCount(dump), dump.SectorCount, dump.UidHex));
         }

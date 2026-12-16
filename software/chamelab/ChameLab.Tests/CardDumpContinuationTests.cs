@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
@@ -28,6 +30,28 @@ public class CardDumpContinuationTests
 
     private static MifareDump Dump(CardsViewModel vm) => (MifareDump)typeof(CardsViewModel)
         .GetField("_classicDump", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vm)!;
+
+    [Fact]
+    public async Task StoppingKeyRecoveryAppliesPartialDumpToEditor()
+    {
+        var vm = Open(Card());
+        var dump = Dump(vm);
+        var block = new byte[16];
+        block[0] = 0xAB;
+        dump.SetBlock(4, block);
+        using var stop = new CancellationTokenSource();
+        typeof(CardsViewModel).GetField("_dumpCts", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, stop);
+
+        vm.CancelDumpCommand.Execute(null);
+        Assert.True(stop.IsCancellationRequested);
+        var finish = typeof(CardsViewModel).GetMethod("MifareDumpBodyAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        // After Stop, Auto finalizes the partial dump without issuing more device commands.
+        await (Task)finish.Invoke(vm, [null, Array.Empty<byte[]>(), dump.Type, stop, false, true])!;
+
+        Assert.True(vm.HasDumpStats);
+        Assert.False(vm.IsDumpComplete);
+        Assert.Equal(block, vm.Form!.Build().Data[4]);
+    }
 
     [Fact]
     public void OpeningSavedCardShowsCompactInspectionWithoutMarkingItDirty()

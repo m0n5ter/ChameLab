@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: keep partial MIFARE Classic results without showing a cancellation error when stopping automatic key recovery.
+
 ## [v1.15.82][2026-12-15] · firmware v2.4.47-cl
 
 ### Summary
