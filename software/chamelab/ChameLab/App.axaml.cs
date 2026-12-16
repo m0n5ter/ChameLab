@@ -11,6 +11,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using ChameLab.Behaviors;
 using ChameLab.Localization;
 using ChameLab.Services;
 using ChameLab.Sync;
@@ -31,6 +32,7 @@ public partial class App : Application
         // Actipro's TextBox template sets FontStyle=Italic as a local value on PART_Placeholder;
         // override it on template application so watermarks stay upright everywhere.
         TemplatedControl.TemplateAppliedEvent.AddClassHandler<TextBox>(OnTextBoxTemplateApplied);
+        ComboBoxPopups.Register();
     }
 
     private static void OnTextBoxTemplateApplied(TextBox _, TemplateAppliedEventArgs e)
