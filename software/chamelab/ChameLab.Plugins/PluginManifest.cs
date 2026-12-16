@@ -5,16 +5,16 @@ namespace ChameLab.Plugins;
 
 public sealed record PluginManifest
 {
-    public int SchemaVersion { get; init; } = 1;
-    public int ApiVersion { get; init; } = 1;
+    public int SchemaVersion { get; set; } = 1;
+    public int ApiVersion { get; set; } = 1;
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required string Version { get; init; }
-    public string Description { get; init; } = "";
-    public string EntryPoint { get; init; } = "main.lua";
-    public string? Icon { get; init; }
-    public string? Compatibility { get; init; }
-    public string[] Permissions { get; init; } = [];
+    public string Description { get; set; } = "";
+    public string EntryPoint { get; set; } = "main.lua";
+    public string? Icon { get; set; }
+    public string? Compatibility { get; set; }
+    public string[] Permissions { get; set; } = [];
     public required PluginAction[] Actions { get; init; }
 
     internal void Validate()
@@ -62,9 +62,9 @@ public sealed record PluginAction
 {
     public required string Id { get; init; }
     public required string Name { get; init; }
-    public string Description { get; init; } = "";
-    public int TimeoutSeconds { get; init; } = 30;
-    public PluginInput[] Inputs { get; init; } = [];
+    public string Description { get; set; } = "";
+    public int TimeoutSeconds { get; set; } = 30;
+    public PluginInput[] Inputs { get; set; } = [];
 
     internal void Validate()
     {
@@ -119,14 +119,14 @@ public sealed record PluginInput
 {
     public required string Name { get; init; }
     public required string Label { get; init; }
-    public string Type { get; init; } = "string";
-    public bool Required { get; init; }
-    public int? ByteLength { get; init; }
-    public int MaxBytes { get; init; } = 4096;
-    public PluginDialogOption[] Choices { get; init; } = [];
-    public string Presentation { get; init; } = "dropdown";
+    public string Type { get; set; } = "string";
+    public bool Required { get; set; }
+    public int? ByteLength { get; set; }
+    public int MaxBytes { get; set; } = 4096;
+    public PluginDialogOption[] Choices { get; set; } = [];
+    public string Presentation { get; set; } = "dropdown";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public JsonElement Default { get; init; }
+    public JsonElement Default { get; set; }
 
     internal void ValidateValue(JsonElement value)
     {

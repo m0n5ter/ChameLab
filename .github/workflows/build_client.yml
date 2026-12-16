@@ -35,7 +35,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: '10.0.x'
       - name: Install NativeAOT prerequisites (Linux)
         if: matrix.name == 'linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev

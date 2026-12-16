@@ -11,7 +11,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
  - ChameLab: enable edge-to-edge layout on older Android versions and keep controls clear of system bars, window title bars, and display cutouts.
  - ChameLab: keep partial MIFARE Classic results without showing a cancellation error when stopping automatic key recovery.
- - ChameLab: build the Android app with NativeAOT to avoid CoreCLR startup crashes (error `8007ff0b`) on affected devices.
+ - ChameLab: return to .NET 10 (Mono on Android, API 23+) to fix startup crashes on older Android devices.
  - ChameLab: fix `Arg_PlatformNotSupported` errors in the web app during MIFARE Classic Auto recovery and SHA-256 hashing by using async known-key queries and managed BouncyCastle SHA-256.
 
 ## [v1.15.82][2026-12-15] · firmware v2.4.47-cl

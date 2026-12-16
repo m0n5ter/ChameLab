@@ -10,19 +10,16 @@
     <NoWarn>$(NoWarn);IL2104</NoWarn>
   </PropertyGroup>
 
-  <!-- NativeAOT's _ComputeIlcCompileInputs (and Android's _AndroidComputeIlcCompileInputs, see
-       dotnet/android#14155) skip ProjectReference satellite .resources.dll files (e.g.
-       ChameLab.Core.resources.dll). Feed them to ILC so localized strings stay embedded. -->
+  <!-- NativeAOT's _ComputeIlcCompileInputs only collects satellite assemblies with AssetType=resources,
+       skipping ProjectReference satellite .resources.dll files (e.g. ChameLab.Core.resources.dll).
+       Feed them to ILC so localized strings are embedded into NativeAOT binaries. -->
   <Target Name="_IncludeProjectSatelliteAssembliesForIlc"
-          AfterTargets="_ComputeIlcCompileInputs;_AndroidComputeIlcCompileInputs"
+          AfterTargets="_ComputeIlcCompileInputs"
           Condition="'$(PublishAot)' == 'true'">
     <ItemGroup>
       <IlcSatelliteAssembly Include="@(ResolvedFileToPublish)"
                             Exclude="@(IlcSatelliteAssembly)"
                             Condition="$([System.String]::new('%(ResolvedFileToPublish.Filename)').EndsWith('.resources')) and '%(ResolvedFileToPublish.Extension)' == '.dll'" />
-      <IlcSatelliteAssembly Include="%(ReferencePath.RootDir)%(ReferencePath.Directory)*/%(ReferencePath.Filename).resources.dll"
-                            Exclude="@(IlcSatelliteAssembly)"
-                            Condition="'$(TargetPlatformIdentifier)' == 'android' and '%(ReferencePath.ReferenceSourceTarget)' == 'ProjectReference'" />
     </ItemGroup>
   </Target>
 </Project>
