@@ -14,7 +14,7 @@
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- NativeAOT avoids CoreCLR's PAL startup /proc/self/exe check (0x8007ff0b on devices where Zygote-forked apps cannot resolve it). -->
     <PublishAot>true</PublishAot>
-    <!-- Work around ILC DgmlWriter crash on --scandgmllog in .NET 11.0.1 / Android 37.2.65. -->
+    <!-- Work around ILC DgmlWriter crash on scan DGML output in .NET 11.0.1 / Android 37.2.65. -->
     <_AndroidTrimmableTypemapTrimJavaCode>false</_AndroidTrimmableTypemapTrimJavaCode>
   </PropertyGroup>
 
