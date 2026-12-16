@@ -14,14 +14,26 @@
       <Setter Property="Padding" Value="14" />
     </Style>
     <Style Selector="Viewbox.slotbadge">
+      <Setter Property="Width" Value="46" />
       <Setter Property="Height" Value="46" />
     </Style>
     <Style Selector=".compact Viewbox.slotbadge">
       <Setter Property="Height" Value="52" />
     </Style>
+    <Style Selector="Border.slot-placeholder">
+      <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+      <Setter Property="Width" Value="28" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Margin" Value="4" />
+      <Setter Property="CornerRadius" Value="8" />
+    </Style>
     <!-- An empty frequency of the active slot: its chip dimmed. -->
     <Style Selector="Border.chip.off">
       <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Border.slot-summary">
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0,12,0,0" />
     </Style>
     <!-- Operating mode switch: sized to its labels, not the card. -->
     <Style Selector="Border.segmented.compact">
@@ -113,76 +125,99 @@
               <Border Grid.Column="0" Classes="iconwell blue"><PathIcon Data="{StaticResource Icon.slots}" /></Border>
               <TextBlock Grid.Column="1" Text="{Binding ActiveHeader}" Classes="h2" FontSize="20" VerticalAlignment="Center" />
               <Button Grid.Column="2" Classes="icon" Command="{Binding PrevSlotCommand}" VerticalAlignment="Center"
+                      IsEnabled="{Binding HasSlots}"
                       ToolTip.Tip="{x:Static loc:Strings.Chameleon_PreviousFilledSlot}">
                 <PathIcon Data="{StaticResource Icon.back}" />
               </Button>
               <Button Grid.Column="3" Classes="icon" Command="{Binding NextSlotCommand}" VerticalAlignment="Center"
+                      IsEnabled="{Binding HasSlots}"
                       ToolTip.Tip="{x:Static loc:Strings.Chameleon_NextFilledSlot}">
                 <PathIcon Data="{StaticResource Icon.back}" RenderTransform="scaleX(-1)" />
               </Button>
             </Grid>
             <!-- Laid out at a fixed size and scaled as a whole, so the strip keeps its proportions. -->
             <Viewbox Stretch="Uniform" MaxHeight="75">
-              <ItemsControl ItemsSource="{Binding Slots}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="0" /></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:SlotItemViewModel">
-                    <Button Classes="slot" ToolTip.Tip="{Binding Summary}" MinWidth="0" MinHeight="0"
-                            PointerCaptureLost="OnSlotCaptureLost" Click="OnSlotClick">
-                      <Viewbox Classes="slotbadge" Width="46">
-                        <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
-                                   IsEmpty="{Binding IsEmpty}" IsSlotEnabled="{Binding IsEnabled}"
-                                   LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
-                      </Viewbox>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              <Panel>
+                <UniformGrid Rows="1" Columns="8" IsVisible="{Binding !HasSlots}" IsHitTestVisible="False">
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                  <Viewbox Classes="slotbadge"><Border Classes="slot-placeholder" /></Viewbox>
+                </UniformGrid>
+                <ItemsControl ItemsSource="{Binding Slots}" IsVisible="{Binding HasSlots}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SlotItemViewModel">
+                      <Button Classes="slot" ToolTip.Tip="{Binding Summary}" MinWidth="0" MinHeight="0"
+                              PointerCaptureLost="OnSlotCaptureLost" Click="OnSlotClick">
+                        <Viewbox Classes="slotbadge">
+                          <c:SlotBadge Index="{Binding Index}" IsActive="{Binding IsActive}"
+                                       IsEmpty="{Binding IsEmpty}" IsSlotEnabled="{Binding IsEnabled}"
+                                       LedLeft="{Binding LedLeft}" LedRight="{Binding LedRight}" />
+                        </Viewbox>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Panel>
             </Viewbox>
 
             <!-- The cards of the active slot. -->
-            <Border BorderThickness="0,1,0,0" BorderBrush="{actipro:ThemeResource Container1BorderBrush}" Padding="0,12,0,0"
-                    IsVisible="{Binding ActiveItem, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <!-- Scoped to the slot so the bindings below never walk through a null ActiveItem. -->
-              <WrapPanel ItemSpacing="20" LineSpacing="6" HorizontalAlignment="Center"
-                         DataContext="{Binding ActiveItem}" x:DataType="vm:SlotItemViewModel">
-                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
-                  <Border Classes="chip hf" Classes.off="{Binding !HasHf}">
-                    <TextBlock Text="HF" />
-                  </Border>
-                  <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasHf}"
-                           Fill="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                  <!-- Name and type as runs of one line, so they share a baseline. -->
-                  <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasHf}">
-                    <TextBlock>
-                      <Run Text="{Binding HfNick}" FontWeight="Bold" />
-                      <Run Text="{Binding HfTypeLabel}" FontSize="12"
-                           Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-                    </TextBlock>
-                  </c:Marquee>
-                  <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
-                             IsVisible="{Binding !HasHf}" />
-                </Grid>
-                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
-                  <Border Classes="chip lf" Classes.off="{Binding !HasLf}">
-                    <TextBlock Text="LF" />
-                  </Border>
-                  <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasLf}"
-                           Fill="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                  <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasLf}">
-                    <TextBlock>
-                      <Run Text="{Binding LfNames}" FontWeight="Bold" />
-                      <Run Text="{Binding LfTypeLabel}" FontSize="12"
-                           Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-                    </TextBlock>
-                  </c:Marquee>
-                  <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
-                             IsVisible="{Binding !HasLf}" />
-                </Grid>
-              </WrapPanel>
-            </Border>
+            <Panel>
+              <!-- Measure one chip row in wide mode and two in compact mode. -->
+              <Border Classes="slot-summary" Opacity="0" IsHitTestVisible="False">
+                <StackPanel Spacing="6" HorizontalAlignment="Center">
+                  <Border Classes="chip hf"><TextBlock Text="HF" /></Border>
+                  <Border Classes="chip lf compact-only"><TextBlock Text="LF" /></Border>
+                </StackPanel>
+              </Border>
+              <Border Classes="slot-summary" BorderBrush="{actipro:ThemeResource Container1BorderBrush}"
+                      IsVisible="{Binding ActiveItem, Converter={x:Static ObjectConverters.IsNotNull}}" VerticalAlignment="Top">
+                <!-- Scoped to the slot so the bindings below never walk through a null ActiveItem. -->
+                <WrapPanel ItemSpacing="20" LineSpacing="6" HorizontalAlignment="Center"
+                           DataContext="{Binding ActiveItem}" x:DataType="vm:SlotItemViewModel">
+                  <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                    <Border Classes="chip hf" Classes.off="{Binding !HasHf}">
+                      <TextBlock Text="HF" />
+                    </Border>
+                    <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasHf}"
+                             Fill="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
+                    <!-- Name and type as runs of one line, so they share a baseline. -->
+                    <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasHf}">
+                      <TextBlock>
+                        <Run Text="{Binding HfNick}" FontWeight="Bold" />
+                        <Run Text="{Binding HfTypeLabel}" FontSize="12"
+                             Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+                      </TextBlock>
+                    </c:Marquee>
+                    <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
+                               IsVisible="{Binding !HasHf}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                    <Border Classes="chip lf" Classes.off="{Binding !HasLf}">
+                      <TextBlock Text="LF" />
+                    </Border>
+                    <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasLf}"
+                             Fill="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
+                    <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasLf}">
+                      <TextBlock>
+                        <Run Text="{Binding LfNames}" FontWeight="Bold" />
+                        <Run Text="{Binding LfTypeLabel}" FontSize="12"
+                             Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+                      </TextBlock>
+                    </c:Marquee>
+                    <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
+                               IsVisible="{Binding !HasLf}" />
+                  </Grid>
+                </WrapPanel>
+              </Border>
+            </Panel>
           </StackPanel>
         </Border>
 

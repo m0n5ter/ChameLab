@@ -86,6 +86,7 @@ public sealed class MainViewModel : ViewModelBase
             if (state == ConnectionState.Connected) return;
             _liveRefreshTimer.Stop();
             _liveSlotsDirty = _liveEditorDirty = 0;
+            Chameleon.ClearSlots();
         });
 
         // Chameleon takes the place of Connect once a device is attached.

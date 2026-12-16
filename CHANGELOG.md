@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: reserve space for the slot strip and HF/LF summary on the Chameleon page while slots load.
  - ChameLab: enable edge-to-edge layout on older Android versions and keep controls clear of system bars, window title bars, and display cutouts.
  - ChameLab: keep partial MIFARE Classic results without showing a cancellation error when stopping automatic key recovery.
  - ChameLab: return to .NET 10 (Mono on Android, API 23+) to fix startup crashes on older Android devices.

@@ -149,6 +149,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
     /// <summary>The eight slots as last read from the device (empty until then).</summary>
     public ObservableCollection<SlotItemViewModel> Slots { get; } = [];
 
+    public bool HasSlots => Slots.Count > 0;
+
     public int ActiveSlot
     {
         get => _activeSlot;
@@ -175,7 +177,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
         }
     }
 
-    internal void ApplyLiveSlots(IReadOnlyList<SlotInfo> slots)
+    internal void ApplyLiveSlots(IReadOnlyList<SlotInfo> slots) =>
+        ApplySlots(slots, _device.LiveState?.ActiveSlot ?? ActiveSlot);
+
+    internal void ClearSlots() => ApplySlots([], 1);
+
+    private void ApplySlots(IReadOnlyList<SlotInfo> slots, int active)
     {
         if (Slots.Count != slots.Count)
         {
@@ -184,7 +191,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
         }
         else
             for (var i = 0; i < slots.Count; i++) Slots[i].Update(slots[i]);
-        if (_device.LiveState is { } state) ActiveSlot = state.ActiveSlot;
+        ActiveSlot = active;
+        this.RaisePropertyChanged(nameof(HasSlots));
     }
 
     public string ActiveHeader => ActiveItem?.Header ?? "-";
@@ -438,12 +446,10 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
+            if (!ReferenceEquals(_device.Client, client)) return;
             Info = info;
             Battery = bat;
-            Slots.Clear();
-            foreach (var slot in slots) Slots.Add(new SlotItemViewModel(slot, _cards));
-            _activeSlot = 0;
-            ActiveSlot = active;
+            ApplySlots(slots, active);
             if (_pendingMode is null)
             {
                 _suppressModeWrite = true;
