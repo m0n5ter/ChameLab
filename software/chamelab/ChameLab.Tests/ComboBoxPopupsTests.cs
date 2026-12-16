@@ -1,10 +1,10 @@
 using System;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Layout;
 using ChameLab.Behaviors;
 using Xunit;
@@ -118,7 +118,8 @@ public class ComboBoxPopupsTests
         scroller.RaiseEvent(scrollArgs);
         Assert.True(scrollArgs.Handled);
 
-        var inertiaArgs = new RoutedEventArgs(InputElement.ScrollGestureInertiaStartingEvent);
+        var inertiaArgs = (ScrollGestureInertiaStartingEventArgs)RuntimeHelpers.GetUninitializedObject(typeof(ScrollGestureInertiaStartingEventArgs));
+        inertiaArgs.RoutedEvent = InputElement.ScrollGestureInertiaStartingEvent;
         scroller.RaiseEvent(inertiaArgs);
         Assert.True(inertiaArgs.Handled);
 

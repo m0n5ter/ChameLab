@@ -9,6 +9,18 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.15.84][2026-12-16] · firmware v2.4.47-cl
+
+### Summary
+
+ - ChameLab: **Dropdown popup sizing and scrolling** - keep stretched dropdown popups matched to the control width while scrolling and prevent dropdown scroll gestures on Android from scrolling the page behind them.
+
+### Details
+
+ - ChameLab: lock the popup width of stretched `ComboBox` controls (including plugin action lists) to the control width so virtualized items no longer resize the popup while scrolling.
+ - ChameLab: disable scroll chaining and isolate touch and wheel scroll gestures inside `ComboBox` popups, and close open popups if an ancestor `ScrollViewer` scrolls so they never detach on Android.
+ - ChameLab: replace repeated browser platform checks and HTTP client setup with named `PlatformLimits` flags and a shared `AppHttp` factory.
+
 ## [v1.15.83][2026-12-16] · firmware v2.4.47-cl
 
 ### Summary
