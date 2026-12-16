@@ -194,10 +194,9 @@ public partial class MainView : UserControl
     }
 
     /// <summary>
-    /// Phones lay the on-screen keyboard over the app (always from Android 15, edge to edge),
-    /// so the shell gives up the part the keyboard covers. Where the platform shrinks the app
-    /// for the keyboard itself (adjustResize on older Android, the browser), that much is
-    /// already clear. Returns true when there is now room taken for the keyboard.
+    /// When the keyboard overlays the app, the shell gives up the part it covers.
+    /// If the platform also resizes the view, that space is already clear.
+    /// Returns true when the shell reserves extra space for the keyboard.
     /// </summary>
     private bool KeepClearOfKeyboard(Rect keyboard)
     {

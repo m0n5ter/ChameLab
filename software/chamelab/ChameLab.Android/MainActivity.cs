@@ -5,6 +5,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
+using AndroidX.Core.View;
 using Avalonia;
 using Avalonia.Android;
 using Avalonia.Controls;
@@ -20,8 +21,7 @@ namespace ChameLab.Android;
     Theme = "@style/MyTheme.NoActionBar",
     Icon = "@drawable/icon",
     MainLauncher = true,
-    // Before Android 15 the window shrinks above the keyboard instead of panning; from 15 the app
-    // draws under it and MainView keeps clear of it itself.
+    // Request resize instead of panning. MainView handles any remaining keyboard overlap.
     WindowSoftInputMode = SoftInput.AdjustResize,
     // Rotation, split screen and a keyboard coming or going resize the view instead of recreating
     // the activity, which would drop the connection and whatever is open.
@@ -35,11 +35,45 @@ public class MainActivity : AvaloniaMainActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        // Use Avalonia's inset manager so safe-area padding also works before Android 15.
+        if (Content is Visual view && TopLevel.GetTopLevel(view)?.InsetsManager is { } insets)
+            insets.DisplayEdgeToEdgePreference = true;
+
+        if (FindViewById<ViewGroup>(global::Android.Resource.Id.Content)?.GetChildAt(0) is AvaloniaView host)
+            ViewCompat.SetOnApplyWindowInsetsListener(host, new CaptionInsetsListener());
+
         AndroidWakeLock.Window = Window;
         AndroidQrCamera.Activity = this;
         // Back on the start screen would only move the task to the background (Android 12+).
         PlatformExit.Quit = Finish;
         RequestBlePermissions();
+    }
+
+    private sealed class CaptionInsetsListener : Java.Lang.Object, IOnApplyWindowInsetsListener
+    {
+        public WindowInsetsCompat? OnApplyWindowInsets(global::Android.Views.View? view, WindowInsetsCompat? insets)
+        {
+            if (view is not null && insets is not null)
+            {
+                // Avalonia handles these insets in the main view. Add only the extra space
+                // occupied by Android's window caption in desktop windowing mode.
+                var safeArea = insets.GetInsets(WindowInsetsCompat.Type.StatusBars() |
+                    WindowInsetsCompat.Type.NavigationBars() | WindowInsetsCompat.Type.DisplayCutout());
+                var caption = insets.GetInsets(WindowInsetsCompat.Type.CaptionBar());
+                if (safeArea is not null && caption is not null)
+                {
+                    var left = Math.Max(0, caption.Left - safeArea.Left);
+                    var top = Math.Max(0, caption.Top - safeArea.Top);
+                    var right = Math.Max(0, caption.Right - safeArea.Right);
+                    var bottom = Math.Max(0, caption.Bottom - safeArea.Bottom);
+                    if (view.PaddingLeft != left || view.PaddingTop != top ||
+                        view.PaddingRight != right || view.PaddingBottom != bottom)
+                        view.SetPadding(left, top, right, bottom);
+                }
+            }
+
+            return ViewCompat.OnApplyWindowInsets(view, insets);
+        }
     }
 
     protected override void OnDestroy()
