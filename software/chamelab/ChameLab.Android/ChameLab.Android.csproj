@@ -12,13 +12,9 @@
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
-    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <!-- NativeAOT avoids CoreCLR's PAL startup /proc/self/exe check (0x8007ff0b on devices where Zygote-forked apps cannot resolve it). -->
+    <PublishAot>true</PublishAot>
   </PropertyGroup>
-
-  <ItemGroup>
-    <!-- Mono runtime settings (a larger garbage collector nursery, see the file). -->
-    <AndroidEnvironment Include="environment.txt" />
-  </ItemGroup>
 
   <ItemGroup>
     <AndroidResource Include="Icon.png">
