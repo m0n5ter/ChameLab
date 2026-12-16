@@ -137,7 +137,7 @@ public static class DarksideRecovery
         ulong inputContribution, CancellationToken ct)
     {
         List<uint> odd = null!, even = null!;
-        var workers = OperatingSystem.IsBrowser() ? 1 : Math.Min(8, Environment.ProcessorCount);
+        var workers = PlatformLimits.SingleThreaded ? 1 : Math.Min(8, Environment.ProcessorCount);
         if (workers > 1)
             Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct },
                 () => odd = LfsrPrefixKs(ks, 1, ct), () => even = LfsrPrefixKs(ks, 0, ct));

@@ -455,7 +455,7 @@ public static class Mfkey32Recovery
 
     private static int GetWorkerCount(int workCount)
     {
-        if (OperatingSystem.IsBrowser()) return 1;
+        if (PlatformLimits.SingleThreaded) return 1;
         var cap = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() ? 4 : 8;
         return Math.Max(1, Math.Min(workCount, Math.Min(Environment.ProcessorCount, cap)));
     }

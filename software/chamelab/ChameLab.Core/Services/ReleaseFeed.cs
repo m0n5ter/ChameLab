@@ -24,7 +24,7 @@ internal static class ReleaseFeed
     /// <summary>A re-check within this time reuses the manifest instead of downloading it again.</summary>
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(5);
 
-    private static readonly HttpClient Http = CreateHttp();
+    private static readonly HttpClient Http = AppHttp.Create(TimeSpan.FromSeconds(20));
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static JsonDocument? _manifest;
     private static DateTime _manifestFetched = DateTime.MinValue;
@@ -85,15 +85,5 @@ internal static class ReleaseFeed
         {
             Gate.Release();
         }
-    }
-
-    private static HttpClient CreateHttp()
-    {
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        // A browser sends its own; a set one makes Safari ask the server whether it may, and the
-        // request fails with "Load failed".
-        if (!OperatingSystem.IsBrowser())
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("ChameLab");
-        return http;
     }
 }

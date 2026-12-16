@@ -56,9 +56,9 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     /// <summary>Runs an action on the thread that edits the library (the app sets the UI dispatcher).</summary>
     public static Action<Action> Ui { get; set; } = SerialQueue.Post;
 
-    /// <summary>The local network finder; null where there is none (the browser).</summary>
+    /// <summary>The local network finder; null where raw sockets are unavailable.</summary>
     public static Func<ILanDiscovery?> LanDiscovery { get; set; } =
-        () => OperatingSystem.IsBrowser() ? null : new MdnsDiscovery();
+        () => PlatformLimits.NoSockets ? null : new MdnsDiscovery();
 
     /// <summary>Android keeps multicast (mDNS) packets only while asked to; the head sets this.</summary>
     public static Action<bool>? MulticastLock { get; set; }
@@ -241,7 +241,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     /// <summary>Starts a group with this device and its library.</summary>
     public void CreateGroup(string name)
     {
-        if (OperatingSystem.IsBrowser())
+        if (PlatformLimits.UiThreadMustNotBlock)
         {
             _ = CreateGroupAsync(name);
             return;
@@ -610,7 +610,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
 
     private void StartLan(CancellationToken ct)
     {
-        if (OperatingSystem.IsBrowser()) return;
+        if (PlatformLimits.NoSockets) return;
         try
         {
             _lan = new LanListener(link => ArrivedAsync(link, initiate: false, ct));
@@ -919,7 +919,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     {
         if (_disposed || !ReferenceEquals(_cards.Store.ActiveSyncToken, _syncOwner)) return;
         if (_applying || _joining || _doc is null) return;
-        if (OperatingSystem.IsBrowser())
+        if (PlatformLimits.UiThreadMustNotBlock)
             _ = CaptureAndPushAsync(CaptureMode.Normal, materialize: false);
         else
             Capture(CaptureMode.Normal, materialize: false);
@@ -947,7 +947,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     /// <summary>Records local edits as operations, saves them, sends them; then optionally shows the merged state.</summary>
     private void Capture(CaptureMode mode, bool materialize)
     {
-        if (OperatingSystem.IsBrowser())
+        if (PlatformLimits.UiThreadMustNotBlock)
         {
             _ = CaptureAndPushAsync(mode, materialize);
             return;
@@ -1026,7 +1026,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         Ui(() =>
         {
             Interlocked.Exchange(ref _materializePending, 0);
-            if (OperatingSystem.IsBrowser())
+            if (PlatformLimits.UiThreadMustNotBlock)
                 _ = CaptureAndPushAsync(CaptureMode.Normal, materialize: true);
             else
                 Capture(CaptureMode.Normal, materialize: true);

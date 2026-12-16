@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Localization;
+using ChameLab.Services;
 using ChameLab.Transport;
 
 namespace ChameLab.Sync;
@@ -122,7 +123,7 @@ public sealed class Rendezvous : IAsyncDisposable
         {
             relayError = ex;
         }
-        var rendezvous = new Rendezvous(purpose, key, pipe, code, lan: !OperatingSystem.IsBrowser());
+        var rendezvous = new Rendezvous(purpose, key, pipe, code, lan: !PlatformLimits.NoSockets);
         if (pipe is null && rendezvous._lan is null)
             throw new IOException(relayError?.Message ?? Strings.Relay_NoServers);
         if (pipe is not null) _ = rendezvous.RelayAsync(pipe);
@@ -176,7 +177,7 @@ public sealed class Rendezvous : IAsyncDisposable
         PairingCode code, string purpose, KeyPair key, IReadOnlyList<RelayServer> relays, CancellationToken ct)
     {
         IPacketLink? link = null;
-        if (code.Lan.Count > 0 && !OperatingSystem.IsBrowser())
+        if (code.Lan.Count > 0 && !PlatformLimits.NoSockets)
             link = await LanListener.ConnectAsync(code.Lan, TimeSpan.FromSeconds(2), ct);
         if (link is null)
         {

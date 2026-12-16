@@ -70,17 +70,7 @@ public static class KnownDictionaries
     private static KnownDictionary UnleashedNfc(string card, string file) =>
         new(Unleashed, card, file, UnleashedBase + "nfc/resources/nfc/assets/" + file);
 
-    private static readonly HttpClient Http = CreateHttp();
-
-    private static HttpClient CreateHttp()
-    {
-        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        // A browser sends its own; a set one makes Safari ask GitHub (which refuses) whether it may, and the
-        // download fails with "Load failed".
-        if (!OperatingSystem.IsBrowser())
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("ChameLab");
-        return http;
-    }
+    private static readonly HttpClient Http = AppHttp.Create(TimeSpan.FromSeconds(30));
 
     /// <summary>Downloads the list and reads its keys (not saved); throws with a user-facing message when it has none.</summary>
     public static async Task<KeyDictionary> DownloadAsync(KnownDictionary source, string name, CancellationToken cancel = default)

@@ -29,7 +29,7 @@ public sealed class CardLibrary : IFolderLibrary
         _store.CardsChanged += () => Changed?.Invoke();
         _store.StateChanged += () => StateChanged?.Invoke();
         _store.CardFolderRelocated += (from, to) => FolderRelocated?.Invoke(from, to);
-        if (ensureReadySync && !OperatingSystem.IsBrowser())
+        if (ensureReadySync && !PlatformLimits.UiThreadMustNotBlock)
             TryEnsureReadySync();
     }
 
@@ -45,7 +45,7 @@ public sealed class CardLibrary : IFolderLibrary
 
     private void EnsureWritable()
     {
-        if (!OperatingSystem.IsBrowser()) TryEnsureReadySync();
+        if (!PlatformLimits.UiThreadMustNotBlock) TryEnsureReadySync();
         if (_store.State == LibraryStoreState.Error)
             throw new InvalidOperationException(_store.ErrorMessage ?? "Card library failed to load.");
     }

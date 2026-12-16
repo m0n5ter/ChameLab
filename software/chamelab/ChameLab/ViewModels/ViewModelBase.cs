@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Threading;
+using ChameLab.Services;
 using ReactiveUI;
 
 namespace ChameLab.ViewModels;
@@ -15,7 +16,7 @@ public abstract class ViewModelBase : ReactiveObject
     /// GUI runs (Desktop, Android, iOS, Browser) always execute async SQLite operations without blocking.
     /// </summary>
     internal static bool IsHeadlessTest =>
-        Application.Current is null && !OperatingSystem.IsBrowser();
+        Application.Current is null && !PlatformLimits.UiThreadMustNotBlock;
 
     internal static void RunAsyncOrSyncInTests(Func<Task> work)
     {

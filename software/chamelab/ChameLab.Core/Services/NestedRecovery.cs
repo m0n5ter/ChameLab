@@ -95,7 +95,7 @@ internal static class NestedCore
         ct.ThrowIfCancellationRequested();
         if (pnk.Count == 0) return [];
         if (maxDegreeOfParallelism < 1) throw new ArgumentOutOfRangeException(nameof(maxDegreeOfParallelism));
-        var workers = Math.Min(pnk.Count, OperatingSystem.IsBrowser() ? 1 :
+        var workers = Math.Min(pnk.Count, PlatformLimits.SingleThreaded ? 1 :
             Math.Min(Environment.ProcessorCount, maxDegreeOfParallelism));
         var batches = new List<ulong>[workers];
         var nextSample = -1;

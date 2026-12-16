@@ -39,7 +39,7 @@ public static class StaticEncryptedNestedRecovery
         var parityStream = (nonce.Parity & 1) ^ Crypto1.OddParity8((byte)nonce.NtEnc) ^
             Crypto1.OddParity8((byte)nonce.Nt);
         var inputContribution = NestedKeyTransform.GetInputContribution(input);
-        var workers = OperatingSystem.IsBrowser() ? 1 : Math.Min(8, Environment.ProcessorCount);
+        var workers = PlatformLimits.SingleThreaded ? 1 : Math.Min(8, Environment.ProcessorCount);
         var batches = new HashSet<ulong>[workers];
         var sinks = new Func<Crypto1State, bool>[workers];
         for (var worker = 0; worker < workers; worker++)

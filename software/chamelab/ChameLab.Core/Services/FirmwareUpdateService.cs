@@ -41,7 +41,7 @@ public sealed partial class FirmwareUpdateService(
     private static readonly TimeSpan PickTimeout = TimeSpan.FromMinutes(2);
     internal TimeSpan ReconnectTimeout { get; init; } = TimeSpan.FromSeconds(40);
 
-    private static readonly HttpClient Http = CreateHttp();
+    private static readonly HttpClient Http = AppHttp.Create(TimeSpan.FromMinutes(2));
 
     /// <summary>The line releases start with: <c>ChameLab v1.0.7 with firmware v2.3.2-cl</c>.</summary>
     [GeneratedRegex(@"\bfirmware (v\d+\.\d+\S*)", RegexOptions.IgnoreCase)]
@@ -192,15 +192,5 @@ public sealed partial class FirmwareUpdateService(
             await Task.Delay(300, ct);
         }
         throw new TimeoutException(last is null ? timeoutMessage : string.Format(Strings.Firmware_TimeoutLastError, timeoutMessage, last.Message), last);
-    }
-
-    private static HttpClient CreateHttp()
-    {
-        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
-        // A browser sends its own; a set one makes Safari ask GitHub (which refuses) whether it may, and the
-        // download fails with "Load failed".
-        if (!OperatingSystem.IsBrowser())
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("ChameLab");
-        return http;
     }
 }

@@ -115,7 +115,7 @@ public sealed class KnownCardKeys
         _store = store;
         _store.KnownKeysChanged += () => Changed?.Invoke();
         _store.StateChanged += () => StateChanged?.Invoke();
-        if (ensureReadySync && !OperatingSystem.IsBrowser())
+        if (ensureReadySync && !PlatformLimits.UiThreadMustNotBlock)
             TryEnsureReadySync();
     }
 
@@ -130,7 +130,7 @@ public sealed class KnownCardKeys
 
     private void EnsureWritable()
     {
-        if (!OperatingSystem.IsBrowser()) TryEnsureReadySync();
+        if (!PlatformLimits.UiThreadMustNotBlock) TryEnsureReadySync();
         if (_store.State == LibraryStoreState.Error)
             throw new InvalidOperationException(_store.ErrorMessage ?? "Known keys failed to load.");
     }

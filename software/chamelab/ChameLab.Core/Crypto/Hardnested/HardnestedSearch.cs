@@ -115,7 +115,7 @@ internal sealed class HardnestedSearch
                 .Distinct().Where(w => !cache.ContainsKey(w)).ToArray();
             if (refine is null)
                 foreach (var item in needed) cache[item] = item.States;
-            else if (OperatingSystem.IsBrowser() || needed.Sum(w => w.States.Length) < 1024)
+            else if (PlatformLimits.SingleThreaded || needed.Sum(w => w.States.Length) < 1024)
                 foreach (var item in needed) cache[item] = refine(item.Half, item.States, 0, item.States.Length);
             else
             {
@@ -149,7 +149,7 @@ internal sealed class HardnestedSearch
                 if (scalar || !Vector.IsHardwareAccelerated) HardnestedScalar.Search(this, job.Odd, job.Even, job.Start, job.End);
                 else HardnestedVector.Search(this, job.Odd, job.Even, job.Start, job.End);
             }
-            if (OperatingSystem.IsBrowser())
+            if (PlatformLimits.SingleThreaded)
             {
                 foreach (var job in jobs) { Search(job); if (Stopped) break; }
             }

@@ -73,7 +73,7 @@ internal sealed class HardnestedReduction
         // ranges, then AND their final domains without removing any valid state.
         // Earlier maps may retain extra groups; every candidate is masked by the
         // merged domain before the cross-byte checks (which only vary low bits).
-        int chunks = OperatingSystem.IsBrowser() ? 1 : Math.Min(8, Math.Max(1, Environment.ProcessorCount / 2));
+        int chunks = PlatformLimits.SingleThreaded ? 1 : Math.Min(8, Math.Max(1, Environment.ProcessorCount / 2));
         var localDomains = new uint[2 * chunks][];
         // Extreme sums already constrain the domain strongly. Otherwise seed a
         // single projection before splitting, so workers start with fewer groups.
@@ -215,11 +215,11 @@ internal sealed class HardnestedReduction
         }
         if (seeded)
         {
-            if (OperatingSystem.IsBrowser()) { ReduceHalf(0); ReduceHalf(1); }
+            if (PlatformLimits.SingleThreaded) { ReduceHalf(0); ReduceHalf(1); }
             else Parallel.For(0, 2, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 2 }, ReduceHalf);
             seedStage = false;
         }
-        if (OperatingSystem.IsBrowser()) { ReduceHalf(0); ReduceHalf(1); }
+        if (PlatformLimits.SingleThreaded) { ReduceHalf(0); ReduceHalf(1); }
         else Parallel.For(0, 2 * chunks, new ParallelOptions { CancellationToken = ct, MaxDegreeOfParallelism = 2 * chunks }, ReduceHalf);
         for (int half = 0; half < 2; half++)
         {

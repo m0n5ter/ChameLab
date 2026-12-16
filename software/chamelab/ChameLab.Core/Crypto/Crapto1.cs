@@ -1,4 +1,5 @@
 using ChameLab.Crypto.Extensions;
+using ChameLab.Services;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -804,7 +805,7 @@ public static class Crapto1
                 evenEnd = seed.Length - 1;
                 even.MarkUsed(seed.Length);
             }
-            if (parallel && !OperatingSystem.IsBrowser() && Environment.ProcessorCount > 1)
+            if (parallel && !PlatformLimits.SingleThreaded && Environment.ProcessorCount > 1)
                 Parallel.Invoke(SeedOdd, SeedEven);
             else { SeedOdd(); SeedEven(); }
             oks >>= 4;
@@ -841,8 +842,8 @@ public static class Crapto1
             11,
             emit,
             @in << 1, filters, scratch,
-            parallel && !OperatingSystem.IsBrowser() && Environment.ProcessorCount > 1,
-            OperatingSystem.IsBrowser() ? null : parallelSinks, ct);
+            parallel && !PlatformLimits.SingleThreaded && Environment.ProcessorCount > 1,
+            PlatformLimits.SingleThreaded ? null : parallelSinks, ct);
     }
 
     /// <summary>

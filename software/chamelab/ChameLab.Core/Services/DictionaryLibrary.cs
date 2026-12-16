@@ -30,7 +30,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
         _store.DictionariesChanged += () => Changed?.Invoke();
         _store.StateChanged += () => StateChanged?.Invoke();
         _store.DictionaryFolderRelocated += (from, to) => FolderRelocated?.Invoke(from, to);
-        if (ensureReadySync && !OperatingSystem.IsBrowser())
+        if (ensureReadySync && !PlatformLimits.UiThreadMustNotBlock)
             TryEnsureReadySync();
     }
 
@@ -47,7 +47,7 @@ public sealed class DictionaryLibrary : IFolderLibrary
 
     private void EnsureWritable()
     {
-        if (!OperatingSystem.IsBrowser()) TryEnsureReadySync();
+        if (!PlatformLimits.UiThreadMustNotBlock) TryEnsureReadySync();
         if (_store.State == LibraryStoreState.Error)
             throw new InvalidOperationException(_store.ErrorMessage ?? "Dictionary library failed to load.");
     }
