@@ -15,6 +15,8 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
     public LuaTable CreateTable() => new()
     {
         ["available"] = host.Dialogs is not null,
+        ["open_dump"] = new LuaFunction(OpenDumpAsync),
+        ["save_report"] = new LuaFunction(SaveReportAsync),
         ["write_card"] = new LuaFunction(async (context, ct) =>
         {
             checkCall();

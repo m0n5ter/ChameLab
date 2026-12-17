@@ -6,6 +6,40 @@ namespace ChameLab.Cli;
 /// <summary>Terminal rendering of the same requests used by the native plugin dialogs.</summary>
 internal sealed class CliPluginDialogs(CliHost host, TextWriter output) : IPluginDialogs
 {
+    public async Task<PluginDumpFile?> OpenDumpAsync(string title, CancellationToken ct)
+    {
+        var path = await PromptForPathAsync(title.Length > 0 ? title : "Open card dump", ct);
+        if (path is null) return null;
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+        var length = stream.Length;
+        if (length > PluginDumpFile.MaxBytes) throw new IOException("Dump files are limited to 256 KiB.");
+        var bytes = new byte[(int)length];
+        await stream.ReadExactlyAsync(bytes, ct);
+        return new(Path.GetFileName(path), bytes);
+    }
+
+    public async Task<string?> SaveReportAsync(string title, string name, string extension, byte[] report, CancellationToken ct)
+    {
+        var path = await PromptForPathAsync(title.Length > 0 ? title : "Save report", ct, name);
+        if (path is null) return null;
+        if (!Path.HasExtension(path)) path += "." + extension;
+        await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true);
+        await stream.WriteAsync(report);
+        return Path.GetFileName(path);
+    }
+
+    private async Task<string?> PromptForPathAsync(string title, CancellationToken ct, string? suggestedName = null)
+    {
+        output.WriteLine(title);
+        output.Write(suggestedName is null
+            ? "File path or Enter to cancel: "
+            : $"New file path (suggested: {suggestedName}) or Enter to cancel: ");
+        output.Flush();
+        var answer = (await host.ReadLineAsync(ct))?.Trim();
+        ct.ThrowIfCancellationRequested();
+        return string.IsNullOrEmpty(answer) ? null : host.ResolvePath(answer);
+    }
+
     public async Task<PluginDialogResult> ShowAsync(PluginDialogRequest request, CancellationToken ct)
     {
         output.WriteLine($"[{request.PluginName}] {request.Title}");

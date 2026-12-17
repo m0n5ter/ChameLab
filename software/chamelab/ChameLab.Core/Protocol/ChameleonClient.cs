@@ -1963,7 +1963,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return true;
     }
 
-    private async Task<bool> SupportsSlotReadAsync(TagSenseType sense, TagSpecificType tag, CancellationToken ct)
+    /// <summary>Whether the firmware can read this card's memory without making its slot active.</summary>
+    public async Task<bool> SupportsSlotReadAsync(TagSenseType sense, TagSpecificType tag, CancellationToken ct)
     {
         if (sense == TagSenseType.Lf)
             return await HasCommandAsync(Command.LfGetSlotEmuId, ct);
@@ -2097,15 +2098,22 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             return await ReadCardCoreAsync(slot, sense, slot1Based: slot.Index, progress, ct);
 
         var previous = await GetActiveSlotAsync(ct);
-        if (previous != slot.Index) await SetActiveSlotAsync(slot.Index, ct);
+        var completed = false;
         try
         {
-            return await ReadActiveSlotCardAsync(slot, sense, progress, ct);
+            if (previous != slot.Index) await SetActiveSlotAsync(slot.Index, ct);
+            var card = await ReadActiveSlotCardAsync(slot, sense, progress, ct);
+            completed = true;
+            return card;
         }
         finally
         {
             if (previous != slot.Index && previous is >= 1 and <= 8)
-                await SetActiveSlotAsync(previous, ct);
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await SetActiveSlotAsync(previous, cleanup.Token); }
+                catch when (!completed) { /* Preserve the original read failure. */ }
+            }
         }
     }
 
@@ -2518,31 +2526,32 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         CancellationToken ct = default,
         IProgress<MifareBlockProgress>? pages = null,
         Func<byte[], byte[]?>? knownPassword = null,
-        Func<byte[], Task<byte[]?>>? knownPasswordAsync = null)
+        Func<byte[], Task<byte[]?>>? knownPasswordAsync = null,
+        bool readerModeReady = false)
     {
         if (key is { Length: 0 }) key = null;
         if (key is { Length: not (4 or 16) })
             throw new ArgumentException(Strings.Device_UlKeyLength);
 
-        await SetDeviceModeAsync(DeviceMode.Reader, ct);
-        var tags = await Hf14aScanAsync(ct);
-        if (tags.Count == 0)
-            throw new ChameleonException(Strings.Recovery_NoHfTag, Status.HfTagNo);
-        var tag = tags[0];
-        if (tag.Sak != 0x00)
-            throw new ChameleonException(string.Format(Strings.Device_NotUltralight, tag.Sak), Status.HfTagNo);
-        var knownKeyUsed = false;
-        var resolvedKnown = knownPasswordAsync is not null
-            ? await knownPasswordAsync(tag.Uid).ConfigureAwait(false)
-            : knownPassword?.Invoke(tag.Uid);
-        if (key is null && resolvedKnown is { Length: 4 } known)
-        {
-            key = known;
-            knownKeyUsed = true;
-        }
-
+        if (!readerModeReady) await SetDeviceModeAsync(DeviceMode.Reader, ct);
         try
         {
+            var tags = await Hf14aScanAsync(ct);
+            if (tags.Count == 0)
+                throw new ChameleonException(Strings.Recovery_NoHfTag, Status.HfTagNo);
+            var tag = tags[0];
+            if (tag.Sak != 0x00)
+                throw new ChameleonException(string.Format(Strings.Device_NotUltralight, tag.Sak), Status.HfTagNo);
+            var knownKeyUsed = false;
+            var resolvedKnown = knownPasswordAsync is not null
+                ? await knownPasswordAsync(tag.Uid).ConfigureAwait(false)
+                : knownPassword?.Invoke(tag.Uid);
+            if (key is null && resolvedKnown is { Length: 4 } known)
+            {
+                key = known;
+                knownKeyUsed = true;
+            }
+
             var (type, version) = await IdentifyUltralightCoreAsync(ct);
 
             // An unknown model is read until the card stops answering.

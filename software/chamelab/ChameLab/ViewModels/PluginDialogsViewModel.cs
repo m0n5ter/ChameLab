@@ -22,6 +22,30 @@ namespace ChameLab.ViewModels;
 public sealed class PluginDialogsViewModel : ViewModelBase, IPluginDialogs
 {
     private string? _writeCardRequest;
+    private bool _fileDialogOpen;
+
+    public Task<PluginDumpFile?> OpenDumpAsync(string title, CancellationToken ct) =>
+        DoFileDialogAsync<PluginDumpFile?>(async () =>
+        {
+            var picked = await StorageService.OpenLimitedAsync(title.Length > 0 ? title : Strings.Cards_ImportCardTitle,
+                PluginDumpFile.MaxBytes, ct, CardFormats.ImportExtensions);
+            return picked is { } file ? new(file.Name, file.Data) : null;
+        }, ct);
+
+    public Task<string?> SaveReportAsync(string title, string name, string extension, byte[] report, CancellationToken ct) =>
+        DoFileDialogAsync(() => StorageService.SaveAsync(title.Length > 0 ? title : Strings.Common_Save,
+            name, report, extension, ct), ct);
+
+    private Task<T> DoFileDialogAsync<T>(Func<Task<T>> show, CancellationToken ct) =>
+        Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            ct.ThrowIfCancellationRequested();
+            EnsureDialogClosed();
+            _fileDialogOpen = true;
+            try { return await show(); }
+            finally { _fileDialogOpen = false; }
+        }).WaitAsync(ct);
+
     public Task RequestWriteCardAsync(string cardId, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -65,12 +89,18 @@ public sealed class PluginDialogsViewModel : ViewModelBase, IPluginDialogs
     private async Task<PluginDialogViewModel> OpenAsync(Func<PluginDialogViewModel> create, CancellationToken ct) => await Dispatcher.UIThread.InvokeAsync(() =>
     {
         ct.ThrowIfCancellationRequested();
-        if (Active is not null) throw new InvalidOperationException("Close the current plugin dialog before opening another.");
+        EnsureDialogClosed();
         // Picker rows can create Avalonia brushes that must belong to the UI thread.
         var dialog = create();
         Active = dialog;
         return dialog;
     });
+
+    private void EnsureDialogClosed()
+    {
+        if (Active is not null || _fileDialogOpen)
+            throw new InvalidOperationException("Close the current plugin dialog before opening another.");
+    }
 
     internal async Task CloseAsync(PluginDialogViewModel dialog) => await Dispatcher.UIThread.InvokeAsync(() =>
     {

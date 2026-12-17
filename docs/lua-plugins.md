@@ -2,7 +2,7 @@
 
 ChameLab runs local Lua 5.2 plugins as individual tools in the GUI's Tools list and through the shared terminal/embedded-console commands. Use **Tools > Add tool** to import a package. Each package becomes one tool named by its manifest, with its own icon when supplied. Its actions remain inside that tool's page. Plugins execute on the computer or phone running ChameLab, use the app's existing device connection, and need no firmware changes.
 
-This is API version 1. The API provides typed scalar and byte inputs, logs, package-local modules, byte conversion, plugin-owned storage, basic device operations, card metadata, dictionaries, theme/language preferences, offline nested recovery, MFC1K reader-authentication capture, mfkey32 recovery, field-driven combination trials, and known-key storage. Arbitrary saved-card editing, other recovery engines, arbitrary RF commands, background event subscriptions, and plugin-provided native UI are future extensions.
+This is API version 1. The API provides typed scalar and byte inputs, logs, package-local modules, byte conversion, plugin-owned storage, basic device operations, slot and Ultralight/NTAG dumps, card library reads and saves, dump and report dialogs, dictionaries, theme/language preferences, offline nested recovery, MFC1K reader-authentication capture, mfkey32 recovery, field-driven combination trials, and known-key storage. Updating existing library cards, other recovery engines, arbitrary RF commands, background event subscriptions, and plugin-provided native UI are future extensions.
 
 ## Install and run
 
@@ -109,6 +109,48 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 
 ## Host API
 
+### Reading and saving card dumps
+
+`chamelab.library.get_dump(id)` returns `id`, `tag`, compact hex `uid`, `sak`, `atqa` (device byte order) and `ats`, plus `blocks`, `block_count`, `blocks_read`, and `complete`. Lua indexes `blocks` from 1. Each row has `block`, the zero-based block or page number, and `read`, which means the saved row contains bytes. Present rows include `hex` with the exact saved bytes, including zeros and bytes from imports or manual edits. Unread rows have `read=false` and omit `hex`. Missing trailing rows of a known tag are included as unread. A complete Classic or Ultralight/NTAG dump has every expected row at its full size and includes the concatenated `dump_hex`. Stored MIFARE trailer bytes can include keys or masked key bytes. A UID-only LF card has an empty `blocks` table and `complete=false`. Reads are limited to 4096 rows and 4096 bytes.
+
+```lua
+local card = chamelab.ui.select_card({sense="hf"})
+if card == nil then return end
+local dump = chamelab.library.get_dump(card.id)
+if dump == nil then return end
+for _, row in ipairs(dump.blocks) do
+    if row.read then print(row.block, row.hex) end
+end
+```
+
+The same dump shape is returned by slot reads, Ultralight reads, and the file picker. Dumps also include `name`, `folder`, and `color`. When available they include `version`, `signature`, `counters`, and the lists of sectors with masked keys in `unknown_key_a` and `unknown_key_b`. Only the ID from a library dump identifies an existing library entry.
+
+`library.save_card(card)` creates a new entry and returns its assigned ID. Pass a dump table, or construct a card with `tag`, `uid`, optional `name`, `folder`, `color`, and HF identity fields. `sak` accepts a number or one byte of hex. For memory, supply one of `blocks` (snapshot rows), `data` (an array of hex rows, with empty strings for unread rows), or `data_hex` (a full dump). Omit memory to save an identity-only card. The returned `dump_hex` field is derived output and the save reads the snapshot's `blocks`. Saved copies retain gaps and use the library's normal naming, folder, and sync behavior.
+
+```lua
+local slot = chamelab.device.read_slot(1, "hf")
+if slot.hf then
+    return chamelab.library.save_card(slot.hf)
+end
+```
+
+### Opening dumps and saving reports
+
+`ui.open_dump([title[, raw]])` asks the user for a single dump file and returns `{name, cards}`. The `cards` array uses the app's dump importer and supports formats such as ChameLab and Proxmark3 JSON, Flipper, MCT, and raw MIFARE Classic. It accepts up to 32 cards per file and 256 KiB of input. The cards are available to Lua for the invocation and can be passed to `library.save_card`. Pass `true` as the second argument to receive `{name, hex}` with the original bytes for a plugin's own parser.
+
+`ui.save_report(name, text[, title])` asks the user where to save up to 256 KiB of UTF-8 text and returns the saved file name. Supported extensions are `.txt`, `.md`, `.csv`, and `.json`. The default is `.txt`. Supply a suggested file name without path components. The GUI uses native file dialogs. In the standalone terminal the user types a path, and report export creates a new file. Both calls return nil if the user cancels. The file selected by the user is the only file passed to the operation.
+
+```lua
+local file = chamelab.ui.open_dump()
+if file == nil then return end
+local lines = {}
+for _, dump in ipairs(file.cards) do
+    lines[#lines + 1] = string.format("%s %s (%d/%d)", dump.tag, dump.uid,
+        dump.blocks_read, dump.block_count)
+end
+return chamelab.ui.save_report("dump-summary.txt", table.concat(lines, "\n") .. "\n")
+```
+
 ### Common dialogs
 
 `chamelab.ui` exposes host-owned interactions. It does not expose XAML, native controls, or view models. Check `chamelab.ui.available` when an action requires interaction; custom hosts may omit the dialog adapter. Keep a batch action with explicit arguments for unattended use.
@@ -187,9 +229,13 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.device.wait_for_tap(timeout_seconds)` | `device.read` | Wait for one RF field entry and removal in emulator mode. Return true after 850 ms outside the field, or false after the timeout (an integer from 1 to 60 seconds). Requires firmware with `DeviceState` support. |
 | `chamelab.device.set_active_slot(slot)` | `device.write` | Select a slot, 1-8 |
 | `chamelab.device.load_card(slot, card, options)` | `device.write`; `library.read` for a library ID | Load a saved library card ID or an in-memory card table into the corresponding HF/LF side of slot 1-8 and persist it. Optional `activate=true` selects the slot in emulator mode; default false preserves the previous active slot and mode. No picker is opened. |
+| `chamelab.device.read_slot(slot[, sense])` | `device.read`; also `device.write` when legacy firmware needs a temporary slot change | Read the primary card on each requested side of slot 1-8. The result has `slot` and an `hf` and/or `lf` card dump with its `enabled` state. An empty side is absent. Optional `sense` is `hf`, `lf`, or `both` (default). Restores the previous active slot after a temporary switch. |
 | `chamelab.device.clear_slot(slot, sense)` | `device.write` | Remove and persist only the `hf` or `lf` side of slot 1-8. Clearing LF removes its entire cycling list. |
 | `chamelab.device.load_lf_cards(slot, cards, options)` | `device.write`; `library.read` for library IDs | Replace the LF side with an ordered array of 1-8 library card IDs and/or in-memory LF card tables. Options: `mode="each-tap"` (default) or `"in-field"`, `bursts=1` (1-10), `gap_ms=0` (0-3000 in steps of 100), `activate=false`. Requires LF cycle firmware support. No picker is opened. |
 | `chamelab.library.cards()` | `library.read` | Copied card metadata: id, name, folder, UID hex, tag, and has_data |
+| `chamelab.library.get_dump(id)` | `library.read` | Snapshot of saved card identity and memory, or nil if the card ID is absent. Accepts an ID from `library.cards()` or `ui.select_card()`. |
+| `chamelab.library.save_card(card)` | `library.write` | Create a new card from a dump snapshot or an explicit card table. Return the new library ID. |
+| `chamelab.ultralight.read([key_hex])` | `device.read`; also `device.write` when switching to Reader mode | Read an Ultralight/NTAG tag. Optional key is the 4-byte password or the 16-byte Ultralight C key in hex. The result is a dump with `card_lost`, `key_not_needed` and, when available, `key_accepted`, `locked_from`, and `pack`. `blocks` contains numbered pages. Restores the previous mode. |
 | `chamelab.settings.get(key)` | `settings.read` | Read `theme` or `language` |
 | `chamelab.settings.set(key, value)` | `settings.write` | Save a theme (`Default`, `Light`, `Dark`) or installed language code (empty means system) |
 | `chamelab.settings.languages()` | `settings.read` | Installed language records with `code` and `name` |

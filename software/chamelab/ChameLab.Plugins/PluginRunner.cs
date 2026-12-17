@@ -84,6 +84,7 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         api["device"] = device;
         api["library"] = CreateLibrary();
         api["mifare"] = mifare.CreateTable();
+        api["ultralight"] = new LuaTable { ["read"] = new LuaFunction(ReadUltralightAsync) };
         api["known_keys"] = mifare.CreateKnownKeysTable();
         api["ui"] = ui.CreateTable();
         var shared = new PluginDataApi(host, Demand, CheckCall);
@@ -348,7 +349,66 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
             }
             return context.Return(table);
         }),
+        ["get_dump"] = new LuaFunction(GetLibraryDumpAsync),
+        ["save_card"] = new LuaFunction(async (context, ct) =>
+        {
+            Demand(PluginPermissions.LibraryWrite);
+            var save = host.SaveCard ?? throw new NotSupportedException("Card storage is unavailable in this host.");
+            var card = PluginCardInput.Read(context.GetArgument<LuaTable>(0), forLibrary: true);
+            await save(card, ct).ConfigureAwait(false);
+            return context.Return((LuaValue)card.Id);
+        }),
     };
+
+    private async ValueTask<int> GetLibraryDumpAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        Demand(PluginPermissions.LibraryRead);
+        var get = host.GetCard ?? throw new NotSupportedException("Library access is unavailable in this host.");
+        var card = await get(context.GetArgument<string>(0), ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return context.Return(card is null ? LuaValue.Nil : PluginCardDump.ToTable(card));
+    }
+
+    private async ValueTask<int> ReadUltralightAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        var client = Device(PluginPermissions.DeviceRead);
+        byte[]? key = null;
+        if (context.HasArgument(0) && context.GetArgument(0).Type != LuaValueType.Nil)
+        {
+            var hex = context.GetArgument<string>(0);
+            if (hex.Length is not (8 or 32))
+                throw new ArgumentException("Expected a 4-byte password or 16-byte Ultralight C key in hex.");
+            key = Convert.FromHexString(hex);
+        }
+
+        var mode = await client.GetDeviceModeAsync(ct).ConfigureAwait(false);
+        var switchMode = mode != DeviceMode.Reader;
+        if (switchMode) Demand(PluginPermissions.DeviceWrite);
+        UltralightDumpResult? dump = null;
+        try
+        {
+            if (switchMode) await client.SetDeviceModeAsync(DeviceMode.Reader, ct).ConfigureAwait(false);
+            dump = await client.DumpUltralightAsync(key, ct: ct, readerModeReady: true).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (switchMode)
+            {
+                using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try { await client.SetDeviceModeAsync(mode, cleanup.Token).ConfigureAwait(false); }
+                catch (Exception ex) when (dump is null) { WriteLine("Could not restore the previous device mode: " + ex.Message); }
+            }
+        }
+
+        var pageCount = dump.CardLost ? Math.Max(dump.PageCount, dump.Card.Tag.UltralightPages()) : dump.PageCount;
+        var result = PluginCardDump.ToTable(dump.Card, pageCount, allowComplete: !dump.CardLost);
+        result["card_lost"] = dump.CardLost;
+        result["key_not_needed"] = dump.KeyNotNeeded;
+        if (dump.KeyAccepted is { } accepted) result["key_accepted"] = accepted;
+        if (dump.LockedFrom is { } lockedFrom) result["locked_from"] = lockedFrom;
+        if (dump.Pack is { } pack) result["pack"] = Convert.ToHexString(pack);
+        return context.Return(result);
+    }
 
     private ChameleonClient Device(string permission)
     {

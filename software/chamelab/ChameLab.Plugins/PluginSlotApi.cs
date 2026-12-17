@@ -10,6 +10,7 @@ internal sealed class PluginSlotApi(PluginHost host, Func<string, ChameleonClien
 {
     public void AddTo(LuaTable table)
     {
+        table["read_slot"] = new LuaFunction(ReadAsync);
         table["load_card"] = new LuaFunction(async (context, ct) =>
         {
             var client = device(PluginPermissions.DeviceWrite);
@@ -80,6 +81,34 @@ internal sealed class PluginSlotApi(PluginHost host, Func<string, ChameleonClien
             await UploadAsync(client, cards[0], slot, activate, cycle, ct).ConfigureAwait(false);
             return context.Return();
         });
+    }
+
+    private async ValueTask<int> ReadAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        var client = device(PluginPermissions.DeviceRead);
+        var index = Slot(context);
+        var sense = context.HasArgument(1) && context.GetArgument(1).Type != LuaValueType.Nil
+            ? context.GetArgument<string>(1) : "both";
+        if (sense is not ("hf" or "lf" or "both")) throw new ArgumentException("Slot sense must be hf, lf, or both.");
+
+        var slot = (await client.GetAllSlotsAsync(ct).ConfigureAwait(false))[index - 1];
+        var result = new LuaTable { ["slot"] = index };
+        if (sense != "lf" && slot.HfType != TagSpecificType.Undefined)
+            await ReadSideAsync(TagSenseType.Hf, slot.HfType, "hf", slot.HfEnabled).ConfigureAwait(false);
+        if (sense != "hf" && slot.LfType != TagSpecificType.Undefined)
+            await ReadSideAsync(TagSenseType.Lf, slot.LfType, "lf", slot.LfEnabled).ConfigureAwait(false);
+        return context.Return(result);
+
+        async Task ReadSideAsync(TagSenseType side, TagSpecificType tag, string key, bool enabled)
+        {
+            if (!await client.SupportsSlotReadAsync(side, tag, ct).ConfigureAwait(false)
+                && await client.GetActiveSlotAsync(ct).ConfigureAwait(false) != index)
+                demand(PluginPermissions.DeviceWrite);
+            var card = await client.ReadCardFromSlotAsync(slot, side, new UploadProgress(report), ct).ConfigureAwait(false);
+            var dump = PluginCardDump.ToTable(card);
+            dump["enabled"] = enabled;
+            result[key] = dump;
+        }
     }
 
     private async Task<CardSave> CardAsync(LuaValue input, CancellationToken ct)

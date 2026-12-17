@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Lua plugins with library read permission can retrieve saved card dumps and identify unread blocks or pages.
+ - ChameLab: Lua plugins can read emulator slots and Ultralight/NTAG cards, save cards to the library, and use dialogs to open dumps and export reports.
  - ChameLab: speed up firmware updates over Web Bluetooth with larger packets and automatically retry with smaller packets when needed.
  - ChameLab: shorten the input wait during inertial scrolling on Android and iOS to reduce pauses and jumps.
 

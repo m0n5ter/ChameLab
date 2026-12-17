@@ -36,6 +36,11 @@ public sealed record PluginDialogResult(bool Accepted, string? Value = null)
 {
     public IReadOnlyList<string> Values { get; init; } = [];
 }
+public sealed record PluginDumpFile(string Name, byte[] Data)
+{
+    public const int MaxBytes = 256 * 1024;
+}
+
 public sealed record PluginProgressRequest(string PluginName, string Title, string Message, bool NonceCollection = false,
     bool CombinationTrial = false);
 public sealed record PluginProgressState(string Message = "", double? Fraction = null)
@@ -53,6 +58,10 @@ public sealed record PluginProgressState(string Message = "", double? Fraction =
 /// <summary>UI-independent requests. Plugins receive values, never native controls or view models.</summary>
 public interface IPluginDialogs
 {
+    Task<PluginDumpFile?> OpenDumpAsync(string title, CancellationToken ct) =>
+        throw new NotSupportedException("The dump picker is unavailable in this host.");
+    Task<string?> SaveReportAsync(string title, string name, string extension, byte[] report, CancellationToken ct) =>
+        throw new NotSupportedException("The report picker is unavailable in this host.");
     Task RequestWriteCardAsync(string cardId, CancellationToken ct) =>
         throw new NotSupportedException("The card writing dialog is available in the ChameLab GUI.");
     void CompleteInvocation(bool succeeded) { }

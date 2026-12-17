@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using ChameLab.Models;
 using ChameLab.Plugins;
+using ChameLab.Protocol;
 using ChameLab.Services;
 using Xunit;
 
@@ -75,6 +76,154 @@ public sealed class PluginDataTests
             """[{"name":"b","label":"Bytes","type":"bytes","byteLength":5,"maxBytes":4}]"""));
         Assert.Throws<ArgumentException>(() => Package("", inputs:
             """[{"name":"b","label":"Bytes","type":"bytes","byteLength":2,"default":"00"}]"""));
+    }
+
+    [Fact]
+    public async Task SavedCardDumpPreservesMissingRowsAndOnlyFlattensCompleteMemory()
+    {
+        var classic = new CardSave
+        {
+            Id = "classic", Tag = TagSpecificType.Mifare1024, Uid = [1, 2, 3, 4],
+            Sak = 8, Atqa = [4, 0], Data = [new byte[16], [], [0xAB]],
+        };
+        var ultralight = new CardSave
+        {
+            Id = "ultralight", Tag = TagSpecificType.Mf0Icu1,
+            Data = Enumerable.Range(0, 16).Select(page => new byte[] { (byte)page, 0, 0, 0 }).ToList(),
+        };
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            GetCard = (id, _) => Task.FromResult(id switch
+            {
+                "classic" => classic,
+                "ultralight" => ultralight,
+                _ => null,
+            }),
+        };
+        var package = Package("""
+            local classic = chamelab.library.get_dump('classic')
+            assert(classic.id == 'classic' and classic.tag == 'Mifare1024' and classic.uid == '01020304')
+            assert(classic.sak == '08' and classic.atqa == '0400')
+            assert(classic.block_count == 64 and #classic.blocks == 64 and classic.blocks_read == 2)
+            assert(classic.blocks[1].block == 0 and classic.blocks[1].read)
+            assert(classic.blocks[1].hex == string.rep('00', 16))
+            assert(classic.blocks[2].block == 1 and not classic.blocks[2].read and classic.blocks[2].hex == nil)
+            assert(classic.blocks[3].read and classic.blocks[3].hex == 'AB')
+            assert(classic.blocks[64].block == 63 and not classic.blocks[64].read)
+            assert(not classic.complete and classic.dump_hex == nil)
+
+            local ultralight = chamelab.library.get_dump('ultralight')
+            assert(ultralight.complete and ultralight.blocks_read == 16 and #ultralight.blocks == 16)
+            assert(ultralight.blocks[16].block == 15 and ultralight.blocks[16].hex == '0F000000')
+            assert(#ultralight.dump_hex == 128 and string.sub(ultralight.dump_hex, -8) == '0F000000')
+            return chamelab.library.get_dump('missing') == nil
+            """, "[\"library.read\"]");
+        Assert.Equal("true", await Run(package, host));
+    }
+
+    [Fact]
+    public async Task SavedCardDumpChecksPermissionBeforeReadingTheLibrary()
+    {
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            GetCard = (_, _) => throw new InvalidOperationException("Unexpected library access."),
+        };
+        var package = Package("return chamelab.library.get_dump('classic')");
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() => Run(package, host));
+        Assert.Contains("library.read", exception.Message);
+    }
+
+    [Fact]
+    public async Task SaveCardCopiesTheSnapshotAndKeepsSparseMemoryAndKeyAnnotations()
+    {
+        var source = new CardSave
+        {
+            Id = "original", Tag = TagSpecificType.Mifare1024, Name = "Ticket",
+            Uid = [1, 2, 3, 4], Sak = 8, Atqa = [4, 0], Folder = "Transit",
+            Data = [new byte[16], [], [], new byte[16]],
+            Extra = new() { UnknownKeyA = [0] },
+        };
+        CardSave? saved = null;
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            GetCard = (_, _) => Task.FromResult<CardSave?>(source),
+            SaveCard = (card, _) => { saved = card; return Task.CompletedTask; },
+        };
+        const string script = """
+            local card = chamelab.library.get_dump('original')
+            card.name = 'Ticket copy'
+            return chamelab.library.save_card(card)
+            """;
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(Package(script, "[\"library.read\"]"), host));
+        Assert.Null(saved);
+
+        var id = await Run(Package(script, "[\"library.read\",\"library.write\"]"), host);
+        Assert.NotNull(saved);
+        Assert.Equal($"\"{saved.Id}\"", id);
+        Assert.NotEqual(source.Id, saved.Id);
+        Assert.Equal("Ticket", source.Name);
+        Assert.Equal("Ticket copy", saved.Name);
+        Assert.Equal("Transit", saved.Folder);
+        Assert.Equal(source.Sak, saved.Sak);
+        Assert.Equal(source.Uid, saved.Uid);
+        Assert.Equal(new byte[16], saved.Data[0]);
+        Assert.Empty(saved.Data[1]);
+        Assert.Equal(new byte[16], saved.Data[3]);
+        Assert.Equal([0], saved.Extra.UnknownKeyA);
+    }
+
+    [Fact]
+    public async Task FileDialogsImportCardsAndPassTheReportAsUtf8()
+    {
+        var card = new CardSave
+        {
+            Name = "Ticket", Tag = TagSpecificType.Mf0Icu1, Uid = [1, 2, 3, 4, 5, 6, 7],
+            Data = [[0, 0, 0, 0], [], [1, 2, 3, 4]],
+        };
+        var dialogs = new FileDialogs(new("ticket.json", CardFormats.ExportJson(card)));
+        var host = new PluginHost(() => null, TextWriter.Null) { Dialogs = dialogs };
+        var package = Package("""
+            local file = chamelab.ui.open_dump()
+            assert(file.name == 'ticket.json' and #file.cards == 1)
+            local dump = file.cards[1]
+            assert(dump.blocks[1].hex == '00000000' and not dump.blocks[2].read)
+            assert(dump.blocks[3].hex == '01020304')
+            return chamelab.ui.save_report('ticket.md', 'Café')
+            """);
+        Assert.Equal("\"ticket.md\"", await Run(package, host));
+        Assert.Equal("md", dialogs.Extension);
+        Assert.Equal(Encoding.UTF8.GetBytes("Café"), dialogs.Report);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(
+            Package("return chamelab.ui.save_report('../ticket.md', 'invalid')"), host));
+        Assert.Equal(1, dialogs.Saves);
+
+        dialogs.File = new("custom.bin", [0xAA, 0, 0xBB]);
+        Assert.Equal("\"AA00BB\"", await Run(Package("return chamelab.ui.open_dump(nil, true).hex"), host));
+        dialogs.File = null;
+        Assert.Equal("null", await Run(Package("return chamelab.ui.open_dump()"), host));
+    }
+
+    private sealed class FileDialogs(PluginDumpFile file) : IPluginDialogs
+    {
+        public PluginDumpFile? File { get; set; } = file;
+        public string? Extension { get; private set; }
+        public byte[]? Report { get; private set; }
+        public int Saves { get; private set; }
+
+        public Task<PluginDumpFile?> OpenDumpAsync(string title, CancellationToken ct) => Task.FromResult(File);
+
+        public Task<string?> SaveReportAsync(string title, string name, string extension, byte[] report, CancellationToken ct)
+        {
+            Extension = extension;
+            Report = report;
+            Saves++;
+            return Task.FromResult<string?>(name);
+        }
+
+        public Task<PluginDialogResult> ShowAsync(PluginDialogRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IPluginProgressDialog> OpenProgressAsync(PluginProgressRequest request, Action cancel, CancellationToken ct) =>
+            throw new NotSupportedException();
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
@@ -34,8 +35,13 @@ public static class StorageService
     public static Task<PickedFile?> OpenLimitedAsync(string title, int maxBytes, params string[] extensions) =>
         OpenCoreAsync(title, maxBytes, extensions);
 
-    private static async Task<PickedFile?> OpenCoreAsync(string title, int? maxBytes, string[] extensions)
+    public static Task<PickedFile?> OpenLimitedAsync(string title, int maxBytes, CancellationToken ct, params string[] extensions) =>
+        OpenCoreAsync(title, maxBytes, extensions, ct, $"The file exceeds the {maxBytes / 1024} KiB limit.");
+
+    private static async Task<PickedFile?> OpenCoreAsync(string title, int? maxBytes, string[] extensions,
+        CancellationToken ct = default, string? sizeError = null)
     {
+        ct.ThrowIfCancellationRequested();
         var files = await Provider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,
@@ -43,6 +49,7 @@ public static class StorageService
             FileTypeFilter = BuildFilters(extensions),
         });
 
+        ct.ThrowIfCancellationRequested();
         var file = files.FirstOrDefault();
         if (file is null) return null;
 
@@ -50,25 +57,28 @@ public static class StorageService
         using var ms = new MemoryStream();
         var buffer = new byte[81920];
         int read;
-        while ((read = await stream.ReadAsync(buffer)) > 0)
+        while ((read = await stream.ReadAsync(buffer.AsMemory(), ct)) > 0)
         {
             if (maxBytes is { } limit && ms.Length + read > limit)
-                throw new InvalidOperationException(Strings.Plugins_PackageTooLarge);
-            await ms.WriteAsync(buffer.AsMemory(0, read));
+                throw new InvalidOperationException(sizeError ?? Strings.Plugins_PackageTooLarge);
+            await ms.WriteAsync(buffer.AsMemory(0, read), ct);
         }
         return new PickedFile(file.Name, ms.ToArray());
     }
 
     /// <summary>Shows a save dialog and writes <paramref name="data"/>; returns the saved name or null.</summary>
-    public static Task<string?> SaveAsync(string title, string suggestedName, byte[] data, string extension) =>
-        SaveAsync(title, suggestedName, extension, () => Task.FromResult(data));
+    public static Task<string?> SaveAsync(string title, string suggestedName, byte[] data, string extension,
+        CancellationToken ct = default) =>
+        SaveAsync(title, suggestedName, extension, () => Task.FromResult(data), ct);
 
     /// <summary>
     /// Shows a save dialog first, then produces the payload via <paramref name="produceData"/> and writes it;
     /// returns the saved name or null if canceled.
     /// </summary>
-    public static async Task<string?> SaveAsync(string title, string suggestedName, string extension, Func<Task<byte[]>> produceData)
+    public static async Task<string?> SaveAsync(string title, string suggestedName, string extension,
+        Func<Task<byte[]>> produceData, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         var file = await Provider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = title,
@@ -77,10 +87,13 @@ public static class StorageService
             FileTypeChoices = BuildFilters([extension]),
         });
 
+        ct.ThrowIfCancellationRequested();
         if (file is null) return null;
 
         var data = await produceData();
+        ct.ThrowIfCancellationRequested();
         await using var stream = await file.OpenWriteAsync();
+        if (stream.CanSeek) stream.SetLength(0);
         await stream.WriteAsync(data);
         return file.Name;
     }
