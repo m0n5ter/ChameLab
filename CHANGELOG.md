@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: build the iOS app on .NET 11 (`net11.0-ios`, CoreCLR, iOS 15.0+) to fix Mono 10 AOT/interpreter startup crashes on iPhone, while keeping Android (Mono, API 23+) and all other targets on .NET 10.
+
 ## [v1.15.84][2026-12-17] · firmware v2.4.47-cl
 
 ### Summary

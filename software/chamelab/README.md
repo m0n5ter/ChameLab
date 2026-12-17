@@ -16,7 +16,7 @@ drawer on phones.
 | `ChameLab.Sqlite` | `net10.0` | Native SQLite for the card and dictionary libraries (Desktop, Android, iOS, CLI) |
 | `ChameLab.Desktop` | `net10.0` | Windows/macOS/Linux. Serial (USB-CDC) + TCP transports |
 | `ChameLab.Android` | `net10.0-android` | Phone/tablet. USB CDC (OTG) + BLE (Nordic UART) + TCP transports |
-| `ChameLab.iOS` | `net10.0-ios` | Phone/tablet (build on macOS). BLE + TCP |
+| `ChameLab.iOS` | `net11.0-ios` | Phone/tablet (build on macOS). BLE + TCP |
 | `ChameLab.Browser` | `net10.0-browser` | WebAssembly build. Web Serial + Web Bluetooth + TCP |
 
 Package versions are centralized in [`Directory.Packages.props`](Directory.Packages.props).

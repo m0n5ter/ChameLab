@@ -1,14 +1,10 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-ios</TargetFramework>
-    <SupportedOSPlatformVersion>13.0</SupportedOSPlatformVersion>
+    <TargetFramework>net11.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Keep AOT compilation for all assemblies (including Crypto1/Hardnested), while enabling
-         the Mono interpreter as a fallback for missing gsharedvt wrappers and dynamic generic calls
-         that abort under strict Full AOT on .NET 10 iOS. -->
-    <MtouchInterpreter>-all</MtouchInterpreter>
     <!-- Xamarin iOS targets pass enable-serialization-discovery to ILLink, which marks
          DataSet/DataTable IXmlSerializable (pulled in by Microsoft.Data.Sqlite's DbDataReader)
          and emits BCL IL2026 trim warnings; keep IL2026 non-fatal in the iOS head only. -->
