@@ -45,6 +45,9 @@ public sealed record DfuPackage(byte[] InitPacket, byte[] Firmware)
 /// <summary>Raised when the bootloader drops the link; expected right after the last object is executed.</summary>
 public sealed class DfuLinkClosedException() : IOException(Strings.Dfu_LinkLost);
 
+/// <summary>The bootloader reported a different offset or CRC after receiving an object.</summary>
+public sealed class DfuChecksumException(string message) : IOException(message);
+
 /// <summary>
 /// How Secure DFU requests and image data reach the bootloader: SLIP frames over
 /// USB serial, or the control point / packet characteristics over BLE.
@@ -67,6 +70,9 @@ public interface IDfuChannel : IAsyncDisposable
     Task<byte[]> ReceiveAsync(CancellationToken ct);
 
     Task WriteDataAsync(byte[] data, CancellationToken ct);
+
+    /// <summary>Whether to recreate an unverified object after a transfer failure. May adjust <see cref="MaxDataSize"/>.</summary>
+    bool TryPrepareObjectRetry(int failedAttempts, Exception error) => false;
 }
 
 /// <summary>Nordic Secure DFU (nRF5 SDK bootloader), independent of the transport.</summary>
@@ -76,8 +82,6 @@ public sealed class SecureDfu(IDfuChannel channel)
         OpSelect = 0x06, OpMtu = 0x07, OpWrite = 0x08, OpPing = 0x09, OpResponse = 0x60;
     private const byte ObjCommand = 0x01, ObjData = 0x02;
 
-    private int _sinceReceipt;
-
     /// <summary>Uploads the package; <paramref name="progress"/> gets the fraction of the image written.</summary>
     public async Task FlashAsync(DfuPackage package, IProgress<double>? progress = null, CancellationToken ct = default)
     {
@@ -85,8 +89,7 @@ public sealed class SecureDfu(IDfuChannel channel)
         await RequestAsync(ct, OpSetPrn, (byte)prn, (byte)(prn >> 8));
 
         await RequestAsync(ct, OpSelect, ObjCommand);
-        await RequestAsync(ct, [OpCreate, ObjCommand, .. BitConverter.GetBytes((uint)package.InitPacket.Length)]);
-        await StreamAsync(package.InitPacket, 0, package.InitPacket.Length, ct);
+        await SendObjectAsync(ObjCommand, package.InitPacket, 0, package.InitPacket.Length, ct);
         await RequestAsync(ct, OpExecute);
 
         var fw = package.Firmware;
@@ -94,8 +97,7 @@ public sealed class SecureDfu(IDfuChannel channel)
         for (var offset = 0; offset < fw.Length; offset += maxObject)
         {
             var length = Math.Min(maxObject, fw.Length - offset);
-            await RequestAsync(ct, [OpCreate, ObjData, .. BitConverter.GetBytes((uint)length)]);
-            await StreamAsync(fw, offset, length, ct);
+            await SendObjectAsync(ObjData, fw, offset, length, ct);
             var last = offset + length >= fw.Length;
             try
             {
@@ -107,19 +109,41 @@ public sealed class SecureDfu(IDfuChannel channel)
         }
     }
 
+    private async Task SendObjectAsync(byte type, byte[] data, int offset, int length, CancellationToken ct)
+    {
+        byte[] create = [OpCreate, type, .. BitConverter.GetBytes((uint)length)];
+        for (var attempt = 1; ; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            await RequestAsync(ct, create);
+            try
+            {
+                await StreamAsync(data, offset, length, ct);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or TimeoutException)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!channel.TryPrepareObjectRetry(attempt, ex)) throw;
+                // Let outstanding writes settle before recreating the object.
+                await Task.Delay(300, ct);
+            }
+        }
+    }
+
     /// <summary>Writes one object and checks the device's running CRC of everything sent so far.</summary>
     private async Task StreamAsync(byte[] data, int offset, int length, CancellationToken ct)
     {
         var prn = channel.PacketReceiptInterval;
         var chunk = channel.MaxDataSize;
-        _sinceReceipt = 0;
+        var sinceReceipt = 0;
         for (var i = 0; i < length; i += chunk)
         {
             var n = Math.Min(chunk, length - i);
             await channel.WriteDataAsync(data.AsSpan(offset + i, n).ToArray(), ct);
-            if (prn > 0 && ++_sinceReceipt == prn)
+            if (prn > 0 && ++sinceReceipt == prn)
             {
-                _sinceReceipt = 0;
+                sinceReceipt = 0;
                 Check(await channel.ReceiveAsync(ct), OpCrc);
             }
         }
@@ -128,7 +152,7 @@ public sealed class SecureDfu(IDfuChannel channel)
         uint deviceOffset = BitConverter.ToUInt32(crc, 0), deviceCrc = BitConverter.ToUInt32(crc, 4);
         var expected = Crc32(data, offset + length);
         if (deviceOffset != offset + length || deviceCrc != expected)
-            throw new IOException(string.Format(Strings.Dfu_Corrupted, deviceOffset, deviceCrc, offset + length, expected));
+            throw new DfuChecksumException(string.Format(Strings.Dfu_Corrupted, deviceOffset, deviceCrc, offset + length, expected));
     }
 
     private async Task<byte[]> RequestAsync(CancellationToken ct, params byte[] request) =>

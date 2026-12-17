@@ -170,13 +170,15 @@ public sealed class WebBluetoothDfuLocator : IDfuLocator
 internal sealed class WebBluetoothDfuChannel : IDfuChannel
 {
     private const int ResponseTimeoutMs = 10000;
+    private const int MinPacketSize = 20;
+    private const int MaxObjectRetries = 10;
 
     private readonly string _id;
 
     private WebBluetoothDfuChannel(string id) => _id = id;
 
-    // The browser doesn't tell the negotiated MTU, so data stays within the minimum (23 - 3 bytes).
-    public int MaxDataSize => 20;
+    // Web Bluetooth hides the negotiated MTU. Start at the bootloader maximum (247 - 3 bytes).
+    public int MaxDataSize { get; private set; } = 244;
 
     // Below the bootloader's 8 receive buffers (NRF_DFU_BLE_BUFFERS), so data writes never overrun it.
     public int PacketReceiptInterval => 6;
@@ -196,20 +198,47 @@ internal sealed class WebBluetoothDfuChannel : IDfuChannel
 
     public async Task<byte[]> RequestAsync(byte[] request, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         await CallAsync(() => WebBluetoothInterop.DfuWriteControl(_id, Convert.ToBase64String(request)));
-        return await ReceiveAsync(ct);
+        var response = await ReceiveAsync(ct);
+        // A late packet receipt from the previous attempt can precede the new Create response.
+        while (request[0] == SecureDfu.OpCreate && response is [SecureDfu.OpResponse, SecureDfu.OpCrc, ..])
+            response = await ReceiveAsync(ct);
+        return response;
     }
 
     public async Task<byte[]> ReceiveAsync(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var b64 = "";
         await CallAsync(async () => b64 = await WebBluetoothInterop.DfuReceive(_id, ResponseTimeoutMs));
         if (b64.Length == 0) throw new TimeoutException(Strings.Dfu_Stopped);
         return Convert.FromBase64String(b64);
     }
 
-    public Task WriteDataAsync(byte[] data, CancellationToken ct) =>
-        CallAsync(() => WebBluetoothInterop.DfuWritePacket(_id, Convert.ToBase64String(data)));
+    public Task WriteDataAsync(byte[] data, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return CallAsync(() => WebBluetoothInterop.DfuWritePacket(_id, Convert.ToBase64String(data)));
+    }
+
+    public bool TryPrepareObjectRetry(int failedAttempts, Exception error)
+    {
+        if (failedAttempts > MaxObjectRetries || error is DfuLinkClosedException || !WebBluetoothInterop.DfuIsOpen(_id))
+            return false;
+
+        if (error is DfuChecksumException)
+        {
+            // Some stacks truncate long writes silently. Drop to the minimum on the third attempt.
+            if (failedAttempts >= 2) MaxDataSize = MinPacketSize;
+            return true;
+        }
+
+        // A rejected write or missing packet receipt can also indicate a smaller MTU.
+        if (MaxDataSize == MinPacketSize || error is not (IOException or TimeoutException)) return false;
+        MaxDataSize = MinPacketSize;
+        return true;
+    }
 
     /// <summary>A failure on a link that dropped means the bootloader reset (expected after the last object).</summary>
     private async Task CallAsync(Func<Task> call)
