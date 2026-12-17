@@ -1998,7 +1998,7 @@
             MaxWidth="720" Focusable="True" KeyboardNavigation.TabNavigation="Cycle">
       <Grid RowDefinitions="Auto,*" RowSpacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <c:DialogHeader Title="{Binding CardWriter.Form.Name}" Icon="{StaticResource Icon.upload}" />
+          <c:DialogHeader Title="{Binding CardWriter?.Form?.Name}" Icon="{StaticResource Icon.upload}" />
           <Button Grid.Column="1" Classes="icon" Command="{Binding CardWriter.CloseWriteDialogCommand}"
                   b:DialogKeys.IsCancel="True" ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
                   AutomationProperties.Name="{x:Static loc:Strings.Common_Close}">
