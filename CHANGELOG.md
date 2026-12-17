@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: shorten the input wait during inertial scrolling on Android and iOS to reduce pauses and jumps.
+
 ## [v1.15.85][2026-12-17] · firmware v2.4.47-cl
 
 ### Summary

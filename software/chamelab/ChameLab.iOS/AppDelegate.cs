@@ -1,6 +1,8 @@
+using System;
 using Foundation;
 using Avalonia;
 using Avalonia.iOS;
+using Avalonia.Threading;
 using ReactiveUI.Avalonia;
 using ChameLab.Mobile;
 using ChameLab.Services;
@@ -25,6 +27,7 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
         Sync.SyncService.LanDiscovery = () => new IosLanDiscovery();
         Sync.SyncService.DefaultDeviceName = UIKit.UIDevice.CurrentDevice.Name;
         return base.CustomizeAppBuilder(builder)
+            .With(new DispatcherOptions { InputStarvationTimeout = TimeSpan.FromMilliseconds(50) })
             .WithInterFont()
             .UseReactiveUI(_ => { });
     }

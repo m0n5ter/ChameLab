@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Runtime;
 using Avalonia;
 using Avalonia.Android;
+using Avalonia.Threading;
 using ReactiveUI.Avalonia;
 using ChameLab.Mobile;
 using ChameLab.Services;
@@ -64,9 +65,12 @@ namespace ChameLab.Android
                 wakeLock: new WakeLockService(AndroidWakeLock.AcquireAsync), qrCamera: new AndroidQrCamera());
             Sync.SyncService.MulticastLock = AndroidMulticast.Set;
             Sync.SyncService.DefaultDeviceName = global::Android.OS.Build.Model ?? "Android";
+            // Inertial scroll steps run at input priority. Shorten the wait for input while
+            // Avalonia is continuously rendering, so fewer steps are delayed into one jump.
             return base.CustomizeAppBuilder(builder)
-            .WithInterFont()
-            .UseReactiveUI(_ => { });
+                .With(new DispatcherOptions { InputStarvationTimeout = TimeSpan.FromMilliseconds(50) })
+                .WithInterFont()
+                .UseReactiveUI(_ => { });
         }
 
         /// <summary>The package that installed the app: com.android.vending for Google Play, null for an APK installed by hand.</summary>
