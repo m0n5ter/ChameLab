@@ -25,6 +25,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
  - ChameLab: shorten the input wait during inertial scrolling on Android and iOS to reduce pauses and jumps.
  - ChameLab: fix opening Android dropdowns while preserving their width and compact right margin.
  - ChameLab: fix a binding error in the card writing dialog opened from Tools.
+ - ChameLab: pin the iOS build to the .NET workload set compatible with Xcode 27.2.
 
 ## [v1.15.85][2026-12-17] · firmware v2.4.47-cl
 

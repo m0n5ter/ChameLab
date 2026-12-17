@@ -438,13 +438,14 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '11.0.x'
+          dotnet-version: '11.0.101'
       - name: Check toolchain versions
         run: |
           dotnet --version
           xcodebuild -version
       - name: Install the iOS workload
-        run: dotnet workload restore software/chamelab/ChameLab.iOS/ChameLab.iOS.csproj
+        # Workload set 11.0.101.1 provides the iOS SDK for the runner's Xcode 27.2.
+        run: dotnet workload restore software/chamelab/ChameLab.iOS/ChameLab.iOS.csproj --version 11.0.101.1
       - name: Build the app with the managed hardnested engine
         env:
           VERSION: ${{ needs.version.outputs.version }}
