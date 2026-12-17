@@ -9,10 +9,22 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v1.15.86][2026-12-18] · firmware v2.4.47-cl
+
+### Summary
+
+ - ChameLab: **Lua card tools** - inspect saved dumps, read emulator slots and Ultralight/NTAG cards, save cards to the library, open dump files, and export reports.
+ - ChameLab: **Mobile interface** - reduce scrolling pauses on Android and iOS and fix dropdown opening on Android.
+ - ChameLab: **Web Bluetooth firmware updates** - transfer larger packets and retry with smaller packets when needed.
+
+### Details
+
  - ChameLab: Lua plugins with library read permission can retrieve saved card dumps and identify unread blocks or pages.
  - ChameLab: Lua plugins can read emulator slots and Ultralight/NTAG cards, save cards to the library, and use dialogs to open dumps and export reports.
  - ChameLab: speed up firmware updates over Web Bluetooth with larger packets and automatically retry with smaller packets when needed.
  - ChameLab: shorten the input wait during inertial scrolling on Android and iOS to reduce pauses and jumps.
+ - ChameLab: fix opening Android dropdowns while preserving their width and compact right margin.
+ - ChameLab: fix a binding error in the card writing dialog opened from Tools.
 
 ## [v1.15.85][2026-12-17] · firmware v2.4.47-cl
 
