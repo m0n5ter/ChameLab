@@ -142,5 +142,14 @@ public class ComboBoxPopupsTests
         var scrollChangedArgs = new ScrollChangedEventArgs(default, new Vector(0, 40), default);
         scroller.RaiseEvent(scrollChangedArgs);
         Assert.True(scrollChangedArgs.Handled);
+
+        var bringIntoViewArgs = new RequestBringIntoViewEventArgs
+        {
+            RoutedEvent = Control.RequestBringIntoViewEvent,
+            TargetObject = scroller,
+            TargetRect = new Rect(0, 0, 100, 32),
+        };
+        scroller.RaiseEvent(bringIntoViewArgs);
+        Assert.True(bringIntoViewArgs.Handled);
     }
 }

@@ -4,11 +4,14 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Input.GestureRecognizers;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace ChameLab.Behaviors;
@@ -76,6 +79,7 @@ public static class ComboBoxPopups
         private readonly Control _frame;
         private readonly ScrollViewer? _scrollViewer;
         private readonly List<ScrollViewer> _ancestorScrollViewers = [];
+        private readonly List<(ScrollGestureRecognizer Recognizer, ScrollContentPresenter? Presenter, bool CanH, bool CanV)> _pausedRecognizers = [];
         private bool _widthLocked;
         private bool _disposed;
 
@@ -93,16 +97,18 @@ public static class ComboBoxPopups
             _scrollViewer = scrollViewer;
 
             _scrollViewer?.SetCurrentValue(ScrollViewer.IsScrollChainingEnabledProperty, false);
+            _scrollViewer?.Classes.Add("combobox-popup");
 
-            // Prevent ancestor ScrollViewers from recognizing touch drags or receiving chained
-            // scroll/wheel events that originated inside the open dropdown popup.
-            _popupChild.AddHandler(InputElement.PointerPressedEvent, OnPopupPointerEvent, RoutingStrategies.Bubble, handledEventsToo: true);
-            _popupChild.AddHandler(InputElement.PointerMovedEvent, OnPopupPointerEvent, RoutingStrategies.Bubble, handledEventsToo: true);
+            // Stop chained scroll/wheel events and popup item BringIntoView from bubbling into
+            // ancestor ScrollViewers. Do not call PreventGestureRecognition() here because in
+            // Avalonia it cancels gesture recognition for the popup's own ScrollViewer as well.
             _popupChild.AddHandler(InputElement.ScrollGestureEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
             _popupChild.AddHandler(InputElement.ScrollGestureInertiaStartingEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
             _popupChild.AddHandler(InputElement.ScrollGestureEndedEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
             _popupChild.AddHandler(InputElement.PointerWheelChangedEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
             _popupChild.AddHandler(ScrollViewer.ScrollChangedEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
+            _popupChild.AddHandler(Control.RequestBringIntoViewEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
+            _popup.AddHandler(Control.RequestBringIntoViewEvent, OnPopupScrollEvent, RoutingStrategies.Bubble);
 
             _popup.Opened += OnPopupOpened;
             _popup.Closed += OnPopupClosed;
@@ -113,16 +119,18 @@ public static class ComboBoxPopups
             if (_popup.IsOpen) WatchAncestorScrollViewers();
         }
 
-        private static void OnPopupPointerEvent(object? sender, PointerEventArgs e) =>
-            e.PreventGestureRecognition();
-
         private static void OnPopupScrollEvent(object? sender, RoutedEventArgs e) =>
             e.Handled = true;
 
         private void OnPopupOpened(object? sender, EventArgs e)
         {
             UpdatePopupWidth();
-            WatchAncestorScrollViewers();
+            // Wait until the opening layout pass completes so a legitimate BringIntoView scroll
+            // for a partially clipped ComboBox does not immediately close its own popup.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!_disposed && _popup.IsOpen) WatchAncestorScrollViewers();
+            }, DispatcherPriority.Loaded);
         }
 
         private void OnPopupClosed(object? sender, EventArgs e) => UnwatchAncestorScrollViewers();
@@ -169,6 +177,26 @@ public static class ComboBoxPopups
             {
                 scrollViewer.ScrollChanged += OnAncestorScrollChanged;
                 _ancestorScrollViewers.Add(scrollViewer);
+                PauseScrollRecognizers(scrollViewer, scrollViewer.Presenter as ScrollContentPresenter);
+            }
+        }
+
+        private void PauseScrollRecognizers(ScrollViewer scrollViewer, ScrollContentPresenter? presenter)
+        {
+            PauseOn(scrollViewer, presenter);
+            if (presenter is not null) PauseOn(presenter, presenter);
+        }
+
+        private void PauseOn(InputElement target, ScrollContentPresenter? presenter)
+        {
+            foreach (var recognizer in target.GestureRecognizers.OfType<ScrollGestureRecognizer>())
+            {
+                var canH = recognizer.CanHorizontallyScroll;
+                var canV = recognizer.CanVerticallyScroll;
+                if (!canH && !canV) continue;
+                _pausedRecognizers.Add((recognizer, presenter, canH, canV));
+                recognizer.SetCurrentValue(ScrollGestureRecognizer.CanHorizontallyScrollProperty, false);
+                recognizer.SetCurrentValue(ScrollGestureRecognizer.CanVerticallyScrollProperty, false);
             }
         }
 
@@ -177,6 +205,15 @@ public static class ComboBoxPopups
             foreach (var scrollViewer in _ancestorScrollViewers)
                 scrollViewer.ScrollChanged -= OnAncestorScrollChanged;
             _ancestorScrollViewers.Clear();
+
+            foreach (var (recognizer, presenter, canH, canV) in _pausedRecognizers)
+            {
+                recognizer.SetCurrentValue(ScrollGestureRecognizer.CanHorizontallyScrollProperty,
+                    presenter?.CanHorizontallyScroll ?? canH);
+                recognizer.SetCurrentValue(ScrollGestureRecognizer.CanVerticallyScrollProperty,
+                    presenter?.CanVerticallyScroll ?? canV);
+            }
+            _pausedRecognizers.Clear();
         }
 
         private void OnAncestorScrollChanged(object? sender, ScrollChangedEventArgs e)
@@ -191,13 +228,13 @@ public static class ComboBoxPopups
             if (_disposed) return;
             _disposed = true;
             UnwatchAncestorScrollViewers();
-            _popupChild.RemoveHandler(InputElement.PointerPressedEvent, OnPopupPointerEvent);
-            _popupChild.RemoveHandler(InputElement.PointerMovedEvent, OnPopupPointerEvent);
             _popupChild.RemoveHandler(InputElement.ScrollGestureEvent, OnPopupScrollEvent);
             _popupChild.RemoveHandler(InputElement.ScrollGestureInertiaStartingEvent, OnPopupScrollEvent);
             _popupChild.RemoveHandler(InputElement.ScrollGestureEndedEvent, OnPopupScrollEvent);
             _popupChild.RemoveHandler(InputElement.PointerWheelChangedEvent, OnPopupScrollEvent);
             _popupChild.RemoveHandler(ScrollViewer.ScrollChangedEvent, OnPopupScrollEvent);
+            _popupChild.RemoveHandler(Control.RequestBringIntoViewEvent, OnPopupScrollEvent);
+            _popup.RemoveHandler(Control.RequestBringIntoViewEvent, OnPopupScrollEvent);
             _popup.Opened -= OnPopupOpened;
             _popup.Closed -= OnPopupClosed;
             _comboBox.PropertyChanged -= OnComboBoxPropertyChanged;
