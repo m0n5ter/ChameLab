@@ -66,6 +66,7 @@ void settings_init_long_press_threshold_config(void) {
 void settings_init_config(void) {
     settings_update_version_for_config();
     config.animation_config = SettingsAnimationModeFull; // add on version1
+    config.disable_usb_led_animations = false;
     settings_init_button_press_config();
     settings_init_button_long_press_config();
     settings_init_ble_connect_key_config();
@@ -164,6 +165,14 @@ uint8_t settings_get_animation_config() {
 
 void settings_set_animation_config(uint8_t value) {
     config.animation_config = value;
+}
+
+bool settings_get_disable_usb_led_animations(void) {
+    return config.disable_usb_led_animations;
+}
+
+void settings_set_disable_usb_led_animations(bool disable) {
+    config.disable_usb_led_animations = disable;
 }
 
 /**

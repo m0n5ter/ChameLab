@@ -3318,6 +3318,16 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public Task SetAnimationModeAsync(AnimationMode mode, CancellationToken ct = default) =>
         conn.SendExpectAsync(Command.SetAnimationMode, Status.Success, [(byte)mode], ct: ct);
 
+    /// <summary>USB-powered idle breathing and serial-open running lines.</summary>
+    public async Task<bool> GetUsbLedAnimationsAsync(CancellationToken ct = default)
+    {
+        var f = await conn.SendExpectAsync(Command.GetUsbLedAnimations, Status.Success, ct: ct);
+        return f.Data.Length == 0 || f.Data[0] != 0;
+    }
+
+    public Task SetUsbLedAnimationsAsync(bool enabled, CancellationToken ct = default) =>
+        conn.SendExpectAsync(Command.SetUsbLedAnimations, Status.Success, [enabled ? (byte)1 : (byte)0], ct: ct);
+
     public async Task<int> GetSleepTimeoutAsync(CancellationToken ct = default)
     {
         var f = await conn.SendExpectAsync(Command.GetSleepTimeout, Status.Success, ct: ct);

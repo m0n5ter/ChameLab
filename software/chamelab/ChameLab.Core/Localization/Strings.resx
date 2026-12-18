@@ -5565,4 +5565,10 @@ B - imported</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Lock config (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Chameleon_UsbLedAnimations" xml:space="preserve">
+    <value>USB LED animations</value>
+  </data>
+  <data name="Chameleon_UsbLedAnimationsHint" xml:space="preserve">
+    <value>Idle breathing while powered and running lines while the serial port is open</value>
+  </data>
 </root>

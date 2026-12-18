@@ -27,6 +27,7 @@
 #include "parity.h"
 #endif
 #include "nfc_14a.h"
+extern volatile bool g_usb_led_marquee_enable;
 /* Forward declarations for functions added to nfc_14a.c/h in this PR.
  * These are declared here to avoid build failure if nfc_14a.h is not yet
  * updated on the build system. */
@@ -170,6 +171,18 @@ static data_frame_tx_t *cmd_processor_set_animation_mode(uint16_t cmd, uint16_t 
 static data_frame_tx_t *cmd_processor_get_animation_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     uint8_t animation_mode = settings_get_animation_config();
     return data_frame_make(cmd, STATUS_SUCCESS, 1, &animation_mode);
+}
+
+static data_frame_tx_t *cmd_processor_get_usb_led_animations(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    uint8_t enabled = !settings_get_disable_usb_led_animations();
+    return data_frame_make(cmd, STATUS_SUCCESS, 1, &enabled);
+}
+
+static data_frame_tx_t *cmd_processor_set_usb_led_animations(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] > 1) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    settings_set_disable_usb_led_animations(data[0] == 0);
+    g_usb_led_marquee_enable = data[0] != 0;
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_device_state(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -4588,6 +4601,8 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_RESET_SETTINGS,               NULL,                        cmd_processor_reset_settings,                NULL                   },
     {    DATA_CMD_SET_ANIMATION_MODE,           NULL,                        cmd_processor_set_animation_mode,            NULL                   },
     {    DATA_CMD_GET_ANIMATION_MODE,           NULL,                        cmd_processor_get_animation_mode,            NULL                   },
+    {    DATA_CMD_GET_USB_LED_ANIMATIONS,       NULL,                        cmd_processor_get_usb_led_animations,        NULL                   },
+    {    DATA_CMD_SET_USB_LED_ANIMATIONS,       NULL,                        cmd_processor_set_usb_led_animations,        NULL                   },
     {    DATA_CMD_GET_GIT_VERSION,              NULL,                        cmd_processor_get_git_version,               NULL                   },
     {    DATA_CMD_GET_ACTIVE_SLOT,              NULL,                        cmd_processor_get_active_slot,               NULL                   },
     {    DATA_CMD_GET_SLOT_INFO,                NULL,                        cmd_processor_get_slot_info,                 NULL                   },

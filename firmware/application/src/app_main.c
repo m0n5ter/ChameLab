@@ -1205,6 +1205,7 @@ int main(void) {
 
     fds_util_init();          // Initialize fds tool
     settings_load_config();   // Load settings from flash
+    g_usb_led_marquee_enable = !settings_get_disable_usb_led_animations();
 
     init_leds();              // LED initialization
     log_init();               // Log initialization
