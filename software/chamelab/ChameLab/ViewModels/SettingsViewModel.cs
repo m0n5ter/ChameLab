@@ -97,8 +97,6 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     } = AppearanceService.Accents.First(a => a.Name == AppearanceService.LoadAccent());
 
-    public bool ShowSlotStyleSetting => !System.OperatingSystem.IsWindows();
-
     public IReadOnlyList<SlotStyleOption> SlotStyles =>
     [
         new(false, Strings.Settings_SlotStyleModern),

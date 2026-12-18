@@ -958,7 +958,7 @@
     <value>2 колонки</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
-    <value>список</value>
+    <value>Список</value>
   </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
     <value>Настройки приложения. Применяются сразу и работают без устройства; настройки самого Chameleon - на его странице.</value>
