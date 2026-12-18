@@ -1254,8 +1254,16 @@
                    .compact ScrollViewer[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter">
     <Setter Property="Margin" Value="0,0,9,0" />
   </Style>
-  <!-- ComboBox popups have no outer gutter; let the selection highlight reach the right border. -->
-  <Style Selector=".compact ScrollViewer.combobox-popup[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+  <!-- Popups and dropdown menus have no outer gutter; let highlights reach the right border. -->
+  <Style Selector=".compact Popup ScrollViewer[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact Popup ScrollViewer[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact MenuFlyoutPresenter /template/ ScrollViewer[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact MenuFlyoutPresenter /template/ ScrollViewer[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact ContextMenu /template/ ScrollViewer[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact ContextMenu /template/ ScrollViewer[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact FlyoutPresenter /template/ ScrollViewer[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact FlyoutPresenter /template/ ScrollViewer[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter,
+                   .compact ScrollViewer.combobox-popup[VerticalScrollBarVisibility=Auto] /template/ ScrollContentPresenter#PART_ContentPresenter,
                    .compact ScrollViewer.combobox-popup[VerticalScrollBarVisibility=Visible] /template/ ScrollContentPresenter#PART_ContentPresenter">
     <Setter Property="Margin" Value="0" />
   </Style>
