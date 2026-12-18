@@ -5565,4 +5565,31 @@ B - imported</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Lock config (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Slots_HfCycle" xml:space="preserve">
+    <value>HF identity cycle (advanced)</value>
+  </data>
+  <data name="Slots_HfCycleHint" xml:space="preserve">
+    <value>Changes only UID / ATQA / SAK / ATS. Memory, keys and emulator settings stay from the base card.</value>
+  </data>
+  <data name="Slots_HfCycleNextTap" xml:space="preserve">
+    <value>Next tap: identity {0} / {1}</value>
+  </data>
+  <data name="Slots_HfCycleNeedMore" xml:space="preserve">
+    <value>Add one more identity to start cycling.</value>
+  </data>
+  <data name="Slots_HfCycleCount" xml:space="preserve">
+    <value>{0} / {1} identities</value>
+  </data>
+  <data name="Slots_HfCycleBaseCard" xml:space="preserve">
+    <value>base card</value>
+  </data>
+  <data name="Slots_HfCycleIdentityOnly" xml:space="preserve">
+    <value>identity only</value>
+  </data>
+  <data name="Slots_HfCycleEmpty" xml:space="preserve">
+    <value>No identity cycle yet. Add a saved HF card to present a different identity on each tap.</value>
+  </data>
+  <data name="Slots_AddSavedHf" xml:space="preserve">
+    <value>Add saved HF card</value>
+  </data>
 </root>

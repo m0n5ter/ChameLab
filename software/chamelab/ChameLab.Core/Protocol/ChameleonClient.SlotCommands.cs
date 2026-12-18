@@ -35,6 +35,13 @@ public sealed partial class ChameleonClient
         }
     }
 
+    public static Hf14aTag DecodeHf14aIdentity(byte[] data)
+    {
+        var card = new CardSave();
+        DecodeHf14aAntiColl(data, card);
+        return new Hf14aTag(card.Uid, card.Atqa, card.Sak, card.Ats);
+    }
+
     internal static byte[] EncodeHf14aAntiColl(byte[] uid, byte[] atqa, byte sak, byte[] ats)
     {
         if (uid.Length is not (4 or 7 or 10)) throw new ArgumentException(Strings.Device_UidLength);
@@ -48,6 +55,79 @@ public sealed partial class ChameleonClient
         data[o++] = (byte)ats.Length;
         ats.CopyTo(data, o);
         return data;
+    }
+
+    /// <summary>Fixed-size entry used by firmware commands 4914/4915 for one HF identity.</summary>
+    public const int HfCycleEntrySize = 269;
+
+    private static byte[] EncodeHfCycleEntry(byte[] uid, byte[] atqa, byte sak, byte[] ats)
+    {
+        if (uid.Length is not (4 or 7 or 10)) throw new ArgumentException(Strings.Device_UidLength);
+        if (atqa.Length != 2) throw new ArgumentException(Strings.Device_AtqaLength);
+        if (ats.Length > 254) throw new ArgumentException("ATS is too long.", nameof(ats));
+        var entry = new byte[HfCycleEntrySize];
+        entry[0] = (byte)uid.Length;
+        uid.CopyTo(entry, 1);
+        atqa.CopyTo(entry, 11);
+        entry[13] = sak;
+        entry[14] = (byte)ats.Length;
+        ats.CopyTo(entry, 15);
+        return entry;
+    }
+
+    private static byte[] DecodeHfCycleEntry(ReadOnlySpan<byte> entry)
+    {
+        int uidLen = entry[0];
+        int atsLen = entry[14];
+        var data = new byte[1 + uidLen + 2 + 1 + 1 + atsLen];
+        data[0] = entry[0];
+        entry.Slice(1, uidLen).CopyTo(data.AsSpan(1));
+        entry.Slice(11, 2).CopyTo(data.AsSpan(1 + uidLen));
+        data[3 + uidLen] = entry[13];
+        data[4 + uidLen] = entry[14];
+        entry.Slice(15, atsLen).CopyTo(data.AsSpan(5 + uidLen));
+        return data;
+    }
+
+    /// <summary>Identities to present on each HF field appearance, in order, in this slot.</summary>
+    public async Task SetHfCycleAsync(int slot1Based, IReadOnlyList<(byte[] Uid, byte[] Atqa, byte Sak, byte[] Ats)> identities,
+        CancellationToken ct = default)
+    {
+        if (slot1Based is < 1 or > 8) throw new ArgumentOutOfRangeException(nameof(slot1Based));
+        if (identities.Count is < 1 or > 8) throw new ArgumentException("A HF cycle holds 1 to 8 cards.", nameof(identities));
+        var payload = new byte[2 + identities.Count * HfCycleEntrySize];
+        payload[0] = (byte)(slot1Based - 1);
+        payload[1] = (byte)identities.Count;
+        for (var i = 0; i < identities.Count; i++)
+        {
+            var (uid, atqa, sak, ats) = identities[i];
+            EncodeHfCycleEntry(uid, atqa, sak, ats).CopyTo(payload, 2 + i * HfCycleEntrySize);
+        }
+        await conn.SendExpectAsync(Command.HfSetSlotCycle, Status.Success, payload, ct: ct);
+    }
+
+    public Task ClearHfCycleAsync(int slot1Based, CancellationToken ct = default) =>
+        conn.SendExpectAsync(Command.HfSetSlotCycle, Status.Success, [(byte)(slot1Based - 1), 0], ct: ct);
+
+    public async Task<IReadOnlyList<byte[]>> GetHfCycleAsync(int slot1Based, CancellationToken ct = default)
+    {
+        var f = await conn.SendExpectAsync(Command.HfGetSlotCycle, Status.Success, [(byte)(slot1Based - 1)], ct: ct);
+        if (f.Data.Length == 0 || f.Data[0] == 0) return [];
+        var count = Math.Min((int)f.Data[0], 8);
+        var result = new List<byte[]>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var offset = 1 + i * HfCycleEntrySize;
+            if (f.Data.Length < offset + HfCycleEntrySize) break;
+            result.Add(DecodeHfCycleEntry(f.Data.AsSpan(offset, HfCycleEntrySize)));
+        }
+        return result;
+    }
+
+    public async Task<(int Index, int Count, bool Emulating)> GetHfCyclePositionAsync(int slot1Based, CancellationToken ct = default)
+    {
+        var f = await conn.SendExpectAsync(Command.HfGetSlotCyclePos, Status.Success, [(byte)(slot1Based - 1)], ct: ct);
+        return f.Data.Length < 3 ? (0, 0, false) : (f.Data[0], f.Data[1], f.Data[2] != 0);
     }
 
     public async Task<Hf14aTag> GetHf14aEmulatorIdentityAsync(int slot1Based, CancellationToken ct = default)

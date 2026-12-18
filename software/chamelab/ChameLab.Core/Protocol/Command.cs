@@ -167,6 +167,9 @@ public enum Command : ushort
     SeosWriteSlotEmuData = 4911,
     SeosWriteSlotEmuKeys = 4912,
     Hf14a4SlotStaticResp = 4913,
+    HfSetSlotCycle = 4914,
+    HfGetSlotCycle = 4915,
+    HfGetSlotCyclePos = 4916,
 
     Em410xSetEmuId = 5000,
     Em410xGetEmuId = 5001,

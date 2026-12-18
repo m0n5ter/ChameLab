@@ -544,6 +544,43 @@
             <StackPanel Spacing="14">
               <ContentControl Content="{Binding HfCards}" ContentTemplate="{StaticResource SlotCardSection}" />
 
+              <!-- Identity-only HF cycle: the base card keeps its full memory and keys. -->
+              <StackPanel Spacing="8" IsVisible="{Binding ShowHfCycle}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="{x:Static loc:Strings.Slots_HfCycle}" Classes="overline" />
+                  <TextBlock Grid.Column="1" Text="{Binding HfCycleCountLabel}" Classes="caption" />
+                </Grid>
+                <Border Classes="inset">
+                  <TextBlock Text="{x:Static loc:Strings.Slots_HfCycleHint}" Classes="caption" TextWrapping="Wrap" />
+                </Border>
+                <TextBlock Classes="caption" Text="{Binding HfCycleHint}" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Slots_HfCycleEmpty}" TextWrapping="Wrap"
+                           IsVisible="{Binding HasNoHfCycleCards}" />
+                <ItemsControl ItemsSource="{Binding HfCycleCards}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:SlotEditorViewModel+HfCycleIdentity">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2">
+                        <StackPanel Grid.Column="0" Spacing="1">
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Classes="chip hf" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding Badge}" />
+                            </Border>
+                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                          </StackPanel>
+                          <TextBlock Classes="caption" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="icon" IsVisible="{Binding CanRemove}"
+                                ToolTip.Tip="{x:Static loc:Strings.Common_Delete}"
+                                Command="{Binding RemoveCommand}"
+                                CommandParameter="{Binding}">
+                          <PathIcon Data="{StaticResource Icon.delete}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
               <!-- MIFARE Classic emulator settings -->
               <Expander HorizontalAlignment="Stretch" IsVisible="{Binding ShowMfcSettings}"
                         IsExpanded="{Binding MfcSettingsExpanded, Mode=TwoWay}">

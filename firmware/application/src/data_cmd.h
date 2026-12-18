@@ -201,6 +201,10 @@
 #define DATA_CMD_SEOS_WRITE_SLOT_EMU_DATA           (4911)
 #define DATA_CMD_SEOS_WRITE_SLOT_EMU_KEYS           (4912)
 #define DATA_CMD_HF14A_4_SLOT_STATIC_RESP           (4913)
+// Per-tap HF identity cycle in one slot: [slot][count][fixed coll-res entries...]
+#define DATA_CMD_HF_SET_SLOT_CYCLE                  (4914)
+#define DATA_CMD_HF_GET_SLOT_CYCLE                  (4915)
+#define DATA_CMD_HF_GET_SLOT_CYCLE_POS              (4916)
 //
 // ******************************************************************
 

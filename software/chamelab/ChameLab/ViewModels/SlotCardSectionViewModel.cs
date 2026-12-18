@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
@@ -134,12 +135,14 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
 public sealed class HfSlotListViewModel : SlotCardSectionViewModel
 {
     private readonly SlotSideViewModel _side;
+    private readonly Func<bool> _canAddCycleCard;
     private readonly HfSlotCardViewModel _card;
     private SlotCardViewModel? _selectedCard;
 
-    public HfSlotListViewModel(SlotSideViewModel side)
+    public HfSlotListViewModel(SlotSideViewModel side, Func<bool> canAddCycleCard)
     {
         _side = side;
+        _canAddCycleCard = canAddCycleCard;
         AddCommand = side.PickCommand;
         _card = new HfSlotCardViewModel(side, this);
         Sync();
@@ -168,8 +171,14 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
         }
     }
 
-    public override bool CanAdd => !_side.HasCard;
+    public override bool CanAdd => !_side.HasCard || _canAddCycleCard();
     public override ICommand AddCommand { get; }
+
+    internal void RefreshCanAdd()
+    {
+        this.RaisePropertyChanged(nameof(CanAdd));
+        _card.RaiseCanAdd();
+    }
 
     internal void Sync()
     {

@@ -12,6 +12,11 @@
 // Up to eight card slots
 #define TAG_MAX_SLOT_NUM 8
 
+// HF identity cycle: up to eight 14.56a anti-collision identities per slot.
+// Fixed entry: uid size + 10-byte uid + ATQA(2) + SAK(1) + ATS length + ATS(254).
+#define HF_CYCLE_MAX 8
+#define HF_CYCLE_ENTRY_SIZE 269
+
 extern volatile bool g_is_tag_emulating;
 
 // Tag data buffer
@@ -101,6 +106,13 @@ tag_sense_type_t get_sense_type_from_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write);
 bool tag_emulation_flush_slot_hf_cache(void);
+// Per-tap HF identity cycling inside one slot. The payload is [count][HF_CYCLE_ENTRY_SIZE * count].
+bool tag_emulation_hf_cycle_set(uint8_t slot, const uint8_t *data, uint16_t length);
+uint16_t tag_emulation_hf_cycle_get(uint8_t slot, uint8_t *out);
+void tag_emulation_hf_cycle_load(uint8_t slot);
+void tag_emulation_hf_cycle_advance(void);
+void tag_emulation_hf_cycle_restore(void);
+void tag_emulation_hf_cycle_position(uint8_t slot, uint8_t *index, uint8_t *count, bool *applied);
 
 // Set the card slot currently used
 void tag_emulation_set_slot(uint8_t index);

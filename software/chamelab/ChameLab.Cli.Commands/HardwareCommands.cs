@@ -149,6 +149,24 @@ public sealed partial class CliSession
             var pos = await Client.GetLfCyclePositionAsync(ct);
             Print($"Card {pos.Index} / {pos.Count}{(pos.IsEmulating ? " (emulating)" : string.Empty)}");
         }));
+        Add("hw slot hfcycle", async (a, ct) =>
+        {
+            var slot = await Slot(a, ct);
+            if (a.Has("entries"))
+            {
+                var entries = a.Hex("entries");
+                if (entries.Length == 0) throw new ArgumentException("HF cycle entries are empty.", nameof(entries));
+                var payload = new byte[1 + entries.Length];
+                payload[0] = (byte)(slot - 1);
+                entries.CopyTo(payload, 1);
+                await Client.Connection.SendExpectAsync(Command.HfSetSlotCycle, Status.Success, payload, ct: ct);
+            }
+            var pos = await Client.GetHfCyclePositionAsync(slot, ct);
+            Print($"HF card {pos.Index} / {pos.Count}{(pos.Emulating ? " (emulating)" : string.Empty)}");
+            var identities = await Client.GetHfCycleAsync(slot, ct);
+            for (var i = 0; i < identities.Count; i++)
+                Print($"  {i}: {Convert.ToHexString(identities[i]).ToLowerInvariant()}");
+        });
         Add("hw slot openall", async (_, ct) =>
         {
             for (var slot = 1; slot <= 8; slot++)

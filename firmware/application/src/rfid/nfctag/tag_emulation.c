@@ -292,6 +292,138 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
     return &m_slot_scratch_hf_buf;
 }
 
+// ---------------------------------------------------------------------------
+// Per-tap HF card switching inside one slot
+// ---------------------------------------------------------------------------
+
+static uint8_t m_hf_cycle_entries[HF_CYCLE_MAX][HF_CYCLE_ENTRY_SIZE] ALIGN_U32;
+static uint8_t m_hf_cycle_slot = 0xFF;
+static uint8_t m_hf_cycle_count;
+static uint8_t m_hf_cycle_index;
+static bool m_hf_cycle_applied;
+
+static bool hf_cycle_is_mf1(tag_specific_type_t type) {
+    return type == TAG_TYPE_MIFARE_Mini || type == TAG_TYPE_MIFARE_1024
+        || type == TAG_TYPE_MIFARE_2048 || type == TAG_TYPE_MIFARE_4096;
+}
+
+static bool hf_cycle_entry_valid(const uint8_t *entry) {
+    if (entry[0] != 4 && entry[0] != 7 && entry[0] != 10) return false;
+    return entry[14] <= 254;
+}
+
+static void hf_cycle_apply_entry(const uint8_t *entry) {
+    tag_specific_type_t type = slotConfig.slots[tag_emulation_get_slot()].tag_hf;
+    tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
+    if (buffer == NULL || (get_sense_type_from_tag_type(type) != TAG_SENSE_HF)) return;
+
+    nfc_tag_14a_coll_res_entity_t *res = (nfc_tag_14a_coll_res_entity_t *)buffer->buffer;
+    uint8_t *uid = res->uid, *atqa = res->atqa, *sak = res->sak;
+    if (hf_cycle_is_mf1(type) && res->size == NFC_TAG_14A_UID_SINGLE_SIZE
+        && entry[0] == NFC_TAG_14A_UID_SINGLE_SIZE) {
+        nfc_tag_mf1_information_t *mf1 = (nfc_tag_mf1_information_t *)buffer->buffer;
+        if (mf1->config.use_mf1_coll_res) {
+            nfc_tag_mf1_factory_info_t *blk0 = (nfc_tag_mf1_factory_info_t *)mf1->memory[0];
+            uid = blk0->uid;
+            atqa = blk0->atqa;
+            sak = blk0->sak;
+        }
+    }
+    res->size = (nfc_tag_14a_uid_size)entry[0];
+    memcpy(uid, entry + 1, entry[0]);
+    memcpy(atqa, entry + 11, 2);
+    sak[0] = entry[13];
+    res->ats.length = entry[14];
+    memcpy(res->ats.data, entry + 15, entry[14]);
+}
+
+static void hf_cycle_record(uint8_t slot, uint8_t *out) {
+    out[0] = m_hf_cycle_count;
+    if (m_hf_cycle_count > 0)
+        memcpy(out + 1, m_hf_cycle_entries, m_hf_cycle_count * HF_CYCLE_ENTRY_SIZE);
+}
+
+bool tag_emulation_hf_cycle_set(uint8_t slot, const uint8_t *data, uint16_t length) {
+    if (slot >= TAG_MAX_SLOT_NUM) return false;
+    if (length == 0 || data[0] > HF_CYCLE_MAX) return false;
+    uint8_t count = data[0];
+    if (count > 0 && length != 1 + (uint16_t)count * HF_CYCLE_ENTRY_SIZE) return false;
+    for (uint8_t i = 0; i < count; i++)
+        if (!hf_cycle_entry_valid(data + 1 + (uint16_t)i * HF_CYCLE_ENTRY_SIZE)) return false;
+
+    if (m_hf_cycle_applied && m_hf_cycle_slot == slot && m_hf_cycle_count > 0)
+        hf_cycle_apply_entry(m_hf_cycle_entries[0]);
+
+    m_hf_cycle_slot = slot;
+    m_hf_cycle_count = count;
+    m_hf_cycle_index = 0;
+    m_hf_cycle_applied = false;
+    if (count > 0) memcpy(m_hf_cycle_entries, data + 1, count * HF_CYCLE_ENTRY_SIZE);
+
+    uint16_t file = FDS_SLOT_HF_CYCLE_FILE_ID_BASE + slot;
+    if (count == 0) {
+        fds_delete_sync(file, 1);
+        return true;
+    }
+    uint8_t record[1 + HF_CYCLE_MAX * HF_CYCLE_ENTRY_SIZE];
+    hf_cycle_record(slot, record);
+    return fds_write_sync(file, 1, 1 + (uint16_t)count * HF_CYCLE_ENTRY_SIZE, record);
+}
+
+uint16_t tag_emulation_hf_cycle_get(uint8_t slot, uint8_t *out) {
+    if (slot >= TAG_MAX_SLOT_NUM) return 0;
+    if (slot != m_hf_cycle_slot || m_hf_cycle_count == 0) tag_emulation_hf_cycle_load(slot);
+    if (m_hf_cycle_count == 0) {
+        out[0] = 0;
+        return 1;
+    }
+    hf_cycle_record(slot, out);
+    return 1 + (uint16_t)m_hf_cycle_count * HF_CYCLE_ENTRY_SIZE;
+}
+
+void tag_emulation_hf_cycle_load(uint8_t slot) {
+    if (slot >= TAG_MAX_SLOT_NUM) return;
+    if (slot == m_hf_cycle_slot) return;
+    if (m_hf_cycle_applied) {
+        if (m_hf_cycle_count > 0) hf_cycle_apply_entry(m_hf_cycle_entries[0]);
+        m_hf_cycle_applied = false;
+    }
+    m_hf_cycle_slot = slot;
+    m_hf_cycle_count = 0;
+    m_hf_cycle_index = 0;
+
+    uint8_t record[1 + HF_CYCLE_MAX * HF_CYCLE_ENTRY_SIZE];
+    uint16_t length = sizeof(record);
+    if (!fds_read_sync(FDS_SLOT_HF_CYCLE_FILE_ID_BASE + slot, 1, &length, record)) return;
+    if (length < 1 || record[0] > HF_CYCLE_MAX) return;
+    uint8_t count = record[0];
+    if (length < 1 + (uint16_t)count * HF_CYCLE_ENTRY_SIZE) return;
+    for (uint8_t i = 0; i < count; i++)
+        if (!hf_cycle_entry_valid(record + 1 + (uint16_t)i * HF_CYCLE_ENTRY_SIZE)) return;
+    m_hf_cycle_count = count;
+    memcpy(m_hf_cycle_entries, record + 1, count * HF_CYCLE_ENTRY_SIZE);
+}
+
+void tag_emulation_hf_cycle_advance(void) {
+    if (m_hf_cycle_count < 2) return;
+    hf_cycle_apply_entry(m_hf_cycle_entries[m_hf_cycle_index]);
+    m_hf_cycle_applied = true;
+    m_hf_cycle_index = (m_hf_cycle_index + 1) % m_hf_cycle_count;
+}
+
+void tag_emulation_hf_cycle_restore(void) {
+    if (!m_hf_cycle_applied) return;
+    if (m_hf_cycle_count > 0) hf_cycle_apply_entry(m_hf_cycle_entries[0]);
+    m_hf_cycle_applied = false;
+}
+
+void tag_emulation_hf_cycle_position(uint8_t slot, uint8_t *index, uint8_t *count, bool *applied) {
+    if (slot != m_hf_cycle_slot) tag_emulation_hf_cycle_load(slot);
+    *count = m_hf_cycle_count;
+    *index = m_hf_cycle_index;
+    *applied = m_hf_cycle_applied;
+}
+
 /**
  * Load data from memory to the emulated card data.
  */
@@ -437,6 +569,7 @@ void tag_emulation_load_data(void) {
  *Save the emulated card configuration data. At the right time, this function should be called for data preservation of data
  */
 void tag_emulation_save_data(void) {
+    tag_emulation_hf_cycle_restore();
     uint8_t slot = tag_emulation_get_slot();
     save_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
     save_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
@@ -686,6 +819,7 @@ void tag_emulation_sense_end(void) {
  */
 void tag_emulation_init(void) {
     tag_emulation_load_config();  // Configuration of loading the card slot of the emulation card
+    tag_emulation_hf_cycle_load(slotConfig.active_slot);
     tag_emulation_load_data();    // Load the data of the emulated card
 }
 
@@ -717,6 +851,7 @@ void tag_emulation_set_slot(uint8_t index) {
  * Switch to the card slot of the specified index, this function will automatically complete the data loading
  */
 void tag_emulation_change_slot(uint8_t index, bool sense_disable) {
+    tag_emulation_hf_cycle_restore();
     tag_emulation_flush_slot_hf_cache();
     tag_emulation_invalidate_slot_hf_cache(index);
     if (sense_disable) {
@@ -726,6 +861,7 @@ void tag_emulation_change_slot(uint8_t index, bool sense_disable) {
     tag_emulation_save_data();      // Save the data of the current card, in case of there is a change
     g_is_tag_emulating = false;     // Reset the emulating flag
     tag_emulation_set_slot(index);  // Update the index of the activated card slot
+    tag_emulation_hf_cycle_load(index);
     tag_emulation_load_data();      // Then reload the data of the card slot
     if (sense_disable) {
         // According to the configuration of the new card slot, the monitoring status of our update

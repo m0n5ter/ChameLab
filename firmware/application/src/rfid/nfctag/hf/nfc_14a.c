@@ -797,6 +797,7 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             m_tx_pending = false;
             m_tx_framestart_seen = true;
             m_needs_nfct_reset = false;
+            tag_emulation_hf_cycle_advance();
             g_is_tag_emulating = true;
             g_usb_led_marquee_enable = false;
 
@@ -821,6 +822,7 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             break;
         }
         case NRFX_NFCT_EVT_FIELD_LOST: {
+            tag_emulation_hf_cycle_restore();
             g_is_tag_emulating = false;
             // call sleep_timer_start *after* unsetting g_is_tag_emulating
             sleep_timer_start(settings_get_sleep_timeout());

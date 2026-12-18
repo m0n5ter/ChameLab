@@ -55,6 +55,31 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             false, false, EmulatorWriteMode.Normal, Mf1PrngConfig.DefaultStaticNonce);
     }
 
+    /// <summary>One identity in a slot's per-tap HF cycle.</summary>
+    public sealed class HfCycleIdentity
+    {
+        public HfCycleIdentity(byte[] uid, byte[] atqa, byte sak, byte[] ats)
+        {
+            Uid = uid; Atqa = atqa; Sak = sak; Ats = ats;
+        }
+
+        public byte[] Uid { get; }
+        public byte[] Atqa { get; }
+        public byte Sak { get; }
+        public byte[] Ats { get; }
+        public ICommand? RemoveCommand { get; set; }
+        public bool IsPrimary { get; set; }
+
+        public bool CanRemove => !IsPrimary;
+        public string Badge => IsPrimary ? Strings.Slots_HfCycleBaseCard : Strings.Slots_HfCycleIdentityOnly;
+        public string Label => $"{Convert.ToHexString(Uid)} · SAK {Sak:X2}";
+        public string Detail => Ats.Length == 0 ? "no ATS" : $"ATS {Convert.ToHexString(Ats)}";
+
+        public bool SameAs(HfCycleIdentity other) =>
+            Uid.AsSpan().SequenceEqual(other.Uid) && Atqa.AsSpan().SequenceEqual(other.Atqa)
+            && Sak == other.Sak && Ats.AsSpan().SequenceEqual(other.Ats);
+    }
+
     /// <summary>Which emulator settings an HF type has.</summary>
     private enum EmulatorKind { None, Mfc, Ul }
 
@@ -74,6 +99,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool _savedSlotEnabled, _isSlotEnabled, _hadAnyCard, _hasOtherEnabledSlot;
     private SlotSideViewModel? _pickerSide;
     private bool _supportsLfCycle, _supportsCycleMode, _supportsLfFrequency, _supportsCyclePos;
+    private bool _supportsHfCycle;
     private bool _supportsPrng = true, _supportsStaticNonce = true;
     // The cycle the LF cards were loaded with while multi-LF is supported, else null.
     private LfCardCycle? _shownCycle;
@@ -81,9 +107,30 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool _savedCycleWhilePresent;
     private int _savedCycleBursts = 1;
     private decimal _savedCycleGapSeconds;
+    private List<HfCycleIdentity> _savedHfCycle = [];
 
     public HfSlotListViewModel HfCards { get; }
     public LfSlotListViewModel LfCards { get; }
+    public ObservableCollection<HfCycleIdentity> HfCycleCards { get; } = [];
+
+    public bool SupportsHfCycle
+    {
+        get => _supportsHfCycle;
+        private set { if (_supportsHfCycle == value) return; _supportsHfCycle = value; this.RaisePropertyChanged(); RaiseHfCycleShown(); }
+    }
+
+    public bool ShowHfCycle => SupportsHfCycle;
+    public bool HasHfCycleCards => HfCycleCards.Count > 0;
+    public bool HasNoHfCycleCards => HfCycleCards.Count == 0;
+    public string HfCycleCountLabel => string.Format(Strings.Slots_HfCycleCount, HfCycleCards.Count, 8);
+    public string HfCycleHint => HfCycleCards.Count < 2
+        ? Strings.Slots_HfCycleNeedMore
+        : string.Format(Strings.Slots_HfCycleNextTap,
+            _hfCycleNext >= 0 && _hfCycleNext < HfCycleCards.Count ? _hfCycleNext + 1 : 1,
+            HfCycleCards.Count);
+    private int _hfCycleNext = -1;
+
+    public ICommand RemoveHfCycleCommand { get; }
     public bool SupportsMultiLf => _supportsLfCycle;
 
     /// <summary>How the cards are switched: shown for a list on firmware that has the modes.</summary>
@@ -127,6 +174,88 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private bool IsCycleDirty => SupportsMultiLf && (LfCards.IsDirty || (ShowLfCycle && IsCycleModeDirty));
 
+    private bool IsHfCycleDirty => SupportsHfCycle && !SameHfCycle(_savedHfCycle, HfCycleCards);
+
+    private static bool SameHfCycle(IEnumerable<HfCycleIdentity> left, IEnumerable<HfCycleIdentity> right)
+    {
+        var a = left.ToList(); var b = right.ToList();
+        return a.Count == b.Count && a.Zip(b).All(pair => pair.First.SameAs(pair.Second));
+    }
+
+    private static HfCycleIdentity? IdentityFromCard(CardSave card)
+    {
+        if (card.Tag.SenseType() != TagSenseType.Hf) return null;
+        if (card.Uid.Length is not (4 or 7 or 10) || card.Atqa.Length != 2 || card.Ats.Length > 254) return null;
+        return new HfCycleIdentity(card.Uid.ToArray(), card.Atqa.ToArray(), card.Sak, card.Ats.ToArray());
+    }
+
+    private void RaiseHfCycleShown()
+    {
+        this.RaisePropertyChanged(nameof(ShowHfCycle));
+        this.RaisePropertyChanged(nameof(HasHfCycleCards));
+        this.RaisePropertyChanged(nameof(HasNoHfCycleCards));
+        this.RaisePropertyChanged(nameof(HfCycleCountLabel));
+        this.RaisePropertyChanged(nameof(HfCycleHint));
+        HfCards?.RefreshCanAdd();
+        RaiseDirty();
+    }
+
+    private void LoadHfCycle(IEnumerable<HfCycleIdentity> cards, int next = -1)
+    {
+        HfCycleCards.Clear();
+        foreach (var (card, index) in cards.Take(8).Select((card, index) => (card, index)))
+        {
+            card.IsPrimary = index == 0;
+            card.RemoveCommand = RemoveHfCycleCommand;
+            HfCycleCards.Add(card);
+        }
+        _savedHfCycle = HfCycleCards.ToList();
+        _hfCycleNext = next;
+        RaiseHfCycleShown();
+    }
+
+    private void AddHfCycleIdentity(HfCycleIdentity? identity = null)
+    {
+        if (!SupportsHfCycle || !Hf.HasCard || HfCycleCards.Count >= 8) return;
+        identity ??= IdentityFromCard(Hf.CurrentCard());
+        if (identity is null) return;
+        // The first row always mirrors the slot's real card; extras are identity-only.
+        if (HfCycleCards.Count == 0 && IdentityFromCard(Hf.CurrentCard()) is { } primary)
+        {
+            primary.IsPrimary = true;
+            primary.RemoveCommand = RemoveHfCycleCommand;
+            HfCycleCards.Add(primary);
+        }
+        if (HfCycleCards.Count >= 8 || (HfCycleCards.Count == 1 && HfCycleCards[0].SameAs(identity))) return;
+        identity.IsPrimary = false;
+        identity.RemoveCommand = RemoveHfCycleCommand;
+        HfCycleCards.Add(identity);
+        _hfCycleNext = 0;
+        RaiseHfCycleShown();
+    }
+
+    private void RemoveHfCycleIdentity(HfCycleIdentity identity)
+    {
+        if (!SupportsHfCycle || identity.IsPrimary || !HfCycleCards.Remove(identity)) return;
+        if (_hfCycleNext >= HfCycleCards.Count) _hfCycleNext = 0;
+        RaiseHfCycleShown();
+    }
+
+    private List<HfCycleIdentity>? HfCycleForWrite(bool hfCardReplaced)
+    {
+        if (!SupportsHfCycle) return null;
+        var cards = HfCycleCards.ToList();
+        if (hfCardReplaced)
+        {
+            var current = IdentityFromCard(Hf.CurrentCard());
+            if (current is null) cards.Clear();
+            else if (cards.Count == 0) cards.Add(current);
+            else cards[0] = current;
+        }
+        if (!IsHfCycleDirty && !hfCardReplaced) return null;
+        return cards;
+    }
+
     internal void SetLfCapabilities(IReadOnlyList<ushort> capabilities)
     {
         _supportsLfCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
@@ -144,6 +273,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _supportsPrng = capabilities.Contains((ushort)Command.Mf1GetPrngType)
             && capabilities.Contains((ushort)Command.Mf1SetPrngType);
         if (!_supportsPrng) _supportsStaticNonce = false;
+        SupportsHfCycle = capabilities.Contains((ushort)Command.HfSetSlotCycle)
+            && capabilities.Contains((ushort)Command.HfGetSlotCycle);
         RaisePrngShown();
     }
 
@@ -193,7 +324,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             UpdateSavedAsync, CompareAsync);
         Hf.Partner = Lf;
         Lf.Partner = Hf;
-        HfCards = new HfSlotListViewModel(Hf);
+        HfCards = new HfSlotListViewModel(Hf, () => SupportsHfCycle && HfCycleCards.Count < 8);
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
         _hasOtherEnabledSlot = hasOtherEnabledSlot;
         _savedSlotEnabled = _isSlotEnabled = (info.HfType != TagSpecificType.Undefined && info.HfEnabled)
@@ -210,6 +341,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _savedKind = _fieldsKind = TypeKind;
 
         ClosePickerCommand = ReactiveCommand.Create(ClosePicker);
+        RemoveHfCycleCommand = ReactiveCommand.Create<HfCycleIdentity>(RemoveHfCycleIdentity);
         _autoSaveSuppression--;
     }
 
@@ -222,7 +354,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     public override bool HasActivity => base.HasActivity || MfcCapture.IsBusy || UlCapture.IsBusy;
 
-    internal bool HasPendingChanges => Hf.IsDirty || Lf.IsDirty || IsEmulatorDirty || IsCycleDirty
+    internal bool HasPendingChanges => Hf.IsDirty || Lf.IsDirty || IsEmulatorDirty || IsCycleDirty || IsHfCycleDirty
         || IsSlotEnabled != _savedSlotEnabled;
 
     private void OnCapturePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -480,10 +612,17 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         var pos = await client.GetLfCyclePositionAsync();
                         cyclePos = pos.Count > 1 ? pos.Index : null;
                     }
+                    var supportsHfCycle = capabilities.Contains((ushort)Command.HfSetSlotCycle)
+                        && capabilities.Contains((ushort)Command.HfGetSlotCycle);
+                    var hfCycle = supportsHfCycle && Hf.SavedType.SenseType() == TagSenseType.Hf
+                        ? await client.GetHfCycleAsync(_slot) : [];
+                    var hfCycleIdentities = hfCycle.Select(d => ChameleonClient.DecodeHf14aIdentity(d))
+                        .Select(t => new HfCycleIdentity(t.Uid, t.Atqa, t.Sak, t.Ats)).ToList();
                     PostToUi(() =>
                     {
                         SetLfCapabilities(capabilities);
                         SetHfCapabilities(capabilities);
+                        LoadHfCycle(hfCycleIdentities);
                         // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
                         if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
                         else SetCurrentCyclePosition(cyclePos);
@@ -521,6 +660,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             _supportsCyclePos = snapshot._supportsCyclePos;
             _supportsPrng = snapshot._supportsPrng;
             _supportsStaticNonce = snapshot._supportsStaticNonce;
+            var hfCycleChanged = _supportsHfCycle != snapshot._supportsHfCycle
+                || !SameHfCycle(_savedHfCycle, snapshot._savedHfCycle);
+            _supportsHfCycle = snapshot._supportsHfCycle;
+            this.RaisePropertyChanged(nameof(SupportsHfCycle));
+            if (hfCycleChanged) LoadHfCycle(snapshot.HfCycleCards, snapshot._hfCycleNext);
             this.RaisePropertyChanged(nameof(SupportsMultiLf));
             var sameCycle = _shownCycle is null ? snapshot._shownCycle is null
                 : snapshot._shownCycle is { } cycle && _shownCycle.SameAs(cycle);
@@ -804,6 +948,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var enabled = IsSlotEnabled;
             var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || lf.ReplacesCard)
                 ? EditedCycle() : null;
+            var hfCycle = HfCycleForWrite(hf.ReplacesCard);
             var lfCards = LfCards.CaptureSnapshot();
             _applying = true;
             WriteError = null;
@@ -818,6 +963,12 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 try
                 {
                     await Hf.WriteSnapshotAsync(hf, client, _slot);
+                    if (hfCycle is not null)
+                    {
+                        if (hfCycle.Count == 0) await client.ClearHfCycleAsync(_slot);
+                        else await client.SetHfCycleAsync(_slot, hfCycle.Select(c =>
+                            (c.Uid, c.Atqa, c.Sak, c.Ats)).ToArray());
+                    }
                     await Lf.WriteSnapshotAsync(lf, client, _slot);
                     if (cycle is not null) await client.SetLfCycleAsync(_slot, cycle);
                     if (writeEmulator && kind != EmulatorKind.None)
@@ -966,7 +1117,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public bool IsPicking => _pickerSide is not null;
 
     public string PickerTitle => SupportsMultiLf && _pickerSide == Lf && LfCards.HasCards
-        ? Strings.Slots_AddSavedLf : string.Format(Strings.Slots_ChooseSavedSide, _pickerSide?.Label);
+        ? Strings.Slots_AddSavedLf
+        : _pickerSide == Hf && SupportsHfCycle && Hf.HasCard
+            ? Strings.Slots_AddSavedHf
+            : string.Format(Strings.Slots_ChooseSavedSide, _pickerSide?.Label);
 
     /// <summary>
     /// The saved cards the frequency can take (the picker searches them itself). A new list each time
@@ -1010,6 +1164,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     internal void PickSavedCard(SlotSideViewModel side, CardSave card)
     {
         if (side == Lf) LfCards.Add(card);
+        else if (side == Hf && Hf.HasCard && SupportsHfCycle) AddHfCycleIdentity(IdentityFromCard(card));
         else side.Pick(card);
     }
 

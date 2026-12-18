@@ -5562,4 +5562,13 @@ B - импортируемый объект</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Закрыть конфиг (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Slots_HfCycle" xml:space="preserve">
+    <value>Карты на каждое касание</value>
+  </data>
+  <data name="Slots_HfCycleHint" xml:space="preserve">
+    <value>Одна идентификация на каждое появление поля; первая строка — карта в слоте.</value>
+  </data>
+  <data name="Slots_HfCycleNextTap" xml:space="preserve">
+    <value>Следующее касание: карта {0} / {1}</value>
+  </data>
 </root>

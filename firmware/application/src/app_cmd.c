@@ -2261,6 +2261,28 @@ static data_frame_tx_t *cmd_processor_hf14a_get_slot_anti_coll(uint16_t cmd, uin
     return encode_coll_res_response(cmd, (const nfc_tag_14a_coll_res_entity_t *)buffer->buffer);
 }
 
+static data_frame_tx_t *cmd_processor_hf_set_slot_cycle(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 1 || !tag_emulation_hf_cycle_set(data[0], data + 1, length - 1))
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_hf_get_slot_cycle(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t response[1 + HF_CYCLE_MAX * HF_CYCLE_ENTRY_SIZE];
+    uint16_t count = tag_emulation_hf_cycle_get(data[0], response);
+    return data_frame_make(cmd, STATUS_SUCCESS, count, response);
+}
+
+static data_frame_tx_t *cmd_processor_hf_get_slot_cycle_pos(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t response[3];
+    bool applied;
+    tag_emulation_hf_cycle_position(data[0], &response[0], &response[1], &applied);
+    response[2] = applied ? 1 : 0;
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
+}
+
 static data_frame_tx_t *hf14a_set_slot_anti_coll_impl(uint16_t cmd, uint8_t slot, uint16_t length, const uint8_t *data) {
     if ((length < 1) ||
             (!is_valid_uid_size(data[0])) ||
@@ -4788,6 +4810,9 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_HF14A_4_SET_ANTI_COLL,          NULL,                        cmd_processor_hf14a_4_set_anti_coll,         NULL                   },
     {    DATA_CMD_HF14A_4_STATIC_RESP,            NULL,                        cmd_processor_hf14a_4_static_resp,           NULL                   },
     {    DATA_CMD_HF14A_4_SLOT_STATIC_RESP,       NULL,                        cmd_processor_hf14a_4_slot_static_resp,      NULL                   },
+    {    DATA_CMD_HF_SET_SLOT_CYCLE,              NULL,                        cmd_processor_hf_set_slot_cycle,             NULL                   },
+    {    DATA_CMD_HF_GET_SLOT_CYCLE,              NULL,                        cmd_processor_hf_get_slot_cycle,             NULL                   },
+    {    DATA_CMD_HF_GET_SLOT_CYCLE_POS,          NULL,                        cmd_processor_hf_get_slot_cycle_pos,         NULL                   },
     {    DATA_CMD_HF14A_4_READER_APDU,            before_hf_reader_run,        cmd_processor_hf14a_4_reader_apdu,           NULL                   },
     {    DATA_CMD_HF14A_4_EMV_SCAN,               before_hf_reader_run,        cmd_processor_hf14a_4_emv_scan,              NULL                   },
     {    6010,                                     NULL,                        cmd_processor_hf14a_4_debug_counters,        NULL                   },
@@ -4836,6 +4861,7 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
         case DATA_CMD_DELETE_SLOT_TAG_NICK:
         case DATA_CMD_DELETE_SLOT_SENSE_TYPE:
         case DATA_CMD_SET_SLOT_COLOR:
+        case DATA_CMD_HF_SET_SLOT_CYCLE:
         case DATA_CMD_HF14A_SET_SLOT_ANTI_COLL:
         case DATA_CMD_MF1_WRITE_SLOT_EMU_BLOCK_DATA:
         case DATA_CMD_MF1_SET_SLOT_EMULATOR_CONFIG:
