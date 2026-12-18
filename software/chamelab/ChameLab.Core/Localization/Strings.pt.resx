@@ -3846,6 +3846,24 @@
   <data name="AutoRecovery_NextMethod" xml:space="preserve">
     <value>Próximo: {0}</value>
   </data>
+  <data name="AutoRecovery_SummaryComplete" xml:space="preserve">
+    <value>Todas as chaves encontradas em {0}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryIncomplete" xml:space="preserve">
+    <value>Chaves desconhecidas: {0}. Tempo: {1}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryMethods" xml:space="preserve">
+    <value>Métodos: {0}.</value>
+  </data>
+  <data name="AutoRecovery_Seconds" xml:space="preserve">
+    <value>{0:0.0} s</value>
+  </data>
+  <data name="AutoRecovery_KnownKeys" xml:space="preserve">
+    <value>Chaves conhecidas</value>
+  </data>
+  <data name="AutoRecovery_ShortHint" xml:space="preserve">
+    <value>Tente outros dicionários ou mfkey32.</value>
+  </data>
   <data name="AutoRecovery_Incomplete" xml:space="preserve">
     <value>A recuperação automática terminou com {0} chaves desconhecidas. As chaves recuperadas foram mantidas.</value>
   </data>

@@ -2044,7 +2044,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (ReferenceEquals(_discardedDump, cts)) return;
             // Read missing blocks with the keys we now know; another dictionary pass is explicit via Dump.
             await MifareDumpBodyAsync(client, [], dump.Type, cts, read: !cts.IsCancellationRequested);
-            if (!cts.IsCancellationRequested && result?.Message is { } message)
+            if (!cts.IsCancellationRequested && result?.Summary is { } message)
                 Avalonia.Threading.Dispatcher.UIThread.Post(IfKept(cts, () =>
                 {
                     _autoRecoveryNotice = message;

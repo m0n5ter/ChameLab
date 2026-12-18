@@ -147,11 +147,14 @@ public partial class MifareWorkflowTests
         dump.KeyA[0] = dump.KeyB[0] = dump.KeyA[1] = null;
         var otherKey = new byte[] { 1, 2, 3, 4, 5, 6 };
         var control = new MifareSectorControl();
+        var clock = new RecoveryClock();
         var transport = AutoTransport(MifareClassicPrngType.Weak,
             (s, type) => s == 0 ? otherKey : s == 1 && type == MfKeyType.A ? new byte[6] : Key);
         var skippedAt = -1;
         transport.OnRequest = r =>
         {
+            if (r.Command == Command.Mf1NestedAcquire) clock.Advance(100);
+            if (r.Command == Command.Mf1CheckKeysOfSectors) clock.Advance(5);
             if (skippedAt >= 0 || r.Command != Command.Mf1CheckKeysOfSectors) return;
             skippedAt = transport.Requests.Count;
             Assert.Equal(0, control.SkipCurrent());
@@ -160,7 +163,7 @@ public partial class MifareWorkflowTests
         await connection.OpenAsync();
         var result = await new MifareKeyRecovery(new ChameleonClient(connection),
             keyRecovery: new AutoTestEngine([0, 0x010203040506UL]),
-            sectorControl: control).RecoverAutomaticallyAsync(dump, DistinctKeys(24));
+            timeProvider: clock, sectorControl: control).RecoverAutomaticallyAsync(dump, DistinctKeys(24));
 
         Assert.Equal(0, result.MissingKeys);
         Assert.Equal(new byte[6], dump.KeyA[1]);

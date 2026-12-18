@@ -12,6 +12,7 @@ namespace ChameLab.Services;
 public sealed record MifareAutoRecoveryResult(int MissingKeys, string? Message)
 {
     public bool Complete => MissingKeys == 0;
+    public string? Summary { get; init; }
 }
 
 public sealed partial class MifareKeyRecovery
@@ -23,12 +24,27 @@ public sealed partial class MifareKeyRecovery
         IProgress<KeyRecoveryProgress>? progress = null, CancellationToken ct = default,
         MifareKeySearchOptions? options = null, bool useKnownUidKeys = true)
     {
+        var started = _timeProvider.GetTimestamp();
         var session = MifareRecoverySession.For(dump, client);
         var search = (options ?? new()) with { StopAfterFirstKey = false, Session = session, SectorControl = _sectors };
         var keys = dictionary.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).ToArray();
         var rejected = session.Rejected;
+        var reuseTiming = new AutoKeyReuseTiming();
+        var senTiming = new NestedRecoveryTiming();
         bool HasSeed() => FirstKnownKey(dump) is not null;
         int Missing() => dump.KeyA.Concat(dump.KeyB).Count(k => k is null);
+        var methodCounts = new Dictionary<string, int>();
+        var stageMissing = Missing();
+        void RecordMethod(string method, bool attempted = true)
+        {
+            var missing = Missing();
+            var found = stageMissing - missing;
+            stageMissing = missing;
+            if (found > 0 || attempted)
+                methodCounts[method] = methodCounts.GetValueOrDefault(method) + found;
+        }
+        void RecordDictionary() => RecordMethod(keys.Length > 0 ? Strings.Nav_Dictionaries : Strings.AutoRecovery_KnownKeys,
+            attempted: keys.Length > 0);
         var sectorOrder = (options ?? new()).GetSectorOrder(dump.SectorCount);
         _sectors.SeedOrder(sectorOrder);
         using var autoPass = _sectors.EnterPass(sectorOrder
@@ -67,10 +83,10 @@ public sealed partial class MifareKeyRecovery
             }
             finally { await FlushRememberedKeysAsync().ConfigureAwait(false); }
         }
-        async Task Spread()
+        async Task Spread(TimeSpan? recoveryTime = null)
         {
             await ReadableKeysBAsync(dump, Store, session, ct);
-            await SpreadKeysAsync(dump, Store, progress, rejected, ct, session);
+            await SpreadKeysAsync(dump, Store, progress, rejected, ct, session, reuseTiming, recoveryTime);
             await ReadableKeysBAsync(dump, Store, session, ct);
             autoPass.CompleteWhere(s => dump.KeyA[s] is not null && dump.KeyB[s] is not null);
         }
@@ -82,8 +98,21 @@ public sealed partial class MifareKeyRecovery
             var missing = Missing();
             var message = missing == 0 ? null : string.Format(Strings.AutoRecovery_Incomplete, missing)
                 + " " + (reason ?? Strings.AutoRecovery_TryReader);
+            var elapsed = _timeProvider.GetElapsedTime(started);
+            var duration = elapsed.TotalMinutes < 1
+                ? string.Format(Strings.AutoRecovery_Seconds, elapsed.TotalSeconds)
+                : elapsed.TotalHours < 1 ? $"{elapsed.Minutes}:{elapsed.Seconds:00}"
+                : $"{(long)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+            var methods = string.Join(", ", methodCounts.Where(p => missing > 0 || p.Value > 0)
+                .Select(p => $"{p.Key} ({p.Value})"));
+            var summary = missing == 0 ? string.Format(Strings.AutoRecovery_SummaryComplete, duration)
+                : string.Format(Strings.AutoRecovery_SummaryIncomplete, missing, duration);
+            if (methods.Length > 0)
+                summary += " " + string.Format(Strings.AutoRecovery_SummaryMethods, methods);
+            if (missing > 0)
+                summary += " " + (reason ?? Strings.AutoRecovery_ShortHint);
             progress?.Report(new(missing == 0 ? Strings.Recovery_Finished : message!));
-            return new(missing, message);
+            return new(missing, message) { Summary = summary };
         }
 
         try
@@ -95,6 +124,7 @@ public sealed partial class MifareKeyRecovery
             if (Missing() == 0) return Finish();
             if (useKnownUidKeys) await KnownUidKeysAsync(dump, session, Store, progress, ct);
             await Spread();
+            RecordMethod(Strings.AutoRecovery_KnownKeys, attempted: false);
             if (Missing() == 0) return Finish();
             var capabilities = await client.GetCapabilitiesAsync(ct);
             // Decide whether a confirmed seed opens another recovery family. SEN
@@ -143,8 +173,9 @@ public sealed partial class MifareKeyRecovery
             if (capabilities.Contains((ushort)Command.Mf1CheckKeysOnBlock))
             {
                 Choosing("Static encrypted nested");
-                await RecoverSenAsync(dump, keys, session, Store, progress, Spread, capabilities, ct,
-                    replanAfterSeed: ReplanAfterSeed);
+                await RecoverSenAsync(dump, keys, session, Store, progress, () => Spread(senTiming.RecoveryTime), capabilities, ct,
+                    replanAfterSeed: ReplanAfterSeed, timing: senTiming);
+                RecordMethod("SEN");
                 if (Missing() == 0) return Finish();
             }
             var prng = await Prng();
@@ -163,6 +194,7 @@ public sealed partial class MifareKeyRecovery
                     progress?.Report(new(Strings.Recovery_NonceFailed));
                 }
                 await Spread();
+                RecordMethod("Darkside");
                 if (Missing() == 0) return Finish();
             }
 
@@ -173,27 +205,32 @@ public sealed partial class MifareKeyRecovery
                 Choosing(Strings.Common_TryKeys);
                 await Search(keys, seedOnly: canAttack);
                 await Spread();
+                RecordDictionary();
                 if (Missing() == 0) return Finish();
             }
             if (HasSeed() && canAttack)
             {
-                Choosing(seededMethod switch
+                var methodName = seededMethod switch
                 {
                     MifareRecoveryMethod.StaticNested => "Static nested",
                     MifareRecoveryMethod.Hardnested => "Hardnested",
                     _ => "Nested",
-                });
+                };
+                Choosing(methodName);
                 await RecoverCoreAsync(dump, seededMethod!.Value, progress, ct, spreadKeys: true, rejected, session);
+                RecordMethod(methodName);
                 if (Missing() == 0) return Finish();
                 if (seededMethod == MifareRecoveryMethod.Nested && session.NestedUnreliable &&
                     _hardnested.UnavailableReason is null && capabilities.Contains((ushort)Command.Mf1HardnestedAcquire))
                 {
                     Choosing("Hardnested");
                     await RecoverCoreAsync(dump, MifareRecoveryMethod.Hardnested, progress, ct, spreadKeys: true, rejected, session);
+                    RecordMethod("Hardnested");
                     if (Missing() == 0) return Finish();
                 }
                 await Search(keys, seedOnly: false);
                 await Spread();
+                RecordDictionary();
                 if (Missing() == 0) return Finish();
             }
             // Preserve SEN evidence/candidates when yielding. If the preferred seeded
@@ -204,7 +241,9 @@ public sealed partial class MifareKeyRecovery
                 capabilities.Contains((ushort)Command.Mf1CheckKeysOnBlock))
             {
                 Choosing("Static encrypted nested");
-                await RecoverSenAsync(dump, keys, session, Store, progress, Spread, capabilities, ct);
+                await RecoverSenAsync(dump, keys, session, Store, progress, () => Spread(senTiming.RecoveryTime), capabilities, ct,
+                    timing: senTiming);
+                RecordMethod("SEN");
                 if (Missing() == 0) return Finish();
             }
 
@@ -219,7 +258,8 @@ public sealed partial class MifareKeyRecovery
 
     private async Task SpreadKeysAsync(MifareDump dump, Func<int, MfKeyType, byte[], Task> store,
         IProgress<KeyRecoveryProgress>? progress, MifareKeyRejections rejected,
-        CancellationToken ct, MifareRecoverySession? session = null)
+        CancellationToken ct, MifareRecoverySession? session = null,
+        AutoKeyReuseTiming? timing = null, TimeSpan? recoveryTime = null)
     {
         bool Known(int sector, MfKeyType type) =>
             (type == MfKeyType.A ? dump.KeyA : dump.KeyB)[sector] is not null;
@@ -229,7 +269,10 @@ public sealed partial class MifareKeyRecovery
         {
             ct.ThrowIfCancellationRequested();
             // A successful A authentication can disclose a new trailer B; spread that too.
-            var key = dump.KeyA.Concat(dump.KeyB).OfType<byte[]>()
+            var knownKeys = dump.KeyA.Concat(dump.KeyB).OfType<byte[]>();
+            if (timing is not null && session is not null)
+                knownKeys = knownKeys.Concat(session.SenExtraKeys.Values.OfType<ulong>().Select(KeyBytes));
+            var key = knownKeys
                 .FirstOrDefault(k => !checkedThisPass.Contains(KeyValue(k)));
             if (key is null) return;
             var value = KeyValue(key);
@@ -239,6 +282,15 @@ public sealed partial class MifareKeyRecovery
                 .Where(p => !Known(p.Sector, p.Type) &&
                     !rejected.Contains((MifareClassic.SectorTrailerBlock(p.Sector), p.Type, value))).ToArray();
             if (pending.Length == 0) continue;
+            if (timing is not null && !timing.ShouldCheck(pending.Length, recoveryTime)) continue;
+            var started = timing is null ? 0 : _timeProvider.GetTimestamp();
+            void RecordSpread()
+            {
+                // Initial seed discovery is not representative of newly recovered sector keys.
+                if (recoveryTime is not null)
+                    timing?.Record(_timeProvider.GetElapsedTime(started), pending.Length,
+                        pending.Count(p => Known(p.Sector, p.Type)));
+            }
             if (batch)
             {
                 try
@@ -258,6 +310,7 @@ public sealed partial class MifareKeyRecovery
                     if (session is null)
                         foreach (var p in pending.Where(p => !Known(p.Sector, p.Type)))
                             rejected.Add((MifareClassic.SectorTrailerBlock(p.Sector), p.Type, value));
+                    RecordSpread();
                     continue;
                 }
                 catch (NotSupportedException) { batch = false; }
@@ -276,6 +329,7 @@ public sealed partial class MifareKeyRecovery
                 });
                 if (!completed) queue.Enqueue(p);
             }
+            RecordSpread();
         }
     }
 

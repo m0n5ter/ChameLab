@@ -59,6 +59,7 @@ public partial class MifareWorkflowTests
             new AutoTestEngine([])).RecoverAutomaticallyAsync(dump, keys, options: new(method));
 
         Assert.True(result.Complete);
+        Assert.Contains($"{Strings.Nav_Dictionaries} (10)", result.Summary);
         Assert.All(dump.KeyA.Concat(dump.KeyB), key => Assert.Equal(Key, key));
         Assert.Equal(Key, Assert.Single(known.ForUid(dump.Uid)));
         Assert.DoesNotContain(transport.Requests, IsAttack);
@@ -447,6 +448,7 @@ public partial class MifareWorkflowTests
         Assert.False(result.Complete);
         Assert.Equal(1, result.MissingKeys);
         Assert.Contains(Strings.Recovery_HardnestedUnavailable, result.Message);
+        Assert.Contains(Strings.Recovery_HardnestedUnavailable, result.Summary);
         Assert.All(dump.KeyA, key => Assert.Equal(Key, key));
         Assert.DoesNotContain(transport.Requests, IsAttack);
     }

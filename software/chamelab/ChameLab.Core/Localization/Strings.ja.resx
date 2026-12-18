@@ -3846,6 +3846,24 @@
   <data name="AutoRecovery_NextMethod" xml:space="preserve">
     <value>次の方法：{0}</value>
   </data>
+  <data name="AutoRecovery_SummaryComplete" xml:space="preserve">
+    <value>{0}ですべてのキーを取得しました。</value>
+  </data>
+  <data name="AutoRecovery_SummaryIncomplete" xml:space="preserve">
+    <value>不明なキー: {0} 個。所要時間: {1}。</value>
+  </data>
+  <data name="AutoRecovery_SummaryMethods" xml:space="preserve">
+    <value>方法: {0}。</value>
+  </data>
+  <data name="AutoRecovery_Seconds" xml:space="preserve">
+    <value>{0:0.0} 秒</value>
+  </data>
+  <data name="AutoRecovery_KnownKeys" xml:space="preserve">
+    <value>既知のキー</value>
+  </data>
+  <data name="AutoRecovery_ShortHint" xml:space="preserve">
+    <value>別の辞書または mfkey32 を試してください。</value>
+  </data>
   <data name="AutoRecovery_Incomplete" xml:space="preserve">
     <value>自動復元を終了しました。不明なキーは残り {0} 個です。復元したキーは保存されています。</value>
   </data>

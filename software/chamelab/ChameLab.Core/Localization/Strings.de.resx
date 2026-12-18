@@ -3846,6 +3846,24 @@
   <data name="AutoRecovery_NextMethod" xml:space="preserve">
     <value>Als Nächstes: {0}</value>
   </data>
+  <data name="AutoRecovery_SummaryComplete" xml:space="preserve">
+    <value>Alle Schlüssel in {0} gefunden.</value>
+  </data>
+  <data name="AutoRecovery_SummaryIncomplete" xml:space="preserve">
+    <value>Fehlende Schlüssel: {0}. Dauer: {1}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryMethods" xml:space="preserve">
+    <value>Methoden: {0}.</value>
+  </data>
+  <data name="AutoRecovery_Seconds" xml:space="preserve">
+    <value>{0:0.0} s</value>
+  </data>
+  <data name="AutoRecovery_KnownKeys" xml:space="preserve">
+    <value>Bekannte Schlüssel</value>
+  </data>
+  <data name="AutoRecovery_ShortHint" xml:space="preserve">
+    <value>Andere Wörterbücher oder mfkey32 versuchen.</value>
+  </data>
   <data name="AutoRecovery_Incomplete" xml:space="preserve">
     <value>Automatische Wiederherstellung beendet. Noch unbekannte Schlüssel: {0}. Gefundene Schlüssel wurden gespeichert.</value>
   </data>

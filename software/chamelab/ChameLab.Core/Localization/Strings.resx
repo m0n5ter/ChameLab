@@ -3852,6 +3852,24 @@
   <data name="AutoRecovery_NextMethod" xml:space="preserve">
     <value>Next: {0}</value>
   </data>
+  <data name="AutoRecovery_SummaryComplete" xml:space="preserve">
+    <value>All keys found in {0}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryIncomplete" xml:space="preserve">
+    <value>Unknown keys: {0}. Time: {1}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryMethods" xml:space="preserve">
+    <value>Methods: {0}.</value>
+  </data>
+  <data name="AutoRecovery_Seconds" xml:space="preserve">
+    <value>{0:0.0} s</value>
+  </data>
+  <data name="AutoRecovery_KnownKeys" xml:space="preserve">
+    <value>Known keys</value>
+  </data>
+  <data name="AutoRecovery_ShortHint" xml:space="preserve">
+    <value>Try other dictionaries or mfkey32.</value>
+  </data>
   <data name="AutoRecovery_Incomplete" xml:space="preserve">
     <value>Auto recovery stopped with {0} keys still unknown. Recovered keys have been kept.</value>
   </data>

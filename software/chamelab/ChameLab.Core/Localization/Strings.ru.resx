@@ -3849,6 +3849,24 @@
   <data name="AutoRecovery_NextMethod" xml:space="preserve">
     <value>Следующий способ: {0}</value>
   </data>
+  <data name="AutoRecovery_SummaryComplete" xml:space="preserve">
+    <value>Все ключи найдены за {0}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryIncomplete" xml:space="preserve">
+    <value>Неизвестных ключей: {0}. Время: {1}.</value>
+  </data>
+  <data name="AutoRecovery_SummaryMethods" xml:space="preserve">
+    <value>Методы: {0}.</value>
+  </data>
+  <data name="AutoRecovery_Seconds" xml:space="preserve">
+    <value>{0:0.0} с</value>
+  </data>
+  <data name="AutoRecovery_KnownKeys" xml:space="preserve">
+    <value>Известные ключи</value>
+  </data>
+  <data name="AutoRecovery_ShortHint" xml:space="preserve">
+    <value>Попробуйте другие словари или mfkey32.</value>
+  </data>
   <data name="AutoRecovery_Incomplete" xml:space="preserve">
     <value>Автовосстановление завершено. Неизвестных ключей: {0}. Найденные ключи сохранены.</value>
   </data>

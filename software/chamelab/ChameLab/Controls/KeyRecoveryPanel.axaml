@@ -211,7 +211,7 @@
       </Grid>
     </Grid>
     <TextBlock Classes="caption" Text="{Binding DumpNotice}" VerticalAlignment="Center"
-                 TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                 TextWrapping="Wrap"
                  IsVisible="{Binding ShowDumpNotice}" />
 
     <!-- MIFARE Classic: a key grid, one cell per sector (16 per row), each cell two

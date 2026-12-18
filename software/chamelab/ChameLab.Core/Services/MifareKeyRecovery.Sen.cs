@@ -17,7 +17,7 @@ public sealed partial class MifareKeyRecovery
     private async Task RecoverSenAsync(MifareDump dump, IReadOnlyList<byte[]> dictionary,
         MifareRecoverySession session, Func<int, MfKeyType, byte[], Task> store, IProgress<KeyRecoveryProgress>? progress,
         Func<Task> spread, IReadOnlyList<ushort> capabilities, CancellationToken ct, bool manual = false,
-        Func<Task<bool>>? replanAfterSeed = null)
+        Func<Task<bool>>? replanAfterSeed = null, NestedRecoveryTiming? timing = null)
     {
         bool Complete() => dump.KeyA.Concat(dump.KeyB).All(k => k is not null);
         var replanRequested = false;
@@ -157,16 +157,19 @@ public sealed partial class MifareKeyRecovery
         var dictionaryId = Convert.ToHexString(hash);
         var matchesByNonce = new Dictionary<NestedNonce, IReadOnlyList<ulong>>();
 
-        async Task<(bool Completed, bool Found)> Check(int sector, MfKeyType type, IReadOnlyList<ulong> candidates)
+        async Task<(bool Completed, bool Found)> Check(int sector, MfKeyType type, IReadOnlyList<ulong> candidates,
+            bool measureRecovery = false)
         {
             var found = false;
             var completed = await _sectors.RunAsync(sector, ct, async token =>
             {
-                found = await CheckCore(sector, type, candidates, token);
+                var started = measureRecovery && timing is not null ? _timeProvider.GetTimestamp() : (long?)null;
+                found = await CheckCore(sector, type, candidates, token, started);
             });
             return (completed, found);
         }
-        async Task<bool> CheckCore(int sector, MfKeyType type, IReadOnlyList<ulong> candidates, CancellationToken token)
+        async Task<bool> CheckCore(int sector, MfKeyType type, IReadOnlyList<ulong> candidates, CancellationToken token,
+            long? recoveryStarted = null)
         {
             var block = MifareClassic.SectorFirstBlock(sector);
             var remaining = candidates.Where(k => !session.Rejected.Contains((block, type, k))).ToArray();
@@ -191,6 +194,7 @@ public sealed partial class MifareKeyRecovery
                     finally { await FlushRememberedKeysAsync(); }
                 if (hit is not null)
                 {
+                    if (recoveryStarted is { } started) timing?.RecordRecovery(_timeProvider.GetElapsedTime(started));
                     await spread();
                     if (planner is null) await Replan();
                     return true;
@@ -212,6 +216,7 @@ public sealed partial class MifareKeyRecovery
                     if (Known(s, type) is not null || session.SenDictionaries.Contains((s, type, dictionaryId))) continue;
                     var completed = await _sectors.RunAsync(s, ct, async token =>
                     {
+                        var started = timing is not null ? _timeProvider.GetTimestamp() : (long?)null;
                         var nonce = Nonce(s, type);
                         if (!matchesByNonce.TryGetValue(nonce, out var matches))
                         {
@@ -224,7 +229,7 @@ public sealed partial class MifareKeyRecovery
                             }
                             matchesByNonce[nonce] = matches = found;
                         }
-                        await CheckCore(s, type, matches, token);
+                        await CheckCore(s, type, matches, token, started);
                     });
                     dictPass.CompleteWhere(sec => Known(sec, MfKeyType.A) is not null && Known(sec, MfKeyType.B) is not null);
                     if (!completed) { skipped = true; break; }
@@ -321,6 +326,7 @@ public sealed partial class MifareKeyRecovery
                 if (capabilities.Contains((ushort)Command.Mf1CheckKeysOfSectors))
                 {
                     IReadOnlyDictionary<(int Sector, MfKeyType Type), byte[]> found;
+                    var started = timing is null ? 0 : _timeProvider.GetTimestamp();
                     try
                     {
                         found = await client.CheckMifareKeysOfSectorsAsync(wanted, remaining.Select(KeyBytes).ToArray(),
@@ -329,6 +335,7 @@ public sealed partial class MifareKeyRecovery
                             stopAfterFirstKey: replanAfterSeed is not null, sectorControl: _sectors);
                     }
                     finally { await FlushRememberedKeysAsync(); }
+                    timing?.RecordRecovery(_timeProvider.GetElapsedTime(started), found.Count);
                     await spread();
                     PruneSenPass();
                     if (Complete() || mayReplan && await Replan()) return;
@@ -343,7 +350,7 @@ public sealed partial class MifareKeyRecovery
                     {
                         var p = queue.Dequeue();
                         if (Known(p.Sector, p.Type) is not null) continue;
-                        var (completed, _) = await Check(p.Sector, p.Type, remaining);
+                        var (completed, _) = await Check(p.Sector, p.Type, remaining, measureRecovery: true);
                         PruneSenPass();
                         if (!completed)
                         {
@@ -390,7 +397,8 @@ public sealed partial class MifareKeyRecovery
                 foreach (var key in known)
                 {
                     propagated.Add(key);
-                    await CheckGlobal([key], mayReplan: false);
+                    // Auto spreads confirmed keys through the shared timing policy, including hidden-sector keys.
+                    if (manual) await CheckGlobal([key], mayReplan: false);
                     if (Complete() || replanRequested) return;
                     foreach (var p in _sectors.OrderSectors(planner.Paths.Where(p => Known(p.Sector, p.Type) is null && p.Keys.Contains(key)).Select(p => p.Sector))
                         .SelectMany(s => planner.Paths.Where(p => p.Sector == s && Known(p.Sector, p.Type) is null && p.Keys.Contains(key)).ToArray()))
@@ -443,7 +451,7 @@ public sealed partial class MifareKeyRecovery
             PruneSenPass();
             var best = planner.Next(session, senPass.DeferCount);
             if (best is null) break;
-            var (completed, found) = await Check(best.Sector, best.Type, best.Keys);
+            var (completed, found) = await Check(best.Sector, best.Type, best.Keys, measureRecovery: true);
             if (!completed) continue;
             if (found)
             {

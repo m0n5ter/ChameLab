@@ -564,7 +564,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
             var result = await recovery.RecoverAutomaticallyAsync(target, keys, progress, ct,
                 searchOptions,
                 useKnownUidKeys: DumpKeySources.Any(s => s.IsKnownCardKeys && s.IsSelected));
-            if (version == _version) _autoNotice = result.Message;
+            if (version == _version) _autoNotice = result.Summary;
         }
         Refresh();
     }

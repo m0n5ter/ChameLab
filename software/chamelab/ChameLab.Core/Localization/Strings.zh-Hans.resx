@@ -3846,6 +3846,24 @@
   <data name="AutoRecovery_NextMethod" xml:space="preserve">
     <value>下一种方法：{0}</value>
   </data>
+  <data name="AutoRecovery_SummaryComplete" xml:space="preserve">
+    <value>用时 {0}，已找到所有密钥。</value>
+  </data>
+  <data name="AutoRecovery_SummaryIncomplete" xml:space="preserve">
+    <value>未知密钥：{0} 个。用时：{1}。</value>
+  </data>
+  <data name="AutoRecovery_SummaryMethods" xml:space="preserve">
+    <value>方法：{0}。</value>
+  </data>
+  <data name="AutoRecovery_Seconds" xml:space="preserve">
+    <value>{0:0.0} 秒</value>
+  </data>
+  <data name="AutoRecovery_KnownKeys" xml:space="preserve">
+    <value>已知密钥</value>
+  </data>
+  <data name="AutoRecovery_ShortHint" xml:space="preserve">
+    <value>请尝试其他字典或 mfkey32。</value>
+  </data>
   <data name="AutoRecovery_Incomplete" xml:space="preserve">
     <value>自动恢复已结束，仍有 {0} 个未知密钥。已恢复的密钥已保存。</value>
   </data>

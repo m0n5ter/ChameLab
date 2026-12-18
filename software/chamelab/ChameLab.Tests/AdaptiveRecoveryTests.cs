@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Crypto;
+using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
@@ -133,6 +134,63 @@ public partial class MifareWorkflowTests
         Assert.Single(transport.Requests, r => r.Command == Command.Mf1DetectPrng);
     }
 
+    [Theory]
+    [InlineData(MifareRecoveryMethod.Nested, 500, 2)]
+    [InlineData(MifareRecoveryMethod.Nested, 5, 5)]
+    [InlineData(MifareRecoveryMethod.Hardnested, 500, 2)]
+    [InlineData(MifareRecoveryMethod.Hardnested, 5, 5)]
+    [InlineData(MifareRecoveryMethod.StaticEncryptedNested, 500, 2)]
+    [InlineData(MifareRecoveryMethod.StaticEncryptedNested, 5, 5)]
+    public async Task Adaptive_AutoUsesMeasuredReuseYield(MifareRecoveryMethod method, int batchMs, int expectedBatches)
+    {
+        var dump = KnownCard();
+        Array.Fill(dump.KeyB, null);
+        ulong RecoveredKey(int sector) => 0x111111111111UL * (ulong)(sector + 1);
+        byte[] CardKey(int sector, MfKeyType type) => type == MfKeyType.A ? Key :
+            Convert.FromHexString(RecoveredKey(sector).ToString("X12"));
+        var clock = new RecoveryClock();
+        var sen = method == MifareRecoveryMethod.StaticEncryptedNested;
+        var transport = AutoTransport(method == MifareRecoveryMethod.Nested ? MifareClassicPrngType.Weak :
+            MifareClassicPrngType.Hard, CardKey, backdoor: sen);
+        var reply = transport.Response!;
+        var counter = 0;
+        transport.Response = r =>
+        {
+            switch (r.Command)
+            {
+                case Command.Mf1CheckKeysOfSectors: clock.Advance(batchMs); break;
+                case Command.Mf1AuthOneKeyBlock: clock.Advance(5); break;
+                case Command.Mf1CheckKeysOnBlock: clock.Advance(40); break;
+                case Command.Mf1EncNestedAcquire: return (Status.HfTagOk, AutoEncryptedCapture(5));
+                case Command.Mf1HardnestedAcquire: return (Status.HfTagOk, HardnestedBatch(ref counter));
+            }
+            return reply(r);
+        };
+        var next = 0;
+        ulong RecoverKey()
+        {
+            clock.Advance(40);
+            return RecoveredKey(next++);
+        }
+        var engine = new AdaptiveEngine(r => r.Operation is KeyRecoveryOperation.Nested or KeyRecoveryOperation.StaticEncryptedNested
+            ? [RecoverKey()] : []);
+        var hardnested = new AdaptiveHardnestedEngine(RecoverKey);
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var result = await new MifareKeyRecovery(new ChameleonClient(connection), hardnested, keyRecovery: engine, timeProvider: clock)
+            .RecoverAutomaticallyAsync(dump, []);
+
+        Assert.True(result.Complete);
+        Assert.Equal(dump.SectorCount, next);
+        Assert.Contains($"{(sen ? "SEN" : method.ToString())} ({dump.SectorCount})", result.Summary);
+        Assert.Contains(string.Format(Strings.AutoRecovery_Seconds, clock.GetElapsedTime(0).TotalSeconds), result.Summary);
+        for (var sector = 0; sector < dump.SectorCount; sector++)
+            Assert.Equal(CardKey(sector, MfKeyType.B), dump.KeyB[sector]);
+        // One initial seed pass, then either just one calibration pass or all four recovered keys.
+        Assert.Equal(expectedBatches, transport.Requests.Count(r => r.Command == Command.Mf1CheckKeysOfSectors));
+        Assert.Equal(sen ? 0 : dump.SectorCount, transport.Requests.Count(r => r.Command == Command.Mf1AuthOneKeyBlock));
+    }
+
     [Fact]
     public async Task Adaptive_NestedFailureRetriesThenUsesHardnested()
     {
@@ -174,6 +232,16 @@ public partial class MifareWorkflowTests
         public List<KeyRecoveryOperation> Operations { get; } = [];
         public Task<IReadOnlyList<ulong>> RecoverAsync(KeyRecoveryRequest request, CancellationToken ct)
         { ct.ThrowIfCancellationRequested(); Operations.Add(request.Operation); return Task.FromResult(execute(request)); }
+    }
+
+    private sealed class AdaptiveHardnestedEngine(Func<ulong> recover) : IHardnestedEngine
+    {
+        public string? UnavailableReason => null;
+        public Task<ulong?> RecoverAsync(HardnestedCapture capture, IProgress<string>? progress, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult<ulong?>(recover());
+        }
     }
 
     private static byte[] AutoEncryptedCapture(int sectors)

@@ -33,7 +33,7 @@ Auto replans after every confirmed key. It never infers that the next key will
 take as long as the preceding one. The current order is:
 
 1. If enabled, confirm saved full-UID keys, preferring their last known sector and key type.
-2. Read accessible B keys with A and propagate each confirmed key to missing pairs.
+2. Read accessible B keys with A and probe missing pairs with confirmed seed keys.
 3. Try four supported SEN backdoors, require two matching captures, and test the
    selected dictionaries against that evidence locally before any heavy recovery.
 4. If a confirmed seed permits Nested, Static nested or Hardnested, use that
@@ -43,7 +43,7 @@ take as long as the preceding one. The current order is:
    across sectors, and batch-check global reuse candidates. Choose the remaining
    path by the first candidate with a unique paired seed match, with list length
    breaking ties. A confirmed key reduces its paired list and is checked in other
-   sectors before continuing. Auto stops global verification after the first
+   sectors when estimated reuse savings justify the check. Auto stops global verification after the first
    successful firmware batch, propagates its keys and reselects the family.
    If no seeded family is available, it continues the untested SEN tail.
    An unsuccessful list is exhausted, without widening it.
@@ -55,6 +55,17 @@ take as long as the preceding one. The current order is:
    Hardnested when available. Explicit nonce-target refusals are tracked separately.
    Finish with the selected dictionaries for pairs still unresolved, then resume
    deferred SEN using its retained captures, candidate lists and rejection ledger.
+
+Once recovery has produced a key, Auto measures the time spent spreading it,
+the number of missing pairs checked and the number of additional keys found.
+It compares estimated reuse cost with the time saved by the expected matches,
+using measured successful recovery time for the active Nested, Static nested,
+Hardnested or SEN method. A new family calibrates its own reuse rate.
+Cheap checks and evidence-backed SEN candidate matches
+remain useful. Expensive speculative checks are deferred while recovery succeeds;
+unresolved targets still have access to the confirmed keys during fallback.
+Darkside provides one seed in Auto, after which the selected recovery family
+supplies the timing estimate for its remaining targets.
 
 SEN keeps all sector lists available for cross-sector ranking on every platform.
 The cross-sector reuse pass checks up to 8000 keys; the duplicate-priority pass

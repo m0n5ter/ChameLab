@@ -61,7 +61,10 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         var reusable = dump.KeyA.Concat(dump.KeyB).OfType<byte[]>()
             .DistinctBy(KeyValue).ToDictionary(KeyValue);
         var successes = new Dictionary<ulong, int>();
-        var timing = method == MifareRecoveryMethod.Nested ? new NestedRecoveryTiming() : null;
+        // Recalibrate when changing families: seed keys from SEN or Darkside can
+        // have a different reuse rate from the keys recovered by the next attack.
+        var reuseTiming = spreadKeys ? new AutoKeyReuseTiming() : null;
+        var timing = method == MifareRecoveryMethod.Nested || spreadKeys ? new NestedRecoveryTiming() : null;
 
         bool Known(int s, MfKeyType kt) => (kt == MfKeyType.A ? dump.KeyA : dump.KeyB)[s] is not null;
         void Mark(int s, MfKeyType kt, KeyMark mark, string status) =>
@@ -99,7 +102,7 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         {
             if (!spreadKeys) return;
             if (session is not null) await ReadableKeysBAsync(dump, Store, session, ct);
-            await SpreadKeysAsync(dump, Store, progress, rejected, ct, session);
+            await SpreadKeysAsync(dump, Store, progress, rejected, ct, session, reuseTiming, timing?.RecoveryTime);
             if (session is not null) await ReadableKeysBAsync(dump, Store, session, ct);
         }
 
@@ -157,9 +160,11 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                         var target = MifareClassic.SectorTrailerBlock(s);
                         if (session?.Refused.Contains((target, kt)) == true) return;
                         var untestedKeys = reusable.Count(k => !rejected.Contains((target, kt, k.Key)));
-                        var knownFirst = timing?.ShouldCheckKnownKeys(untestedKeys) ?? true;
+                        var knownListIsFast = timing?.ShouldCheckKnownKeys(untestedKeys) ?? true;
+                        var knownFirst = knownListIsFast &&
+                            (reuseTiming?.ShouldCheck(untestedKeys, timing?.RecoveryTime) ?? true);
                         if (knownFirst && await TryKnownKeysAsync(s, kt, token)) return;
-                        if (!knownFirst && untestedKeys > 0 &&
+                        if (method == MifareRecoveryMethod.Nested && !knownListIsFast && untestedKeys > 0 &&
                             timing?.EstimateKnownKeys(untestedKeys) is { } knownCost && timing.RecoveryTime is { } nestedCost)
                             progress?.Report(new KeyRecoveryProgress(Strings.Recovery_UsingNested, s, kt,
                                 KeyMark.Checking, Detail: $"Known keys ({untestedKeys}): {knownCost.TotalMilliseconds:F0} ms · " +
@@ -169,11 +174,11 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                             isHardnested ? Strings.Recovery_CollectingHardnested :
                             isStatic ? Strings.Recovery_CollectingStaticNested : Strings.Recovery_CollectingNested);
                         var attempts = session is not null && method == MifareRecoveryMethod.Nested ? 2 : 1;
+                        var started = timing is null ? 0 : _timeProvider.GetTimestamp();
                         for (var attempt = 0; attempt < attempts; attempt++)
                         {
                             try
                             {
-                                var started = timing is null ? 0 : _timeProvider.GetTimestamp();
                                 var candidates = isHardnested
                                     ? await HardnestedSectorAsync(dump.Uid, authUid, seed, target, kt, progress, token)
                                     : isStatic
