@@ -948,6 +948,18 @@
   <data name="Settings_AccentColor" xml:space="preserve">
     <value>Цвет акцента</value>
   </data>
+  <data name="Settings_SlotStyle" xml:space="preserve">
+    <value>Вид списка слотов</value>
+  </data>
+  <data name="Settings_SlotStyleCaption" xml:space="preserve">
+    <value>Выберите отображение слотов эмуляции.</value>
+  </data>
+  <data name="Settings_SlotStyleModern" xml:space="preserve">
+    <value>2 ряда</value>
+  </data>
+  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+    <value>список</value>
+  </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
     <value>Настройки приложения. Применяются сразу и работают без устройства; настройки самого Chameleon - на его странице.</value>
   </data>

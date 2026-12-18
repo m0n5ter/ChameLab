@@ -54,6 +54,12 @@ public partial class SlotsView : UserControl
 
     private void UpdateSlotLayout()
     {
+        if (SlotList.Classes.Contains("legacy"))
+        {
+            SlotList.Classes.Set("compactcards", false);
+            SlotList.Classes.Set("shownumbers", false);
+            return;
+        }
         var viewportHeight = ListScroll.Viewport.Height;
         if (!ListScroll.IsEffectivelyVisible || viewportHeight <= 0 ||
             SlotList.ItemsPanelRoot is not UniformGrid { Columns: > 0 } grid || grid.Bounds.Width <= 0) return;

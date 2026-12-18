@@ -97,6 +97,25 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     } = AppearanceService.Accents.First(a => a.Name == AppearanceService.LoadAccent());
 
+    public bool ShowSlotStyleSetting => !System.OperatingSystem.IsWindows();
+
+    public IReadOnlyList<SlotStyleOption> SlotStyles =>
+    [
+        new(false, Strings.Settings_SlotStyleModern),
+        new(true, Strings.Settings_SlotStyleLegacy),
+    ];
+
+    public SlotStyleOption SlotStyle
+    {
+        get => SlotStyles.First(option => option.IsLegacy == AppearanceService.LoadLegacySlotStyle());
+        set
+        {
+            if (value is null || value.IsLegacy == AppearanceService.LoadLegacySlotStyle()) return;
+            AppearanceService.SaveLegacySlotStyle(value.IsLegacy);
+            this.RaisePropertyChanged();
+        }
+    }
+
     public IReadOnlyList<LanguageOption> Languages => LocalizationService.Languages;
 
     private LanguageOption _language = LocalizationService.Languages.First(l => l.Code == LocalizationService.LoadLanguage());
@@ -344,6 +363,13 @@ public sealed record ThemeOption(ThemeVariant Variant, string Name)
     public bool Equals(ThemeOption? other) => other is not null && other.Variant == Variant;
 
     public override int GetHashCode() => Variant.GetHashCode();
+}
+
+public sealed record SlotStyleOption(bool IsLegacy, string Name)
+{
+    public bool Equals(SlotStyleOption? other) => other is not null && other.IsLegacy == IsLegacy;
+
+    public override int GetHashCode() => IsLegacy.GetHashCode();
 }
 
 /// <summary>
