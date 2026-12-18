@@ -70,18 +70,18 @@
         <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" /></ItemsPanelTemplate>
       </Setter>
     </Style>
-    <Style Selector="ListBox.slottiles.legacy">
+    <Style Selector="ListBox.slottiles.list">
       <Setter Property="ItemsPanel">
         <ItemsPanelTemplate><c:VirtualizingTileGrid MinItemWidth="280" ColumnSpacing="0" /></ItemsPanelTemplate>
       </Setter>
     </Style>
-    <Style Selector="Border.legacyslot">
+    <Style Selector="Border.slotlist">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="ListBox.slottiles.legacy Border.legacyslot">
+    <Style Selector="ListBox.slottiles.list Border.slotlist">
       <Setter Property="IsVisible" Value="True" />
     </Style>
-    <Style Selector="ListBox.slottiles.legacy Border.modernslot">
+    <Style Selector="ListBox.slottiles.list Border.slottwocolumns">
       <Setter Property="IsVisible" Value="False" />
     </Style>
 
@@ -420,13 +420,13 @@
            and a slot dropped onto another swaps contents with it. -->
       <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll" IsVisible="{Binding !IsEmpty}"
                     HorizontalScrollBarVisibility="Disabled">
-        <ListBox Name="SlotList" Classes="cards librarytiles slottiles" Classes.legacy="{Binding UseLegacySlotStyle}"
+        <ListBox Name="SlotList" Classes="cards librarytiles slottiles" Classes.list="{Binding UseListSlotStyle}"
                  ItemsSource="{Binding Slots}"
                  SelectedItem="{Binding Selected}" VerticalAlignment="Top">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SlotItemViewModel">
               <Panel>
-                <Border Classes="cardrow slotrow modernslot" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Summary}">
+                <Border Classes="cardrow slotrow slottwocolumns" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Summary}">
                   <Border Classes="cardclip slotclip">
                     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Classes="slotcard"
                           Classes.inactive="{Binding !IsEnabled}" Classes.empty="{Binding IsEmpty}">
@@ -445,7 +445,7 @@
                     </Grid>
                   </Border>
                 </Border>
-                <Border Classes="cardrow legacyslot" ToolTip.Tip="{Binding Summary}"><Border Classes="cardclip">
+                <Border Classes="cardrow slotlist" ToolTip.Tip="{Binding Summary}"><Border Classes="cardclip">
                   <Grid ColumnDefinitions="8,*" ColumnSpacing="12" Classes.inactive="{Binding !IsEnabled}">
                     <UniformGrid Grid.Column="0" Columns="1">
                       <Border IsVisible="{Binding HasHf}"

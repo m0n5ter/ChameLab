@@ -65,10 +65,10 @@ public static class AppearanceService
         };
     }
 
-    public static bool LoadLegacySlotStyle() => AppSettings.GetString(SlotStyleSetting) == "legacy";
+    public static bool LoadListSlotStyle() => AppSettings.GetString(SlotStyleSetting) == "list";
 
-    public static void SaveLegacySlotStyle(bool legacy) =>
-        AppSettings.Set(SlotStyleSetting, legacy ? "legacy" : "modern");
+    public static void SaveListSlotStyle(bool list) =>
+        AppSettings.Set(SlotStyleSetting, list ? "list" : "twoColumns");
 
     public static void ApplyTheme(ThemeVariant theme, bool persist = true)
     {

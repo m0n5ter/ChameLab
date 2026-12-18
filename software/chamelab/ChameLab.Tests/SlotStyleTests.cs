@@ -24,29 +24,29 @@ public sealed class SlotStyleTests
             var settings = new SettingsViewModel(cards, dictionaries, new AppUpdateViewModel());
             var slots = new SlotsViewModel(new DeviceService([]), cards, dictionaries);
 
-            Assert.False(settings.SlotStyle.IsLegacy);
-            Assert.False(slots.UseLegacySlotStyle);
+            Assert.False(settings.SlotStyle.IsList);
+            Assert.False(slots.UseListSlotStyle);
 
-            settings.SlotStyle = new SlotStyleOption(true, "Old");
+            settings.SlotStyle = new SlotStyleOption(true, "List");
             AppSettings.Reload();
-            Assert.True(settings.SlotStyle.IsLegacy);
-            Assert.True(new SettingsViewModel(cards, dictionaries, new AppUpdateViewModel()).SlotStyle.IsLegacy);
+            Assert.True(settings.SlotStyle.IsList);
+            Assert.True(new SettingsViewModel(cards, dictionaries, new AppUpdateViewModel()).SlotStyle.IsList);
 
             var changes = 0;
             slots.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(SlotsViewModel.UseLegacySlotStyle)) changes++;
+                if (e.PropertyName == nameof(SlotsViewModel.UseListSlotStyle)) changes++;
             };
             await slots.OnActivatedAsync();
-            Assert.True(slots.UseLegacySlotStyle);
+            Assert.True(slots.UseListSlotStyle);
             Assert.Equal(1, changes);
 
-            settings.SlotStyle = new SlotStyleOption(false, "New");
+            settings.SlotStyle = new SlotStyleOption(false, "Two columns");
             await slots.OnActivatedAsync();
-            Assert.False(slots.UseLegacySlotStyle);
+            Assert.False(slots.UseListSlotStyle);
             Assert.Equal(2, changes);
             AppSettings.Reload();
-            Assert.False(settings.SlotStyle.IsLegacy);
+            Assert.False(settings.SlotStyle.IsList);
             await slots.OnDeactivatedAsync();
         }
         finally
@@ -57,7 +57,7 @@ public sealed class SlotStyleTests
     }
 
     [Fact]
-    public void UnknownSavedStyleUsesNewLayout()
+    public void UnknownSavedStyleUsesTwoColumns()
     {
         var originalStore = AppServices.Store;
         AppServices.Register([], new MemoryKeyValueStore());
@@ -65,7 +65,7 @@ public sealed class SlotStyleTests
         try
         {
             AppSettings.Set("slotListStyle", "unknown");
-            Assert.False(AppearanceService.LoadLegacySlotStyle());
+            Assert.False(AppearanceService.LoadListSlotStyle());
         }
         finally
         {
@@ -90,7 +90,7 @@ public sealed class SlotStyleTests
         var resources = Strings.ResourceManager.GetResourceSet(
             CultureInfo.GetCultureInfo(language), createIfNotExists: true, tryParents: false);
         Assert.NotNull(resources);
-        foreach (var key in new[] { "Settings_SlotStyle", "Settings_SlotStyleCaption", "Settings_SlotStyleModern", "Settings_SlotStyleLegacy" })
+        foreach (var key in new[] { "Settings_SlotStyle", "Settings_SlotStyleCaption", "Settings_SlotStyleTwoColumns", "Settings_SlotStyleList" })
             Assert.False(string.IsNullOrWhiteSpace(resources.GetString(key)));
     }
 }

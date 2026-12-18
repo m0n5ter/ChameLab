@@ -99,17 +99,17 @@ public sealed class SettingsViewModel : PageViewModelBase
 
     public IReadOnlyList<SlotStyleOption> SlotStyles =>
     [
-        new(false, Strings.Settings_SlotStyleModern),
-        new(true, Strings.Settings_SlotStyleLegacy),
+        new(false, Strings.Settings_SlotStyleTwoColumns),
+        new(true, Strings.Settings_SlotStyleList),
     ];
 
     public SlotStyleOption SlotStyle
     {
-        get => SlotStyles.First(option => option.IsLegacy == AppearanceService.LoadLegacySlotStyle());
+        get => SlotStyles.First(option => option.IsList == AppearanceService.LoadListSlotStyle());
         set
         {
-            if (value is null || value.IsLegacy == AppearanceService.LoadLegacySlotStyle()) return;
-            AppearanceService.SaveLegacySlotStyle(value.IsLegacy);
+            if (value is null || value.IsList == AppearanceService.LoadListSlotStyle()) return;
+            AppearanceService.SaveListSlotStyle(value.IsList);
             this.RaisePropertyChanged();
         }
     }
@@ -363,11 +363,11 @@ public sealed record ThemeOption(ThemeVariant Variant, string Name)
     public override int GetHashCode() => Variant.GetHashCode();
 }
 
-public sealed record SlotStyleOption(bool IsLegacy, string Name)
+public sealed record SlotStyleOption(bool IsList, string Name)
 {
-    public bool Equals(SlotStyleOption? other) => other is not null && other.IsLegacy == IsLegacy;
+    public bool Equals(SlotStyleOption? other) => other is not null && other.IsList == IsList;
 
-    public override int GetHashCode() => IsLegacy.GetHashCode();
+    public override int GetHashCode() => IsList.GetHashCode();
 }
 
 /// <summary>

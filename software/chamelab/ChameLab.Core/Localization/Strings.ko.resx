@@ -2586,10 +2586,10 @@
   <data name="Settings_SlotStyleCaption" xml:space="preserve">
     <value>에뮬레이션 슬롯의 표시 방식을 선택합니다.</value>
   </data>
-  <data name="Settings_SlotStyleModern" xml:space="preserve">
+  <data name="Settings_SlotStyleTwoColumns" xml:space="preserve">
     <value>2열</value>
   </data>
-  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+  <data name="Settings_SlotStyleList" xml:space="preserve">
     <value>목록</value>
   </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">

@@ -54,7 +54,7 @@ public partial class SlotsView : UserControl
 
     private void UpdateSlotLayout()
     {
-        if (SlotList.Classes.Contains("legacy"))
+        if (SlotList.Classes.Contains("list"))
         {
             SlotList.Classes.Set("compactcards", false);
             SlotList.Classes.Set("shownumbers", false);

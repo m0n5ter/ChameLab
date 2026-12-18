@@ -2586,10 +2586,10 @@
   <data name="Settings_SlotStyleCaption" xml:space="preserve">
     <value>Darstellung der Emulationsslots wählen.</value>
   </data>
-  <data name="Settings_SlotStyleModern" xml:space="preserve">
+  <data name="Settings_SlotStyleTwoColumns" xml:space="preserve">
     <value>2 Spalten</value>
   </data>
-  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+  <data name="Settings_SlotStyleList" xml:space="preserve">
     <value>Liste</value>
   </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
