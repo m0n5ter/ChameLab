@@ -50,6 +50,8 @@ public enum Command : ushort
     GetLongPressThreshold = 1041,
     SetLongPressThreshold = 1042,
     GetBatteryInfoEx = 1043,
+    GetUsbLedAnimations = 1044,
+    SetUsbLedAnimations = 1045,
 
     // ChameLab-specific, numbered away from upstream's commands
     SetSlotColor = 1900,

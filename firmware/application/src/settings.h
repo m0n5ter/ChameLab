@@ -43,7 +43,9 @@ typedef struct ALIGN_U32 {
     // 1 byte
     uint8_t animation_config : 2;
     uint8_t ble_pairing_enable : 1;
-    uint8_t reserved0 : 5; // If you are add switch field, reallocating me.
+    // When set, USB-powered idle breathing and serial-open running lights stay off.
+    uint8_t disable_usb_led_animations : 1;
+    uint8_t reserved0 : 4; // If you are add switch field, reallocating me.
 
     // 1 byte
     uint8_t button_a_press : 4;
@@ -76,6 +78,8 @@ void settings_load_config(void);
 uint8_t settings_save_config(void);
 uint8_t settings_get_animation_config(void);
 void settings_set_animation_config(uint8_t value);
+bool settings_get_disable_usb_led_animations(void);
+void settings_set_disable_usb_led_animations(bool disable);
 uint8_t settings_get_button_press_config(char which);
 uint8_t settings_get_long_button_press_config(char which);
 void settings_set_button_press_config(char which, uint8_t value);

@@ -106,7 +106,7 @@ static void cdc_acm_user_ev_handler(app_usbd_class_inst_t const *p_inst, app_usb
             NRF_LOG_INFO("CDC ACM port closed");
             usb_port_set_open(false);
             usb_tx_reset();
-            g_usb_led_marquee_enable = true;
+            g_usb_led_marquee_enable = !settings_get_disable_usb_led_animations();
             break;
 
         case APP_USBD_CDC_ACM_USER_EVT_TX_DONE:
@@ -160,7 +160,7 @@ static void usbd_user_ev_handler(app_usbd_event_type_t event) {
             if (!nrf_drv_usbd_is_enabled()) {
                 app_usbd_enable();
             }
-            g_usb_led_marquee_enable = true;
+            g_usb_led_marquee_enable = !settings_get_disable_usb_led_animations();
             break;
 
         case APP_USBD_EVT_POWER_REMOVED:

@@ -95,7 +95,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = OnActivatedAsync());
                 return;
             }
-            if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
+            if (e.PropertyName is nameof(AnimationMode) or nameof(UsbLedAnimations) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
                 or nameof(LongPressThreshold) or nameof(BlePairingEnabled) or nameof(BlePin))
             {
@@ -266,6 +266,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
         set => this.RaiseAndSetIfChanged(ref field, value);
     } = AnimationMode.Full;
 
+    public bool UsbLedAnimations
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    } = true;
+
+    public bool SupportsUsbLedAnimations { get; private set; } = true;
+
     public int SleepTimeout
     {
         get;
@@ -336,12 +344,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
     // Settings as loaded or last persisted; a complete PIN is saved independently.
     private readonly record struct Values(
-        AnimationMode AnimationMode, int SleepTimeout,
+        AnimationMode AnimationMode, bool UsbLedAnimations, int SleepTimeout,
         ButtonPressFunction ButtonAShort, ButtonPressFunction ButtonBShort,
         ButtonPressFunction ButtonALong, ButtonPressFunction ButtonBLong,
         int LongPressThreshold, bool BlePairingEnabled);
 
-    private Values Current => new(AnimationMode, SleepTimeout, ButtonAShort, ButtonBShort,
+    private Values Current => new(AnimationMode, UsbLedAnimations, SleepTimeout, ButtonAShort, ButtonBShort,
         ButtonALong, ButtonBLong, LongPressThreshold, BlePairingEnabled);
 
     public ICommand AskResetCommand { get; }
@@ -547,6 +555,10 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private async Task ReadSettingsAsync(ChameleonClient client)
     {
         var anim = await client.GetAnimationModeAsync();
+        var usbLed = true;
+        var hasUsbLed = false;
+        try { usbLed = await client.GetUsbLedAnimationsAsync(); hasUsbLed = true; }
+        catch { /* older firmware */ }
         var sleep = await client.GetSleepTimeoutAsync();
         var a = await client.GetButtonConfigAsync(ButtonType.A, longPress: false);
         var b = await client.GetButtonConfigAsync(ButtonType.B, longPress: false);
@@ -570,6 +582,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
             try
             {
                 AnimationMode = anim;
+                UsbLedAnimations = usbLed;
+                SupportsUsbLedAnimations = hasUsbLed;
                 SleepTimeout = sleep;
                 ButtonAShort = a;
                 ButtonBShort = b;
@@ -630,6 +644,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             var mode = _pendingMode;
             var hasThreshold = SupportsLongPressThreshold;
             var hasBle = SupportsBle;
+            var hasUsbLed = SupportsUsbLedAnimations;
             var retry = _settingsNeedRetry;
             _settingsNeedRetry = true;
             ClearError();
@@ -637,6 +652,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
             {
                 if (mode is { } reader) await client.SetDeviceModeAsync(reader ? DeviceMode.Reader : DeviceMode.Tag);
                 if (retry || values.AnimationMode != saved.AnimationMode) await client.SetAnimationModeAsync(values.AnimationMode);
+                if (hasUsbLed && (retry || values.UsbLedAnimations != saved.UsbLedAnimations))
+                    await client.SetUsbLedAnimationsAsync(values.UsbLedAnimations);
                 if (retry || values.SleepTimeout != saved.SleepTimeout) await client.SetSleepTimeoutAsync(values.SleepTimeout);
                 if (retry || values.ButtonAShort != saved.ButtonAShort) await client.SetButtonConfigAsync(ButtonType.A, false, values.ButtonAShort);
                 if (retry || values.ButtonBShort != saved.ButtonBShort) await client.SetButtonConfigAsync(ButtonType.B, false, values.ButtonBShort);

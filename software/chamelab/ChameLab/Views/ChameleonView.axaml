@@ -445,6 +445,17 @@
                 </ComboBox>
               </c:SettingRow>
 
+              <!-- USB idle / serial LED animations -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsUsbLedAnimations}">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.led}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_UsbLedAnimations}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_UsbLedAnimationsHint}" />
+                <ToggleSwitch VerticalAlignment="Center" OnContent="" OffContent=""
+                              IsChecked="{Binding UsbLedAnimations}" />
+              </c:SettingRow>
+
               <!-- Sleep timeout -->
               <c:SettingRow Classes="setting">
                 <Border Classes="iconwell blue">

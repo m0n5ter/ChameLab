@@ -5562,4 +5562,10 @@ B - импортируемый объект</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Закрыть конфиг (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Chameleon_UsbLedAnimations" xml:space="preserve">
+    <value>Анимация светодиодов при подключённом USB</value>
+  </data>
+  <data name="Chameleon_UsbLedAnimationsHint" xml:space="preserve">
+    <value>Дышуший эффект при подключении, бегущие линии при открытом серийном порте</value>
+  </data>
 </root>
