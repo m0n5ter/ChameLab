@@ -65,6 +65,26 @@
       <Setter Property="Opacity" Value="1" />
     </Style>
 
+    <Style Selector="ListBox.slottiles">
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" /></ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.slottiles.legacy">
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate><c:VirtualizingTileGrid MinItemWidth="280" ColumnSpacing="0" /></ItemsPanelTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Border.legacyslot">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.slottiles.legacy Border.legacyslot">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="ListBox.slottiles.legacy Border.modernslot">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
     <Style Selector="Grid.slotcard">
       <Setter Property="ColumnSpacing" Value="12" />
     </Style>
@@ -400,15 +420,13 @@
            and a slot dropped onto another swaps contents with it. -->
       <ScrollViewer Grid.Row="1" Name="ListScroll" Classes="pagescroll" IsVisible="{Binding !IsEmpty}"
                     HorizontalScrollBarVisibility="Disabled">
-        <ListBox Name="SlotList" Classes="cards librarytiles slottiles" ItemsSource="{Binding Slots}"
+        <ListBox Name="SlotList" Classes="cards librarytiles slottiles" Classes.legacy="{Binding UseLegacySlotStyle}"
+                 ItemsSource="{Binding Slots}"
                  SelectedItem="{Binding Selected}" VerticalAlignment="Top">
-          <ListBox.ItemsPanel>
-            <ItemsPanelTemplate><UniformGrid Columns="2" ColumnSpacing="8" /></ItemsPanelTemplate>
-          </ListBox.ItemsPanel>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:SlotItemViewModel">
               <Panel>
-                <Border Classes="cardrow slotrow" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Summary}">
+                <Border Classes="cardrow slotrow modernslot" Classes.active="{Binding IsActive}" ToolTip.Tip="{Binding Summary}">
                   <Border Classes="cardclip slotclip">
                     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" Classes="slotcard"
                           Classes.inactive="{Binding !IsEnabled}" Classes.empty="{Binding IsEmpty}">
@@ -427,6 +445,18 @@
                     </Grid>
                   </Border>
                 </Border>
+                <Border Classes="cardrow legacyslot" ToolTip.Tip="{Binding Summary}"><Border Classes="cardclip">
+                  <Grid ColumnDefinitions="8,*" ColumnSpacing="12" Classes.inactive="{Binding !IsEnabled}">
+                    <UniformGrid Grid.Column="0" Columns="1">
+                      <Border IsVisible="{Binding HasHf}"
+                              Background="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
+                      <Border IsVisible="{Binding HasLf}"
+                              Background="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
+                    </UniformGrid>
+                    <ContentControl Grid.Column="1" Margin="0,10" Content="{Binding}"
+                                    ContentTemplate="{StaticResource SlotTile}" />
+                  </Grid>
+                </Border></Border>
                 <Border Classes="dragframe" />
               </Panel>
             </DataTemplate>

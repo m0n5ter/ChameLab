@@ -2580,6 +2580,18 @@
   <data name="Settings_AccentColor" xml:space="preserve">
     <value>アクセントカラー</value>
   </data>
+  <data name="Settings_SlotStyle" xml:space="preserve">
+    <value>スロット一覧のスタイル</value>
+  </data>
+  <data name="Settings_SlotStyleCaption" xml:space="preserve">
+    <value>エミュレーションスロットの表示方法を選択します。</value>
+  </data>
+  <data name="Settings_SlotStyleModern" xml:space="preserve">
+    <value>2列</value>
+  </data>
+  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+    <value>リスト</value>
+  </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
     <value>アプリの設定。すぐに反映され、デバイスなしでも使えます。Chameleon 本体の設定はそのページにあります。</value>
   </data>

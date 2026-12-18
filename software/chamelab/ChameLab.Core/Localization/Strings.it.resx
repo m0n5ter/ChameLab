@@ -2580,6 +2580,18 @@
   <data name="Settings_AccentColor" xml:space="preserve">
     <value>Colore principale</value>
   </data>
+  <data name="Settings_SlotStyle" xml:space="preserve">
+    <value>Stile elenco slot</value>
+  </data>
+  <data name="Settings_SlotStyleCaption" xml:space="preserve">
+    <value>Scegli come visualizzare gli slot di emulazione.</value>
+  </data>
+  <data name="Settings_SlotStyleModern" xml:space="preserve">
+    <value>2 colonne</value>
+  </data>
+  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+    <value>Elenco</value>
+  </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
     <value>Impostazioni dell'app. Si applicano subito e funzionano senza dispositivo; le impostazioni del Chameleon stesso sono nella sua pagina.</value>
   </data>

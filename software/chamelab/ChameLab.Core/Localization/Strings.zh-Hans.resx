@@ -2580,6 +2580,18 @@
   <data name="Settings_AccentColor" xml:space="preserve">
     <value>强调色</value>
   </data>
+  <data name="Settings_SlotStyle" xml:space="preserve">
+    <value>卡槽列表样式</value>
+  </data>
+  <data name="Settings_SlotStyleCaption" xml:space="preserve">
+    <value>选择模拟卡槽的显示方式。</value>
+  </data>
+  <data name="Settings_SlotStyleModern" xml:space="preserve">
+    <value>2 列</value>
+  </data>
+  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+    <value>列表</value>
+  </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
     <value>应用设置。立即生效，无需连接设备；Chameleon 本身的设置在其页面上。</value>
   </data>

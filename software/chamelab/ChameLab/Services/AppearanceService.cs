@@ -21,6 +21,7 @@ public static class AppearanceService
 {
     private const string AccentSetting = "accent";
     private const string ThemeSetting = "theme";
+    private const string SlotStyleSetting = "slotListStyle";
     public const string DefaultAccent = "Emerald";
     public static ThemeVariant DefaultTheme => ThemeVariant.Dark;
 
@@ -63,6 +64,11 @@ public static class AppearanceService
             _ => DefaultTheme,
         };
     }
+
+    public static bool LoadLegacySlotStyle() => AppSettings.GetString(SlotStyleSetting) == "legacy";
+
+    public static void SaveLegacySlotStyle(bool legacy) =>
+        AppSettings.Set(SlotStyleSetting, legacy ? "legacy" : "modern");
 
     public static void ApplyTheme(ThemeVariant theme, bool persist = true)
     {

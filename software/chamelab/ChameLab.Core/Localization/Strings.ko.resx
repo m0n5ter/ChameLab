@@ -2580,6 +2580,18 @@
   <data name="Settings_AccentColor" xml:space="preserve">
     <value>강조 색상</value>
   </data>
+  <data name="Settings_SlotStyle" xml:space="preserve">
+    <value>슬롯 목록 스타일</value>
+  </data>
+  <data name="Settings_SlotStyleCaption" xml:space="preserve">
+    <value>에뮬레이션 슬롯의 표시 방식을 선택합니다.</value>
+  </data>
+  <data name="Settings_SlotStyleModern" xml:space="preserve">
+    <value>2열</value>
+  </data>
+  <data name="Settings_SlotStyleLegacy" xml:space="preserve">
+    <value>목록</value>
+  </data>
   <data name="Settings_AppSettingsTheyApplyRightAway" xml:space="preserve">
     <value>앱 설정. 즉시 적용되며 장치 없이도 동작합니다. Chameleon 자체 설정은 해당 페이지에 있습니다.</value>
   </data>

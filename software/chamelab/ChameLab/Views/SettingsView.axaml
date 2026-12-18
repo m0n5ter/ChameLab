@@ -164,6 +164,23 @@
 
           <Separator Classes="row" />
 
+          <c:SettingRow Classes="setting" IsVisible="{Binding ShowSlotStyleSetting}">
+            <Border Classes="iconwell blue">
+              <PathIcon Data="{StaticResource Icon.slots}" />
+            </Border>
+            <TextBlock Text="{x:Static loc:Strings.Settings_SlotStyle}" FontWeight="SemiBold" />
+            <TextBlock Classes="caption" Text="{x:Static loc:Strings.Settings_SlotStyleCaption}" />
+            <ComboBox Classes="control" ItemsSource="{Binding SlotStyles}" SelectedItem="{Binding SlotStyle}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SlotStyleOption">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </c:SettingRow>
+
+          <Separator Classes="row" IsVisible="{Binding ShowSlotStyleSetting}" />
+
           <c:SettingRow Classes="setting">
             <Border Classes="iconwell blue">
               <PathIcon Data="{StaticResource Icon.language}" />

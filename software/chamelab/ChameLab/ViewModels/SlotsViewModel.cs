@@ -95,6 +95,8 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     // ---- List ----------------------------------------------------------
 
+    public bool UseLegacySlotStyle => AppearanceService.LoadLegacySlotStyle();
+
     public ObservableCollection<SlotItemViewModel> Slots { get; } = [];
 
     internal void ApplyLiveState(DeviceState state)
@@ -308,6 +310,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     public override Task OnActivatedAsync()
     {
+        this.RaisePropertyChanged(nameof(UseLegacySlotStyle));
         StartCaptureRefresh();
         return LoadAsync(reopen: true);
     }

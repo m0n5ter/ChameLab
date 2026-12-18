@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: add a slot layout option for switching between two columns and a list.
+
 ## [v1.15.86][2026-12-18] · firmware v2.4.47-cl
 
 ### Summary
