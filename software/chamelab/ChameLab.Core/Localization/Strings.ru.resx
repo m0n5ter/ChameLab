@@ -955,7 +955,7 @@
     <value>Выберите отображение слотов эмуляции.</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 ряда</value>
+    <value>2 колонки</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>список</value>

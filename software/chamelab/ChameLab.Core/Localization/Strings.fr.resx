@@ -2587,7 +2587,7 @@
     <value>Choisissez l'affichage des emplacements d'émulation.</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 lignes</value>
+    <value>2 colonnes</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>Liste</value>

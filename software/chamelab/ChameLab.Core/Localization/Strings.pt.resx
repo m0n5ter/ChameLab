@@ -2587,7 +2587,7 @@
     <value>Escolha como os slots de emulação são exibidos.</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 linhas</value>
+    <value>2 colunas</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>Lista</value>

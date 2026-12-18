@@ -2587,7 +2587,7 @@
     <value>选择模拟卡槽的显示方式。</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 行</value>
+    <value>2 列</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>列表</value>

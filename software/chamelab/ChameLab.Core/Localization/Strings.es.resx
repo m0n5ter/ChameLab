@@ -2587,7 +2587,7 @@
     <value>Elige cómo se muestran las ranuras de emulación.</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 filas</value>
+    <value>2 columnas</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>Lista</value>

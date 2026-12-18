@@ -2587,7 +2587,7 @@
     <value>Darstellung der Emulationsslots wählen.</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 Reihen</value>
+    <value>2 Spalten</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>Liste</value>

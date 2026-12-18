@@ -958,7 +958,7 @@
     <value>Choose how emulation slots are displayed.</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2 rows</value>
+    <value>2 columns</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>List</value>

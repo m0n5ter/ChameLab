@@ -2587,7 +2587,7 @@
     <value>エミュレーションスロットの表示方法を選択します。</value>
   </data>
   <data name="Settings_SlotStyleModern" xml:space="preserve">
-    <value>2行</value>
+    <value>2列</value>
   </data>
   <data name="Settings_SlotStyleLegacy" xml:space="preserve">
     <value>リスト</value>
