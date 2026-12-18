@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Text.Json;
 using ChameLab.Models;
 using ChameLab.Services;
 using ChameLab.ViewModels;
@@ -37,6 +38,46 @@ public class SaveCardKeysTests
         // A key typed into the unknown slot becomes one of the card's keys.
         editor.Memory!.Write(3 * 16, Convert.FromHexString("C0C1C2C3C4C5"));
         Assert.Equal(["C0C1C2C3C4C5", "112233445566", "A0A1A2A3A4A5", "B0B1B2B3B4B5"], Hex(editor.Keys()));
+    }
+
+    [Fact]
+    public void MetrodroidExportKeepsSectorAndKeyTypeForKnownKeys()
+    {
+        var editor = new CardEditorViewModel(MiniCard());
+        var card = editor.Build();
+        using var json = JsonDocument.Parse(CardFormats.ExportMetrodroidKeys(card));
+        var root = json.RootElement;
+        Assert.Equal("MifareClassic", root.GetProperty("KeyType").GetString());
+        Assert.Equal("Office", root.GetProperty("Description").GetString());
+        Assert.Equal(Convert.ToHexStringLower(card.Uid), root.GetProperty("TagId").GetString());
+        Assert.Equal(new (int, string?, string?)[]
+        {
+            (0, "KeyB", "112233445566"),
+            (1, "KeyA", "a0a1a2a3a4a5"),
+            (1, "KeyB", "b0b1b2b3b4b5"),
+            (2, "KeyA", "112233445566"),
+            (2, "KeyB", "112233445566"),
+        }, root.GetProperty("keys").EnumerateArray().Select(key => (
+            key.GetProperty("sector").GetInt32(), key.GetProperty("type").GetString(), key.GetProperty("key").GetString())));
+
+        editor.Memory!.Write(3 * 16, Convert.FromHexString("C0C1C2C3C4C5"));
+        using var edited = JsonDocument.Parse(CardFormats.ExportMetrodroidKeys(editor.Build()));
+        Assert.Equal("c0c1c2c3c4c5", edited.RootElement.GetProperty("keys")[0].GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public void MetrodroidExportHandlesLargeSectorsAndKnownZeroKeys()
+    {
+        var dump = new MifareDump(MifareClassicType.Classic4K, Convert.FromHexString("04112233445566"));
+        dump.SetBlock(MifareClassic.SectorTrailerBlock(39), Convert.FromHexString("000000000000FF078069FFFFFFFFFFFF"));
+        dump.KeyBUnknown[39] = true;
+        using var json = JsonDocument.Parse(CardFormats.ExportMetrodroidKeys(CardFormats.FromMifareDump(dump)));
+        var root = json.RootElement;
+        Assert.Equal("04112233445566", root.GetProperty("TagId").GetString());
+        var key = Assert.Single(root.GetProperty("keys").EnumerateArray());
+        Assert.Equal(39, key.GetProperty("sector").GetInt32());
+        Assert.Equal("KeyA", key.GetProperty("type").GetString());
+        Assert.Equal("000000000000", key.GetProperty("key").GetString());
     }
 
     [Fact]

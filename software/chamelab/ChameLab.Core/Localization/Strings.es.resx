@@ -3648,6 +3648,9 @@
   <data name="Cards_KeysToFile" xml:space="preserve">
     <value>Archivo (.dic)</value>
   </data>
+  <data name="Cards_KeysToMetrodroid" xml:space="preserve">
+    <value>Metrodroid (.json)</value>
+  </data>
   <data name="Cards_ExportKeysTitle" xml:space="preserve">
     <value>Guardar claves (.dic)</value>
   </data>

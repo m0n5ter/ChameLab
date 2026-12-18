@@ -3648,6 +3648,9 @@
   <data name="Cards_KeysToFile" xml:space="preserve">
     <value>파일(.dic)</value>
   </data>
+  <data name="Cards_KeysToMetrodroid" xml:space="preserve">
+    <value>Metrodroid (.json)</value>
+  </data>
   <data name="Cards_ExportKeysTitle" xml:space="preserve">
     <value>키 저장(.dic)</value>
   </data>

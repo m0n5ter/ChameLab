@@ -278,6 +278,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         ExportEmlCommand = ReactiveCommand.CreateFromTask(() => ExportDumpAsync(bin: false), actionable);
         SaveKeysToNewDictionaryCommand = AsyncCommand(SaveKeysToNewDictionaryAsync, actionable);
         SaveKeysToFileCommand = ReactiveCommand.CreateFromTask(SaveKeysToFileAsync, actionable);
+        SaveKeysToMetrodroidCommand = ReactiveCommand.CreateFromTask(SaveKeysToMetrodroidAsync, actionable);
         SaveWriteT55xxKeyToNewDictionaryCommand = AsyncCommand(SaveWriteT55xxKeyToNewDictionaryAsync);
         SaveWriteT55xxKeyToFileCommand = ReactiveCommand.CreateFromTask(SaveWriteT55xxKeyToFileAsync);
         AssignCommand = ReactiveCommand.Create(() => Toggle(CardAction.Slots), actionableOnline);
@@ -3218,6 +3219,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(CardFolderLabel));
         this.RaisePropertyChanged(nameof(CanExportDump));
         this.RaisePropertyChanged(nameof(CanSaveKeys));
+        this.RaisePropertyChanged(nameof(CanSaveMetrodroidKeys));
         this.RaisePropertyChanged(nameof(CanWriteSelected));
         this.RaisePropertyChanged(nameof(IsMifareWrite));
         this.RaisePropertyChanged(nameof(IsGen2Write));
@@ -3303,6 +3305,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>The open card has keys to save.</summary>
     public bool CanSaveKeys => ActionKeys().Count > 0;
 
+    public bool CanSaveMetrodroidKeys => ActionTag?.IsMifareClassic() == true && CanSaveKeys;
+
     /// <summary>The saved dictionaries, each a choice of where to add the card's keys.</summary>
     public ObservableCollection<KeysTargetViewModel> KeysTargets { get; } = [];
 
@@ -3310,6 +3314,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     public ICommand SaveKeysToNewDictionaryCommand { get; }
     public ICommand SaveKeysToFileCommand { get; }
+    public ICommand SaveKeysToMetrodroidCommand { get; }
 
     private static string KeysText(IEnumerable<byte[]> keys) =>
         string.Concat(keys.Select(k => Convert.ToHexString(k) + "\n"));
@@ -3402,6 +3407,14 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (keys.Count == 0 || _form is not { } form) return;
         var data = System.Text.Encoding.UTF8.GetBytes(KeysText(keys));
         var name = await StorageService.SaveAsync(Strings.Cards_ExportKeysTitle, $"{SafeFileName(form.Name)}.dic", data, "dic");
+        if (name is not null) Notify(string.Format(Strings.Common_SavedFile, name));
+    });
+
+    private Task SaveKeysToMetrodroidAsync() => RunAsync(async () =>
+    {
+        if (!CanSaveMetrodroidKeys || ActionCard() is not { } card) return;
+        var data = CardFormats.ExportMetrodroidKeys(card);
+        var name = await StorageService.SaveAsync(Strings.Cards_KeysToMetrodroid, $"{SafeFileName(card.Name)}-keys.json", data, "json");
         if (name is not null) Notify(string.Format(Strings.Common_SavedFile, name));
     });
 

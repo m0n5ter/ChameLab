@@ -572,4 +572,40 @@ public static class CardFormats
 
     public static byte[] ExportJson(CardSave card) =>
         Encoding.UTF8.GetBytes(card.ToJson().ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+
+    /// <summary>Exports known MIFARE Classic sector keys in Metrodroid's card-specific JSON format.</summary>
+    public static byte[] ExportMetrodroidKeys(CardSave card)
+    {
+        if (!card.Tag.IsMifareClassic()) throw new ArgumentException("Expected a MIFARE Classic card.", nameof(card));
+
+        var dump = card.ToMifareDump();
+        var keys = new JsonArray();
+        for (var sector = 0; sector < dump.SectorCount; sector++)
+        {
+            if (dump.GetBlock(MifareClassic.SectorTrailerBlock(sector)) is not { Length: 16 } trailer) continue;
+            if (!dump.KeyAUnknown[sector])
+                keys.Add((JsonNode)new JsonObject
+                {
+                    ["type"] = "KeyA",
+                    ["key"] = Convert.ToHexStringLower(trailer.AsSpan(0, 6)),
+                    ["sector"] = sector,
+                });
+            if (!dump.KeyBUnknown[sector])
+                keys.Add((JsonNode)new JsonObject
+                {
+                    ["type"] = "KeyB",
+                    ["key"] = Convert.ToHexStringLower(trailer.AsSpan(10, 6)),
+                    ["sector"] = sector,
+                });
+        }
+
+        var json = new JsonObject
+        {
+            ["KeyType"] = "MifareClassic",
+            ["Description"] = card.Name,
+            ["keys"] = keys,
+        };
+        if (card.Uid.Length > 0) json["TagId"] = Convert.ToHexStringLower(card.Uid);
+        return Encoding.UTF8.GetBytes(json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    }
 }

@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: export MIFARE Classic card keys to Metrodroid JSON files.
  - ChameLab: add a slot layout option below the language setting for switching between two columns and a list.
 
 ## [v1.15.86][2026-12-18] · firmware v2.4.47-cl

@@ -515,6 +515,10 @@
                             IsEnabled="{Binding CanUseFiles}">
                     <MenuItem.Icon><PathIcon Data="{StaticResource Icon.export}" /></MenuItem.Icon>
                   </MenuItem>
+                  <MenuItem Header="{x:Static loc:Strings.Cards_KeysToMetrodroid}" Command="{Binding SaveKeysToMetrodroidCommand}"
+                            IsVisible="{Binding CanSaveMetrodroidKeys}" IsEnabled="{Binding CanUseFiles}">
+                    <MenuItem.Icon><PathIcon Data="{StaticResource Icon.export}" /></MenuItem.Icon>
+                  </MenuItem>
                 </MenuFlyout>
               </DropDownButton.Flyout>
             </DropDownButton>
