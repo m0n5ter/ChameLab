@@ -22,8 +22,36 @@ public static class AppearanceService
     private const string AccentSetting = "accent";
     private const string ThemeSetting = "theme";
     private const string SlotStyleSetting = "slotListStyle";
+
+    // Neutral Actipro surface keys used by expanders, popups, search/edit fields, lists and headers.
+    // Pure Dark overrides them to true black; every other theme restores its own value.
+    private static readonly string[] SurfaceResourceKeys =
+    [
+        "BackgroundBrush", "ButtonBackgroundBrush", "Container1BackgroundBrush",
+        "Container2BackgroundBrush", "Container3BackgroundBrush", "Container4BackgroundBrush",
+        "Container5BackgroundBrush", "ControlBackgroundBrush", "DefaultBackgroundBrush",
+        "DockHostBackgroundBrush", "EditBackgroundBrush", "ExpanderBackgroundBrush",
+        "ExpanderHeaderBackgroundBrush", "ListBackgroundBrush", "ListGroupingBackgroundBrush",
+        "ListHeaderBackgroundBrush", "ListItemBackgroundBrush", "MenuItemBackgroundBrush",
+        "MenuPopupBackgroundBrush", "NavigationPageHeaderBackgroundBrush", "NotificationBackgroundBrush",
+        "PopupBackgroundBrush", "SegmentGroupBackgroundBrush", "SplitViewPaneBackgroundBrush",
+        "StatusBarBackgroundBrush", "TabControlBackgroundBrush", "TabItemBackgroundBrush",
+        "TitleBarBackgroundBrush", "ToolBarBackgroundBrush", "ToolBarGalleryBackgroundBrush",
+        "ToolBarGalleryItemBackgroundBrush", "ToolTipBackgroundBrush",
+        "DockGuideArrowBackgroundBrush", "DockGuideBackgroundBrush", "DockGuideGlyphBackgroundBrush",
+        "GridSplitterBackgroundBrush", "KeyTipBackgroundBrush", "MenuSeparatorBackgroundBrush",
+        "PopupResizeGripBackgroundBrush", "ProgressBarBackgroundBrush",
+        "RibbonFooterControlBackgroundBrush", "RibbonGroupSeparatorBackgroundBrush",
+        "RibbonTabControlBackgroundBrush", "RibbonToolBarTrayBackgroundBrush",
+        "ScrollBarBackgroundBrush", "ScrollBarButtonBackgroundBrush",
+        "ScrollViewerScrollBarSeparatorBackgroundBrush", "SliderTrackBackgroundBrush",
+    ];
     public const string DefaultAccent = "Emerald";
     public static ThemeVariant DefaultTheme => ThemeVariant.Dark;
+
+    /// <summary>Dark variant with every large surface forced to true black (AMOLED friendly).</summary>
+    public static ThemeVariant PureDarkVariant { get; } = new("PureDark", ThemeVariant.Dark);
+    public static bool IsPureDark { get; private set; }
 
     /// <summary>Every Actipro hue, with its mid (500) shade as the swatch color.</summary>
     public static IReadOnlyList<AccentOption> Accents => field ??= BuildAccents();
@@ -61,6 +89,7 @@ public static class AppearanceService
             "Light" => ThemeVariant.Light,
             "Dark" => ThemeVariant.Dark,
             "Default" => ThemeVariant.Default,
+            "PureDark" => PureDarkVariant,
             _ => DefaultTheme,
         };
     }
@@ -72,10 +101,26 @@ public static class AppearanceService
 
     public static void ApplyTheme(ThemeVariant theme, bool persist = true)
     {
-        if (Application.Current is { } app && app.RequestedThemeVariant != theme)
-            app.RequestedThemeVariant = theme;
+        IsPureDark = ReferenceEquals(theme, PureDarkVariant) || theme.Key == PureDarkVariant.Key;
+        if (Application.Current is { } app)
+        {
+            if (app.RequestedThemeVariant != theme) app.RequestedThemeVariant = theme;
+            // DynamicResource consumers pick these up immediately, including open views/modals.
+            var surface = IsPureDark ? Colors.Black
+                : theme == ThemeVariant.Light ? Colors.White
+                : Color.FromRgb(20, 23, 26);
+            app.Resources["SurfaceBrush"] = new SolidColorBrush(surface);
+            app.Resources["ScrimBrush"] = new SolidColorBrush(IsPureDark ? Colors.Black : Color.FromArgb(128, 0, 0, 0));
+            // Override the theme's neutral surfaces only in Pure Dark; removing the keys lets
+            // Actipro's own theme values come back for System/Light/Dark.
+            foreach (var key in SurfaceResourceKeys)
+            {
+                if (IsPureDark) app.Resources[key] = new SolidColorBrush(Colors.Black);
+                else app.Resources.Remove(key);
+            }
+        }
         if (!persist) return;
-        AppSettings.Set(ThemeSetting, theme.Key.ToString());
+        AppSettings.Set(ThemeSetting, IsPureDark ? "PureDark" : theme.Key.ToString());
     }
 
     public static void Apply(string name, bool persist = true)

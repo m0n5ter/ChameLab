@@ -40,6 +40,9 @@
             <SolidColorBrush x:Key="BrandAmberFaintBrush" Color="#0AF6A623" />
             <SolidColorBrush x:Key="HexKeyBBrush" Color="#B07CF5" />
             <SolidColorBrush x:Key="HexManufacturerBrush" Color="#2EBD85" />
+            <!-- Surface brushes swapped at runtime by AppearanceService for Pure Dark. -->
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#FF14171A" />
+            <SolidColorBrush x:Key="ScrimBrush" Color="#80000000" />
             <LinearGradientBrush x:Key="BrandLogoBrush" StartPoint="0%,0%" EndPoint="100%,100%">
                 <GradientStop Offset="0" Color="#3BE08A" />
                 <GradientStop Offset="1" Color="#17A2B8" />

@@ -67,6 +67,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         new(ThemeVariant.Default, Strings.Settings_ThemeSystem),
         new(ThemeVariant.Light, Strings.Settings_ThemeLight),
         new(ThemeVariant.Dark, Strings.Settings_ThemeDark),
+        new(AppearanceService.PureDarkVariant, Strings.Settings_ThemePureDark),
     ];
 
     private ThemeOption _theme;

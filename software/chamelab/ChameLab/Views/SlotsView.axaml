@@ -100,7 +100,7 @@
     </Style>
     <Style Selector="Border.slotnumber">
       <Setter Property="IsVisible" Value="False" />
-      <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container3BorderBrush}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
     </Style>

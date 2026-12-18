@@ -42,7 +42,7 @@
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
     <Style Selector="Button.dlrow:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     </Style>
   </UserControl.Styles>
 

@@ -24,7 +24,7 @@
               <Border Classes="chip hf" IsVisible="{Binding IsHf}"><TextBlock Text="HF" /></Border>
               <Border Classes="chip lf" IsVisible="{Binding IsLf}"><TextBlock Text="LF" /></Border>
               <Border Classes="chip" IsVisible="{Binding IsUnknownType}"
-                      Background="{actipro:ThemeResource Container3BackgroundBrush}">
+                      Background="{DynamicResource SurfaceBrush}">
                 <TextBlock Text="?" />
               </Border>
             </Panel>

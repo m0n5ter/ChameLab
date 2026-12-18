@@ -11,7 +11,7 @@
       <TextBlock Text="{Binding CountLabel}" TextWrapping="Wrap" MaxLines="2" MaxWidth="120"
                  VerticalAlignment="Center" ToolTip.Tip="{Binding CountLabel}" />
       <Border Grid.Column="1" BorderThickness="1" CornerRadius="6" Padding="10,0" MinWidth="44" Height="40"
-              Background="{actipro:ThemeResource Container3BackgroundBrush}"
+              Background="{DynamicResource SurfaceBrush}"
               BorderBrush="{actipro:ThemeResource Container3BorderBrush}"
               HorizontalAlignment="Left" VerticalAlignment="Center">
         <TextBlock Text="{Binding CountValue}" FontSize="22" FontWeight="SemiBold"

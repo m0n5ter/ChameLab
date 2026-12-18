@@ -5562,4 +5562,7 @@ B - импортируемый объект</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Закрыть конфиг (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Settings_ThemePureDark" xml:space="preserve">
+    <value>Абсолютно тёмная</value>
+  </data>
 </root>

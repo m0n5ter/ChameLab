@@ -61,7 +61,7 @@
       <Setter Property="Height" Value="18" />
     </Style>
     <Style Selector="Border.cardrow.devicecard">
-      <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     </Style>
     <Style Selector="Border.cardrow.devicecard.editable:not(.editing)">
       <Setter Property="Cursor" Value="Hand" />

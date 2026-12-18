@@ -195,7 +195,7 @@
     <!-- A word the console's hint line offers: a small badge, tinted toward the accent on hover, that puts it in
          the line when clicked. -->
     <Style Selector="Button.hintword">
-      <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="CornerRadius" Value="6" />
@@ -1543,7 +1543,7 @@
                   </Grid>
                 </Button>
               </Grid>
-              <Border CornerRadius="6" ClipToBounds="True" Background="{actipro:ThemeResource Container2BackgroundBrush}">
+              <Border CornerRadius="6" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
                 <c:LfWaveform Name="LfPlot" Height="200" LineBrush="#29B765" CursorBrush="{DynamicResource BrandRedBrush}" Samples="{Binding DisplaySamples}" RawSamples="{Binding Samples}"
                     DecisionSamples="{Binding LabDecisionSamples}" AutoBitScale="True" SamplesPerBit="{Binding ClockDivisor}"
                     PixelWidth="{Binding LabPlotPixelWidth, Mode=OneWayToSource}"
@@ -2019,7 +2019,7 @@
         <c:CardPendingChanges Grid.RowSpan="2" DataContext="{Binding CardWriter}" />
       </Grid>
     </Border>
-    <Panel IsVisible="{Binding PluginEditor.IsOpen}" Background="#80000000">
+    <Panel IsVisible="{Binding PluginEditor.IsOpen}" Background="{DynamicResource ScrimBrush}">
       <c:PluginEditorView DataContext="{Binding PluginEditor}" />
     </Panel>
     <Border Classes="lightbox" Classes.on="{Binding PluginDialogs.IsOpen}" />

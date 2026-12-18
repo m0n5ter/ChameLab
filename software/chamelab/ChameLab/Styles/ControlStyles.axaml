@@ -31,6 +31,42 @@
     <Setter Property="Opacity" Value="0.45" />
   </Style>
 
+  <!-- Base chrome never paints the theme's neutral gray. More specific control styles
+       (accent buttons, segmented controls, status colors) still override these. -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ToggleButton">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="TabControl">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="TabItem">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ListBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Menu">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
   <!-- ==================== Shell ==================== -->
 
   <!-- The theme shows the light-dismiss layer by an :overlay:open animation and hides it only on
@@ -45,7 +81,7 @@
 
   <!-- Card surface used across pages. -->
   <Style Selector="Border.card">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="14" />
@@ -55,6 +91,28 @@
   <!-- Give expanded content room below every header. -->
   <Style Selector="Expander">
     <Setter Property="Padding" Value="0,12,0,0" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <!-- The header is a ToggleButton in the template and otherwise keeps the theme's gray. -->
+  <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Popup surfaces follow the same theme choice instead of Actipro's gray defaults. -->
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ContextMenu">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="ComboBox /template/ Border#dropDown">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
 
   <!-- Collapsible card: the whole section folds under its header. -->
@@ -69,7 +127,7 @@
 
   <!-- Inset tile inside a card (stat values, empty states). -->
   <Style Selector="Border.inset">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="Padding" Value="14,10" />
   </Style>
@@ -99,7 +157,7 @@
     <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
   </Style>
   <Style Selector="Border.iconwell.neutral">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
   </Style>
   <Style Selector="Border.iconwell > PathIcon">
@@ -176,7 +234,7 @@
   </Style>
   <Style Selector="c|MarkdownView">
     <Setter Property="LinkForeground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
-    <Setter Property="CodeBackground" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="CodeBackground" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
     <Setter Property="FontFamily" Value="{x:Static c:AppFonts.Mono}" />
@@ -264,7 +322,7 @@
 
   <!-- Large clickable tile (scan buttons). -->
   <Style Selector="Button.tile">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="14" />
@@ -273,13 +331,13 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
   <Style Selector="Button.tile:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
   </Style>
 
   <!-- Read-only value field that copies itself on click (looks like an inset). -->
   <Style Selector="Button.copycell">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="10,6" />
@@ -290,7 +348,7 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.copycell:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
 
   <!-- Dump sector key grid (drawn control): A/B squares per sector, colors match the legend. -->
@@ -331,7 +389,7 @@
     <Setter Property="Height" Value="14" />
     <Setter Property="Margin" Value="1" />
     <Setter Property="CornerRadius" Value="2" />
-    <Setter Property="Background" Value="{actipro:ThemeResource Container5BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="Border.blockcell.reading">
     <Setter Property="Background" Value="{DynamicResource BrandBlueBrush}" />
@@ -374,7 +432,7 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="Border.slotcard">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="14" />
@@ -386,7 +444,7 @@
     </Setter>
   </Style>
   <Style Selector="Button.slot:pointerover Border.slotcard">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container3BorderBrush}" />
   </Style>
   <Style Selector="Border.slotcard.active, Button.slot:pointerover Border.slotcard.active">
@@ -396,7 +454,7 @@
     <Setter Property="Width" Value="36" />
     <Setter Property="Height" Value="36" />
     <Setter Property="CornerRadius" Value="18" />
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="Border.slotnum.active">
     <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
@@ -413,7 +471,7 @@
 
   <!-- Segmented two-way switch built from radio buttons. -->
   <Style Selector="Border.segmented">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="CornerRadius" Value="10" />
     <Setter Property="Padding" Value="4" />
   </Style>
@@ -448,7 +506,7 @@
     <Setter Property="Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
   </Style>
   <Style Selector="RadioButton.segment:pointerover /template/ Border#PART_Bg">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="RadioButton.segment:checked">
     <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
@@ -464,7 +522,7 @@
     <Setter Property="Cursor" Value="Arrow" />
   </Style>
   <Style Selector="RadioButton.segment:checked:disabled /template/ Border#PART_Bg">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBorderBrushOutlineDisabled}" />
   </Style>
   <Style Selector="RadioButton.segment PathIcon">
@@ -522,7 +580,7 @@
     <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
   </Style>
   <Style Selector="RepeatButton.step:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="RepeatButton.step:pressed /template/ ContentPresenter">
     <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccent}" />
@@ -579,7 +637,7 @@
   </Style>
   <!-- A section's current folder stays softly marked in gray while another page is open. -->
   <Style Selector="ListBox.nav Border.navrow.current">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <Style Selector="ListBox.nav ListBoxItem:pointerover Border.navrow">
     <Setter Property="Background" Value="{actipro:ThemeResource ListItemBackgroundBrushPointerOver}" />
@@ -605,7 +663,7 @@
   </Style>
   <!-- A card dragged over a folder (or Cards) in the navigation pane. -->
   <Style Selector="ListBox.nav Border.navrow.droptarget">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
   <!-- A folder's arrow points down while the folders in it are listed under it. -->
   <Style Selector="Button.folderexpander PathIcon">
@@ -710,7 +768,7 @@
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Border.cardrow">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="12" />
@@ -720,7 +778,7 @@
   </Style>
   <!-- Hover: like a card tile (Button.cardtile). After the row's own style, which it overrides. -->
   <Style Selector="ListBox.cards ListBoxItem:pointerover Border.cardrow">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
   </Style>
   <!-- Clips the color stripe to the inner edge of the frame (12 - 1.5) so it never paints over it. -->
@@ -734,7 +792,7 @@
        as a button that opens the card. -->
   <Style Selector="Button.cardtile">
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
     <Setter Property="CornerRadius" Value="12" />
@@ -743,7 +801,7 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.cardtile:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
   </Style>
   <!-- A folder in the Cards list: a row like a card's, dimmed while empty. Padded like the list rows,
@@ -762,7 +820,7 @@
     <Setter Property="BorderBrush" Value="Transparent" />
   </Style>
   <Style Selector="Button.foldertile:pointerover Border.cardrow, Button.foldertile.droptarget Border.cardrow">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
   </Style>
   <Style Selector="Button.foldertile PathIcon.foldericon">
@@ -823,7 +881,7 @@
     <Setter Property="IsVisible" Value="True" />
   </Style>
   <Style Selector="ListBox.cards ListBoxItem.droptarget Border.cardrow">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
 
   <!-- ==================== NDEF records (memory card, NDEF view) ==================== -->
@@ -855,7 +913,7 @@
   </Style>
   <!-- A tile on the inset the records sit in. -->
   <Style Selector="Border.ndefrecord">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="10" />
@@ -1057,7 +1115,7 @@
   </Style>
   <!-- Save / discard bar under the details. -->
   <Style Selector="Border.savebar">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="12" />
@@ -1339,7 +1397,7 @@
     <Setter Property="MinWidth" Value="0" />
   </Style>
   <Style Selector="TextBox.hex c|HexCountChip">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container3BorderBrush}" />
     <Setter Property="Padding" Value="6,0,0,0" />
     <Setter Property="Margin" Value="0" />
@@ -1382,7 +1440,7 @@
 
   <!-- Copy / Paste / Select all over a touch selection (hex editor, console). -->
   <Style Selector="Border.touchbar">
-    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
@@ -1521,7 +1579,7 @@
   </Style>
   <!-- Shared scan actions on Add card and Chameleon. -->
     <Style Selector="Border.scan-source">
-      <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="CornerRadius" Value="10" />
     </Style>
     <Style Selector="Border.scan-source.hf">
@@ -1565,7 +1623,7 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.scanpart:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     </Style>
     <Style Selector="Border.scan-source Border.iconwell > PathIcon">
       <Setter Property="Width" Value="16" />

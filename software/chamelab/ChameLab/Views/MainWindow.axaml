@@ -7,4 +7,5 @@
         Icon="/Assets/chameleon.ico"
         Width="1280" Height="760" MinWidth="376" MinHeight="520"
         WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource SurfaceBrush}"
         Title="ChameLab" />

@@ -15,7 +15,7 @@
   <UserControl.Resources>
     <!-- Deleting a folder: what is in it moves up to the folder that held it. -->
     <DataTemplate x:Key="DeleteFolderDialog" x:DataType="vm:FolderBrowser">
-      <Panel Background="#80000000">
+      <Panel Background="{DynamicResource ScrimBrush}">
         <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
           <StackPanel Spacing="14">
             <c:DialogHeader Title="{x:Static loc:Strings.Common_DeleteFolder}" Icon="{StaticResource Icon.delete}" />
@@ -45,10 +45,10 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <Grid x:Name="Root" RowDefinitions="Auto,*,Auto">
+  <Grid x:Name="Root" RowDefinitions="Auto,*,Auto" Background="{DynamicResource SurfaceBrush}">
 
     <!-- ==================== Top app bar ==================== -->
-    <Border Grid.Row="0" Padding="10,8,12,8" Background="{actipro:ThemeResource Container1BackgroundBrush}"
+    <Border Grid.Row="0" Padding="10,8,12,8" Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="0,0,0,1">
       <c:AppBarGrid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <Button Grid.Column="0" Classes="icon" Command="{Binding TogglePaneCommand}"
@@ -87,7 +87,7 @@
         <Border Grid.Column="3" VerticalAlignment="Center" Margin="16,0,0,0"
                 Classes="header-pill" Classes.battery="{Binding HasHeaderBattery}"
                 CornerRadius="12" Padding="10,4"
-                Background="{actipro:ThemeResource Container2BackgroundBrush}">
+                Background="{DynamicResource SurfaceBrush}">
           <Grid RowDefinitions="Auto,Auto">
             <ProgressBar Grid.Row="0" Classes="header-connection-label header-battery-only"
                          Height="3" MinHeight="3" MinWidth="0" Margin="0,1,0,3"
@@ -95,7 +95,7 @@
                          Minimum="0" Maximum="100"
                          Value="{Binding HeaderBatteryPercent}"
                          Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                         Background="{actipro:ThemeResource Container5BackgroundBrush}" />
+                         Background="{DynamicResource SurfaceBrush}" />
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7">
               <Ellipse Width="8" Height="8" VerticalAlignment="Center"
                        Fill="{actipro:ThemeResource DefaultForegroundBrushTertiary}" IsVisible="{Binding !IsConnected}" />
@@ -146,7 +146,7 @@
     <SplitView Grid.Row="1" x:Name="Shell"
                IsPaneOpen="{Binding IsPaneOpen}"
                DisplayMode="Inline" OpenPaneLength="260" CompactPaneLength="0"
-               PaneBackground="{actipro:ThemeResource Container1BackgroundBrush}">
+               PaneBackground="{DynamicResource SurfaceBrush}">
 
       <SplitView.Pane>
         <!-- As wide as the open pane even while it slides open or shut, so it is cut off instead of
@@ -425,7 +425,7 @@
     <!-- ==================== Bottom tab bar ==================== -->
     <!-- Narrow layouts only: the pages a tap away. The card folders stay in the navigation pane. -->
     <Panel Grid.Row="2" Classes="tabbar compact-only">
-      <Border Padding="4,4,4,6" Background="{actipro:ThemeResource Container1BackgroundBrush}"
+      <Border Padding="4,4,4,6" Background="{DynamicResource SurfaceBrush}"
               BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="0,1,0,0">
         <ListBox Classes="tabbar" ItemsSource="{Binding NavPages}" SelectedItem="{Binding SelectedNavPage}" IsEnabled="{Binding !IsNavigationLocked}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
@@ -452,7 +452,7 @@
 
     <!-- ==================== Firmware install dialog ==================== -->
     <!-- Over the whole shell: the device disconnects while it restarts into the bootloader. -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Firmware}" IsVisible="{Binding IsDialogOpen}" x:DataType="vm:FirmwareUpdateViewModel">
       <!-- Stretched up to MaxWidth (and centered there), so the width doesn't follow the step text. -->
       <Border Classes="card dialog" MaxWidth="520" Margin="16" VerticalAlignment="Center">
@@ -548,7 +548,7 @@
     </Panel>
 
     <!-- ==================== Sync dialogs ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsJoinOpen}"
            x:DataType="vm:SyncViewModel">
       <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
@@ -599,7 +599,7 @@
       </Border>
     </Panel>
 
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsInviting}"
            x:DataType="vm:SyncViewModel">
       <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
@@ -616,7 +616,7 @@
                   <c:QrCodeView Text="{Binding InviteQr}" Cursor="Hand"
                           b:CopyToClipboard.Text="{Binding InviteCopyText}" />
                 </Border>
-                <Border CornerRadius="10" Background="{actipro:ThemeResource Container2BackgroundBrush}"
+                <Border CornerRadius="10" Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="1"
                         IsVisible="{Binding IsInviteLoading}">
                   <PathIcon Data="{StaticResource Icon.qrcode}" Width="44" Height="44"
@@ -628,9 +628,9 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
                         IsVisible="{Binding IsInviteLoading}">
                   <Border Width="172" Height="26" CornerRadius="6" VerticalAlignment="Center"
-                          Background="{actipro:ThemeResource Container2BackgroundBrush}" />
+                          Background="{DynamicResource SurfaceBrush}" />
                   <Border Width="36" Height="36" CornerRadius="6"
-                          Background="{actipro:ThemeResource Container2BackgroundBrush}" />
+                          Background="{DynamicResource SurfaceBrush}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center"
                         IsVisible="{Binding !IsInviteLoading}">
@@ -677,7 +677,7 @@
       </Border>
     </Panel>
 
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsConfirmingRemove}"
            x:DataType="vm:SyncViewModel">
       <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
@@ -707,7 +707,7 @@
       </Border>
     </Panel>
 
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Settings.Sync}" IsVisible="{Binding IsConfirmingLeave}"
            x:DataType="vm:SyncViewModel">
       <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
@@ -738,7 +738,7 @@
     </Panel>
 
     <!-- ==================== Chameleon danger confirmation dialog ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Chameleon}" IsVisible="{Binding IsConfirmingDanger}"
            x:DataType="vm:ChameleonViewModel">
       <Border Classes="card dialog" MaxWidth="420" Margin="16" VerticalAlignment="Center">
@@ -773,7 +773,7 @@
     </Panel>
 
     <!-- ==================== Gen4 write / lock confirmation dialog ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Tools}" IsVisible="{Binding IsGen4Confirming}"
            x:DataType="vm:ToolsViewModel">
       <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
@@ -810,7 +810,7 @@
     </Panel>
 
     <!-- ==================== PCF7931 block 0 confirmation dialog ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Tools}" IsVisible="{Binding IsPcf7931Confirming}"
            x:DataType="vm:ToolsViewModel">
       <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
@@ -841,7 +841,7 @@
     </Panel>
 
     <!-- ==================== Backup import conflict dialog ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Settings}" IsVisible="{Binding IsBackupImportDialogOpen}"
            x:DataType="vm:SettingsViewModel">
       <Panel.Styles>
@@ -886,7 +886,7 @@
             <ScrollViewer.Resources>
               <DataTemplate x:Key="BackupConflictCardTemplate" x:DataType="vm:BackupConflictItem">
                 <Border Margin="0,0,0,8" Padding="10,8" CornerRadius="8"
-                        Background="{actipro:ThemeResource Container2BackgroundBrush}"
+                        Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="1">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                     <PathIcon Data="{Binding IconKey, Converter={x:Static conv:IconGeometryConverter.Instance}}"
@@ -956,7 +956,7 @@
     </Panel>
 
     <!-- ==================== mfkey32 wizard dialog ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="{DynamicResource ScrimBrush}"
            DataContext="{Binding Cards.Mfkey32}" IsVisible="{Binding IsOpen}"
            x:DataType="vm:Mfkey32DialogViewModel">
       <Panel.Styles>
@@ -1007,7 +1007,7 @@
                       <TextBlock Classes="caption" Text="{x:Static loc:Strings.Mfkey32_CapturedAuthsLabel}"
                               TextWrapping="Wrap" />
                     </StackPanel>
-                    <Border Grid.Column="1" Background="{actipro:ThemeResource Container3BackgroundBrush}"
+                    <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}"
                             BorderBrush="{actipro:ThemeResource Container3BorderBrush}" BorderThickness="1.5"
                             CornerRadius="8" Padding="14,6" MinWidth="60" VerticalAlignment="Center">
                       <TextBlock Text="{Binding CapturedCount}" Classes="h1"
@@ -1138,7 +1138,7 @@
     <!-- After Back on the start page; a second Back within a moment closes the app. -->
     <Border Grid.Row="0" Grid.RowSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center"
             Margin="16,0,16,24" Padding="16,9" CornerRadius="18" IsHitTestVisible="False"
-            Background="{actipro:ThemeResource Container3BackgroundBrush}"
+            Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{actipro:ThemeResource Container3BorderBrush}" BorderThickness="1"
             BoxShadow="0 6 18 0 #40000000" IsVisible="{Binding IsExitHintVisible}">
       <TextBlock Text="{x:Static loc:Strings.Main_PressBackAgainToExit}" FontSize="13" />
