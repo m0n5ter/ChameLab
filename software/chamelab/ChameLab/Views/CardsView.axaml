@@ -956,11 +956,6 @@
             </StackPanel>
           </Border>
 
-          <!-- Parsed card info from enabled card parser plugins (saved, scanned, and imported cards). -->
-          <Panel IsVisible="{Binding ShowEditor}">
-            <c:CardParserResultsPanel DataContext="{Binding Form?.ParserResults}" />
-          </Panel>
-
           <!-- Memory dump / continuation for scanned, saved, imported and manual cards. -->
           <Border x:Name="MemoryCard" Classes="card" IsVisible="{Binding ShowMemoryEditor}">
             <StackPanel Spacing="12">
@@ -1350,6 +1345,17 @@
               </StackPanel>
             </StackPanel>
           </Border>
+
+          <!-- Parsed card info from enabled card parser plugins (saved, scanned, and imported cards). -->
+          <Panel>
+            <Panel.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="ShowEditor" />
+                <Binding Path="Form?.ParserResults.ShowPanel" TargetNullValue="False" />
+              </MultiBinding>
+            </Panel.IsVisible>
+            <c:CardParserResultsPanel DataContext="{Binding Form?.ParserResults}" />
+          </Panel>
 
           <!-- ===================== Password protection (Ultralight EV1 / NTAG21x) ===================== -->
           <!-- Hidden as a whole, so the list's spacing doesn't leave a gap for the hidden card. -->
