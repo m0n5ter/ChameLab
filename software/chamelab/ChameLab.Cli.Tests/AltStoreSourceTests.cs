@@ -7,7 +7,7 @@ namespace ChameLab.Cli.Tests;
 public class AltStoreSourceTests
 {
     [Fact]
-    public void VersionParsingMatchesGuiWorkflowFormula()
+    public void VersionParsingPreservesLegacyBuildVersionFormula()
     {
         Assert.True(AltStoreSourceGenerator.TryParseVersion("v1.8.61", out var stable));
         Assert.Equal("1.8.61", stable.ShortVersion);
@@ -66,7 +66,7 @@ public class AltStoreSourceTests
                   "prerelease": false,
                   "draft": false,
                   "published_at": "2026-11-25T20:08:02Z",
-                  "body": "Release notes",
+                  "body": "Release notes\n<!-- ios-bundle-version: 1.8.1001 -->",
                   "assets": [
                     {
                       "name": "chamelab-1.8.61-ios.ipa",
@@ -98,7 +98,7 @@ public class AltStoreSourceTests
                 "prerelease": true,
                 "draft": false,
                 "published_at": "2026-11-26T00:00:00Z",
-                "body": "",
+                "body": "<!-- ios-bundle-version: 1.8.1004 -->",
                 "assets": [
                   {
                     "name": "chamelab-1.8.61-dev.2-ios.ipa",
@@ -117,8 +117,10 @@ public class AltStoreSourceTests
         var stableSource = AltStoreSourceGenerator.BuildSource(releases, null, changelog, meta, "https://m0n5ter.github.io/ChameLab/", isDevFeed: false);
         var stableVersions = stableSource["apps"]![0]!["versions"]!.AsArray();
         Assert.Equal(2, stableVersions.Count);
-        Assert.Equal("1.8.61", stableVersions[0]!["version"]!.GetValue<string>());
-        Assert.Equal("11086100", stableVersions[0]!["buildVersion"]!.GetValue<string>());
+        Assert.Equal("1.8.1001", stableVersions[0]!["version"]!.GetValue<string>());
+        Assert.Equal("1.8.1001", stableVersions[0]!["buildVersion"]!.GetValue<string>());
+        Assert.Equal("1.8.61", stableVersions[0]!["marketingVersion"]!.GetValue<string>());
+        Assert.Equal("11086000", stableVersions[1]!["buildVersion"]!.GetValue<string>());
         Assert.Equal("98f24677acb6e87432cdb83197a8a0abf221ff303cbe75e5f0e95a7edec1629b", stableVersions[0]!["sha256"]!.GetValue<string>());
         Assert.Equal("81c3dedcba906edf76265ec44c2dcb2a92d22dafc943d7d0e0f7dadd0e3f68a5", stableVersions[1]!["sha256"]!.GetValue<string>());
         Assert.Contains("Firmware v2.4.27-cl", stableVersions[0]!["localizedDescription"]!.GetValue<string>());
@@ -127,12 +129,13 @@ public class AltStoreSourceTests
         Assert.Equal("https://m0n5ter.github.io/ChameLab/altstore-dev.json", devSource["sourceURL"]!.GetValue<string>());
         var devVersions = devSource["apps"]![0]!["versions"]!.AsArray();
         Assert.Equal(3, devVersions.Count);
-        Assert.Equal("1.8.61", devVersions[0]!["version"]!.GetValue<string>());
-        Assert.Equal("11086102", devVersions[0]!["buildVersion"]!.GetValue<string>());
+        Assert.Equal("1.8.1004", devVersions[0]!["version"]!.GetValue<string>());
+        Assert.Equal("1.8.1004", devVersions[0]!["buildVersion"]!.GetValue<string>());
+        Assert.Equal("1.8.61-dev.2", devVersions[0]!["marketingVersion"]!.GetValue<string>());
         Assert.Contains("upcoming fix", devVersions[0]!["localizedDescription"]!.GetValue<string>());
 
-        // When dev has 0 commits after v1.8.61, the stable entry wins for (1.8.61, 11086100) without duplicating.
-        using var sameCommitDoc = JsonDocument.Parse(inputJson.Replace("1.8.61-dev.2", "1.8.61"));
+        // When dev has 0 commits after v1.8.61, the stable entry wins without duplicating.
+        using var sameCommitDoc = JsonDocument.Parse(inputJson.Replace("1.8.61-dev.2", "1.8.61").Replace("1.8.1004", "1.8.1001"));
         var (sameReleases, sameDev) = AltStoreSourceGenerator.ParseInput(sameCommitDoc.RootElement);
         var deduped = AltStoreSourceGenerator.BuildSource(sameReleases, sameDev, changelog, meta, "https://m0n5ter.github.io/ChameLab/", isDevFeed: true);
         var dedupedVersions = deduped["apps"]![0]!["versions"]!.AsArray();

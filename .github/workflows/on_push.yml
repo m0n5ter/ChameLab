@@ -78,6 +78,7 @@ jobs:
             For development purposes only.
             These are not tested, here be dragons.
             Built from commit ${{ github.sha }}
+            <!-- ios-bundle-version: ${{ needs.gui_pipeline.outputs.ios-version }} -->
 
             SHA-256:
             ```
@@ -191,6 +192,7 @@ jobs:
             - `client-<version>-<os>.zip`: command line client
             - `chamelab-<version>-web.zip`: the web app, as the website serves it
             Built from commit ${{ github.sha }}
+            <!-- ios-bundle-version: ${{ needs.gui_pipeline.outputs.ios-version }} -->
 
             SHA-256:
             ```
