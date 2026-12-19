@@ -26,6 +26,17 @@ public sealed partial class CliSession
             Print($"Battery: {state.Battery.Millivolts} mV, {state.Battery.Percent}% ({state.Battery.ConditionText})");
             Print("Slot revisions: " + string.Join(", ", state.SlotRevisions ?? []));
         });
+        Add("hw storage", async (_, ct) =>
+        {
+            var stats = await Client.GetStorageStatsAsync(ct)
+                ?? throw new ChameleonException(Status.NotImplemented.Describe(), Status.NotImplemented);
+            Print($"FDS: {stats.LiveBytes} B in use / {stats.TotalBytes} B");
+            Print($"Dirty: {stats.DirtyBytes} B; reserved: {stats.ReservedBytes} B");
+            Print($"Free now: {stats.FreeNowBytes} B; after GC (estimate): {stats.FreeAfterGcBytes} B");
+            Print($"Largest contiguous space: {stats.LargestContiguousBytes} B");
+            for (var i = 0; i < DeviceStorageStats.SlotCount; i++)
+                Print($"Slot {i + 1}: HF {stats.SlotHfBytes[i]} B; LF {stats.SlotLfBytes[i]} B");
+        });
         Add("hw battery", async (_, ct) =>
         {
             var b = await Client.GetBatteryInfoAsync(ct);

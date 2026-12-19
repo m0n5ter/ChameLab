@@ -28,6 +28,14 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return DeviceState.Decode(frame.Data);
     }
 
+    /// <summary>Reads device storage statistics, or returns null when firmware lacks the command.</summary>
+    public async Task<DeviceStorageStats?> GetStorageStatsAsync(CancellationToken ct = default)
+    {
+        if (!await HasCommandAsync(Command.GetStorageStats, ct)) return null;
+        var frame = await conn.SendExpectAsync(Command.GetStorageStats, Status.Success, ct: ct);
+        return DeviceStorageStats.Decode(frame.Data);
+    }
+
     public async Task<int[]> GetLfFrequenciesAsync(CancellationToken ct = default)
     {
         var frame = await conn.SendExpectAsync(Command.LfGetFrequency, Status.Success, ct: ct);

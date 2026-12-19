@@ -58,6 +58,7 @@
 #define DATA_CMD_GET_ALL_SLOT_COLORS            (1901)
 #define DATA_CMD_DEVICE_STATE                   (1902)
 #define DATA_EVENT_DEVICE_STATE                 (1903)
+#define DATA_CMD_GET_STORAGE_STATS              (1904)
 
 //
 // ******************************************************************

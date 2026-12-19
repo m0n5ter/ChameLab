@@ -118,6 +118,10 @@
           </Grid>
         </Border>
 
+        <Border Classes="card" IsVisible="{Binding StorageStats, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <c:FdsStorageUsage DataContext="{Binding StorageStats}" />
+        </Border>
+
         <!-- Active slot: the eight slots with their LED colors; arrows step through the filled ones -->
         <Border Classes="card">
           <StackPanel Spacing="14">

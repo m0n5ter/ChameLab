@@ -314,8 +314,12 @@ static void button_init(void) {
 static void system_off_enter(void) {
     ret_code_t ret;
     m_system_off_processing = true;
-    // Save tag data
-    tag_emulation_save();
+    // Keep unsaved data in RAM if normal standby cannot persist it.
+    if (tag_emulation_save() != NRF_SUCCESS && !g_is_low_battery_shutdown) {
+        m_system_off_processing = false;
+        sleep_timer_start(settings_get_sleep_timeout());
+        return;
+    }
 
     if (g_is_low_battery_shutdown) {
         // Don't create too complex animations, just blink LED1 three times.
@@ -599,7 +603,10 @@ static void cycle_slot(bool dec) {
     // Update status only if the new card slot switch is valid
     // The reader owns PWM0 until tag_mode_enter() releases it. Match command-driven
     // slot changes: load the new slot without starting emulation in reader mode.
-    tag_emulation_change_slot(slot_new, get_device_mode() != DEVICE_MODE_READER);
+    if (tag_emulation_change_slot(slot_new, get_device_mode() != DEVICE_MODE_READER) != NRF_SUCCESS) {
+        NRF_LOG_ERROR("Slot switch cancelled: unsaved data.");
+        return;
+    }
     // Turn off the LEDs in case we were showing the battery status
     rgb_marquee_stop();
     uint32_t *led_pins = hw_get_led_array();
@@ -1021,13 +1028,14 @@ static void btn_fn_copy_ic_uid(void) {
     bsp_wdt_feed();
     bool copied_hf = btn_fn_copy_hf(slot_now, tag_types.tag_hf);
 
+    bool saved = false;
     if (copied_lf || copied_hf) {
         // Persist both copies immediately, including HF-only slots.
-        tag_emulation_save();
+        saved = tag_emulation_save() == NRF_SUCCESS;
     }
     // Successful cloning always starts emulation, including when invoked from reader mode.
     if (copied_lf || copied_hf || !is_in_reader_mode) tag_mode_enter();
-    if (copied_lf || copied_hf) offline_status_ok();
+    if (saved) offline_status_ok();
     else offline_status_error();
 }
 

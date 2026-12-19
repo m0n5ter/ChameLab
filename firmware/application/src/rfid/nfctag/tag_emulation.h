@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "app_util.h"
+#include "sdk_errors.h"
 #include "tag_base_type.h"
 #include "utils.h"
 
@@ -79,7 +80,7 @@ STATIC_ASSERT(sizeof(tag_slot_config_t) == TAG_SLOT_CONFIG_CURRENT_SIZE);
 // The most basic emulation card initialization program
 void tag_emulation_init(void);
 // Some of the data stored in RAM can be saved to Flash through this interface
-void tag_emulation_save(void);
+ret_code_t tag_emulation_save(void);
 
 // Starting and ending of the emulation card
 void tag_emulation_load_data(void);
@@ -100,14 +101,14 @@ bool tag_emulation_load_by_buffer(tag_specific_type_t tag_type, bool update_crc)
 tag_sense_type_t get_sense_type_from_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write);
-bool tag_emulation_flush_slot_hf_cache(void);
+ret_code_t tag_emulation_flush_slot_hf_cache(void);
 
 // Set the card slot currently used
 void tag_emulation_set_slot(uint8_t index);
 // Get the card slot currently used
 uint8_t tag_emulation_get_slot(void);
 // Switch the card slot to control whether the passing parameter control is closed during the switching period to listen to
-void tag_emulation_change_slot(uint8_t index, bool sense_disable);
+ret_code_t tag_emulation_change_slot(uint8_t index, bool sense_disable);
 // Get the card slot to enable the state
 bool is_slot_enabled(uint8_t slot, tag_sense_type_t sense_type);
 // Set the card slot to enable

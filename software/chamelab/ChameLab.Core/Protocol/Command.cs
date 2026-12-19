@@ -56,6 +56,7 @@ public enum Command : ushort
     GetAllSlotColors = 1901,
     DeviceState = 1902,
     DeviceStateChanged = 1903,
+    GetStorageStats = 1904,
 
     Hf14aScan = 2000,
     Mf1DetectSupport = 2001,

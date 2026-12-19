@@ -214,6 +214,30 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     public int SlotIndex => _slot;
 
+    public DeviceStorageStats? StorageStats
+    {
+        get;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(SlotStorageBytes));
+        }
+    }
+
+    public uint SlotStorageBytes => StorageStats is { } stats
+        ? stats.SlotHfBytes[_slot - 1] + stats.SlotLfBytes[_slot - 1] : 0;
+
+    private async Task RefreshStorageStatsAsync(ChameleonClient client)
+    {
+        DeviceStorageStats? stats = null;
+        try { stats = await _device.RefreshStorageStatsAsync(client); }
+        catch (Exception ex) { DiagnosticLog.Record("Storage statistics unavailable", ex); }
+        await OnUiAsync(() =>
+        {
+            if (!_closed && ReferenceEquals(_device.Client, client)) StorageStats = stats;
+        });
+    }
+
     public SlotSideViewModel Hf { get; }
     public SlotSideViewModel Lf { get; }
     public EmulatorCaptureViewModel MfcCapture { get; }
@@ -493,6 +517,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 if (activate) await ReadAsync();
                 else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
             });
+            await RefreshStorageStatsAsync(client);
             // Refresh acquires the slot lock itself; run it after loading the slot has released it.
             if (activate && capture is not null) await capture.RefreshAsync();
         }
@@ -512,6 +537,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         try
         {
             Hf.ApplyLiveSnapshot(snapshot.Hf);
+            StorageStats = snapshot.StorageStats;
             var lfChanged = Lf.ApplyLiveSnapshot(snapshot.Lf);
             var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle || _supportsLfFrequency != snapshot._supportsLfFrequency;
             _supportsLfCycle = snapshot._supportsLfCycle;
@@ -853,6 +879,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 }
                 await client.SaveSlotConfigAsync();
             });
+            await RefreshStorageStatsAsync(client);
             // Acknowledge the values actually sent; edits made while awaiting I/O stay pending.
             await OnUiAsync(() =>
             {
@@ -890,7 +917,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             {
                 WriteError = ex.Message;
                 ReportError(ex.Message);
-                if (ex is not (ArgumentException or FormatException)) ScheduleAutoSave(TimeSpan.FromSeconds(2));
+                if (ex is not (ArgumentException or FormatException or ChameleonException { Status: Status.FlashFull }))
+                    ScheduleAutoSave(TimeSpan.FromSeconds(2));
             }
             return false;
         }

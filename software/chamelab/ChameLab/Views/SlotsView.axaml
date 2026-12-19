@@ -540,6 +540,13 @@
       <ScrollViewer Grid.Row="1" Classes="pagescroll" IsVisible="{Binding HasPane}" IsEnabled="{Binding !IsAsking}">
         <StackPanel Classes="panestack" DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
 
+          <Border Classes="card" IsVisible="{Binding StorageStats, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Spacing="4">
+              <c:FdsStorageUsage DataContext="{Binding StorageStats}" />
+              <TextBlock Classes="caption" Text="{Binding SlotStorageBytes, StringFormat={x:Static loc:Strings.Storage_SlotBytesFormat}}" />
+            </StackPanel>
+          </Border>
+
           <!-- ===================== HF (with the emulator settings of its card) ===================== -->
           <Border Classes="card">
             <StackPanel Spacing="14">

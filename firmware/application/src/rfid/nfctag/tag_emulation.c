@@ -1,6 +1,7 @@
 #include "tag_emulation.h"
 
 #include "crc_utils.h"
+#include "device_state.h"
 #include "fds_ids.h"
 #include "fds_util.h"
 #include "lf_tag_em.h"
@@ -132,7 +133,7 @@ static tag_base_handler_map_t tag_base_map[] = {
 };
 
 static void tag_emulation_load_config(void);
-static void tag_emulation_save_config(void);
+static ret_code_t tag_emulation_save_config(void);
 
 /**
  * get the data loader for the specific type of tag
@@ -232,20 +233,20 @@ static void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) {
     }
 }
 
-bool tag_emulation_flush_slot_hf_cache(void) {
+ret_code_t tag_emulation_flush_slot_hf_cache(void) {
     if (!m_slot_cache_hf_valid || !m_slot_cache_hf_dirty) {
-        return true;
+        return NRF_SUCCESS;
     }
     int save_len = tag_hf_fds_save_size(m_slot_cache_hf_type);
     if (save_len <= 0 || save_len > (int)sizeof(m_slot_scratch_hf)) {
-        m_slot_cache_hf_dirty = false;
-        return false;
+        return NRF_ERROR_INVALID_LENGTH;
     }
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(m_slot_cache_hf_slot, TAG_SENSE_HF, &map_info);
-    bool ret = fds_write_sync(map_info.id, map_info.key, (uint16_t)save_len, m_slot_scratch_hf);
-    if (ret) {
+    ret_code_t ret = fds_write_sync_result(map_info.id, map_info.key, (uint16_t)save_len, m_slot_scratch_hf);
+    if (ret == NRF_SUCCESS) {
         m_slot_cache_hf_dirty = false;
+        device_state_slot_changed(m_slot_cache_hf_slot);
     }
     return ret;
 }
@@ -265,7 +266,7 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
         return get_buffer_by_tag_type(tag_hf);
     }
     if (!m_slot_cache_hf_valid || m_slot_cache_hf_slot != slot || m_slot_cache_hf_type != tag_hf) {
-        if (!tag_emulation_flush_slot_hf_cache()) {
+        if (tag_emulation_flush_slot_hf_cache() != NRF_SUCCESS) {
             return NULL;
         }
         m_slot_cache_hf_valid = false;
@@ -358,15 +359,15 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
 /**
  * Save data according to the type
  */
-static void save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
+static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
     // Maybe the card slot is not enabled to use the emulation of this type of label, and skip it directly to save this data
     if (tag_type == TAG_TYPE_UNDEFINED) {
-        return;
+        return NRF_SUCCESS;
     }
 
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_type);
     if (buffer == NULL) {
-        return;
+        return NRF_ERROR_INVALID_PARAM;
     }
 
     // The length of the data to be saved by the user should not exceed the size of the global buffer
@@ -374,40 +375,41 @@ static void save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
     tag_datas_savecb_t fn_savecb = get_data_savecb_from_tag_type(tag_type);
     if (fn_savecb == NULL) {  // Make sure that there is a real estate process
         NRF_LOG_INFO("Tag data saver no impl.");
-        return;
+        return NRF_ERROR_NOT_SUPPORTED;
     }
 
     data_byte_length = fn_savecb(tag_type, buffer);
     // Make sure to save data, we can judge whether the data has changed through CRC
     if (data_byte_length <= 0) {
         NRF_LOG_INFO("Tag type %d data no save.", tag_type);
-        return;
+        return data_byte_length == 0 ? NRF_SUCCESS : NRF_ERROR_INVALID_DATA;
     }
     // Make sure that the data to be stored is not greater than the size of the current buffer area
     if (data_byte_length > buffer->length) {
         NRF_LOG_ERROR("Tag data save length overflow.", tag_type);
-        return;
+        return NRF_ERROR_INVALID_LENGTH;
     }
     uint16_t crc;
     calc_14a_crc_lut(buffer->buffer, data_byte_length, (uint8_t *)&crc);
     // Determine whether the data has changed
     if (crc == *buffer->crc) {
         NRF_LOG_INFO("Tag slot data no change, length = %d", data_byte_length);
-        return;
+        return NRF_SUCCESS;
     }
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
     // Get the special card slot FDS record information
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
     // Call the blocked FDS to write the function, and write the data of the specified field type of the card slot into the Flash
-    bool ret = fds_write_sync(map_info.id, map_info.key, data_byte_length, buffer->buffer);
-    if (ret) {
+    ret_code_t ret = fds_write_sync_result(map_info.id, map_info.key, data_byte_length, buffer->buffer);
+    if (ret == NRF_SUCCESS) {
         NRF_LOG_INFO("Save tag slot data success.");
+        *buffer->crc = crc;
+        device_state_slot_changed(slot);
     } else {
         NRF_LOG_ERROR("Save tag slot data error.");
     }
-    // After the preservation is completed, the CRC of the BUFFER in the corresponding memory
-    *buffer->crc = crc;
+    return ret;
 }
 
 /**
@@ -436,10 +438,11 @@ void tag_emulation_load_data(void) {
 /**
  *Save the emulated card configuration data. At the right time, this function should be called for data preservation of data
  */
-void tag_emulation_save_data(void) {
+static ret_code_t tag_emulation_save_data(void) {
     uint8_t slot = tag_emulation_get_slot();
-    save_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
-    save_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
+    ret_code_t hf_result = save_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
+    ret_code_t lf_result = save_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
+    return hf_result != NRF_SUCCESS ? hf_result : lf_result;
 }
 
 /**
@@ -489,12 +492,12 @@ void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
  * Set the data of a card slot to the preset data from the factory
  */
 bool tag_emulation_factory_data(uint8_t slot, tag_specific_type_t tag_type) {
-    if (get_sense_type_from_tag_type(tag_type) == TAG_SENSE_HF) {
-        tag_emulation_invalidate_slot_hf_cache(slot);
-    }
     tag_datas_factory_t factory = get_data_factory_from_tag_type(tag_type);
     // The process of implementing the data formatting data!
     if (factory != NULL && factory(slot, tag_type)) {
+        if (get_sense_type_from_tag_type(tag_type) == TAG_SENSE_HF) {
+            tag_emulation_invalidate_slot_hf_cache(slot);
+        }
         // If the current data card slot number currently set is the current activated card slot, then we need to update to the memory
         if (tag_emulation_get_slot() == slot) {
             load_data_by_tag_type(slot, tag_type);
@@ -647,22 +650,24 @@ static void tag_emulation_load_config(void) {
 /**
  * Save the emulated card configuration data
  */
-static void tag_emulation_save_config(void) {
+static ret_code_t tag_emulation_save_config(void) {
     // We are configured the card slot configuration, and we need to calculate the current card slot configuration CRC code to judge whether the data below is updated
     uint16_t new_calc_crc;
     calc_14a_crc_lut((uint8_t *)&slotConfig, sizeof(slotConfig), (uint8_t *)&new_calc_crc);
     if (new_calc_crc != m_slot_config_crc) {  // Before saving, make sure that the card slot configuration has changed
         NRF_LOG_INFO("Save tag slot config start.");
-        bool ret = fds_write_sync(FDS_EMULATION_CONFIG_FILE_ID, FDS_EMULATION_CONFIG_RECORD_KEY, sizeof(slotConfig), (uint8_t *)&slotConfig);
-        if (ret) {
+        ret_code_t ret = fds_write_sync_result(FDS_EMULATION_CONFIG_FILE_ID, FDS_EMULATION_CONFIG_RECORD_KEY, sizeof(slotConfig), (uint8_t *)&slotConfig);
+        if (ret == NRF_SUCCESS) {
             NRF_LOG_INFO("Save tag slot config success.");
             m_slot_config_crc = new_calc_crc;
         } else {
             NRF_LOG_ERROR("Save tag slot config error.");
+            return ret;
         }
     } else {
         NRF_LOG_INFO("Tag slot config no change.");
     }
+    return NRF_SUCCESS;
 }
 
 /**
@@ -692,10 +697,12 @@ void tag_emulation_init(void) {
 /**
  * Save the tag data (written from RAM to Flash)
  */
-void tag_emulation_save(void) {
-    tag_emulation_flush_slot_hf_cache();
-    tag_emulation_save_config();  // Save the card slot configuration
-    tag_emulation_save_data();    // Save card slot data
+ret_code_t tag_emulation_save(void) {
+    ret_code_t cache_result = tag_emulation_flush_slot_hf_cache();
+    ret_code_t data_result = tag_emulation_save_data();
+    if (cache_result != NRF_SUCCESS) return cache_result;
+    if (data_result != NRF_SUCCESS) return data_result;
+    return tag_emulation_save_config();
 }
 
 /**
@@ -716,14 +723,21 @@ void tag_emulation_set_slot(uint8_t index) {
 /**
  * Switch to the card slot of the specified index, this function will automatically complete the data loading
  */
-void tag_emulation_change_slot(uint8_t index, bool sense_disable) {
-    tag_emulation_flush_slot_hf_cache();
-    tag_emulation_invalidate_slot_hf_cache(index);
+ret_code_t tag_emulation_change_slot(uint8_t index, bool sense_disable) {
+    ret_code_t ret = tag_emulation_flush_slot_hf_cache();
+    if (ret != NRF_SUCCESS) return ret;
     if (sense_disable) {
         // Turn off the analog card to avoid triggering the emulation when switching the card slot
         tag_emulation_sense_end();
     }
-    tag_emulation_save_data();      // Save the data of the current card, in case of there is a change
+    ret = tag_emulation_save_data();
+    if (ret != NRF_SUCCESS) {
+        if (sense_disable) {
+            tag_emulation_sense_run();
+        }
+        return ret;
+    }
+    tag_emulation_invalidate_slot_hf_cache(index);
     g_is_tag_emulating = false;     // Reset the emulating flag
     tag_emulation_set_slot(index);  // Update the index of the activated card slot
     tag_emulation_load_data();      // Then reload the data of the card slot
@@ -731,6 +745,7 @@ void tag_emulation_change_slot(uint8_t index, bool sense_disable) {
         // According to the configuration of the new card slot, the monitoring status of our update
         tag_emulation_sense_run();
     }
+    return NRF_SUCCESS;
 }
 
 /**

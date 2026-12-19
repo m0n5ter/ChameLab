@@ -5589,4 +5589,16 @@ B - imported</value>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>Runs automatically when opening saved cards, scanned cards, or device slots.</value>
   </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>FDS storage</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} KiB free after GC (estimate)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Stored in this slot: {0} B</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>Device flash storage is full.</value>
+  </data>
 </root>

@@ -5586,4 +5586,16 @@ B - importado</value>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>Se ejecuta automaticamente al abrir tarjetas guardadas, escaneadas o ranuras del dispositivo.</value>
   </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>Almacenamiento FDS</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} KiB libres tras GC (estimación)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Guardado en esta ranura: {0} B</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>La memoria flash del dispositivo está llena.</value>
+  </data>
 </root>

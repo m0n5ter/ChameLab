@@ -1,5 +1,6 @@
 #include "device_state.h"
 #include "fds_util.h"
+#include "sdk_config.h"
 #include "bsp_time.h"
 #include "bsp_delay.h"
 #include "usb_main.h"
@@ -42,11 +43,19 @@ extern void nfc_tag_14a_set_sniff_passive(bool passive);
 NRF_LOG_MODULE_REGISTER();
 
 
-static void change_slot_auto(uint8_t slot_new) {
+static uint16_t storage_write_status(ret_code_t result) {
+    if (result == NRF_SUCCESS) return STATUS_SUCCESS;
+    if (result == FDS_ERR_NO_SPACE_IN_FLASH) return STATUS_FLASH_FULL;
+    return STATUS_FLASH_WRITE_FAIL;
+}
+
+static ret_code_t change_slot_auto(uint8_t slot_new) {
     uint8_t slot_now = tag_emulation_get_slot();
     device_mode_t mode = get_device_mode();
-    tag_emulation_change_slot(slot_new, mode != DEVICE_MODE_READER);
+    ret_code_t result = tag_emulation_change_slot(slot_new, mode != DEVICE_MODE_READER);
+    if (result != NRF_SUCCESS) return result;
     apply_slot_change(slot_now, slot_new);
+    return NRF_SUCCESS;
 }
 
 static data_frame_tx_t *cmd_processor_get_app_version(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -180,6 +189,55 @@ static data_frame_tx_t *cmd_processor_device_state(uint16_t cmd, uint16_t status
     uint8_t snapshot[DEVICE_STATE_SIZE];
     device_state_snapshot(snapshot);
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(snapshot), snapshot);
+}
+
+static data_frame_tx_t *cmd_processor_get_storage_stats(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 0) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+
+    fds_stat_t stat;
+    if (fds_stat(&stat) != NRF_SUCCESS || stat.pages_available != FDS_VIRTUAL_PAGES || stat.corruption) {
+        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+    }
+
+    // Nordic FDS uses one swap page and two tag words per data page. words_used
+    // includes those tag words, dirty records and outstanding reservations.
+    const uint32_t data_pages = FDS_VIRTUAL_PAGES - 1;
+    const uint32_t page_tag_bytes = 8;
+    const uint32_t page_usable = FDS_VIRTUAL_PAGE_SIZE * 4 - page_tag_bytes;
+    const uint32_t total = data_pages * page_usable;
+    const uint32_t raw_used = (uint32_t)stat.words_used * 4;
+    if (raw_used < data_pages * page_tag_bytes) {
+        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+    }
+    const uint32_t used = raw_used - data_pages * page_tag_bytes;
+    const uint32_t dirty = (uint32_t)stat.freeable_words * 4;
+    const uint32_t reserved = (uint32_t)stat.words_reserved * 4;
+    if (used > total || dirty > used || reserved > used - dirty) {
+        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+    }
+
+    uint8_t response[4 * (7 + 2 * TAG_MAX_SLOT_NUM)];
+    num_to_bytes(total, 4, response);
+    num_to_bytes(page_usable, 4, response + 4);
+    num_to_bytes(used, 4, response + 8);
+    num_to_bytes(dirty, 4, response + 12);
+    num_to_bytes(total - used + dirty, 4, response + 16);
+    num_to_bytes((uint32_t)stat.largest_contig * 4, 4, response + 20);
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+        fds_slot_record_map_t hf, lf;
+        get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_HF, &hf);
+        get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &lf);
+        uint32_t hf_bytes, lf_bytes;
+        if (!fds_record_storage_bytes(hf.id, hf.key, &hf_bytes) ||
+                !fds_record_storage_bytes(lf.id, lf.key, &lf_bytes)) {
+            return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        }
+        num_to_bytes(hf_bytes, 4, response + 24 + slot * 4);
+        num_to_bytes(lf_bytes, 4, response + 24 + (TAG_MAX_SLOT_NUM + slot) * 4);
+    }
+    // Appended to the six aggregate fields and both slot arrays.
+    num_to_bytes(reserved, 4, response + sizeof(response) - 4);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
 }
 
 static data_frame_tx_t *cmd_processor_get_battery_info(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1223,8 +1281,8 @@ static data_frame_tx_t *cmd_processor_set_active_slot(uint16_t cmd, uint16_t sta
     if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    change_slot_auto(data[0]);
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    status = storage_write_status(change_slot_auto(data[0]));
+    return data_frame_make(cmd, status, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_set_slot_tag_type(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1296,6 +1354,7 @@ static data_frame_tx_t *cmd_processor_set_slot_enable(uint16_t cmd, uint16_t sta
     }
 
     uint8_t slot_now = payload->slot_index;
+    bool was_enabled = is_slot_enabled(slot_now, payload->sense_type);
     tag_emulation_slot_set_enable(slot_now, payload->sense_type, payload->enabled);
     if (slot_now == tag_emulation_get_slot()) {
         // Reader mode owns the radio peripherals (including PWM0 shared with LF
@@ -1312,7 +1371,14 @@ static data_frame_tx_t *cmd_processor_set_slot_enable(uint16_t cmd, uint16_t sta
             if (slot_prev == slot_now) {
                 set_slot_light_color(RGB_MAGENTA);
             } else {
-                change_slot_auto(slot_prev);
+                ret_code_t result = change_slot_auto(slot_prev);
+                if (result != NRF_SUCCESS) {
+                    tag_emulation_slot_set_enable(slot_now, payload->sense_type, was_enabled);
+                    if (get_device_mode() != DEVICE_MODE_READER) {
+                        tag_emulation_sense_switch(payload->sense_type, was_enabled);
+                    }
+                    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+                }
             }
         } else {
             light_up_by_slot();
@@ -1322,8 +1388,8 @@ static data_frame_tx_t *cmd_processor_set_slot_enable(uint16_t cmd, uint16_t sta
 }
 
 static data_frame_tx_t *cmd_processor_slot_data_config_save(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    tag_emulation_save();
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    status = storage_write_status(tag_emulation_save());
+    return data_frame_make(cmd, status, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_get_active_slot(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1503,7 +1569,7 @@ static data_frame_tx_t *cmd_processor_lf_set_slot_emu_id(uint16_t cmd, uint16_t 
     memcpy(words, data + 3, id_size);
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
-    return data_frame_make(cmd, fds_write_sync(map_info.id, map_info.key, id_size, (uint8_t *)words) ? STATUS_SUCCESS : STATUS_FLASH_WRITE_FAIL, 0, NULL);
+    return data_frame_make(cmd, storage_write_status(fds_write_sync_result(map_info.id, map_info.key, id_size, (uint8_t *)words)), 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_em410x_set_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -2861,15 +2927,11 @@ static data_frame_tx_t *cmd_processor_set_slot_tag_nick(uint16_t cmd, uint16_t s
     }
     get_fds_map_by_slot_sense_type_for_nick(slot, sense_type, &map_info);
 
-    uint8_t buffer[36];
+    uint8_t buffer[36] ALIGN_U32 = {0};
     buffer[0] = length - 2;
     memcpy(buffer + 1, data + 2, buffer[0]);
 
-    bool ret = fds_write_sync(map_info.id, map_info.key, sizeof(buffer), buffer);
-    if (!ret) {
-        return data_frame_make(cmd, STATUS_FLASH_WRITE_FAIL, 0, NULL);
-    }
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    return data_frame_make(cmd, storage_write_status(fds_write_sync_result(map_info.id, map_info.key, sizeof(buffer), buffer)), 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_get_slot_tag_nick(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -4598,6 +4660,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_GET_ENABLED_SLOTS,            NULL,                        cmd_processor_get_enabled_slots,             NULL                   },
     {    DATA_CMD_DELETE_SLOT_SENSE_TYPE,       NULL,                        cmd_processor_delete_slot_sense_type,        NULL                   },
     {    DATA_CMD_DEVICE_STATE,                 NULL,                        cmd_processor_device_state,                 NULL                   },
+    {    DATA_CMD_GET_STORAGE_STATS,            NULL,                        cmd_processor_get_storage_stats,            NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO,             NULL,                        cmd_processor_get_battery_info,              NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO_EX,          NULL,                        cmd_processor_get_battery_info_ex,           NULL                   },
     {    DATA_CMD_GET_BUTTON_PRESS_CONFIG,      NULL,                        cmd_processor_get_button_press_config,       NULL                   },

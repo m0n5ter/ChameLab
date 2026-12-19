@@ -5586,4 +5586,16 @@ B - импортируемый объект</value>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>Запускается автоматически при открытии сохранённых карт, считанных карт или слотов устройства.</value>
   </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>Память FDS</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} КиБ свободно после GC (оценка)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Сохранено в слоте: {0} Б</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>Флеш-память устройства заполнена.</value>
+  </data>
 </root>

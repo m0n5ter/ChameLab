@@ -211,6 +211,7 @@ public sealed class MainViewModel : ViewModelBase
                     if (!ReferenceEquals(_device.Client, client)) return;
                     Chameleon.ApplyLiveSlots(slots);
                     Slots.ApplyLiveSlots(slots);
+                    await Chameleon.RefreshStorageStatsAsync(client);
                 }
                 catch { _liveSlotsDirty |= dirty; throw; }
             }

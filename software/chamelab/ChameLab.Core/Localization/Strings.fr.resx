@@ -5586,4 +5586,16 @@ B - importé</value>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>S'execute automatiquement a l'ouverture de cartes enregistrees, scannees ou d'emplacements de l'appareil.</value>
   </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>Stockage FDS</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} Kio libres après GC (estimation)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Stocké dans cet emplacement : {0} o</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>La mémoire flash est pleine.</value>
+  </data>
 </root>

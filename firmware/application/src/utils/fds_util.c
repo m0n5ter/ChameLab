@@ -13,9 +13,13 @@ static struct {
     uint32_t record_id; // record id, used for sync delete
     uint16_t id;        // file id
     uint16_t key;       // file key
-    bool success;       // task is success
+    volatile bool success;       // task is success
     bool waiting;       // task waiting done.
     bool ignore_pm;     // ignore peer manager records, defaults to true, set to false by fds_wipe
+    volatile bool write_completed;
+    volatile ret_code_t write_result;
+    volatile bool gc_completed;
+    volatile ret_code_t gc_result;
 } fds_operation_info;
 
 
@@ -45,6 +49,24 @@ bool fds_is_exists(uint16_t id, uint16_t key) {
         return true;
     }
     return false;
+}
+
+bool fds_record_storage_bytes(uint16_t id, uint16_t key, uint32_t *bytes) {
+    fds_find_token_t token = {0};
+    fds_record_desc_t desc;
+    ret_code_t rc;
+    *bytes = 0;
+    while ((rc = fds_record_find(id, key, &desc, &token)) == NRF_SUCCESS) {
+        fds_flash_record_t record;
+        if (fds_record_open(&desc, &record) != NRF_SUCCESS) {
+            return false;
+        }
+        *bytes += sizeof(fds_header_t) + (uint32_t)record.p_header->length_words * 4;
+        if (fds_record_close(&desc) != NRF_SUCCESS) {
+            return false;
+        }
+    }
+    return rc == FDS_ERR_NOT_FOUND;
 }
 
 
@@ -114,57 +136,46 @@ static ret_code_t fds_write_record_nogc(uint16_t id, uint16_t key, uint16_t data
 /**
  * Write record
  */
-bool fds_write_sync(uint16_t id, uint16_t key, uint16_t length, void *buffer) {
+ret_code_t fds_write_sync_result(uint16_t id, uint16_t key, uint16_t length, void *buffer) {
     // Make only one task running
     APP_ERROR_CHECK_BOOL(!fds_operation_info.waiting);
-    // write result
-    bool ret = true;
+    if (length == 0) {
+        return NRF_ERROR_INVALID_LENGTH;
+    }
     // write or update record info cache
     fds_operation_info.id = id;
     fds_operation_info.key = key;
-    fds_operation_info.success = false;
+    fds_operation_info.write_completed = false;
     fds_operation_info.waiting = true;
-    // compute needed words
-    if (length == 0) {
-        return ret;
-    }
     uint16_t data_length_words = ((length - 1) / 4) + 1;
 
-    // CCall the write implementation function without automatic GC
     ret_code_t err_code = fds_write_record_nogc(id, key, data_length_words, buffer);
-    if (err_code == NRF_SUCCESS) {
-        while (!fds_operation_info.success) {
-            __NOP();
-        }; // Waiting for operation to complete
-    } else if (err_code == FDS_ERR_NO_SPACE_IN_FLASH) {   //Make sure there is space to operate, otherwise GC will be required
-        // The current error is an error with insufficient space. Maybe we need GC
+    if (err_code == FDS_ERR_NO_SPACE_IN_FLASH) {
         NRF_LOG_INFO("FDS no space, gc auto start.");
-        fds_gc_sync();
-
-        // After the GC is completed, it can be re -operated
-        NRF_LOG_INFO("FDS auto gc success, write record continue.");
-        fds_operation_info.success = false;
-        err_code = fds_write_record_nogc(id, key, data_length_words, buffer);
+        err_code = fds_gc_sync();
         if (err_code == NRF_SUCCESS) {
-            while (!fds_operation_info.success) {
-                __NOP();
-            }; // Waiting for operation to complete
-        } else if (err_code == FDS_ERR_NO_SPACE_IN_FLASH) {
-            //After gc once, I found that there is still no space, so it may be that the developer did not consider the space distribution and caused overflow
-            NRF_LOG_ERROR("FDS no space to write.");
-            ret = false;
+            NRF_LOG_INFO("FDS auto gc success, write record continue.");
+            err_code = fds_write_record_nogc(id, key, data_length_words, buffer);
         } else {
-            //If it is not an error with insufficient space, then we need Catch the error, and we solve it during development
-            APP_ERROR_CHECK(err_code);
+            fds_operation_info.waiting = false;
+            return err_code;
         }
-    } else {
-        // Above
-        APP_ERROR_CHECK(err_code);
     }
-
-    // task process finish
+    if (err_code == NRF_SUCCESS) {
+        while (!fds_operation_info.write_completed) {
+            __NOP();
+        }
+        err_code = fds_operation_info.write_result;
+    }
+    if (err_code != NRF_SUCCESS) {
+        NRF_LOG_ERROR("FDS write failed: %d", err_code);
+    }
     fds_operation_info.waiting = false;
-    return ret;
+    return err_code;
+}
+
+bool fds_write_sync(uint16_t id, uint16_t key, uint16_t length, void *buffer) {
+    return fds_write_sync_result(id, key, length, buffer) == NRF_SUCCESS;
 }
 
 /*
@@ -222,16 +233,10 @@ static void fds_evt_handler(fds_evt_t const *p_evt) {
         break;
         case FDS_EVT_WRITE:
         case FDS_EVT_UPDATE: {
-            if (p_evt->result == NRF_SUCCESS) {
-                NRF_LOG_INFO("Record change: FileID 0x%04x, RecordKey 0x%04x", p_evt->write.file_id, p_evt->write.record_key);
-                if (p_evt->write.file_id == fds_operation_info.id && p_evt->write.record_key == fds_operation_info.key) {
-                    // The logic above has ensured that the task we are currently writing is completed!
-                    NRF_LOG_INFO("Record change success");
-                    fds_operation_info.success = true;
-                } else NRF_LOG_INFO("Record change mismatch");
-            } else {
-                NRF_LOG_INFO("Record change failed");
-                APP_ERROR_CHECK(p_evt->result);
+            if (fds_operation_info.waiting && p_evt->write.file_id == fds_operation_info.id &&
+                    p_evt->write.record_key == fds_operation_info.key) {
+                fds_operation_info.write_result = p_evt->result;
+                fds_operation_info.write_completed = true;
             }
         }
         break;
@@ -254,13 +259,8 @@ static void fds_evt_handler(fds_evt_t const *p_evt) {
         }
         break;
         case FDS_EVT_GC: {
-            if (p_evt->result == NRF_SUCCESS) {
-                NRF_LOG_INFO("FDS gc success");
-                fds_operation_info.success = true;
-            } else {
-                NRF_LOG_INFO("FDS gc failed");
-                APP_ERROR_CHECK(p_evt->result);
-            }
+            fds_operation_info.gc_result = p_evt->result;
+            fds_operation_info.gc_completed = true;
         }
         break;
         default: {
@@ -284,13 +284,14 @@ void fds_util_init() {
     APP_ERROR_CHECK(err_code);
 }
 
-void fds_gc_sync(void) {
-    fds_operation_info.success = false;
+ret_code_t fds_gc_sync(void) {
+    fds_operation_info.gc_completed = false;
     ret_code_t err_code = fds_gc();
-    APP_ERROR_CHECK(err_code);
-    while (!fds_operation_info.success) {
+    if (err_code != NRF_SUCCESS) return err_code;
+    while (!fds_operation_info.gc_completed) {
         __NOP();
-    };
+    }
+    return fds_operation_info.gc_result;
 }
 
 static bool fds_next_record_delete_sync() {
@@ -325,6 +326,5 @@ bool fds_wipe(void) {
     while (fds_next_record_delete_sync()) {
         bsp_wdt_feed();
     }
-    fds_gc_sync();
-    return true;
+    return fds_gc_sync() == NRF_SUCCESS;
 }

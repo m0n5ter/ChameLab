@@ -178,7 +178,11 @@ public sealed class ChameleonViewModel : PageViewModelBase
     internal void ApplyLiveSlots(IReadOnlyList<SlotInfo> slots) =>
         ApplySlots(slots, _device.LiveState?.ActiveSlot ?? ActiveSlot);
 
-    internal void ClearSlots() => ApplySlots([], 1);
+    internal void ClearSlots()
+    {
+        ApplySlots([], 1);
+        StorageStats = null;
+    }
 
     private void ApplySlots(IReadOnlyList<SlotInfo> slots, int active)
     {
@@ -230,6 +234,23 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public DeviceStorageStats? StorageStats
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    internal async Task RefreshStorageStatsAsync(ChameleonClient client)
+    {
+        DeviceStorageStats? stats = null;
+        try { stats = await _device.RefreshStorageStatsAsync(client); }
+        catch (Exception ex) { DiagnosticLog.Record("Storage statistics unavailable", ex); }
+        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (ReferenceEquals(_device.Client, client)) StorageStats = stats;
+        });
     }
 
     public bool ReaderMode
@@ -441,6 +462,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
         BatteryInfo? bat = null;
         try { bat = await client.GetBatteryInfoAsync(); } catch { /* lite has no gauge */ }
+        await RefreshStorageStatsAsync(client);
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {

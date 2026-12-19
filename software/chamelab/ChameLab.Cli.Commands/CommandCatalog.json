@@ -1776,6 +1776,15 @@
     "scopedSlot": false
   },
   {
+    "name": "hw storage",
+    "description": "Read FDS storage usage and per-slot sizes",
+    "options": [],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw battery",
     "description": "Get battery information, voltage and level",
     "options": [],

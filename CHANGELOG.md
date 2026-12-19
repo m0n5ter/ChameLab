@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: preserve unsaved slot data on flash write failures and report failed saves to the client.
+ - ChameLab: show FDS memory usage in the device dashboard and slot editor, plus per-slot storage sizes with `hw storage`.
  - Firmware: make USB power breathing and USB port running LED animations respect the LED animation setting (disabled in Minimal and None modes, showing the active slot LED instead).
  - ChameLab: add a High contrast toggle below the theme selector in Settings.
  - ChameLab: synchronize iOS bundle versions and AltStore / SideStore update sources for both stable and development builds to prevent repeated or missed updates.

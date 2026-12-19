@@ -64,3 +64,32 @@ read of the current slot updates the existing editor in place, preserving focus
 and unchanged LF rows; an edit version rejects reads overtaken by user changes.
 Neither background capture polling nor live refresh reactivates the old slot
 after a physical button switch. Saved library cards are not overwritten.
+
+## FDS storage statistics
+
+Firmware advertising `1904 GET_STORAGE_STATS` accepts an empty request, returning
+92 bytes with `STATUS_SUCCESS`. All values are unsigned 32-bit big-endian byte counts.
+
+| Offset | Field |
+| --- | --- |
+| 0 | Total usable capacity (data pages excluding page tags and the GC swap page) |
+| 4 | Usable bytes on one data page |
+| 8 | Physical bytes occupied, including dirty records and reservations |
+| 12 | Dirty bytes potentially reclaimable during garbage collection |
+| 16 | Estimated free bytes after garbage collection (`total - used + dirty`) |
+| 20 | Largest currently contiguous free region, including room for the record header |
+| 24-55 | HF record sizes for slots 1-8 |
+| 56-87 | LF record sizes for slots 1-8 |
+| 88 | Outstanding reserved bytes |
+
+Each valid record's size includes its FDS header and word-aligned data. Nicknames,
+device settings and other FDS users also contribute to the aggregate usage.
+The free-after-GC figure is an upper estimate: allocation also depends on page
+boundaries, open records and outstanding operations. The snapshot reports persisted
+data and does not include changes that are still in RAM.
+
+`chamelab hw storage` prints the figures. The GUI shows the same usage in the device
+overview and slot editor, and refreshes after slot changes. Older firmware leaves
+the widget hidden. A rejected save or slot change reports `STATUS_FLASH_FULL`
+(`0x6C`) when allocation fails after GC, or `STATUS_FLASH_WRITE_FAIL` for other
+write failures. Pending changes remain available for retry after a failed write.
