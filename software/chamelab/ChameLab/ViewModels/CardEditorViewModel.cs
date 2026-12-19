@@ -71,6 +71,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         Ndef = new NdefEditorViewModel(() => (_data, _tag), WriteNdef);
         RebuildRows();
         _baseline = Fingerprint();
+        ParserResults.ScheduleParse(Draft());
         ClearSectorCommand = ReactiveCommand.Create(() =>
         {
             if (_tag.IsMifareClassic())
@@ -83,6 +84,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     }
 
     public string Id => _source.Id;
+    public CardParserResultsViewModel ParserResults { get; } = new();
 
     // SEOS is left out: a slot needs its data and keys, which only the CLI (hf seos eload/keys) uploads.
     private static readonly IReadOnlyList<TagSpecificType> AllTagTypes =
@@ -1070,6 +1072,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         Color = keepColor;
         _stash = null;
         SetData(card.Data.Select(d => (byte[])d.Clone()).ToList());
+        ParserResults.ScheduleParse(Draft());
     }
 
     // ---- Dirty tracking ------------------------------------------------
@@ -1079,6 +1082,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         // Called from setters before the constructor sets the baseline.
         if (_baseline.Length == 0) return;
         IsDirty = Fingerprint() != _baseline;
+        ParserResults.ScheduleParse(Draft(), debounceMs: 250);
     }
 
     private string Fingerprint()

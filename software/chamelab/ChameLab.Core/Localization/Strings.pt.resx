@@ -5562,4 +5562,22 @@ B - importado</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Bloquear config (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>Analisando cartao...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>Numero do cartao</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>ASSINATURAS</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>VIAGENS</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>Analisador de cartoes</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>Executado automaticamente ao abrir cartoes salvos, lidos ou slots do dispositivo.</value>
+  </data>
 </root>

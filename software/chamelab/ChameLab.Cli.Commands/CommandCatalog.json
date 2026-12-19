@@ -315,6 +315,98 @@
     "scopedSlot": false
   },
   {
+    "name": "plugin parse",
+    "description": "Run enabled card parser plugins against a dump file, library card, or device slot.",
+    "options": [
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Card dump file path",
+        "const": null
+      },
+      {
+        "names": [
+          "--card-id"
+        ],
+        "dest": "card_id",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Saved library card ID",
+        "const": null
+      },
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Device slot number (1-8)",
+        "const": null
+      },
+      {
+        "names": [
+          "--sense"
+        ],
+        "dest": "sense",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": "hf",
+        "choices": [
+          "hf",
+          "lf"
+        ],
+        "help": "Slot side to read (hf or lf, default hf)",
+        "const": null
+      },
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Optional parser plugin ID filter",
+        "const": null
+      }
+    ],
+    "groups": [
+      {
+        "required": true,
+        "members": [
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
     "name": "hw slot list",
     "description": "Get information about slots",
     "options": [

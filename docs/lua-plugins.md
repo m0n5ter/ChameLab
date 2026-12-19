@@ -107,6 +107,49 @@ Archive paths are portable ASCII relative paths. Links, traversal, absolute path
 
 `plugin install --folder` snapshots a development folder through the same validator. Files and directories are sorted and ZIP timestamps are fixed, so an unchanged folder produces a stable fingerprint. Symbolic links are rejected. Reinstall after editing; there is no automatic reload during a run.
 
+## Card parser plugins
+
+A plugin can declare a `cardParser` object in `manifest.json` to inspect cards automatically whenever a saved card, a freshly scanned/imported card, or a device slot card is opened:
+
+```json
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "example.transit-parser",
+  "name": "Transit parser",
+  "version": "1.0.0",
+  "description": "Decodes transit card dumps.",
+  "entryPoint": "main.lua",
+  "permissions": [],
+  "cardParser": {
+    "tags": ["Mifare1024", "Mifare4096"],
+    "timeoutMs": 2000
+  },
+  "actions": []
+}
+```
+
+`tags` is an optional list of `TagSpecificType` names (empty or omitted matches all tag types). `timeoutMs` is the execution budget for `parse` (100-10000 ms, default 2000; `can_parse` uses at most 500 ms). Parser-only plugins may declare zero manual `actions`.
+
+The `entryPoint` must return a table exporting `can_parse(card)` and `parse(card)`:
+- `can_parse(card)` receives the standard dump table (`PluginCardDump` shape plus `card.language`) and returns `true` if this plugin recognizes the card.
+- If `can_parse` returns `true`, ChameLab calls `parse(card)` in the same Lua state. Return `nil` if the card cannot be parsed, or a result table with:
+  - `title` (required string), optional `subtitle`, optional `card_number` (or `serial`)
+  - `balances`: array of `{ label, value, note? }`
+  - `fields`: array of `{ label, value, copyable? }`
+  - `subscriptions`: array of `{ name, valid_from?, valid_to?, remaining?, status?, agency? }`
+  - `trips`: array of `{ timestamp?, mode?, agency?, line?, from?, to?, fare?, balance_after?, note? }` (`mode` is `metro`, `bus`, `tram`, `train`, `ferry`, `topup`, or `other`)
+  - `sections`: array of `{ title, items = { { label, value, copyable? } } }`
+  - `warnings`: array of strings
+
+Parser callbacks run only for enabled plugins in a pure read-only sandbox (standard safe Lua libraries, package-local `require`, `chamelab.bytes`, and `chamelab.log`). Device, library, storage, settings, recovery, and UI dialog APIs are not exposed during parsing, so pure parser plugins require no permissions. Multiple matching parser plugins all display their results in the editor. From the CLI, test parsers with:
+
+```text
+chamelab -c "plugin parse --file card.json"
+chamelab -c "plugin parse --card-id CARD_ID"
+chamelab -c "plugin parse --slot 1 --sense hf"
+```
+
 ## Host API
 
 ### Reading and saving card dumps

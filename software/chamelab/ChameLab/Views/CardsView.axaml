@@ -956,6 +956,11 @@
             </StackPanel>
           </Border>
 
+          <!-- Parsed card info from enabled card parser plugins (saved, scanned, and imported cards). -->
+          <Panel IsVisible="{Binding ShowEditor}">
+            <c:CardParserResultsPanel DataContext="{Binding Form?.ParserResults}" />
+          </Panel>
+
           <!-- Memory dump / continuation for scanned, saved, imported and manual cards. -->
           <Border x:Name="MemoryCard" Classes="card" IsVisible="{Binding ShowMemoryEditor}">
             <StackPanel Spacing="12">

@@ -5562,4 +5562,22 @@ B - 가져온 항목</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>설정 잠금 (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>카드 분석 중...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>카드 번호</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>정기권</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>이용 내역</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>카드 파서</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>저장된 카드, 읽은 카드 또는 장치 슬롯을 열 때 자동으로 실행됩니다.</value>
+  </data>
 </root>

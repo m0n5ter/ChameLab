@@ -1,5 +1,9 @@
 using System.Text.Json;
+using ChameLab.Localization;
+using ChameLab.Models;
 using ChameLab.Plugins;
+using ChameLab.Protocol;
+using ChameLab.Services;
 
 namespace ChameLab.Cli;
 
@@ -10,7 +14,10 @@ public sealed partial class CliSession
         Add("plugin list", (_, _) =>
         {
             foreach (var plugin in Host.Plugins.List())
-                Output.WriteLine($"{plugin.Manifest.Id} {plugin.Manifest.Version} {(plugin.Enabled ? "enabled" : "disabled")} {plugin.Manifest.Name}");
+            {
+                var role = plugin.Manifest.CardParser is not null ? " [parser]" : "";
+                Output.WriteLine($"{plugin.Manifest.Id} {plugin.Manifest.Version} {(plugin.Enabled ? "enabled" : "disabled")}{role} {plugin.Manifest.Name}");
+            }
             return Task.CompletedTask;
         });
         Add("plugin info", (args, _) =>
@@ -67,6 +74,47 @@ public sealed partial class CliSession
             };
             var result = await Host.Plugins.RunAsync(args.Text("id"), args.Text("action"), json, host, ct: ct);
             Output.WriteLine(result);
+        });
+        Add("plugin parse", async (args, ct) =>
+        {
+            CardSave card;
+            if (args.Has("file"))
+            {
+                var path = Host.ResolvePath(args.Text("file"));
+                var bytes = await File.ReadAllBytesAsync(path, ct);
+                if (bytes.Length > PluginDumpFile.MaxBytes)
+                    throw new ArgumentException("Dump files are limited to 256 KiB.");
+                var cards = CardFormats.Import(Path.GetFileName(path), bytes);
+                if (cards.Count == 0) throw new ArgumentException("No cards found in file: " + path);
+                card = cards[0];
+            }
+            else if (args.Has("card_id"))
+            {
+                await AppServices.LoadLibrariesAsync();
+                if (!AppServices.Cards.IsReady)
+                    throw new InvalidOperationException(AppServices.Cards.LoadError ?? "Card library is not ready.");
+                card = await AppServices.Cards.GetCardAsync(args.Text("card_id"), ct)
+                    ?? throw new ArgumentException("Library card not found: " + args.Text("card_id"));
+            }
+            else
+            {
+                var slotIndex = args.Int("slot");
+                if (slotIndex is < 1 or > 8) throw new ArgumentException("Slot must be between 1 and 8.");
+                var connection = Host.Connection ?? throw new InvalidOperationException("Connect to a Chameleon before reading a slot.");
+                var client = new ChameleonClient(connection);
+                var side = string.Equals(args.Text("sense", "hf"), "lf", StringComparison.OrdinalIgnoreCase)
+                    ? TagSenseType.Lf : TagSenseType.Hf;
+                var slot = (await client.GetAllSlotsAsync(ct))[slotIndex - 1];
+                var tag = side == TagSenseType.Hf ? slot.HfType : slot.LfType;
+                if (tag == TagSpecificType.Undefined)
+                    throw new InvalidOperationException($"Slot {slotIndex} has no {(side == TagSenseType.Hf ? "HF" : "LF")} card.");
+                card = await client.ReadCardFromSlotAsync(slot, side, null, ct);
+            }
+
+            var pluginId = args.Has("id") ? args.Text("id") : null;
+            var language = LocalizationService.LoadLanguage();
+            var matches = await Host.Plugins.ParseCardAsync(card, language, pluginId, ct);
+            Output.WriteLine(JsonSerializer.Serialize(matches.ToArray(), CliJsonContext.Default.CardParserMatchArray));
         });
     }
 

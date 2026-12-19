@@ -5562,4 +5562,22 @@ B - 导入</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>锁定配置 (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>正在解析卡片...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>卡号</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>通票与订阅</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>行程记录</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>卡片解析器</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>打开已保存卡片、刚读取的卡片或设备槽位时自动运行。</value>
+  </data>
 </root>

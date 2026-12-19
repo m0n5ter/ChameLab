@@ -388,6 +388,7 @@
                   </StackPanel>
                 </Button>
               </c:ActionRow>
+              <c:CardParserResultsPanel DataContext="{Binding ParserResults}" />
             </StackPanel>
           </Border>
         </StackPanel>

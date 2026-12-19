@@ -139,7 +139,7 @@ jobs:
           FW_VERSION: ${{ needs.firmware_pipeline.outputs.version }}
         run: dotnet run --project software/chamelab/ChameLab.Tools -c Release -- name-release-files release-artifacts "$APP_VERSION" "$FW_VERSION"
       - name: Add the Lua demo packages
-        run: cp software/chamelab/ChameLab.Plugins/Examples/{api-demo,device-demo}.zip release-artifacts/
+        run: cp software/chamelab/ChameLab.Plugins/Examples/{api-demo,device-demo,metrodroid-card-parser}.zip release-artifacts/
       - name: Read the changelog summary
         id: notes
         env:

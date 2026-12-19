@@ -33,6 +33,7 @@ public abstract class SlotCardViewModel : ViewModelBase
     public virtual bool IsKeysChanged => false;
     public virtual bool IsUnknownCard => !HasMatch;
     public virtual bool IsCurrentCycleCard => false;
+    public virtual CardParserResultsViewModel? ParserResults => null;
 
     public abstract string EditLabel { get; }
     public abstract string EditTip { get; }
@@ -84,7 +85,10 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
         : base(section)
     {
         _side = side;
+        ParserResults.ScheduleParse(_side.SlotCard);
     }
+
+    public override CardParserResultsViewModel ParserResults { get; } = new();
 
     public override string Title => _side.Match?.Name ?? _side.Name;
 
@@ -127,6 +131,7 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
                      nameof(SaveLabel), nameof(SaveTip), nameof(CanAdd),
                  })
             this.RaisePropertyChanged(name);
+        ParserResults.ScheduleParse(_side.SlotCard);
     }
 }
 

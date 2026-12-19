@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using ChameLab.Models;
 using ChameLab.Services;
 using System.Text.Json.Serialization;
 
@@ -38,6 +39,7 @@ public sealed class PluginManager(IKeyValueStore store)
     private CancellationTokenSource? _active;
     private string? _activeId;
     public static PluginManager Shared { get; } = new(AppServices.Store);
+    public event Action? PluginsChanged;
 
     public IReadOnlyList<PluginInfo> List()
     {
@@ -71,6 +73,7 @@ public sealed class PluginManager(IKeyValueStore store)
 
     public PluginInfo Install(PluginPackage package)
     {
+        PluginInfo installed;
         lock (_sync)
         {
             var registry = Load();
@@ -88,8 +91,10 @@ public sealed class PluginManager(IKeyValueStore store)
             };
             registry.Plugins[id] = installation;
             Save(registry);
-            return Info(installation);
+            installed = Info(installation);
         }
+        PluginsChanged?.Invoke();
+        return installed;
     }
 
     /// <summary>Consent is bound to the exact archive fingerprint and complete declared permission set.</summary>
@@ -107,6 +112,7 @@ public sealed class PluginManager(IKeyValueStore store)
             installation.Enabled = true;
             Save(registry);
         }
+        PluginsChanged?.Invoke();
     }
 
     public void Disable(string id)
@@ -118,6 +124,7 @@ public sealed class PluginManager(IKeyValueStore store)
             Save(registry);
             if (_activeId == id) _active?.Cancel();
         }
+        PluginsChanged?.Invoke();
     }
 
     public void Remove(string id)
@@ -130,10 +137,12 @@ public sealed class PluginManager(IKeyValueStore store)
             registry.Plugins.Remove(id);
             Save(registry);
         }
+        PluginsChanged?.Invoke();
     }
 
     public PluginInfo Rollback(string id)
     {
+        PluginInfo rolled;
         lock (_sync)
         {
             var registry = Load();
@@ -143,8 +152,96 @@ public sealed class PluginManager(IKeyValueStore store)
             (installation.Archive, installation.PreviousArchive) = (previous, installation.Archive);
             installation.Enabled = false;
             Save(registry);
-            return Info(installation);
+            rolled = Info(installation);
         }
+        PluginsChanged?.Invoke();
+        return rolled;
+    }
+
+    public bool HasEnabledParsers()
+    {
+        lock (_sync)
+        {
+            foreach (var installation in Load().Plugins.Values)
+            {
+                if (!installation.Enabled) continue;
+                var package = PluginPackage.Read(Convert.FromBase64String(installation.Archive));
+                if (package.Manifest.CardParser is not null) return true;
+            }
+            return false;
+        }
+    }
+
+    public string EnabledParsersFingerprint()
+    {
+        lock (_sync)
+        {
+            var parts = new List<string>();
+            foreach (var (id, installation) in Load().Plugins.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (!installation.Enabled) continue;
+                var package = PluginPackage.Read(Convert.FromBase64String(installation.Archive));
+                if (package.Manifest.CardParser is not null) parts.Add($"{id}:{package.Sha256}");
+            }
+            return string.Join('|', parts);
+        }
+    }
+
+    /// <summary>
+    /// Runs all enabled card parser plugins against <paramref name="card"/> in a pure read-only sandbox.
+    /// Does not acquire <see cref="RunGate"/> or any device connection.
+    /// </summary>
+    public async Task<IReadOnlyList<CardParserMatch>> ParseCardAsync(
+        CardSave card, string? language = null, string? pluginId = null, CancellationToken ct = default)
+    {
+        List<PluginPackage> parsers = [];
+        lock (_sync)
+        {
+            var registry = Load();
+            foreach (var (id, installation) in registry.Plugins.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (!installation.Enabled) continue;
+                if (pluginId is not null && !string.Equals(id, pluginId, StringComparison.Ordinal)) continue;
+                var package = PluginPackage.Read(Convert.FromBase64String(installation.Archive));
+                if (package.Manifest.CardParser is { } parser && parser.Accepts(card.Tag))
+                    parsers.Add(package);
+            }
+        }
+        if (parsers.Count == 0) return [];
+
+        var lang = string.IsNullOrWhiteSpace(language) ? "en" : language;
+        var matches = new List<CardParserMatch>();
+        var host = new PluginHost(() => null, TextWriter.Null);
+        foreach (var package in parsers)
+        {
+            ct.ThrowIfCancellationRequested();
+            var parser = package.Manifest.CardParser!;
+            using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var limits = new PluginRunLimits
+            {
+                TimeLimit = TimeSpan.FromMilliseconds(parser.TimeoutMs),
+                Instructions = 2_000_000,
+                OutputCharacters = 16_384,
+            };
+            var runner = new PluginRunner(package, host, new(StringComparer.Ordinal), limits, lifetime);
+            try
+            {
+                var result = await runner.RunCardParserAsync(card, lang, parser.TimeoutMs, lifetime.Token).ConfigureAwait(false);
+                if (result is not null)
+                    matches.Add(new CardParserMatch(package.Manifest.Id, package.Manifest.Name, package.ReadIcon(), result));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException)
+            {
+                matches.Add(new CardParserMatch(package.Manifest.Id, package.Manifest.Name, package.ReadIcon(), null,
+                    "Parser timed out or exceeded its instruction limit."));
+            }
+            catch (Exception ex)
+            {
+                matches.Add(new CardParserMatch(package.Manifest.Id, package.Manifest.Name, package.ReadIcon(), null, ex.Message));
+            }
+        }
+        return matches;
     }
 
     public async Task<string> RunAsync(string id, string actionId, string arguments, PluginHost host,

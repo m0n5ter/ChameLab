@@ -30,10 +30,70 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         catch (OperationCanceledException) when (ui.UserCancelled) { throw new PluginDialogCancelledException(); }
     }
 
-    private async Task<string> ExecuteAsync(string action, Dictionary<string, JsonElement> inputs,
-        PluginMifareApi mifare, PluginUiApi ui, CancellationToken ct)
+    public async Task<CardParseResult?> RunCardParserAsync(CardSave card, string language, int timeoutMs, CancellationToken ct)
     {
+        var canParseBudget = Math.Min(timeoutMs, 500);
         using var state = LuaState.Create();
+        OpenCoreLibraries(state);
+
+        long instructionLimit = 500_000;
+        using var phaseCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        phaseCts.CancelAfter(canParseBudget);
+        state.SetHook(new LuaFunction(async (context, token) =>
+        {
+            _instructions += 1000;
+            if (_instructions > instructionLimit || context.State.GetCallStackFrames().Length > 128)
+                phaseCts.Cancel();
+            token.ThrowIfCancellationRequested();
+            if (_instructions % 20_000 == 0) await Task.Delay(1, token).ConfigureAwait(false);
+            return context.Return();
+        }), "", 1000);
+
+        var api = new LuaTable { ["api_version"] = 1 };
+        state.Environment["chamelab"] = api;
+        var log = new LuaFunction((context, _) =>
+        {
+            CheckCall();
+            var line = string.Join('\t', context.Arguments.ToArray().Select(v => v.ToString()));
+            WriteLine(line);
+            return new(context.Return());
+        });
+        api["log"] = log;
+        state.Environment["print"] = log;
+        api["bytes"] = CreateBytes();
+        InstallRequire(state);
+
+        var exported = await state.DoStringAsync(package.ReadSource(package.Manifest.EntryPoint),
+            package.Manifest.EntryPoint, phaseCts.Token).ConfigureAwait(false);
+        if (exported.Length != 1 || !exported[0].TryRead<LuaTable>(out var module)
+            || !module["can_parse"].TryRead<LuaFunction>(out var canParseFn)
+            || !module["parse"].TryRead<LuaFunction>(out var parseFn))
+            throw new FormatException("Card parser entry point must return a table containing can_parse and parse functions.");
+
+        var cardTable = PluginCardDump.ToTable(card);
+        cardTable["language"] = language;
+
+        var checkResult = await state.CallAsync(canParseFn, [cardTable], phaseCts.Token).ConfigureAwait(false);
+        phaseCts.Token.ThrowIfCancellationRequested();
+        var matched = checkResult.Length > 0 && checkResult[0].Type == LuaValueType.Boolean && checkResult[0].Read<bool>();
+        if (!matched) return null;
+
+        // Second phase: full parse in the same LuaState with the parser's declared timeout budget.
+        instructionLimit = limits.Instructions;
+        _instructions = 0;
+        phaseCts.CancelAfter(timeoutMs);
+        var parseResult = await state.CallAsync(parseFn, [cardTable], phaseCts.Token).ConfigureAwait(false);
+        phaseCts.Token.ThrowIfCancellationRequested();
+        if (parseResult.Length == 0 || parseResult[0].Type == LuaValueType.Nil) return null;
+        if (parseResult.Length > 1 || !parseResult[0].TryRead<LuaTable>(out var resultTable))
+            throw new FormatException("Card parser parse() must return a table or nil.");
+        // Reuse ResultJson bounds check (64 KiB, 4096 nodes, 16 depth, no cycles) before extracting fields.
+        _ = ResultJson(parseResult[0]);
+        return CardParseResult.FromLua(resultTable);
+    }
+
+    private static void OpenCoreLibraries(LuaState state)
+    {
         // Open only selected libraries. Basic functions are copied from an explicit allowlist rather than
         // opening and then hiding dangerous globals (which could remain reachable through another table).
         string[] basic = ["assert", "error", "ipairs", "next", "pairs", "pcall", "rawequal", "rawget", "rawlen",
@@ -47,6 +107,13 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         state.OpenTableLibrary();
         state.OpenBitwiseLibrary();
         state.OpenCoroutineLibrary();
+    }
+
+    private async Task<string> ExecuteAsync(string action, Dictionary<string, JsonElement> inputs,
+        PluginMifareApi mifare, PluginUiApi ui, CancellationToken ct)
+    {
+        using var state = LuaState.Create();
+        OpenCoreLibraries(state);
         state.SetHook(new LuaFunction(async (context, token) =>
         {
             _instructions += 1000;

@@ -5562,4 +5562,22 @@ B - импортируемый объект</value>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Закрыть конфиг (0x1E=02, 0x1F=02)</value>
   </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>Разбор карты...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>Номер карты</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>ПРОЕЗДНЫЕ</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>ПОЕЗДКИ</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>Парсер карт</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>Запускается автоматически при открытии сохранённых карт, считанных карт или слотов устройства.</value>
+  </data>
 </root>

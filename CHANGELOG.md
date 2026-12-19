@@ -10,6 +10,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 ## [unreleased][unreleased]
 
  - ChameLab: synchronize iOS bundle versions and AltStore / SideStore update sources for both stable and development builds to prevent repeated or missed updates.
+ - ChameLab: add Lua card parser plugins (`cardParser` manifest flag, `can_parse` / `parse` read-only sandbox callbacks) that automatically decode saved, scanned, and slot cards in the editor and CLI (`plugin parse`), plus the Metrodroid card parser plugin (`metrodroid-card-parser.zip`).
  - ChameLab: show concise, wrapping Auto recovery results with elapsed time, methods and recovered key counts.
  - ChameLab: automatic MIFARE Classic key recovery skips unprofitable cross-sector key checks using measured recovery time and key reuse frequency.
  - ChameLab: export MIFARE Classic card keys to Metrodroid JSON files.

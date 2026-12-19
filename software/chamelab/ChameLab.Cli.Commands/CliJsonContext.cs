@@ -16,4 +16,5 @@ namespace ChameLab.Cli;
 [JsonSerializable(typeof(Mf1EmulatorConfig))]
 [JsonSerializable(typeof(Hf14aTag))]
 [JsonSerializable(typeof(PluginInfo))]
+[JsonSerializable(typeof(CardParserMatch[]))]
 internal partial class CliJsonContext : JsonSerializerContext;

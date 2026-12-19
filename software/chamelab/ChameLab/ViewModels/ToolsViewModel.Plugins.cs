@@ -56,6 +56,8 @@ public sealed partial class ToolsViewModel
     public ObservableCollection<PluginInputValue> PluginInputs { get; } = [];
     public bool HasPluginInputs => PluginInputs.Count > 0;
     public IReadOnlyList<PluginAction> PluginActions => SelectedPlugin?.Manifest.Actions ?? [];
+    public bool HasPluginActions => PluginActions.Count > 0;
+    public bool IsCardParserPlugin => SelectedPlugin?.Manifest.CardParser is not null;
     public bool HasMultiplePluginActions => PluginActions.Count > 1;
     public string PluginDescription => SelectedPlugin?.Manifest.Description ?? "";
     public bool HasPluginDescription => PluginDescription.Length > 0;
@@ -109,6 +111,8 @@ public sealed partial class ToolsViewModel
             SetPluginRunState(PluginRunState.Idle);
             // The picker must receive the new items before we select one of them.
             this.RaisePropertyChanged(nameof(PluginActions));
+            this.RaisePropertyChanged(nameof(HasPluginActions));
+            this.RaisePropertyChanged(nameof(IsCardParserPlugin));
             SelectedPluginAction = value?.Manifest.Actions.FirstOrDefault();
             this.RaisePropertyChanged(nameof(HasMultiplePluginActions));
             this.RaisePropertyChanged(nameof(PluginDescription));
