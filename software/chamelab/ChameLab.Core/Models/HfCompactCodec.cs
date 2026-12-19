@@ -1,0 +1,242 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using ChameLab.Protocol;
+
+namespace ChameLab.Models;
+
+/// <summary>The complete persistent fields of one HF emulator profile.</summary>
+public sealed record HfCompactCard(
+    TagSpecificType Type, byte[] Uid, byte[] Atqa, byte Sak, byte[] Ats,
+    byte[] Configuration, byte[] StaticNonce, byte[] Payload);
+
+/// <summary>Portable v1 HF flash representation, shared with hf_compact_record.c.</summary>
+public static class HfCompactCodec
+{
+    public const int MaxRecordBytes = 4416;
+    private static ReadOnlySpan<int> NtagPages => [56, 146, 242, 16, 48, 33, 54, 31, 52];
+    private static ReadOnlySpan<int> ConfigPages => [41, 131, 227, 0, 0, 16, 37, 16, 37];
+    private static ReadOnlySpan<byte> VersionSizes => [15, 17, 19, 0, 0, 11, 14, 11, 14];
+    private static ReadOnlySpan<byte> Trailer => [255, 255, 255, 255, 255, 255, 255, 7, 128, 105, 255, 255, 255, 255, 255, 255];
+
+    private static bool Classic(TagSpecificType type) => (ushort)type is >= 1000 and <= 1003;
+    private static bool Ntag(TagSpecificType type) => (ushort)type is >= 1100 and <= 1108;
+
+    public static int MemorySize(TagSpecificType type)
+    {
+        if (Classic(type)) return ((ushort)type - 1000) switch { 0 => 320, 1 => 1024, 2 => 2048, _ => 4096 };
+        return Ntag(type) ? NtagPages[(ushort)type - 1100] * 4 : 0;
+    }
+
+    public static byte[] DefaultMemory(TagSpecificType type)
+    {
+        var length = MemorySize(type);
+        if (length == 0) throw new ArgumentException("Unsupported memory type.", nameof(type));
+        var memory = new byte[length];
+        if (Classic(type))
+        {
+            for (var block = 0; block < length / 16; block++)
+                if ((block < 128 && block % 4 == 3) || (block >= 128 && block % 16 == 15))
+                    Trailer.CopyTo(memory.AsSpan(block * 16));
+            return memory;
+        }
+        var index = (ushort)type - 1100;
+        ReadOnlySpan<byte> firstPages = [4, 104, 149, 113, 250, 92, 100, 128, 66, 72, 15, 224];
+        firstPages.CopyTo(memory);
+        if ((ushort)type is >= 1103 and <= 1106) memory[10] = memory[11] = 0;
+        var cfg = ConfigPages[index];
+        if (cfg != 0)
+        {
+            memory[cfg * 4 + 3] = 255;
+            memory.AsSpan((cfg + 2) * 4, 4).Fill(255);
+            if ((ushort)type is 1105 or 1106) memory[(cfg + 1) * 4 + 1] = 5;
+            if ((ushort)type <= 1102) memory[cfg * 4] = 4;
+        }
+        if ((ushort)type == 1104)
+        {
+            memory[42 * 4] = 48;
+            ReadOnlySpan<byte> key = [73, 69, 77, 75, 65, 69, 82, 66, 33, 78, 65, 67, 85, 79, 89, 70];
+            key.CopyTo(memory.AsSpan(44 * 4));
+        }
+        if (VersionSizes[index] != 0)
+        {
+            var version = memory.AsSpan(length - 40, 8);
+            version[1] = 4;
+            version[2] = (byte)((ushort)type is 1105 or 1106 ? 3 : 4);
+            version[3] = (byte)((ushort)type >= 1107 ? 1 : 2);
+            version[4] = 1;
+            version[6] = VersionSizes[index];
+            version[7] = 3;
+        }
+        return memory;
+    }
+
+    public static int EstimateFlashBytes(HfCompactCard card) => 12 + ((Encode(card).Length + 3) & ~3);
+
+    public static byte[] Encode(HfCompactCard card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (card.Uid.Length is not (4 or 7 or 10) || card.Atqa.Length != 2 || card.Ats.Length > 255 ||
+            card.Configuration.Length != 4 || card.StaticNonce.Length != 4 || !PayloadValid(card.Type, card.Payload) ||
+            !ConfigurationValid(card.Type, card.Configuration))
+            throw new ArgumentException("Invalid HF profile.", nameof(card));
+        using var stream = new MemoryStream(MaxRecordBytes);
+        stream.Write([200, 1, (byte)((ushort)card.Type >> 8), (byte)card.Type, 0, (byte)card.Uid.Length]);
+        stream.Write(card.Atqa);
+        stream.WriteByte(card.Sak);
+        stream.Write(card.Uid);
+        stream.WriteByte((byte)card.Ats.Length);
+        stream.Write(card.Ats);
+        var mf1 = Classic(card.Type);
+        if (!mf1 && !Ntag(card.Type))
+        {
+            stream.Write(card.Payload);
+            return stream.ToArray();
+        }
+        stream.Write(card.Configuration);
+        if (mf1) stream.Write(card.StaticNonce);
+        var bitmapOffset = (int)stream.Position;
+        stream.Write(new byte[8]);
+        ulong bitmap = 0;
+        var defaults = DefaultMemory(card.Type);
+        var chunks = mf1 ? SectorCount(card.Type) : (card.Payload.Length + 15) / 16;
+        var customBlock0 = false;
+        for (var index = 0; index < chunks; index++)
+        {
+            var start = ChunkOffset(mf1, index);
+            var length = ChunkLength(mf1, index, card.Payload.Length);
+            var actual = card.Payload.AsSpan(start, length);
+            var expected = defaults.AsSpan(start, length);
+            if (actual.SequenceEqual(expected)) continue;
+            if (mf1 && index == 0 && actual[16..].SequenceEqual(expected[16..]))
+            {
+                customBlock0 = true;
+                stream.Write(actual[..16]);
+                continue;
+            }
+            bitmap |= 1UL << index;
+            stream.Write(actual);
+        }
+        var result = stream.ToArray();
+        result[4] = (byte)(customBlock0 ? 1 : 0);
+        BinaryPrimitives.WriteUInt64BigEndian(result.AsSpan(bitmapOffset), bitmap);
+        return result;
+    }
+
+    public static HfCompactCard Decode(ReadOnlySpan<byte> data)
+    {
+        if (data.Length is < 14 or > MaxRecordBytes + 3 || data[0] != 200 || data[1] != 1 || data[5] is not (4 or 7 or 10))
+            throw InvalidRecord();
+        var type = (TagSpecificType)BinaryPrimitives.ReadUInt16BigEndian(data[2..]);
+        var uidLength = data[5];
+        var offset = 10 + uidLength;
+        if (offset > data.Length) throw InvalidRecord();
+        var atqa = data.Slice(6, 2).ToArray();
+        var sak = data[8];
+        var uid = data.Slice(9, uidLength).ToArray();
+        var atsLength = data[offset - 1];
+        if (atsLength > data.Length - offset) throw InvalidRecord();
+        var ats = data.Slice(offset, atsLength).ToArray();
+        offset += atsLength;
+        var configuration = new byte[4];
+        var nonce = new byte[4];
+        var memorySize = MemorySize(type);
+        byte[] payload;
+        var mf1 = Classic(type);
+        if (memorySize != 0)
+        {
+            if ((mf1 ? 16 : 12) > data.Length - offset || data[4] > (mf1 ? 1 : 0)) throw InvalidRecord();
+            data.Slice(offset, 4).CopyTo(configuration);
+            offset += 4;
+            if (mf1)
+            {
+                data.Slice(offset, 4).CopyTo(nonce);
+                offset += 4;
+            }
+            var bitmap = BinaryPrimitives.ReadUInt64BigEndian(data[offset..]);
+            offset += 8;
+            var chunks = mf1 ? SectorCount(type) : (memorySize + 15) / 16;
+            if ((bitmap >> chunks) != 0) throw InvalidRecord();
+            payload = DefaultMemory(type);
+            if (data[4] != 0)
+            {
+                if ((bitmap & 1) != 0 || 16 > data.Length - offset) throw InvalidRecord();
+                data.Slice(offset, 16).CopyTo(payload);
+                offset += 16;
+            }
+            for (var index = 0; index < chunks; index++)
+            {
+                if ((bitmap & (1UL << index)) == 0) continue;
+                var length = ChunkLength(mf1, index, memorySize);
+                if (length > data.Length - offset) throw InvalidRecord();
+                data.Slice(offset, length).CopyTo(payload.AsSpan(ChunkOffset(mf1, index)));
+                offset += length;
+            }
+        }
+        else
+        {
+            if (data[4] != 0) throw InvalidRecord();
+            var available = data.Length - offset;
+            var size = -1;
+            for (var padding = 0; padding <= 3 && padding <= available; padding++)
+            {
+                if (!PayloadValid(type, data.Slice(offset, available - padding))) continue;
+                size = available - padding;
+                break;
+            }
+            if (size < 0) throw InvalidRecord();
+            payload = data.Slice(offset, size).ToArray();
+            offset += size;
+        }
+        if (data.Length - offset > 3) throw InvalidRecord();
+        foreach (var value in data[offset..]) if (value != 0) throw InvalidRecord();
+        if (!ConfigurationValid(type, configuration)) throw InvalidRecord();
+        return new HfCompactCard(type, uid, atqa, sak, ats, configuration, nonce, payload);
+    }
+
+    private static int SectorCount(TagSpecificType type) => ((ushort)type - 1000) switch { 0 => 5, 1 => 16, 2 => 32, _ => 40 };
+    private static int ChunkOffset(bool mf1, int index) => !mf1 ? index * 16 : index < 32 ? index * 64 : 2048 + (index - 32) * 256;
+    private static int ChunkLength(bool mf1, int index, int size) => Math.Min(size - ChunkOffset(mf1, index), mf1 ? index < 32 ? 64 : 256 : 16);
+    private static InvalidDataException InvalidRecord() => new("Invalid compact HF record.");
+
+    private static bool ConfigurationValid(TagSpecificType type, ReadOnlySpan<byte> config) =>
+        Classic(type) ? config[0] <= 4 && (config[1] & 128) == 0 && ((config[1] >> 5) & 3) <= 2 :
+        !Ntag(type) || (((config[0] >> 1) & 7) <= 4 && config[3] == 0);
+
+    private static bool PayloadValid(TagSpecificType type, ReadOnlySpan<byte> data)
+    {
+        var memorySize = MemorySize(type);
+        if (memorySize != 0) return data.Length == memorySize;
+        if ((ushort)type == 3000)
+        {
+            if (data.IsEmpty || data[0] > 12) return false;
+            var offset = 1;
+            for (var i = 0; i < data[0]; i++)
+            {
+                if (offset >= data.Length) return false;
+                var command = data[offset++];
+                if (command > 16 || command > data.Length - offset) return false;
+                offset += command;
+                if (offset >= data.Length) return false;
+                var response = data[offset++];
+                if (response > 253 || response > data.Length - offset) return false;
+                offset += response;
+            }
+            return offset == data.Length;
+        }
+        if ((ushort)type == 3001)
+        {
+            ReadOnlySpan<int> limits = [255, 32, 2, 16];
+            var offset = 0;
+            foreach (var limit in limits)
+            {
+                if (offset >= data.Length) return false;
+                var count = data[offset++];
+                if (count > limit || count > data.Length - offset) return false;
+                offset += count;
+            }
+            return data.Length - offset == 50;
+        }
+        return false;
+    }
+}

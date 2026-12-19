@@ -1,3 +1,4 @@
+#include "hf_compact_storage.h"
 /**
  * @file nfc_seos.c
  * @brief SEOS emulation for ChameleonUltra
@@ -843,7 +844,7 @@ bool nfc_tag_seos_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
 
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_HF, &map_info);
-    bool ret = fds_write_sync(map_info.id, map_info.key, sizeof(info), &info);
+    bool ret = hf_storage_write(map_info.id, map_info.key, tag_type, sizeof(info), (const uint8_t *)&info) == NRF_SUCCESS;
     NRF_LOG_INFO("SEOS factory slot %d: %s", slot, ret ? "OK" : "FAIL");
     return ret;
 }

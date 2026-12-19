@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: compact HF slot storage for Classic, Ultralight/NTAG, ISO14443-4 and SEOS, retaining support for existing raw records.
  - Firmware: preserve unsaved slot data on flash write failures and report failed saves to the client.
  - ChameLab: show FDS memory usage in the device dashboard and slot editor, plus per-slot storage sizes with `hw storage`.
  - Firmware: make USB power breathing and USB port running LED animations respect the LED animation setting (disabled in Minimal and None modes, showing the active slot LED instead).

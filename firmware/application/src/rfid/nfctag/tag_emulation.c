@@ -12,6 +12,7 @@
 #include "nfc_seos.h"
 #include "rgb_marquee.h"
 #include "tag_persistence.h"
+#include "hf_compact_storage.h"
 
 #define NRF_LOG_MODULE_NAME tag_emu
 #include "nrf_log.h"
@@ -243,7 +244,7 @@ ret_code_t tag_emulation_flush_slot_hf_cache(void) {
     }
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(m_slot_cache_hf_slot, TAG_SENSE_HF, &map_info);
-    ret_code_t ret = fds_write_sync_result(map_info.id, map_info.key, (uint16_t)save_len, m_slot_scratch_hf);
+    ret_code_t ret = hf_storage_write(map_info.id, map_info.key, m_slot_cache_hf_type, (uint16_t)save_len, m_slot_scratch_hf);
     if (ret == NRF_SUCCESS) {
         m_slot_cache_hf_dirty = false;
         device_state_slot_changed(m_slot_cache_hf_slot);
@@ -275,12 +276,13 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
         get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_HF, &map_info);
         memset(m_slot_scratch_hf, 0, sizeof(m_slot_scratch_hf));
         uint16_t length = sizeof(m_slot_scratch_hf);
-        if (!fds_read_sync(map_info.id, map_info.key, &length, m_slot_scratch_hf)) {
+        if (!hf_storage_read(map_info.id, map_info.key, tag_hf, &length, m_slot_scratch_hf)) {
             return NULL;
         }
         m_slot_cache_hf_valid = true;
         m_slot_cache_hf_slot = slot;
         m_slot_cache_hf_type = tag_hf;
+        m_slot_cache_hf_dirty = !hf_storage_is_compact(map_info.id, map_info.key);
         if ((tag_hf == TAG_TYPE_MIFARE_Mini || tag_hf == TAG_TYPE_MIFARE_1024 ||
              tag_hf == TAG_TYPE_MIFARE_2048 || tag_hf == TAG_TYPE_MIFARE_4096) &&
                 nfc_tag_mf1_normalize_buffer(tag_hf, m_slot_scratch_hf)) {
@@ -345,7 +347,9 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
     // Old records contain only one UID. Never inherit a previous slot's extension.
     memset(buffer->buffer, 0, buffer->length);
     uint16_t length = buffer->length;
-    bool ret = fds_read_sync(map_info.id, map_info.key, &length, buffer->buffer);
+    bool ret = sense_type == TAG_SENSE_HF
+        ? hf_storage_read(map_info.id, map_info.key, tag_type, &length, buffer->buffer)
+        : fds_read_sync(map_info.id, map_info.key, &length, buffer->buffer);
     if (false == ret) {
         NRF_LOG_INFO("tag slot data no exists.");
         return;
@@ -391,17 +395,18 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     }
     uint16_t crc;
     calc_14a_crc_lut(buffer->buffer, data_byte_length, (uint8_t *)&crc);
-    // Determine whether the data has changed
-    if (crc == *buffer->crc) {
+    tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
+    // An unchanged legacy HF record still needs conversion on its next save.
+    if (crc == *buffer->crc && (sense_type != TAG_SENSE_HF || hf_storage_is_compact(map_info.id, map_info.key))) {
         NRF_LOG_INFO("Tag slot data no change, length = %d", data_byte_length);
         return NRF_SUCCESS;
     }
-    tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
-    // Get the special card slot FDS record information
-    fds_slot_record_map_t map_info;
-    get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
     // Call the blocked FDS to write the function, and write the data of the specified field type of the card slot into the Flash
-    ret_code_t ret = fds_write_sync_result(map_info.id, map_info.key, data_byte_length, buffer->buffer);
+    ret_code_t ret = sense_type == TAG_SENSE_HF
+        ? hf_storage_write(map_info.id, map_info.key, tag_type, data_byte_length, buffer->buffer)
+        : fds_write_sync_result(map_info.id, map_info.key, data_byte_length, buffer->buffer);
     if (ret == NRF_SUCCESS) {
         NRF_LOG_INFO("Save tag slot data success.");
         *buffer->crc = crc;
