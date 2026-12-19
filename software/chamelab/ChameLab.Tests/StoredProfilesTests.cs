@@ -24,6 +24,78 @@ public class StoredProfilesTests
     private static StoredHfCard Hf(int index) => new(0, HfCompactCodec.FromCardSave(new CardSave
         { Tag = index % 2 == 0 ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag216, Uid = [4, 5, (byte)(index >> 8), (byte)index], Atqa = [4, 0], Sak = 8 }));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SharedCardSectionKeepsActionsSelectionAndDragOrderForBothBands(bool hf)
+    {
+        var transport = new ProfileTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        if (hf) await client.SetHfProfilesAsync(1, new HfCardList(Enumerable.Range(0, 12).Select(Hf).ToArray()));
+        else await client.SetLfProfilesAsync(1, new LfCardList(Enumerable.Range(0, 12).Select(Lf).ToArray()));
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, hf, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        CardSave? opened = null;
+        var side = new SlotSideViewModel(hf ? TagSenseType.Hf : TagSenseType.Lf, new SlotInfo { Index = 1 }, library,
+            false, () => { }, _ => { }, _ => Task.CompletedTask, _ => { });
+        var list = new ProfileSlotListViewModel(bank, side, library, card => opened = card, () => { });
+        Assert.Equal(12, list.Cards.Count);
+        Assert.True(list.CanAdd);
+        Assert.True(list.CanReorder);
+        list.SelectedCard = list.Cards[5];
+        Assert.Equal(0, hf ? (await client.GetHfProfilesAsync(1))!.SelectedIndex : (await client.GetLfProfilesAsync(1))!.SelectedIndex);
+        var edited = list.SelectedCard!;
+        var first = list.Cards[0];
+        edited.OpenCommand.Execute(null);
+        Assert.NotNull(opened);
+        Assert.Equal(hf, opened.Sense == TagSenseType.Hf);
+        Assert.NotNull(edited.SaveCommand);
+        Assert.NotNull(edited.RemoveCommand);
+        list.MoveItem(0, 11);
+        list.CommitOrder();
+        Assert.Same(first, list.Cards[11]);
+        Assert.Same(edited, list.SelectedCard);
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Equal(11, hf ? (await client.GetHfProfilesAsync(1))!.SelectedIndex : (await client.GetLfProfilesAsync(1))!.SelectedIndex);
+        Assert.Equal(4, list.Cards.IndexOf(list.SelectedCard!));
+        list.Cards[4].RemoveCommand.Execute(null);
+        Assert.Equal(11, list.Cards.Count);
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Equal(11, hf ? (await client.GetHfProfilesAsync(1))!.Cards.Length : (await client.GetLfProfilesAsync(1))!.Cards.Length);
+        list.OpenItem(list.Cards[2]);
+        Assert.Same(list.Cards[2], list.SelectedCard);
+        Assert.Equal(10, hf ? (await client.GetHfProfilesAsync(1))!.SelectedIndex : (await client.GetLfProfilesAsync(1))!.SelectedIndex);
+        Assert.DoesNotContain(transport.Requests, command => command is Command.HfSelectProfile or Command.LfSelectProfile);
+    }
+
+    [Fact]
+    public async Task CommonSectionsAutosaveNewHfCardsWithoutASeparatePanel()
+    {
+        var transport = new ProfileTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var editor = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()), new SlotInfo { Index = 1 },
+            () => applied.TrySetResult(), _ => { }) { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromMilliseconds(20) };
+        await editor.HfProfiles.LoadAsync();
+        await editor.LfProfiles.LoadAsync();
+        Assert.IsType<ProfileSlotListViewModel>(editor.HfCardSection);
+        Assert.Same(editor.LfCards, editor.LfCardSection);
+        editor.HfProfiles.Add(StoredCardLists.ToCardSave(Hf(0).Card));
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Single(editor.HfCardSection.Cards);
+        Assert.False(editor.HfProfiles.IsDirty);
+        Assert.Single((await client.GetHfProfilesAsync(1))!.Cards);
+    }
+
     [Fact]
     public async Task EditorReordersSavesReloadsAndManuallySelectsLargeList()
     {

@@ -79,14 +79,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         SaveCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { await SaveCoreAsync(); }));
         ReloadCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { _dirty = false; await LoadCoreAsync(); }));
         UseCommand = ReactiveCommand.CreateFromTask(() => RunAsync(UseAsync));
-        RemoveCommand = ReactiveCommand.Create(() =>
-        {
-            if (Selected is null) return;
-            Cards.Remove(Selected);
-            if (_active is not null && !Cards.Contains(_active)) _active = Cards.FirstOrDefault();
-            Selected = Cards.FirstOrDefault();
-            MarkDirty();
-        });
+        RemoveCommand = ReactiveCommand.Create(() => { if (Selected is { } row) Remove(row); });
         ClearCommand = ReactiveCommand.Create(() => { Cards.Clear(); _active = null; Selected = null; MarkDirty(); });
         OpenCommand = ReactiveCommand.Create(() => { if (Selected is { } row) open(row.Card()); });
         PropertyChanged += (_, args) =>
@@ -102,6 +95,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     public bool IsDirty => _dirty;
     public bool CanSave => _dirty && !IsBusy && Budget?.Fit != StorageFit.Insufficient;
     public bool CanAdd => Cards.Count < ushort.MaxValue;
+    public string? LastSaveError { get; private set; }
     public StoredProfileRow? Selected
     {
         get;
@@ -167,6 +161,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         _stats = snapshot._stats;
         RaiseState();
         if (_dirty || IsBusy) return;
+        var editingIndex = Selected is null ? -1 : Cards.IndexOf(Selected);
         Supported = snapshot.Supported;
         HasStoredList = snapshot.HasStoredList;
         _revision = snapshot._revision;
@@ -178,7 +173,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         Cards.Clear();
         foreach (var row in snapshot.Cards) Cards.Add(new StoredProfileRow(row.Hf, row.Lf, MarkDirty));
         _active = Cards.ElementAtOrDefault(activeIndex);
-        Selected = _active ?? Cards.FirstOrDefault();
+        Selected = Cards.ElementAtOrDefault(editingIndex) ?? _active ?? Cards.FirstOrDefault();
         this.RaisePropertyChanged(nameof(Supported));
         RaiseState();
     }
@@ -191,6 +186,16 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         Cards.Add(row);
         _active ??= row;
         Selected = row;
+        MarkDirty();
+    }
+
+    public void Remove(StoredProfileRow row)
+    {
+        var index = Cards.IndexOf(row);
+        if (index < 0) return;
+        Cards.RemoveAt(index);
+        if (ReferenceEquals(_active, row)) _active = Cards.ElementAtOrDefault(Math.Min(index, Cards.Count - 1));
+        if (ReferenceEquals(Selected, row)) Selected = Cards.ElementAtOrDefault(Math.Min(index, Cards.Count - 1));
         MarkDirty();
     }
 
@@ -237,8 +242,14 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     public async Task<bool> SavePendingAsync()
     {
         if (!_dirty) return true;
-        try { return await SaveCoreAsync(); }
-        catch (Exception exception) { ReportError(exception.Message); return false; }
+        LastSaveError = null;
+        var saved = false;
+        await RunAsync(async () =>
+        {
+            try { saved = await SaveCoreAsync(); }
+            catch (Exception exception) { LastSaveError = exception.Message; ReportError(exception.Message); }
+        });
+        return saved;
     }
 
     private async Task<bool> SaveCoreAsync(bool force = false)
@@ -252,6 +263,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     {
         if ((!_dirty && !force) || _device.Client is not { } client) return !_dirty;
         if (!await _flushLegacy()) return false;
+        var editingIndex = Selected is null ? -1 : Cards.IndexOf(Selected);
         var selected = Math.Max(0, _active is null ? 0 : Cards.IndexOf(_active));
         await client.WithSlotLockAsync(async () =>
         {
@@ -270,6 +282,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         });
         _dirty = false;
         await LoadCoreAsync();
+        if (editingIndex >= 0) Selected = Cards.ElementAtOrDefault(editingIndex) ?? Selected;
         _saved();
         return true;
     }

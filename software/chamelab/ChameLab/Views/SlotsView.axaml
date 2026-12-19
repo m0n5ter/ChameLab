@@ -231,7 +231,7 @@
 
     <!-- One band (HF or LF) of the slot: card list on top, selected card editor & actions below. -->
     <DataTemplate x:Key="SlotCardSection" x:DataType="vm:SlotCardSectionViewModel">
-      <StackPanel Spacing="12">
+      <StackPanel Spacing="12" IsEnabled="{Binding !IsBusy}">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
           <Border Classes="chip" Classes.hf="{Binding IsHf}" Classes.lf="{Binding IsLf}">
             <TextBlock Text="{Binding Label}" />
@@ -270,7 +270,7 @@
               <DataTemplate x:DataType="vm:SlotCardViewModel">
                 <Panel>
                   <Border Classes="cardrow"><Border Classes="cardclip" Padding="0">
-                    <Grid ColumnDefinitions="8,*,Auto">
+                    <Grid ColumnDefinitions="8,*,Auto,Auto">
                       <Border Grid.Column="0" Background="{Binding ColorBrush}" />
                       <StackPanel Grid.Column="1" Margin="14,10" Spacing="0">
                         <c:Marquee><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
@@ -280,7 +280,8 @@
                           </TextBlock>
                         </c:Marquee>
                       </StackPanel>
-                      <Border Grid.Column="2" Width="8"
+                      <TextBlock Grid.Column="2" Text="{Binding SizeLabel}" Classes="caption" Margin="0,0,10,0" VerticalAlignment="Center" />
+                      <Border Grid.Column="3" Width="8"
                               Background="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}"
                               IsVisible="{Binding IsCurrentCycleCard}"
                               ToolTip.Tip="{x:Static loc:Strings.Slots_CurrentCardTip}" />
@@ -392,6 +393,13 @@
             </StackPanel>
           </Border>
         </StackPanel>
+        <StackPanel Spacing="4" IsVisible="{Binding HasPendingChanges}">
+          <TextBlock Text="{Binding DeltaText}" Classes="caption" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding BudgetText}" Classes="caption" TextWrapping="Wrap" />
+          <Button Content="{x:Static loc:Strings.Common_Save}" Command="{Binding RetrySaveCommand}" IsEnabled="{Binding CanSave}" HorizontalAlignment="Right"
+                  IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
@@ -550,9 +558,7 @@
           <!-- ===================== HF (with the emulator settings of its card) ===================== -->
           <Border Classes="card">
             <StackPanel Spacing="14">
-              <ContentControl Content="{Binding HfCards}" ContentTemplate="{StaticResource SlotCardSection}"
-                              IsVisible="{Binding !HfProfiles.HasStoredList}" />
-              <c:StoredProfilesPanel DataContext="{Binding HfProfiles}" />
+              <ContentControl Content="{Binding HfCardSection}" ContentTemplate="{StaticResource SlotCardSection}" />
 
               <!-- MIFARE Classic emulator settings -->
               <Expander HorizontalAlignment="Stretch" IsVisible="{Binding ShowMfcSettings}"
@@ -661,9 +667,7 @@
           <!-- ===================== LF ===================== -->
           <Border Classes="card">
             <StackPanel Spacing="12">
-              <ContentControl Content="{Binding LfCards}" ContentTemplate="{StaticResource SlotCardSection}"
-                              IsVisible="{Binding !LfProfiles.HasStoredList}" />
-              <c:StoredProfilesPanel DataContext="{Binding LfProfiles}" />
+              <ContentControl Content="{Binding LfCardSection}" ContentTemplate="{StaticResource SlotCardSection}" />
               <!-- How the cards are switched; its description and timing indented under it -->
               <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowLfCycle}">
                 <Panel IsVisible="False" />
@@ -680,7 +684,7 @@
                   </StackPanel>
                 </Border>
               </c:SettingRow>
-              <StackPanel Margin="20,0,0,0" Spacing="12" IsVisible="{Binding LfCards.CanReorder}">
+              <StackPanel Margin="20,0,0,0" Spacing="12" IsVisible="{Binding ShowLfCycle}">
                 <Panel>
                   <TextBlock Text="{x:Static loc:Strings.Slots_CyclePerFieldHint}" Classes="caption" TextWrapping="Wrap"
                              IsVisible="{Binding CyclePerField}" />

@@ -12,12 +12,18 @@ for an atomic save. The application checks capabilities, rather than version tex
 
 ## GUI and CLI
 
-The slot editor shows a Stored profiles panel for each supported band. Add cards
-from the library, drag to reorder, remove entries, change each LF carrier frequency
-(100-160 kHz), then Save. The active marker follows the selected card during reorder.
-Use selected explicitly changes the card used by the slot. Refresh discards local
-list edits and reads the device again. Navigation also attempts to save pending
-list edits; a failed save keeps the editor open with its pending data.
+The slot editor shows one card list per band. HF and LF share the original LF
+layout: colored card rows, drag reorder and the selected card's Add, Edit,
+Save/Copy, Update/Compare and Delete actions. There is no separate profile panel.
+LF retains its legacy list, cycling behavior, frequency presets and custom
+100-160 kHz editor until a native list has explicitly been stored. List edits save
+automatically; dragging saves after the drop. The editing selection survives a
+save, while the active marker follows the emulated card during reorder. Clicking
+a row selects its editor and actions; it does not change the emulated card.
+There is no Use selected button. Save/Copy copies a card
+to the library. Pending list changes show their memory estimate and can be retried
+if saving fails. Navigation also attempts to save pending edits; a failed save
+keeps the editor open with its pending data.
 
 Each HF row shows its complete encoded record size including the FDS header and
 alignment. An LF row occupies 22 payload bytes within a shared page. The memory
@@ -70,7 +76,7 @@ the entire eight-slot restore is not a single transaction. On an error, already
 confirmed lists remain restored and the failing list retains its previous root.
 
 With old firmware, the existing single HF card and legacy LF editor/commands remain
-available; the new profile panels are hidden. With new firmware, old clients can
+available through the same card sections. With new firmware, old clients can
 read the selected card. Legacy LF mutations and type/factory reset commands for a
 profile-managed band return NotImplemented, protecting the complete list. Explicit
 deletion of a slot band removes its list. Legacy HF memory/configuration commands

@@ -85,6 +85,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public LfSlotListViewModel LfCards { get; }
     public StoredProfilesViewModel HfProfiles { get; }
     public StoredProfilesViewModel LfProfiles { get; }
+    private readonly ProfileSlotListViewModel _hfProfileCards;
+    private readonly ProfileSlotListViewModel _lfProfileCards;
+    public SlotCardSectionViewModel HfCardSection => HfProfiles.Supported ? _hfProfileCards : HfCards;
+    public SlotCardSectionViewModel LfCardSection => LfProfiles.HasStoredList ? _lfProfileCards : LfCards;
     private StoredProfilesViewModel? _profilePicker;
     public bool SupportsMultiLf => _supportsLfCycle;
 
@@ -199,12 +203,32 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
         HfProfiles = new StoredProfilesViewModel(device, _slot, true, () => OpenProfilePicker(true), openCard, FlushLegacyAsync, onChanged);
         LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard, FlushLegacyAsync, onChanged);
+        _hfProfileCards = new ProfileSlotListViewModel(HfProfiles, Hf, library, openCard, RaiseDirty, saveFolder, compareCards);
+        _lfProfileCards = new ProfileSlotListViewModel(LfProfiles, Lf, library, openCard, RaiseDirty, saveFolder, compareCards);
         foreach (var profiles in new[] { HfProfiles, LfProfiles })
             profiles.PropertyChanged += (_, args) =>
             {
-                if (args.PropertyName == nameof(StoredProfilesViewModel.IsDirty)) this.RaisePropertyChanged(nameof(HasPendingChanges));
+                if (args.PropertyName == nameof(StoredProfilesViewModel.IsDirty))
+                {
+                    this.RaisePropertyChanged(nameof(HasPendingChanges));
+                    if (profiles.IsDirty)
+                    {
+                        if (_hfProfileCards.IsReordering || _lfProfileCards.IsReordering) CancelDebounce();
+                        else RaiseDirty();
+                    }
+                }
+                if (args.PropertyName == nameof(StoredProfilesViewModel.Supported))
+                {
+                    this.RaisePropertyChanged(nameof(HfCardSection));
+                    this.RaisePropertyChanged(nameof(LfCardSection));
+                }
                 if (args.PropertyName == nameof(IsBusy)) this.RaisePropertyChanged(nameof(HasActivity));
-                if (args.PropertyName == nameof(StoredProfilesViewModel.HasStoredList)) this.RaisePropertyChanged(nameof(ShowLfCycle));
+                if (args.PropertyName == nameof(StoredProfilesViewModel.HasStoredList))
+                {
+                    this.RaisePropertyChanged(nameof(LfCardSection));
+                    this.RaisePropertyChanged(nameof(ShowLfCycle));
+                    this.RaisePropertyChanged(nameof(ShowCycleTiming));
+                }
             };
         _hasOtherEnabledSlot = hasOtherEnabledSlot;
         _savedSlotEnabled = _isSlotEnabled = (info.HfType != TagSpecificType.Undefined && info.HfEnabled)
@@ -317,6 +341,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         Hf.OnLibraryChanged();
         Lf.OnLibraryChanged();
         LfCards.OnLibraryChanged();
+        _hfProfileCards.OnLibraryChanged();
+        _lfProfileCards.OnLibraryChanged();
         if (IsPicking) RebuildPicker();
     }
 
@@ -781,7 +807,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         try
         {
             await Task.Delay(delay, ct);
-            await WritePendingAsync(ct);
+            if (!await WritePendingAsync(ct)) return;
+            if (!ct.IsCancellationRequested) await SaveCardListsAsync();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) { ReportError(ex.Message); }
@@ -799,8 +826,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         return true;
     }
 
-    internal async Task<bool> FlushAsync() => await FlushLegacyAsync() &&
-        await HfProfiles.SavePendingAsync() && await LfProfiles.SavePendingAsync();
+    private async Task<bool> SaveCardListsAsync()
+    {
+        foreach (var profiles in new[] { HfProfiles, LfProfiles })
+            if (!await profiles.SavePendingAsync())
+            {
+                WriteError = profiles.LastSaveError;
+                return false;
+            }
+        return true;
+    }
+
+    internal async Task<bool> FlushAsync() => await FlushLegacyAsync() && await SaveCardListsAsync();
 
     internal async Task<bool> CloseAsync()
     {

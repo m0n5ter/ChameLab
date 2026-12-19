@@ -34,6 +34,7 @@ public abstract class SlotCardViewModel : ViewModelBase
     public virtual bool IsUnknownCard => !HasMatch;
     public virtual bool IsCurrentCycleCard => false;
     public virtual CardParserResultsViewModel? ParserResults => null;
+    public virtual string SizeLabel => string.Empty;
 
     public abstract string EditLabel { get; }
     public abstract string EditTip { get; }
@@ -75,6 +76,13 @@ public abstract class SlotCardSectionViewModel : ViewModelBase
     public abstract bool CanAdd { get; }
     public virtual bool CanReorder => false;
     public abstract ICommand AddCommand { get; }
+    public virtual bool IsBusy => false;
+    public virtual bool HasPendingChanges => false;
+    public virtual string DeltaText => string.Empty;
+    public virtual string BudgetText => string.Empty;
+    public virtual string? Error => null;
+    public virtual ICommand? RetrySaveCommand => null;
+    public virtual bool CanSave => false;
 }
 
 public sealed class HfSlotCardViewModel : SlotCardViewModel
