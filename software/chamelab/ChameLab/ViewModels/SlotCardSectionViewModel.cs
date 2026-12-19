@@ -140,7 +140,6 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
 {
     private readonly SlotSideViewModel _side;
     private readonly HfSlotCardViewModel _card;
-    private SlotCardViewModel? _selectedCard;
 
     public HfSlotListViewModel(SlotSideViewModel side)
     {
@@ -158,16 +157,17 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
 
     public override SlotCardViewModel? SelectedCard
     {
-        get => _selectedCard;
+        get;
         set
         {
             if (value is null && HasCards)
             {
-                if (_selectedCard is not null && Cards.Contains(_selectedCard)) return;
+                if (field is not null && Cards.Contains(field)) return;
                 value = Cards[0];
             }
-            if (ReferenceEquals(_selectedCard, value)) return;
-            _selectedCard = value;
+
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(HasSelectedCard));
         }

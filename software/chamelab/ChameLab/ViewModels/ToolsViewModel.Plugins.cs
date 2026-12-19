@@ -22,8 +22,6 @@ namespace ChameLab.ViewModels;
 public sealed partial class ToolsViewModel
 {
     private readonly PluginManager _plugins = PluginManager.Shared;
-    private PluginInfo? _selectedPlugin;
-    private PluginAction? _selectedPluginAction;
     private CancellationTokenSource? _pluginCts;
     private Task _pluginRun = Task.CompletedTask;
     private CancellationTokenSource? _pluginImportCts;
@@ -101,10 +99,10 @@ public sealed partial class ToolsViewModel
 
     public PluginInfo? SelectedPlugin
     {
-        get => _selectedPlugin;
+        get;
         set
         {
-            this.RaiseAndSetIfChanged(ref _selectedPlugin, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             PluginTrusted = false;
             PluginDetailsExpanded = value is { Enabled: false };
             ResetPluginOutput();
@@ -138,10 +136,10 @@ public sealed partial class ToolsViewModel
 
     public PluginAction? SelectedPluginAction
     {
-        get => _selectedPluginAction;
+        get;
         set
         {
-            this.RaiseAndSetIfChanged(ref _selectedPluginAction, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             PluginInputs.Clear();
             foreach (var input in value?.Inputs ?? []) PluginInputs.Add(new(input));
             this.RaisePropertyChanged(nameof(HasPluginInputs));

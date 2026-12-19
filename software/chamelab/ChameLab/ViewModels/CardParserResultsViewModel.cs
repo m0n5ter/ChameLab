@@ -155,7 +155,6 @@ public sealed class CardParserResultsViewModel : ViewModelBase
     private CardSave? _lastCard;
     private string? _lastHash;
     private string? _lastFingerprint;
-    private bool _isParsing;
 
     public CardParserResultsViewModel()
     {
@@ -168,11 +167,11 @@ public sealed class CardParserResultsViewModel : ViewModelBase
 
     public bool IsParsing
     {
-        get => _isParsing;
+        get;
         private set
         {
-            if (_isParsing == value) return;
-            this.RaiseAndSetIfChanged(ref _isParsing, value);
+            if (field == value) return;
+            this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(ShowPanel));
         }
     }

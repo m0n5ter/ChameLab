@@ -125,18 +125,17 @@ internal sealed class CliPluginDialogs(CliHost host, TextWriter output) : IPlugi
     {
         private long _lastReport;
         private PluginProgressState _state = new();
-        private bool _finished;
         public int? FinishedTrialIndex { get; private set; }
         public bool FinishRequested
         {
             get
             {
-                if (!_finished && (nonceCollection || combinationTrial) && _state.CanFinish && host.TryFinishPluginProgress())
+                if (!field && (nonceCollection || combinationTrial) && _state.CanFinish && host.TryFinishPluginProgress())
                 {
                     FinishedTrialIndex = combinationTrial ? _state.TrialIndex : null;
-                    _finished = true;
+                    field = true;
                 }
-                return _finished;
+                return field;
             }
         }
         public void Report(PluginProgressState state)

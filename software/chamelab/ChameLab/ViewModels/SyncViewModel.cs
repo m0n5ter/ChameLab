@@ -16,7 +16,6 @@ namespace ChameLab.ViewModels;
 /// <summary>A device in the sync devices list.</summary>
 public sealed class SyncMemberViewModel : ViewModelBase
 {
-    private readonly ICommand _askRemove;
     private SyncMember _member;
     private SyncStatus _localStatus;
     private int _connectedCount;
@@ -26,14 +25,19 @@ public sealed class SyncMemberViewModel : ViewModelBase
         _member = member;
         _localStatus = localStatus;
         _connectedCount = connectedCount;
-        _askRemove = askRemove;
+        AskRemoveCommand = askRemove;
         EditName = member.Name;
     }
 
     public string Id => _member.Id;
     public string Name => _member.Name;
     public bool IsThis => _member.IsThis;
-    public ICommand AskRemoveCommand => _askRemove;
+
+    public ICommand AskRemoveCommand
+    {
+        get;
+    }
+
     public string RemoveActionText => IsThis ? Strings.Sync_Leave : Strings.Sync_RemoveDevice;
 
     public bool IsEditing

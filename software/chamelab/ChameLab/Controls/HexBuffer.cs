@@ -33,7 +33,6 @@ public sealed class HexBuffer
     private readonly List<byte[]?> _original;
     // Which offsets were explicitly written by the user (only populated when TrackEditedOffsets is set).
     private readonly List<bool[]?> _touched;
-    private readonly bool _trackEditedOffsets;
     private readonly Stack<Edit> _undo = new();
     private readonly Stack<Edit> _redo = new();
     private long _typingOffset = -1;
@@ -107,8 +106,8 @@ public sealed class HexBuffer
     /// </summary>
     public bool TrackEditedOffsets
     {
-        get => _parent?.TrackEditedOffsets ?? _trackEditedOffsets;
-        init => _trackEditedOffsets = value;
+        get => _parent?.TrackEditedOffsets ?? field;
+        init;
     }
 
     /// <summary>Known nibble mask: bit 1 is high, bit 0 is low; missing data is shown and copied as '?'.</summary>

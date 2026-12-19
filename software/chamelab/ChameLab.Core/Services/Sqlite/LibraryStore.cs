@@ -34,7 +34,6 @@ public sealed partial class LibraryStore : IAsyncDisposable
 {
     private static readonly ConditionalWeakTable<IKeyValueStore, LibraryStore> StoreMap = new();
 
-    private readonly IKeyValueStore _kvStore;
     private readonly ISqliteConnection _conn;
     private readonly IStreamingJsonSource _jsonSource;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
@@ -50,7 +49,7 @@ public sealed partial class LibraryStore : IAsyncDisposable
         ISqliteConnection? connection = null,
         IStreamingJsonSource? jsonSource = null)
     {
-        _kvStore = kvStore;
+        KeyValueStore = kvStore;
         _conn = connection ?? (AppServices.SqliteFactory?.Create(kvStore)
             ?? throw new InvalidOperationException("No SQLite connection factory is registered."));
         _jsonSource = jsonSource ?? new DefaultStreamingJsonSource(kvStore);
@@ -59,7 +58,11 @@ public sealed partial class LibraryStore : IAsyncDisposable
     public static LibraryStore For(IKeyValueStore store) =>
         StoreMap.GetValue(store, static s => new LibraryStore(s));
 
-    public IKeyValueStore KeyValueStore => _kvStore;
+    public IKeyValueStore KeyValueStore
+    {
+        get;
+    }
+
     public LibraryStoreState State => _state;
     public bool IsReady => _state == LibraryStoreState.Ready;
     public string? ErrorMessage { get; private set; }

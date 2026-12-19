@@ -34,7 +34,6 @@ public sealed class KnownCardViewModel : ViewModelBase
     private readonly KnownCardTagOption _baselineTag;
     private string _baselinePassword = "";
     private int _summaryKeyCount;
-    private DictionaryEditorViewModel? _form;
     private bool _loaded;
     private string _password = "";
 
@@ -141,8 +140,8 @@ public sealed class KnownCardViewModel : ViewModelBase
     /// <summary>MIFARE Classic keys, one per row; null for password cards or before selected load.</summary>
     public DictionaryEditorViewModel? Form
     {
-        get => _form;
-        private set => this.RaiseAndSetIfChanged(ref _form, value);
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
     /// <summary>The NTAG / T55XX password, as hex.</summary>

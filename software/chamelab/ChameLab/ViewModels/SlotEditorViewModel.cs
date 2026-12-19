@@ -66,7 +66,6 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool _gen1a, _gen2, _blockAntiColl, _mfcDetection, _fieldOffReset;
     private EmulatorWriteMode _mfcWriteMode;
     private MifareClassicPrngType _prng;
-    private string _staticNonce = "01020304";
     private CardSave? _prngCard;
     private bool _ulUidMagic, _ulDetection;
     private EmulatorWriteMode _ulWriteMode;
@@ -423,13 +422,13 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     public string StaticNonce
     {
-        get => _staticNonce;
+        get;
         set
         {
-            SetField(ref _staticNonce, value, nameof(StaticNonce));
+            SetField(ref field, value, nameof(StaticNonce));
             this.RaisePropertyChanged(nameof(StaticNonceError));
         }
-    }
+    } = "01020304";
 
     private uint? ParsedStaticNonce => Hex.TryParse(StaticNonce, out var bytes) && bytes.Length == 4
         ? BinaryPrimitives.ReadUInt32BigEndian(bytes) : null;

@@ -25,11 +25,11 @@ public sealed class LfProbeResultItem(string title, string detail, bool hasMatch
     public bool HasMatch { get; } = hasMatch;
     public LfLabPresetMatch Preset { get; } = preset;
     public ICommand? ApplyCommand { get; init; }
-    private bool _isSelected;
+
     public bool IsSelected
     {
-        get => _isSelected;
-        set => this.RaiseAndSetIfChanged(ref _isSelected, value);
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
     }
 }
 

@@ -44,7 +44,6 @@ public partial class DictionarySelector : UserControl
     public static readonly DirectProperty<DictionarySelector, bool> NoDictionariesProperty =
         AvaloniaProperty.RegisterDirect<DictionarySelector, bool>(nameof(NoDictionaries), o => o.NoDictionaries);
 
-    private bool _noDictionaries = true;
     private INotifyCollectionChanged? _watched;
     private readonly List<DumpKeySourceViewModel> _sources = [];
 
@@ -65,9 +64,9 @@ public partial class DictionarySelector : UserControl
 
     public bool NoDictionaries
     {
-        get => _noDictionaries;
-        private set => SetAndRaise(NoDictionariesProperty, ref _noDictionaries, value);
-    }
+        get;
+        private set => SetAndRaise(NoDictionariesProperty, ref field, value);
+    } = true;
 
     /// <summary>What the list shows: the dictionaries, with a heading for each folder.</summary>
     public ObservableCollection<object> Rows { get; } = [];

@@ -57,11 +57,15 @@ public sealed class TouchSelectableText : Panel
     private int _textVersion;
     private int _caretPosition;
     private bool _hasCaret;
-    private bool _enableCaretNavigation;
+
     public bool EnableCaretNavigation
     {
-        get => _enableCaretNavigation;
-        set { _enableCaretNavigation = value; _textBlock.Focusable = value; }
+        get;
+        set
+        {
+            field = value;
+            _textBlock.Focusable = value;
+        }
     }
 
     public TouchSelectableText()

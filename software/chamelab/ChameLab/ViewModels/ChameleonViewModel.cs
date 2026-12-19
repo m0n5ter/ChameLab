@@ -144,8 +144,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
     public ICommand OpenHfContinuousScanCommand { get; }
     public ICommand OpenLfContinuousScanCommand { get; }
 
-    private int _activeSlot = 1;
-
     /// <summary>The eight slots as last read from the device (empty until then).</summary>
     public ObservableCollection<SlotItemViewModel> Slots { get; } = [];
 
@@ -153,15 +151,15 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
     public int ActiveSlot
     {
-        get => _activeSlot;
+        get;
         private set
         {
-            this.RaiseAndSetIfChanged(ref _activeSlot, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             foreach (var slot in Slots) slot.IsActive = slot.Index == value;
             this.RaisePropertyChanged(nameof(ActiveItem));
             this.RaisePropertyChanged(nameof(ActiveHeader));
         }
-    }
+    } = 1;
 
     public SlotItemViewModel? ActiveItem => Slots.FirstOrDefault(s => s.Index == ActiveSlot);
 

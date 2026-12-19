@@ -83,20 +83,18 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
-    private bool _highContrast = AppearanceService.LoadHighContrast();
-
     /// <summary>High contrast palette toggle; applied and remembered as soon as it changes.</summary>
     public bool HighContrast
     {
-        get => _highContrast;
+        get;
         set
         {
-            if (value == _highContrast) return;
-            _highContrast = value;
+            if (value == field) return;
+            field = value;
             this.RaisePropertyChanged();
             AppearanceService.ApplyHighContrast(value);
         }
-    }
+    } = AppearanceService.LoadHighContrast();
 
     public IReadOnlyList<AccentOption> Accents => AppearanceService.Accents;
 
@@ -176,15 +174,14 @@ public sealed class SettingsViewModel : PageViewModelBase
     public bool CanVibrate => ScanFeedback.CanVibrate;
 
     private BackupImportPlan? _pendingBackupPlan;
-    private bool _isBackupImportDialogOpen;
 
     public bool IsBackupImportDialogOpen
     {
-        get => _isBackupImportDialogOpen;
+        get;
         private set
         {
-            if (_isBackupImportDialogOpen == value) return;
-            _isBackupImportDialogOpen = value;
+            if (field == value) return;
+            field = value;
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(IsDialogOpen));
         }

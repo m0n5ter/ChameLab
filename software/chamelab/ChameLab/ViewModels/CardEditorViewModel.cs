@@ -966,7 +966,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         set => SetProtection(p => p with { ReadProtected = value });
     }
 
-    private IReadOnlyList<AuthLimitOption>? _authLimitOptions;
     private TagSpecificType _authLimitTag;
 
     /// <summary>The AUTHLIM choices, kept while the type stays so the list isn't reset.</summary>
@@ -974,12 +973,12 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     {
         get
         {
-            if (_authLimitOptions is null || _authLimitTag != _tag)
+            if (field is null || _authLimitTag != _tag)
             {
                 _authLimitTag = _tag;
-                _authLimitOptions = AuthLimitOption.For(_tag);
+                field = AuthLimitOption.For(_tag);
             }
-            return _authLimitOptions;
+            return field;
         }
     }
 

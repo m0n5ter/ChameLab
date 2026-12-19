@@ -23,12 +23,9 @@ public sealed partial class ToolsViewModel
 {
     private CardLibrary _lfCards = null!;
     private CancellationTokenSource? _labAnalysisCts;
-    private bool _isLabAnalyzing;
-    private bool _labSelecting;
     private bool _labAnalyzeSelection;
     private int _labSelectionStart = -1, _labSelectionEnd = -1;
     private double _labViewStart;
-    private double _labViewPadding;
     private double _labPlotPixelWidth;
     private IReadOnlyList<LfMatchItem> _labMatches = [];
     private byte[]? _labDecisionSamples;
@@ -43,18 +40,20 @@ public sealed partial class ToolsViewModel
     public ICommand RecoverLabRepeatsCommand { get; private set; } = null!;
     public ICommand CancelLabAnalysisCommand { get; private set; } = null!;
     public ICommand ClearLabSelectionCommand { get; private set; } = null!;
+
     public bool IsLabAnalyzing
     {
-        get => _isLabAnalyzing;
+        get;
         private set
         {
-            this.RaiseAndSetIfChanged(ref _isLabAnalyzing, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(HasActivity));
             this.RaisePropertyChanged(nameof(LabAutoProbeLabel));
             this.RaisePropertyChanged(nameof(LabStatusText));
             this.RaisePropertyChanged(nameof(LabCaptureText));
         }
     }
+
     public string LabAutoProbeLabel => IsLabAnalyzing ? Strings.Common_Cancel : Strings.Tools_LabAutoProbe;
     public string LabStatusText => IsLabAnalyzing ? Strings.Tools_LabAnalyzing : DecodeText;
     public string LabCaptureText => string.Join(" · ", new[] { SamplesText, LabStatusText, Source }.Where(s => !string.IsNullOrEmpty(s)));
@@ -78,7 +77,13 @@ public sealed partial class ToolsViewModel
     public string LabConsensusText => _labConsensusText;
     public IReadOnlyList<int> LabRepeatOptions => new[] { 64, 96, 128, _labRepeatBits }.Distinct().Order().ToArray();
     public int LabRepeatBits { get => _labRepeatBits; set => this.RaiseAndSetIfChanged(ref _labRepeatBits, value); }
-    public bool LabSelecting { get => _labSelecting; set => this.RaiseAndSetIfChanged(ref _labSelecting, value); }
+
+    public bool LabSelecting
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
     public double LabPlotPixelWidth
     {
         get => _labPlotPixelWidth;
@@ -128,7 +133,13 @@ public sealed partial class ToolsViewModel
         LabBitsBuffer = SampleRows(bytes);
         LabBitsBuffer.KnownNibbles = offset => offset < masks.Length ? masks[(int)offset] : (byte)0;
     }
-    public double LabViewPadding { get => _labViewPadding; set => this.RaiseAndSetIfChanged(ref _labViewPadding, value); }
+
+    public double LabViewPadding
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
     public double LabViewStart { get => _labViewStart; set => this.RaiseAndSetIfChanged(ref _labViewStart, value); }
     public bool HasLabSelection => _samples is { } s && _labSelectionStart >= 0 && _labSelectionEnd > _labSelectionStart && _labSelectionEnd <= s.Length;
     public int LabSelectionStart
