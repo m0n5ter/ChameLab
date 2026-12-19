@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Threading;
@@ -23,6 +24,92 @@ public class StoredProfilesTests
         [1, 2, (byte)(index >> 8), (byte)index, 5], 120000 + index);
     private static StoredHfCard Hf(int index) => new(0, HfCompactCodec.FromCardSave(new CardSave
         { Tag = index % 2 == 0 ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag216, Uid = [4, 5, (byte)(index >> 8), (byte)index], Atqa = [4, 0], Sak = 8 }));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AddingAndRemovingCardsKeepsRowsAndEditorAcrossSavesAndLiveRefresh(bool hf)
+    {
+        var transport = new ProfileTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        // Identical cards still represent separate stored entries and must retain their own rows.
+        if (hf) await client.SetHfProfilesAsync(1, new HfCardList([Hf(0), Hf(0)]));
+        else await client.SetLfProfilesAsync(1, new LfCardList([Lf(0), Lf(0)]));
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        StoredProfilesViewModel Bank() => new(device, 1, hf, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        var bank = Bank();
+        await bank.LoadAsync();
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var side = new SlotSideViewModel(hf ? TagSenseType.Hf : TagSenseType.Lf, new SlotInfo { Index = 1 }, library,
+            false, () => { }, _ => { }, _ => Task.CompletedTask, _ => { });
+        var list = new ProfileSlotListViewModel(bank, side, library, _ => { }, () => { });
+        // Busy disables input through the section; it must not hide Add or the drag hint.
+        var busy = typeof(PageViewModelBase).GetProperty(nameof(PageViewModelBase.IsBusy))!;
+        busy.SetValue(bank, true);
+        Assert.True(list.IsBusy);
+        Assert.True(list.CanAdd);
+        Assert.All(list.Cards, row => Assert.True(row.CanAdd));
+        Assert.True(list.CanReorder);
+        busy.SetValue(bank, false);
+        var sources = bank.Cards.ToArray();
+        var rows = list.Cards.ToArray();
+        var changes = new List<NotifyCollectionChangedAction>();
+        var displayedChanges = new List<NotifyCollectionChangedAction>();
+        bank.Cards.CollectionChanged += (_, change) => changes.Add(change.Action);
+        list.Cards.CollectionChanged += (_, change) => displayedChanges.Add(change.Action);
+        var supportNotifications = 0;
+        var dirtyNotifications = 0;
+        bank.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(bank.Supported) or nameof(bank.HasStoredList)) supportNotifications++;
+            if (change.PropertyName == nameof(bank.IsDirty)) dirtyNotifications++;
+        };
+
+        bank.Add(hf ? StoredCardLists.ToCardSave(Hf(0).Card) : new CardSave { Tag = TagSpecificType.Em410x, Uid = Lf(0).Id });
+        var addedSource = bank.Cards[2];
+        var addedRow = list.Cards[2];
+        var editor = addedRow.ParserResults;
+        Assert.True(await bank.SavePendingAsync());
+        if (hf) Assert.NotEqual(0, addedSource.Hf!.Key);
+        var uploads = transport.Uploads;
+        for (var i = 0; i < 2; i++)
+        {
+            var snapshot = Bank();
+            await snapshot.LoadAsync();
+            bank.ApplySnapshot(snapshot);
+            await bank.LoadAsync();
+        }
+        Assert.Equal(new[] { NotifyCollectionChangedAction.Add }, changes);
+        Assert.Equal(changes, displayedChanges);
+        Assert.Same(sources[0], bank.Cards[0]);
+        Assert.Same(sources[1], bank.Cards[1]);
+        Assert.Same(addedSource, bank.Cards[2]);
+        Assert.Same(rows[0], list.Cards[0]);
+        Assert.Same(rows[1], list.Cards[1]);
+        Assert.Same(addedRow, list.SelectedCard);
+        Assert.Same(editor, list.SelectedCard!.ParserResults);
+        Assert.Equal(2, dirtyNotifications);
+
+        bank.Remove(sources[0]);
+        Assert.True(await bank.SavePendingAsync());
+        var finalSnapshot = Bank();
+        await finalSnapshot.LoadAsync();
+        bank.ApplySnapshot(finalSnapshot);
+        Assert.Equal(new[] { NotifyCollectionChangedAction.Add, NotifyCollectionChangedAction.Remove }, changes);
+        Assert.Equal(changes, displayedChanges);
+        Assert.Same(sources[1], bank.Cards[0]);
+        Assert.Same(addedSource, bank.Cards[1]);
+        Assert.Same(rows[1], list.Cards[0]);
+        Assert.Same(addedRow, list.SelectedCard);
+        Assert.Same(editor, list.SelectedCard!.ParserResults);
+        Assert.Equal(0, supportNotifications);
+        Assert.Equal(4, dirtyNotifications);
+        Assert.Equal(uploads, transport.Uploads);
+        Assert.DoesNotContain(transport.Requests, command => command is Command.HfSelectProfile or Command.LfSelectProfile);
+    }
 
     [Theory]
     [InlineData(true)]
@@ -87,6 +174,11 @@ public class StoredProfilesTests
             () => applied.TrySetResult(), _ => { }) { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromMilliseconds(20) };
         await editor.HfProfiles.LoadAsync();
         await editor.LfProfiles.LoadAsync();
+        var reboundSections = 0;
+        editor.PropertyChanged += (_, change) =>
+        {
+            if (change.PropertyName is nameof(editor.HfCardSection) or nameof(editor.LfCardSection)) reboundSections++;
+        };
         Assert.IsType<ProfileSlotListViewModel>(editor.HfCardSection);
         Assert.Same(editor.LfCards, editor.LfCardSection);
         editor.HfProfiles.Add(StoredCardLists.ToCardSave(Hf(0).Card));
@@ -94,6 +186,7 @@ public class StoredProfilesTests
         Assert.Single(editor.HfCardSection.Cards);
         Assert.False(editor.HfProfiles.IsDirty);
         Assert.Single((await client.GetHfProfilesAsync(1))!.Cards);
+        Assert.Equal(0, reboundSections);
     }
 
     [Fact]

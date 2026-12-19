@@ -37,9 +37,23 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
         store.Cards.CollectionChanged += OnCardsChanged;
         store.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName is nameof(store.IsBusy) or nameof(store.CanAdd))
-                foreach (var row in Cards.OfType<ProfileSlotCardViewModel>()) { row.RefreshState(); row.RaiseCanAdd(); }
-            RefreshState();
+            if (args.PropertyName == nameof(store.CanAdd))
+                foreach (var row in Cards) row.RaiseCanAdd();
+            switch (args.PropertyName)
+            {
+                case nameof(store.Selected):
+                    this.RaisePropertyChanged(nameof(SelectedCard));
+                    this.RaisePropertyChanged(nameof(HasSelectedCard));
+                    break;
+                case nameof(store.IsBusy): this.RaisePropertyChanged(nameof(IsBusy)); break;
+                case nameof(store.IsDirty): this.RaisePropertyChanged(nameof(HasPendingChanges)); break;
+                case nameof(store.CanAdd): this.RaisePropertyChanged(nameof(CanAdd)); break;
+                case nameof(store.CanReorder): this.RaisePropertyChanged(nameof(CanReorder)); break;
+                case nameof(store.DeltaText): this.RaisePropertyChanged(nameof(DeltaText)); break;
+                case nameof(store.BudgetText): this.RaisePropertyChanged(nameof(BudgetText)); break;
+                case nameof(store.Error): this.RaisePropertyChanged(nameof(Error)); break;
+                case nameof(store.CanSave): this.RaisePropertyChanged(nameof(CanSave)); break;
+            }
         };
         foreach (var source in store.Cards) Cards.Add(CreateRow(source));
     }
@@ -51,8 +65,8 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     public override bool ShowCount => true;
     public override string CountLabel => Cards.Count.ToString();
     public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
-    public override bool CanAdd => _store.CanAdd && !_store.IsBusy;
-    public override bool CanReorder => _store.CanReorder;
+    public override bool CanAdd => _store.CanAdd;
+    public override bool CanReorder => Cards.Count > 1;
     public override bool IsBusy => _store.IsBusy;
     public override bool HasPendingChanges => _store.IsDirty;
     public override string DeltaText => _store.DeltaText;
@@ -99,8 +113,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     private void RefreshState()
     {
         foreach (var name in new[] { nameof(SelectedCard), nameof(HasSelectedCard), nameof(HasCards), nameof(CountLabel),
-                     nameof(CanAdd), nameof(CanReorder), nameof(IsBusy), nameof(HasPendingChanges), nameof(DeltaText),
-                     nameof(BudgetText), nameof(Error), nameof(CanSave) }) this.RaisePropertyChanged(name);
+                     nameof(CanAdd), nameof(CanReorder) }) this.RaisePropertyChanged(name);
     }
 
     public void OnLibraryChanged() { foreach (var row in Cards.OfType<ProfileSlotCardViewModel>()) row.Refresh(); }

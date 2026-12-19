@@ -217,13 +217,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         else RaiseDirty();
                     }
                 }
-                if (args.PropertyName == nameof(StoredProfilesViewModel.Supported))
-                {
+                if (args.PropertyName == nameof(StoredProfilesViewModel.Supported) && ReferenceEquals(profiles, HfProfiles))
                     this.RaisePropertyChanged(nameof(HfCardSection));
-                    this.RaisePropertyChanged(nameof(LfCardSection));
-                }
                 if (args.PropertyName == nameof(IsBusy)) this.RaisePropertyChanged(nameof(HasActivity));
-                if (args.PropertyName == nameof(StoredProfilesViewModel.HasStoredList))
+                if (args.PropertyName == nameof(StoredProfilesViewModel.HasStoredList) && ReferenceEquals(profiles, LfProfiles))
                 {
                     this.RaisePropertyChanged(nameof(LfCardSection));
                     this.RaisePropertyChanged(nameof(ShowLfCycle));

@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: prevent HF card-list flicker after adding or removing cards by retaining rows and the selected editor during autosave and live refresh.
  - ChameLab: use the existing LF card-list layout for both HF and LF, with drag reorder, Add/Edit/Save/Copy/Delete actions and automatic list saving; remove the separate Stored profiles panels.
  - ChameLab: serialize desktop USB requests until each response arrives, fixing command timeouts while loading the dashboard after automatic connection.
  - ChameLab: persistent HF/LF profile lists with explicit card selection, drag reorder, per-card LF frequencies and memory estimates in the slot editor; add `hf profiles` and `lf profiles` CLI commands.

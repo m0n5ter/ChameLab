@@ -25,7 +25,7 @@ public sealed class StoredProfileRow : ViewModelBase
         Lf = lf;
         _changed = changed;
     }
-    public StoredHfCard? Hf { get; }
+    public StoredHfCard? Hf { get; private set; }
     public LfCycleCard? Lf { get; private set; }
     public string Title => (Hf?.Card.Type ?? Lf!.Type).DisplayName();
     public string Uid => Convert.ToHexString(Hf?.Card.Uid ?? Lf!.Id);
@@ -47,8 +47,18 @@ public sealed class StoredProfileRow : ViewModelBase
     }
     internal void SetActive(bool active)
     {
+        if (IsActive == active) return;
         IsActive = active;
         this.RaisePropertyChanged(nameof(IsActive));
+    }
+    internal string ContentKey => Hf is { } hf ? Convert.ToBase64String(HfCompactCodec.Encode(hf.Card))
+        : $"{(ushort)Lf!.Type}:{Convert.ToHexString(Lf.Id)}:{Lf.EffectiveFrequencyHz}";
+
+    internal void AdoptStorageKey(StoredProfileRow saved)
+    {
+        // An upload assigns a key to a pending card; its editor and contents stay the same.
+        if (Hf is { } current && saved.Hf is { } stored && current.Key != stored.Key)
+            Hf = current with { Key = stored.Key };
     }
     internal CardSave Card() => Hf is { } hf ? StoredCardLists.ToCardSave(hf.Card)
         : new CardSave { Tag = Lf!.Type, Uid = Lf.Id.ToArray(), Name = $"{Title} {Uid}" };
@@ -77,7 +87,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         _device = device; _slot = slot; _hf = hf; _flushLegacy = flushLegacy; _saved = saved;
         AddCommand = ReactiveCommand.Create(choose);
         SaveCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { await SaveCoreAsync(); }));
-        ReloadCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { _dirty = false; await LoadCoreAsync(); }));
+        ReloadCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { ClearDirty(); await LoadCoreAsync(); }));
         UseCommand = ReactiveCommand.CreateFromTask(() => RunAsync(UseAsync));
         RemoveCommand = ReactiveCommand.Create(() => { if (Selected is { } row) Remove(row); });
         ClearCommand = ReactiveCommand.Create(() => { Cards.Clear(); _active = null; Selected = null; MarkDirty(); });
@@ -90,8 +100,8 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
 
     public ObservableCollection<StoredProfileRow> Cards { get; } = [];
     public string Header => $"{(_hf ? "HF" : "LF")} · {Strings.Profiles_Title}";
-    public bool Supported { get; private set; }
-    public bool HasStoredList { get; private set; }
+    public bool Supported { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    public bool HasStoredList { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public bool IsDirty => _dirty;
     public bool CanSave => _dirty && !IsBusy && Budget?.Fit != StorageFit.Insufficient;
     public bool CanAdd => Cards.Count < ushort.MaxValue;
@@ -159,9 +169,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     internal void ApplySnapshot(StoredProfilesViewModel snapshot)
     {
         _stats = snapshot._stats;
-        RaiseState();
-        if (_dirty || IsBusy) return;
-        var editingIndex = Selected is null ? -1 : Cards.IndexOf(Selected);
+        if (_dirty || IsBusy) { RaiseState(); return; }
         Supported = snapshot.Supported;
         HasStoredList = snapshot.HasStoredList;
         _revision = snapshot._revision;
@@ -170,12 +178,39 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         _stats = snapshot._stats;
         _legacyLf = snapshot._legacyLf;
         var activeIndex = snapshot._active is null ? 0 : snapshot.Cards.IndexOf(snapshot._active);
-        Cards.Clear();
-        foreach (var row in snapshot.Cards) Cards.Add(new StoredProfileRow(row.Hf, row.Lf, MarkDirty));
-        _active = Cards.ElementAtOrDefault(activeIndex);
-        Selected = Cards.ElementAtOrDefault(editingIndex) ?? _active ?? Cards.FirstOrDefault();
-        this.RaisePropertyChanged(nameof(Supported));
+        ReconcileRows(snapshot.Cards.Select(row => new StoredProfileRow(row.Hf, row.Lf, MarkDirty)), activeIndex);
         RaiseState();
+    }
+
+    private void ReconcileRows(IEnumerable<StoredProfileRow> incoming, int activeIndex)
+    {
+        var selected = Selected;
+        var editingIndex = selected is null ? -1 : Cards.IndexOf(selected);
+        var existing = Cards.GroupBy(row => (row.Hf?.Key ?? 0, row.ContentKey))
+            .ToDictionary(group => group.Key, group => new Queue<StoredProfileRow>(group));
+        var desired = incoming.Select(saved =>
+        {
+            var content = saved.ContentKey;
+            var key = saved.Hf?.Key ?? 0;
+            if ((!existing.TryGetValue((key, content), out var matching) || matching.Count == 0) && key != 0)
+                existing.TryGetValue((0, content), out matching);
+            if (matching is not { Count: > 0 }) return saved;
+            var retained = matching.Dequeue();
+            retained.AdoptStorageKey(saved);
+            return retained;
+        }).ToArray();
+        var keep = desired.ToHashSet();
+        for (var i = Cards.Count - 1; i >= 0; i--) if (!keep.Contains(Cards[i])) Cards.RemoveAt(i);
+        for (var i = 0; i < desired.Length; i++)
+        {
+            if (i < Cards.Count && ReferenceEquals(Cards[i], desired[i])) continue;
+            var oldIndex = Cards.IndexOf(desired[i]);
+            if (oldIndex >= 0) Cards.Move(oldIndex, i);
+            else Cards.Insert(i, desired[i]);
+        }
+        _active = Cards.ElementAtOrDefault(activeIndex);
+        Selected = selected is not null && keep.Contains(selected) ? selected
+            : Cards.ElementAtOrDefault(editingIndex) ?? _active ?? Cards.FirstOrDefault();
     }
 
     public void Add(CardSave card)
@@ -206,37 +241,37 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         if (_dirty || _device.Client is not { } client) return;
         _legacyLf = legacyLf ?? _legacyLf;
         Supported = _hf ? await client.SupportsManualHfProfilesAsync() : await client.SupportsManualLfProfilesAsync();
-        this.RaisePropertyChanged(nameof(Supported));
         if (!Supported) return;
         if (_hf)
         {
             _savedHf = await client.GetHfProfilesAsync(_slot);
             _revision = _savedHf?.Revision ?? 0;
             HasStoredList = _savedHf?.IsStored == true;
-            Cards.Clear();
-            foreach (var card in _savedHf?.Cards ?? []) Cards.Add(new StoredProfileRow(card, null, MarkDirty));
-            _active = Cards.ElementAtOrDefault(_savedHf?.SelectedIndex ?? 0);
+            ReconcileRows((_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, null, MarkDirty)), _savedHf?.SelectedIndex ?? 0);
         }
         else
         {
             _savedLf = await client.GetLfProfilesAsync(_slot);
             _revision = _savedLf?.Revision ?? 0;
             HasStoredList = _savedLf is not null;
-            Cards.Clear();
-            foreach (var card in _savedLf?.Cards ?? _legacyLf) Cards.Add(new StoredProfileRow(null, card, MarkDirty));
-            _active = Cards.ElementAtOrDefault(_savedLf?.SelectedIndex ?? 0);
+            ReconcileRows((_savedLf?.Cards ?? _legacyLf).Select(card => new StoredProfileRow(null, card, MarkDirty)), _savedLf?.SelectedIndex ?? 0);
         }
         _stats = await _device.RefreshStorageStatsAsync(client);
-        Selected = _active ?? Cards.FirstOrDefault();
         RaiseState();
     }
 
-    private void MarkDirty() { _dirty = true; RaiseState(); }
+    private void MarkDirty() { _dirty = true; this.RaisePropertyChanged(nameof(IsDirty)); RaiseState(); }
+    private void ClearDirty()
+    {
+        if (!_dirty) return;
+        _dirty = false;
+        this.RaisePropertyChanged(nameof(IsDirty));
+    }
     private void RaiseState()
     {
         foreach (var row in Cards) row.SetActive(ReferenceEquals(row, _active));
-        foreach (var property in new[] { nameof(IsDirty), nameof(CanSave), nameof(CanAdd), nameof(CanReorder),
-                     nameof(HasStoredList), nameof(Budget), nameof(BudgetText), nameof(DeltaText) }) this.RaisePropertyChanged(property);
+        foreach (var property in new[] { nameof(CanSave), nameof(CanAdd), nameof(CanReorder),
+                     nameof(Budget), nameof(BudgetText), nameof(DeltaText) }) this.RaisePropertyChanged(property);
     }
 
     public async Task<bool> SavePendingAsync()
@@ -263,7 +298,6 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     {
         if ((!_dirty && !force) || _device.Client is not { } client) return !_dirty;
         if (!await _flushLegacy()) return false;
-        var editingIndex = Selected is null ? -1 : Cards.IndexOf(Selected);
         var selected = Math.Max(0, _active is null ? 0 : Cards.IndexOf(_active));
         await client.WithSlotLockAsync(async () =>
         {
@@ -280,9 +314,8 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 await client.SetSlotEnableAsync(_slot, _hf ? TagSenseType.Hf : TagSenseType.Lf, true);
             await client.SaveSlotConfigAsync();
         });
-        _dirty = false;
+        ClearDirty();
         await LoadCoreAsync();
-        if (editingIndex >= 0) Selected = Cards.ElementAtOrDefault(editingIndex) ?? Selected;
         _saved();
         return true;
     }
