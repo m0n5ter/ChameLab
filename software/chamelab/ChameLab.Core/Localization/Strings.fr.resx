@@ -4395,6 +4395,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>Sombre</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>Contraste élevé</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>Augmente le contraste de la palette de couleurs.</value>
+  </data>
   <data name="Ble_ConnectTimeout" xml:space="preserve">
     <value>Le Chameleon n'a pas répondu en Bluetooth. Réveillez-le et réessayez.</value>
   </data>

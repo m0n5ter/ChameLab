@@ -4401,6 +4401,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>Dark</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>High contrast</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>Increase contrast across the color palette.</value>
+  </data>
   <data name="Firmware_WaitingRestartBle" xml:space="preserve">
     <value>Waiting for the device to restart… On battery, it powers off after updating - press button B twice with a 1-second pause to turn it on.</value>
   </data>

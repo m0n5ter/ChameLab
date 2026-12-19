@@ -4395,6 +4395,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>어두움</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>고대비</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>색상 팔레트의 대비를 높입니다.</value>
+  </data>
   <data name="Ble_ConnectTimeout" xml:space="preserve">
     <value>Chameleon이 Bluetooth로 응답하지 않았습니다. 기기를 깨운 뒤 다시 시도하세요.</value>
   </data>

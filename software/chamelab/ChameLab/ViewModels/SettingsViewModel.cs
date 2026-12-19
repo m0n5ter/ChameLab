@@ -83,6 +83,21 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
+    private bool _highContrast = AppearanceService.LoadHighContrast();
+
+    /// <summary>High contrast palette toggle; applied and remembered as soon as it changes.</summary>
+    public bool HighContrast
+    {
+        get => _highContrast;
+        set
+        {
+            if (value == _highContrast) return;
+            _highContrast = value;
+            this.RaisePropertyChanged();
+            AppearanceService.ApplyHighContrast(value);
+        }
+    }
+
     public IReadOnlyList<AccentOption> Accents => AppearanceService.Accents;
 
     /// <summary>App accent color; applied and remembered as soon as it changes.</summary>

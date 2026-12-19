@@ -4398,6 +4398,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>Тёмная</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>Высокая контрастность</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>Повышенная контрастность цветовой палитры.</value>
+  </data>
   <data name="Firmware_WaitingRestartBle" xml:space="preserve">
     <value>Ожидание перезапуска устройства… При работе от батареи оно выключается после прошивки - нажмите кнопку B дважды с паузой в секунду, чтобы включить его.</value>
   </data>
