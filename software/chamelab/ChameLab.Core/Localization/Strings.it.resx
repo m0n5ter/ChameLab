@@ -1105,7 +1105,7 @@
     <value>Animazione dei LED</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Effetto luminoso al risveglio.</value>
+    <value>Effetti luminosi al risveglio, in sospensione e via USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Soglia della pressione prolungata</value>

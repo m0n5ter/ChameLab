@@ -1105,7 +1105,7 @@
     <value>Animación LED</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Patrón de luz al despertar.</value>
+    <value>Efectos de luz al despertar, suspender y por USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Umbral de pulsación larga</value>

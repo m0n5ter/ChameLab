@@ -142,6 +142,7 @@ static data_frame_tx_t *cmd_processor_save_settings(uint16_t cmd, uint16_t statu
 
 static data_frame_tx_t *cmd_processor_reset_settings(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     settings_init_config();
+    rgb_marquee_reset();
     status = settings_save_config();
     return data_frame_make(cmd, status, 0, NULL);
 }
@@ -164,6 +165,7 @@ static data_frame_tx_t *cmd_processor_set_animation_mode(uint16_t cmd, uint16_t 
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
     settings_set_animation_config(data[0]);
+    rgb_marquee_reset();
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 

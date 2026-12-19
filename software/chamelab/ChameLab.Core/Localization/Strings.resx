@@ -577,7 +577,7 @@
     <value>LED animation</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Light pattern on wake-up.</value>
+    <value>Light effects on wake-up, sleep and USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Long-press threshold</value>

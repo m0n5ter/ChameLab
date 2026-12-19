@@ -1105,7 +1105,7 @@
     <value>LED アニメーション</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>起動時の点灯パターン。</value>
+    <value>起動時、スリープ時、USB接続時の点灯パターン。</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>長押しのしきい値</value>

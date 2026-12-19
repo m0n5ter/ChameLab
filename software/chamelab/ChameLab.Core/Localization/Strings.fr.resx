@@ -1105,7 +1105,7 @@
     <value>Animation des LED</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Motif lumineux au réveil.</value>
+    <value>Effets lumineux au réveil, à la mise en veille et sur USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Seuil d'appui long</value>

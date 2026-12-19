@@ -1105,7 +1105,7 @@
     <value>LED 动画</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>唤醒时的灯光效果。</value>
+    <value>唤醒、休眠和 USB 连接时的灯光效果。</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>长按阈值</value>

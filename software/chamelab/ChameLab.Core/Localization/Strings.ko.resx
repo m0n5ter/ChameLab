@@ -1105,7 +1105,7 @@
     <value>LED 애니메이션</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>깨어날 때의 조명 패턴.</value>
+    <value>깨어날 때, 절전 시 및 USB 연결 시 조명 패턴.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>길게 누르기 기준 시간</value>

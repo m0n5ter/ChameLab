@@ -1105,7 +1105,7 @@
     <value>Animação dos LEDs</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Padrão de luz ao despertar.</value>
+    <value>Efeitos de luz ao despertar, dormir e via USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Limite do toque longo</value>

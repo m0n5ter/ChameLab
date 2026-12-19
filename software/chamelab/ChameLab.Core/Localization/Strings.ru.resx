@@ -574,7 +574,7 @@
     <value>Анимация светодиодов</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Световой эффект при пробуждении.</value>
+    <value>Световые эффекты при пробуждении, сне и подключении USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Порог долгого нажатия</value>

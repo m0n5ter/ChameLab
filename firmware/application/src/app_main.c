@@ -536,9 +536,10 @@ static void check_wakeup_src(void) {
         // nrfx_power_usbstatus_get() can check usb attach status
         NRF_LOG_INFO("WakeUp from VBUS(USB)");
 
-        // USB plugged in and open communication break has its own light effect, no need to light up for the time being
-        // set_slot_light_color(color);
-        // light_up_by_slot();
+        // When USB animations are disabled by settings, light up the active slot immediately.
+        if (!rgb_marquee_is_enabled()) {
+            light_up_by_slot();
+        }
 
         // Start Bluetooth radio with USB plugged in, no deep hibernation required
         advertising_start(false);

@@ -4,6 +4,7 @@
 #include "bsp_delay.h"
 #include "rgb_marquee.h"
 #include "bsp_time.h"
+#include "settings.h"
 
 
 #define NRF_LOG_MODULE_NAME rgb
@@ -162,7 +163,7 @@ void rgb_marquee_usb_open_sweep(uint32_t color, uint8_t dir) {
     static uint8_t setled = 0;
     uint32_t *led_pins_arr;
 
-    if (!g_usb_led_marquee_enable && rgb_marquee_usb_open_step != 0) {
+    if (!rgb_marquee_is_enabled() && rgb_marquee_usb_open_step != 0) {
         startled = 0;
         setled = 0;
         rgb_marquee_stop();
@@ -220,7 +221,7 @@ void rgb_marquee_usb_open_symmetric(uint32_t color) {
     static uint8_t setled = 0;
     uint32_t *led_pins_arr = hw_get_led_array();
 
-    if (!g_usb_led_marquee_enable && rgb_marquee_usb_open_step != 0) {
+    if (!rgb_marquee_is_enabled() && rgb_marquee_usb_open_step != 0) {
         startled = 0;
         setled = 0;
         rgb_marquee_stop();
@@ -534,7 +535,7 @@ void rgb_marquee_usb_idle(void) {
     const uint16_t delay_time = 25;
     static int16_t light_level = 99; //LED brightness value
 
-    if (!g_usb_led_marquee_enable && rgb_marquee_usb_idle_step != 0) {
+    if (!rgb_marquee_is_enabled() && rgb_marquee_usb_idle_step != 0) {
         light_level = 99;
         callback_waiting6 = 0;
         rgb_marquee_stop();
@@ -762,5 +763,10 @@ void rgb_marquee_symmetric_in(uint32_t color, uint8_t slot) {
  * @return false The state is prohibited, in the state of ordinary card slot indicator
  */
 bool rgb_marquee_is_enabled(void) {
-    return g_usb_led_marquee_enable;
+    if (!g_usb_led_marquee_enable) {
+        return false;
+    }
+    uint8_t animation_config = settings_get_animation_config();
+    return animation_config == SettingsAnimationModeFull ||
+           animation_config == SettingsAnimationModeSymmetric;
 }
