@@ -5598,4 +5598,31 @@ B - importé</value>
   <data name="Status_FlashFull" xml:space="preserve">
     <value>La mémoire flash est pleine.</value>
   </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Profils enregistrés</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Utiliser la carte sélectionnée</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>La liste des profils a changé. Rechargez-la avant de sauvegarder.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>Ce micrologiciel ne peut pas restaurer les listes de profils.</value>
+  </data>
+  <data name="Profiles_DeltaFormat" xml:space="preserve">
+    <value>Variation {0:+#;-#;0} o</value>
+  </data>
+  <data name="Profiles_Fits" xml:space="preserve">
+    <value>Espace suffisant</value>
+  </data>
+  <data name="Profiles_Uncertain" xml:space="preserve">
+    <value>Le périphérique vérifiera la place disponible</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Espace insuffisant</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Sélection manuelle</value>
+  </data>
 </root>

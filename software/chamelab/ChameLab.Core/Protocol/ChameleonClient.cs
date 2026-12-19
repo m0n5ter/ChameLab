@@ -2348,7 +2348,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         {
             cycle = (await GetAllLfCyclesAsync(ct))[slot.Index - 1];
         }
-        return new SlotContent(slot.Index, hf, lf, emulator, cycle);
+        var hfProfiles = await GetHfProfilesAsync(slot.Index, ct);
+        var lfProfiles = await GetLfProfilesAsync(slot.Index, ct);
+        return new SlotContent(slot.Index, hf, lf, emulator, cycle, hfProfiles, lfProfiles);
     }
 
     /// <summary>
@@ -2360,6 +2362,15 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public async Task WriteSlotContentAsync(
         int slot1Based, SlotContent content, IProgress<MifareProgress>? progress = null, CancellationToken ct = default)
     {
+        var capabilities = await GetCapabilitiesAsync(ct);
+        if (content.HfProfiles is not null || content.LfProfiles is not null || capabilities.Contains((ushort)Command.HfSelectProfile))
+        {
+            if (content.HfProfiles is { Cards.Length: > 0 } && !capabilities.Contains((ushort)Command.HfSelectProfile) ||
+                content.LfProfiles is { Cards.Length: > 0 } && !capabilities.Contains((ushort)Command.LfSelectProfile))
+                throw new NotSupportedException(Strings.Profiles_Unsupported);
+            await DeviceBackupService.WriteSlotForImportAsync(this, capabilities, slot1Based, content, ct);
+            return;
+        }
         foreach (var (sense, side) in new[] { (TagSenseType.Hf, content.Hf), (TagSenseType.Lf, content.Lf) })
         {
             if (side is null)

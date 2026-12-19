@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: persistent HF/LF profile lists with explicit card selection, drag reorder, per-card LF frequencies and memory estimates in the slot editor; add `hf profiles` and `lf profiles` CLI commands.
+ - Firmware: save profile lists atomically with paginated storage, revision checks and interrupted-upload cleanup; card count is limited by available flash instead of eight entries.
+ - ChameLab: device backups and slot copying retain complete profile lists, HF emulator data and selected indexes; version 1 backups remain readable.
  - Firmware: compact HF slot storage for Classic, Ultralight/NTAG, ISO14443-4 and SEOS, retaining support for existing raw records.
  - Firmware: preserve unsaved slot data on flash write failures and report failed saves to the client.
  - ChameLab: show FDS memory usage in the device dashboard and slot editor, plus per-slot storage sizes with `hw storage`.

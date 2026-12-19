@@ -1,0 +1,188 @@
+# Stored HF and LF profiles
+
+Firmware `2.4.47-cl.dev.4` adds persistent card lists with explicit selection in each
+of the eight slots. HF and LF lists are independent. Reader activity does not
+advance the selection. The selected index is saved in flash and survives restart
+and System OFF. Existing legacy LF lists keep their previous behavior until
+explicitly converted by saving a profile list.
+
+Lists use 16-bit counts and indexes instead of the legacy eight-card limit. Actual
+capacity depends on free FDS space, card contents and the temporary space needed
+for an atomic save. The application checks capabilities, rather than version text.
+
+## GUI and CLI
+
+The slot editor shows a Stored profiles panel for each supported band. Add cards
+from the library, drag to reorder, remove entries, change each LF carrier frequency
+(100-160 kHz), then Save. The active marker follows the selected card during reorder.
+Use selected explicitly changes the card used by the slot. Refresh discards local
+list edits and reads the device again. Navigation also attempts to save pending
+list edits; a failed save keeps the editor open with its pending data.
+
+Each HF row shows its complete encoded record size including the FDS header and
+alignment. An LF row occupies 22 payload bytes within a shared page. The memory
+estimate also includes changed pages, root metadata, records being replaced and
+temporary storage. Unchanged pages and existing HF records are reused. A proven
+shortage blocks GUI saving; uncertain estimates still rely on the firmware result.
+Storage statistics are refreshed before saving and after device updates.
+
+CLI commands are shared with the GUI console. Slot arguments are 1-based; profile
+indexes are 0-based. `*` marks the selected profile in text output.
+
+```text
+hw storage
+hf profiles get --slot 1 --json
+hf profiles add --slot 1 --file card.json
+hf profiles add --slot 1 --file profile.bin --compact
+hf profiles move --slot 1 --index 2 --to 0
+hf profiles select --slot 1 --index 0
+hf profiles remove --slot 1 --index 2
+hf profiles export --slot 1 --file hf-profiles.json
+hf profiles import --slot 2 --file hf-profiles.json
+hf profiles clear --slot 2
+lf profiles get --slot 1
+lf profiles add --slot 1 --file card.json --freq 125
+lf profiles frequency --slot 1 --index 0 --freq 134.2
+lf profiles select --slot 1 --index 0
+```
+
+LF also supports `move`, `remove`, `clear`, `export` and `import`. Omitting `--slot`
+uses the active slot. `add` accepts a library CardSave JSON; HF `--compact` accepts
+one complete compact HF binary record. List export files have format
+`chamelab-card-profiles`, version 1, band `hf` or `lf`, a selected index and cards.
+HF entries contain base64 compact records; LF entries contain type, ID and frequency.
+Import replaces the list after validating it. Nonempty imports enable that band.
+
+Open in Cards exports the library model: card memory, UID/anticollision data and
+Ultralight metadata. Use profile export or device backup to retain the complete
+emulator configuration, ISO14443-4 responses and SEOS application data.
+
+## Backups and compatibility
+
+Device backup version 2 includes every HF record, every LF entry and both selected
+indexes. Slot copying uses the same complete models. Version 1 backups remain
+readable. Restoring nonempty profile lists to firmware without the corresponding
+selection capability fails before any device data is changed. It never silently
+truncates a list to a single card or eight cards.
+
+Backup restoration processes bands and slots in order. Each list commit is atomic;
+the entire eight-slot restore is not a single transaction. On an error, already
+confirmed lists remain restored and the failing list retains its previous root.
+
+With old firmware, the existing single HF card and legacy LF editor/commands remain
+available; the new profile panels are hidden. With new firmware, old clients can
+read the selected card. Legacy LF mutations and type/factory reset commands for a
+profile-managed band return NotImplemented, protecting the complete list. Explicit
+deletion of a slot band removes its list. Legacy HF memory/configuration commands
+continue to address the selected HF card.
+
+Raw legacy HF records are read and converted to the portable compact format on the
+next save. Saving a new list first commits all metadata, then reclaims obsolete
+legacy and profile records. Downgraded firmware cannot interpret profile roots or
+the new compact format. Export a complete backup before a firmware downgrade;
+flashing older firmware alone is not a reverse migration.
+
+## Persistence and failure behavior
+
+Per-slot file IDs remain `0x1100 + slot0`. Key 1 is legacy LF, key 2 is legacy/base HF,
+key 3 is the HF list root, and key 4 is the LF list root. Managed HF records and index
+pages use keys `0x0010..0x3fff`; LF pages use `0x4000..0x7fff`.
+
+All numbers in roots, pages and command payloads are big-endian. A version 1 root is:
+
+| Offset | Bytes | Meaning |
+| --- | --- | --- |
+| 0 | 1 | `0x50` |
+| 1 | 1 | Version 1 |
+| 2 | 1 | Sense: 1 LF, 2 HF |
+| 3 | 1 | Reserved zero |
+| 4 | 2 | Card count |
+| 6 | 2 | Selected index; zero for an empty list |
+| 8 | 4 | Revision |
+| 12 | `2 * ceil(count / 32)` | Immutable page record keys |
+
+Each page contains up to 32 entries. HF entries are two-byte record keys pointing
+to [complete compact records](hf-compact-record.md). LF entries are 22 bytes:
+`type:u16, id:16 bytes zero-padded, frequencyHz:u32`. LF frequencies in native lists
+are canonical nonzero values in `100000..160000`. FDS pads payloads to four bytes
+and adds a 12-byte record header.
+
+Only one upload/list transaction is staged at a time. Upload HF records first, then
+write list pages in order. Existing committed pages may be reused when identical.
+The final page request writes the new root using the SDK's atomic FDS record update.
+Until the root succeeds the previous complete list remains authoritative. The root
+revision increments on commit or explicit selection. Stale revisions return
+StateConflict (`0x6d`); flash exhaustion returns FlashFull (`0x6c`). Matching repeated
+chunks and a repeated final page can be retried. Other out-of-order chunks fail.
+
+After commit, unreachable records are deleted. Discard reclaims an abandoned
+transaction immediately. The Core client discards staging before a new write and
+attempts discard on failure. After reboot, deferred cleanup runs outside RF activity.
+Referenced legacy HF key 2 is retained until removed from the list; obsolete legacy
+LF key 1 is reclaimed only after its replacement root is committed. No automatic
+garbage cleanup discards a valid committed list when a root/page is malformed.
+
+FDS CRC settings are unchanged. The compact decoder validates structure and bounds;
+these formats do not add an end-to-end checksum. Host tests inject failures at each
+write boundary and enforce flash capacity/open-record accounting. Actual power-cut,
+RF timing and USB/BLE checks on physical Ultra and Lite remain hardware acceptance
+checks.
+
+## Wire commands
+
+Wire slot numbers (`slot0`) are 0-based. These commands use status Success (`0x68`)
+on success. All payload sizes fit the existing 4096-byte frame limit.
+
+| Command | ID | Request | Response |
+| --- | --- | --- | --- |
+| DiscardProfileStaging | 1905 | `slot0:u8, sense:u8` | Empty |
+| HfGetSlotProfiles | 4914 | `slot0:u8, start:u16, max:u8` | List page below |
+| HfSetSlotProfiles | 4915 | List write below | Empty |
+| HfReadProfile | 4916 | `slot0:u8, key:u16, offset:u16, length:u16` | `total:u16, bytes` |
+| HfWriteProfile | 4917 | `slot0:u8, key:u16, total:u16, offset:u16, bytes` | `key:u16` |
+| HfGetProfilePosition | 4918 | `slot0:u8` | Position below |
+| HfGetProfilesSummary | 4919 | Empty | Eight 11-byte summaries below |
+| HfSelectProfile | 4920 | `slot0:u8, revision:u32, index:u16` | Empty |
+| LfGetSlotProfiles | 5918 | Same as HF get | List page below |
+| LfSetSlotProfiles | 5919 | List write below | Empty |
+| LfGetProfilePosition | 5920 | `slot0:u8` | Position below |
+| LfSelectProfile | 5921 | Same as HF select | Empty |
+
+List read header (12 bytes):
+`revision:u32, count:u16, selected:u16, start:u16, mode:u8, returned:u8`.
+Mode 2 means a stored manual list; mode 0 exposes the legacy primary card. `max`
+is 1-32. Every returned entry is 22 bytes. LF uses the page entry format above.
+HF summaries are `key:u16, type:u16, uidLength:u8, uid:10 zero-padded bytes,
+atqa:2 bytes, sak:u8, flashBytes:u32`.
+
+List write header (12 bytes):
+`slot0:u8, expectedRevision:u32, total:u16, selected:u16, start:u16, entries:u8`.
+It is followed by HF keys (2 bytes each) or LF entries (22 bytes each). `start`
+must be a multiple of 32; every page is full except the final page. Empty lists
+use total/selected/start/entries all zero. Position is
+`selected:u16, count:u16, emulating:u8, revision:u32`.
+
+Each 11-byte HF slot summary is
+`count:u16, mode:u8, reserved:2 zero bytes, selected:u16, flashBytes:u32`.
+Its mode is 2, indicating the manual-profile API; use the list page mode to detect
+whether that particular slot still uses legacy storage.
+
+HF upload key zero allocates a new immutable record; subsequent chunks supply the
+returned key. Total encoded length is at most 4416 bytes. Read length zero queries
+the padded stored size; positive reads return up to 4094 bytes. The Core client
+uses 1024-byte chunks in both directions. Mutations pause sensing and refuse an
+active RF exchange. List reads also save pending card edits before constructing a
+snapshot; direct HF chunk reads access committed flash data.
+
+## Validation recorded on 2026-12-19
+
+- Ultra and Lite application builds completed with separate output directories.
+- Desktop Release built with zero warnings and errors.
+- 146 targeted .NET tests passed: profile protocol/editor, compact codec, storage
+  budget/statistics, backups, slot autosave/matching, legacy LF and localization.
+- Three CLI tests passed, including offline help for all 158 commands and complete
+  large-list import/export, selection and flash-failure scenarios.
+- Profile-store, compact-record and compact-storage C harnesses passed under
+  ASAN/UBSAN. The profile-store harness is included in firmware CI.
+- The source language audit and Git whitespace checks passed.
+- Physical Ultra/Lite acceptance checks described above have not been performed.

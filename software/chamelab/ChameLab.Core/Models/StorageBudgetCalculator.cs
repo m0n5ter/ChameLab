@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ChameLab.Models;
 
@@ -9,6 +10,8 @@ public enum StorageFit { Fits, Uncertain, Insufficient }
 public sealed record StorageBudget(
     StorageFit Fit, long NewRecordBytes, long ProjectedFreeBytes, long PeakFreeBytes);
 
+public sealed record ProfilePageBudget(IReadOnlyList<int> PayloadSizes, long ReplacedBytes);
+
 public static class StorageBudgetCalculator
 {
     public const int RecordHeaderBytes = 12;
@@ -17,6 +20,27 @@ public static class StorageBudgetCalculator
     {
         if (payloadBytes <= 0) throw new ArgumentOutOfRangeException(nameof(payloadBytes));
         return checked(RecordHeaderBytes + ((payloadBytes + 3) & ~3));
+    }
+
+    /// <summary>Unchanged immutable pages are reused by the firmware during a list save.</summary>
+    public static ProfilePageBudget ProfilePages(IReadOnlyList<byte[]> previous, IReadOnlyList<byte[]> pending, bool hadRoot)
+    {
+        const int pageCards = StoredCardLists.PageCards;
+        var oldPages = hadRoot ? (previous.Count + pageCards - 1) / pageCards : 0;
+        var newPages = (pending.Count + pageCards - 1) / pageCards;
+        var sizes = new List<int> { 12 + newPages * 2 };
+        long replaced = hadRoot ? RecordFlashBytes(12 + oldPages * 2) : 0;
+        for (var page = 0; page < Math.Max(oldPages, newPages); page++)
+        {
+            var oldEntries = page < oldPages ? previous.Skip(page * pageCards).Take(pageCards).ToArray() : [];
+            var newEntries = page < newPages ? pending.Skip(page * pageCards).Take(pageCards).ToArray() : [];
+            var equal = oldEntries.Length == newEntries.Length;
+            for (var i = 0; equal && i < newEntries.Length; i++) equal = oldEntries[i].AsSpan().SequenceEqual(newEntries[i]);
+            if (equal) continue;
+            if (newEntries.Length > 0) sizes.Add(newEntries.Sum(entry => entry.Length));
+            if (oldEntries.Length > 0) replaced += RecordFlashBytes(oldEntries.Sum(entry => entry.Length));
+        }
+        return new ProfilePageBudget(sizes, replaced);
     }
 
     /// <param name="newPayloadSizes">All staged records and commit metadata, in write order.</param>

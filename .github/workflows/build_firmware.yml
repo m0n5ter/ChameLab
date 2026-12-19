@@ -52,6 +52,8 @@ jobs:
             -o "$RUNNER_TEMP/test-hf-compact-record"
           "$RUNNER_TEMP/test-hf-compact-record" firmware/tests/fixtures/hf_compact_v1.txt
           python3 firmware/tests/test_hf_compact_storage.py
+      - name: Test atomic manual profile storage and flash capacity failures
+        run: python3 firmware/tests/test_profile_store.py
       - name: Test offline copying radio ownership
         run: python3 firmware/tests/test_offline_copy.py --check-regression
       - name: Test USB and Bluetooth ownership

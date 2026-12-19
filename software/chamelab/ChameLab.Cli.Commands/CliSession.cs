@@ -46,6 +46,7 @@ public sealed partial class CliSession : IAsyncDisposable
         RegisterUltralight();
         RegisterIso14443();
         RegisterPlugins();
+        RegisterProfiles();
     }
 
     private void Add(string name, Func<CliArguments, CancellationToken, Task> action) => _handlers.Add(name, action);

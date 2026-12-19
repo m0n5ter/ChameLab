@@ -1,4 +1,5 @@
 #include "device_state.h"
+#include "profile_store.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1245,6 +1246,7 @@ int main(void) {
     APP_ERROR_CHECK(app_usbd_power_events_enable());
 
     bsp_wdt_init();
+    bool profile_cleanup_pending = true;
     // Enter main loop.
     NRF_LOG_INFO("Chameleon working");
     while (1) {
@@ -1268,6 +1270,10 @@ int main(void) {
         }
 
         // Data pack process
+        if (profile_cleanup_pending && !g_is_tag_emulating && !m_is_field_on) {
+            profile_cleanup_pending = false;
+            profile_store_cleanup();
+        }
         data_frame_process();
         device_state_process();
         // Log print process

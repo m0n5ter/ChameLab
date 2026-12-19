@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
+using System.Linq;
 using ChameLab.Protocol;
 
 namespace ChameLab.Models;
@@ -72,6 +73,65 @@ public static class HfCompactCodec
     }
 
     public static int EstimateFlashBytes(HfCompactCard card) => 12 + ((Encode(card).Length + 3) & ~3);
+
+    /// <summary>Creates a fresh profile from a library card, using the emulator's factory settings.</summary>
+    public static HfCompactCard FromCardSave(CardSave card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        var type = ChameleonClient.SlotTypeFor(card.Tag);
+        byte[] configuration = [0, 0, 0, 0];
+        byte[] nonce = [1, 2, 3, 4];
+        byte[] payload;
+        if (MemorySize(type) != 0)
+        {
+            payload = DefaultMemory(type);
+            var unit = Classic(type) ? 16 : 4;
+            if (Classic(type))
+            {
+                configuration[1] = 32;
+                ReadOnlySpan<byte> block0 = [222, 173, 190, 239, 34, 8, 4, 0, 1, 119, 162, 204, 53, 175, 165, 29];
+                block0.CopyTo(payload);
+                if (card.Extra.MifareInfo?.Prng is { } prng)
+                {
+                    configuration[1] = (byte)((int)prng << 5);
+                    if (card.Extra.MifareInfo.StaticNonce is { } staticNonce)
+                        BinaryPrimitives.WriteUInt32BigEndian(nonce, staticNonce);
+                }
+            }
+            for (var i = 0; i < card.Data.Count && i < payload.Length / unit; i++)
+            {
+                if (card.Data[i].Length == 0) continue;
+                if (card.Data[i].Length != unit) throw new ArgumentException("Invalid card memory block.", nameof(card));
+                card.Data[i].CopyTo(payload, i * unit);
+            }
+            if (Ntag(type) && (ushort)type is not (1103 or 1104))
+            {
+                if (card.Extra.UltralightVersion.Length == 8) card.Extra.UltralightVersion.CopyTo(payload, payload.Length - 40);
+                if (card.Extra.UltralightSignature.Length == 32) card.Extra.UltralightSignature.CopyTo(payload, payload.Length - 32);
+                var counters = (ushort)type is 1105 or 1106 ? 3 : 1;
+                for (var i = 0; i < Math.Min(counters, card.Extra.UltralightCounters.Count); i++)
+                {
+                    var value = card.Extra.UltralightCounters[i];
+                    if (value is < 0 or > 0xFFFFFF) throw new ArgumentException("Invalid card counter.", nameof(card));
+                    var offset = payload.Length - 40 - counters * 4 + i * 4;
+                    payload[offset] = (byte)value; payload[offset + 1] = (byte)(value >> 8); payload[offset + 2] = (byte)(value >> 16);
+                }
+            }
+        }
+        else if ((ushort)type == 3000) payload = [0];
+        else if ((ushort)type == 3001)
+        {
+            using var fields = new MemoryStream();
+            fields.Write([2, 5, 0, 9, 3, 1, 7, 9, 0, 0, 0, 0, 0, 2, 255, 0, 7, 1, 2, 3, 4, 5, 6, 7, 7, 9]);
+            fields.Write(new byte[48]);
+            payload = fields.ToArray();
+        }
+        else throw new NotSupportedException("Unsupported HF profile type.");
+        var result = new HfCompactCard(type, card.Uid.ToArray(), card.Atqa.Length == 2 ? card.Atqa.ToArray() : [4, 0],
+            card.Sak, card.Ats.ToArray(), configuration, nonce, payload);
+        _ = Encode(result);
+        return result;
+    }
 
     public static byte[] Encode(HfCompactCard card)
     {

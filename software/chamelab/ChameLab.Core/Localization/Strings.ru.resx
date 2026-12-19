@@ -5598,4 +5598,31 @@ B - импортируемый объект</value>
   <data name="Status_FlashFull" xml:space="preserve">
     <value>Флеш-память устройства заполнена.</value>
   </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Сохранённые профили</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Использовать выбранную карту</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>Список профилей изменился. Обновите его перед сохранением.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>Эта прошивка не поддерживает восстановление списков профилей.</value>
+  </data>
+  <data name="Profiles_DeltaFormat" xml:space="preserve">
+    <value>Изменение {0:+#;-#;0} Б</value>
+  </data>
+  <data name="Profiles_Fits" xml:space="preserve">
+    <value>Места достаточно</value>
+  </data>
+  <data name="Profiles_Uncertain" xml:space="preserve">
+    <value>Наличие места проверит устройство</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Недостаточно памяти</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Ручной выбор</value>
+  </data>
 </root>

@@ -5598,4 +5598,31 @@ B - 导入</value>
   <data name="Status_FlashFull" xml:space="preserve">
     <value>设备闪存已满。</value>
   </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>已保存的配置</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>使用所选卡片</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>配置列表已更改。请重新加载后再保存。</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>此固件不支持恢复配置列表。</value>
+  </data>
+  <data name="Profiles_DeltaFormat" xml:space="preserve">
+    <value>变化 {0:+#;-#;0} B</value>
+  </data>
+  <data name="Profiles_Fits" xml:space="preserve">
+    <value>存储空间充足</value>
+  </data>
+  <data name="Profiles_Uncertain" xml:space="preserve">
+    <value>设备将检查可用空间</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>存储空间不足</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>手动选择</value>
+  </data>
 </root>

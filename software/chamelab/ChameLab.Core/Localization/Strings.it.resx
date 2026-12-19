@@ -5598,4 +5598,31 @@ B - importato</value>
   <data name="Status_FlashFull" xml:space="preserve">
     <value>La memoria flash del dispositivo è piena.</value>
   </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Profili salvati</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Usa la carta selezionata</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>La lista dei profili è cambiata. Ricaricala prima di salvare.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>Questo firmware non può ripristinare liste di profili.</value>
+  </data>
+  <data name="Profiles_DeltaFormat" xml:space="preserve">
+    <value>Variazione {0:+#;-#;0} B</value>
+  </data>
+  <data name="Profiles_Fits" xml:space="preserve">
+    <value>Spazio sufficiente</value>
+  </data>
+  <data name="Profiles_Uncertain" xml:space="preserve">
+    <value>Il dispositivo verificherà lo spazio disponibile</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Spazio insufficiente</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Selezione manuale</value>
+  </data>
 </root>

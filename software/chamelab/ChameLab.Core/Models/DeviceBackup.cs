@@ -37,7 +37,7 @@ public sealed record DeviceBackup(
     IReadOnlyList<SlotContent> Slots)
 {
     public const string FormatTag = "chamelab-device-backup";
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
     public const int SlotCount = 8;
 
     public byte[] ToBytes() => Encoding.UTF8.GetBytes(ToJson().ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -155,6 +155,19 @@ public sealed record DeviceBackup(
         if (slot.Lf is not null) o["lf"] = SideToJson(slot.Lf);
         if (slot.Emulator != SlotEmulatorSettings.None) o["emulator"] = EmulatorToJson(slot.Emulator);
         if (slot.LfCycle is not null) o["lfCycle"] = LfCycleToJson(slot.LfCycle);
+        if (slot.HfProfiles is { } hfProfiles)
+        {
+            var cards = new JsonArray();
+            foreach (var profile in hfProfiles.Cards) cards.Add((JsonNode?)JsonValue.Create(Convert.ToBase64String(HfCompactCodec.Encode(profile.Card))));
+            o["hfProfiles"] = new JsonObject { ["selected"] = hfProfiles.SelectedIndex, ["cards"] = cards };
+        }
+        if (slot.LfProfiles is { } lfProfiles)
+        {
+            var cards = new JsonArray();
+            foreach (var profile in lfProfiles.Cards)
+                cards.Add((JsonNode)new JsonObject { ["type"] = (int)profile.Type, ["id"] = Convert.ToHexString(profile.Id), ["frequencyHz"] = profile.EffectiveFrequencyHz });
+            o["lfProfiles"] = new JsonObject { ["selected"] = lfProfiles.SelectedIndex, ["cards"] = cards };
+        }
         return o;
     }
 
@@ -168,7 +181,37 @@ public sealed record DeviceBackup(
         var lf = o["lf"] is JsonObject lfObj ? SideFromJson(lfObj) : null;
         var emulator = o["emulator"] is JsonObject emuObj ? EmulatorFromJson(emuObj) : SlotEmulatorSettings.None;
         var lfCycle = o["lfCycle"] is JsonObject cycObj ? LfCycleFromJson(cycObj) : null;
-        return new SlotContent(index, hf, lf, emulator, lfCycle);
+        HfCardList? hfProfiles = null;
+        if (o["hfProfiles"] is JsonObject hp)
+        {
+            var cards = hp["cards"] as JsonArray ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+            var selected = (int?)hp["selected"] ?? 0;
+            StoredCardLists.ValidateSelection(cards.Count, selected);
+            var profiles = cards.Select(node =>
+            {
+                var encoded = (string?)node ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+                if (encoded.Length > (HfCompactCodec.MaxRecordBytes + 2) / 3 * 4) throw new FormatException(Strings.DeviceBackup_Invalid);
+                return new StoredHfCard(0, HfCompactCodec.Decode(Convert.FromBase64String(encoded)));
+            }).ToArray();
+            hfProfiles = new HfCardList(profiles, selected);
+        }
+        LfCardList? lfProfiles = null;
+        if (o["lfProfiles"] is JsonObject lp)
+        {
+            var cards = lp["cards"] as JsonArray ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+            var selected = (int?)lp["selected"] ?? 0;
+            StoredCardLists.ValidateSelection(cards.Count, selected);
+            var profiles = cards.Select(node =>
+            {
+                var card = node as JsonObject ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+                var profile = new LfCycleCard((TagSpecificType)((int?)card["type"] ?? 0),
+                    Convert.FromHexString((string?)card["id"] ?? ""), (int?)card["frequencyHz"] ?? LfFrequencies.DefaultHz);
+                if (!profile.IsValid) throw new FormatException(Strings.DeviceBackup_Invalid);
+                return profile;
+            }).ToArray();
+            lfProfiles = new LfCardList(profiles, selected);
+        }
+        return new SlotContent(index, hf, lf, emulator, lfCycle, hfProfiles, lfProfiles);
     }
 
     private static JsonObject SideToJson(SlotSide side)

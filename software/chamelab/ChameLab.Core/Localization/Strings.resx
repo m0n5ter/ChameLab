@@ -5601,4 +5601,31 @@ B - imported</value>
   <data name="Status_FlashFull" xml:space="preserve">
     <value>Device flash storage is full.</value>
   </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Stored profiles</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Use selected card</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>The profile list changed. Reload it before saving.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>This firmware cannot restore stored profile lists.</value>
+  </data>
+  <data name="Profiles_DeltaFormat" xml:space="preserve">
+    <value>Change {0:+#;-#;0} B</value>
+  </data>
+  <data name="Profiles_Fits" xml:space="preserve">
+    <value>Enough space</value>
+  </data>
+  <data name="Profiles_Uncertain" xml:space="preserve">
+    <value>Space availability will be checked by the device</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Insufficient storage space</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Manual selection</value>
+  </data>
 </root>

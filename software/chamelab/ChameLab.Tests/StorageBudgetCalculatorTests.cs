@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Linq;
 using ChameLab.Models;
 using Xunit;
 
@@ -36,6 +37,29 @@ public class StorageBudgetCalculatorTests
     [Fact]
     public void OversizedRecordFailsDespiteAggregateFreeSpace() =>
         Assert.Equal(StorageFit.Insufficient, StorageBudgetCalculator.Calculate(Stats(0, 0), [8173], 0).Fit);
+
+    [Fact]
+    public void EditingOnePageInLargeListReusesOtherPages()
+    {
+        var previous = Enumerable.Range(0, 300).Select(i => new byte[22]).ToArray();
+        var pending = previous.Select(entry => entry.ToArray()).ToArray();
+        pending[256][2] = 4;
+        var pages = StorageBudgetCalculator.ProfilePages(previous, pending, hadRoot: true);
+        Assert.Equal(new[] { 32, 704 }, pages.PayloadSizes);
+        Assert.Equal(760, pages.ReplacedBytes);
+    }
+
+    [Fact]
+    public void ClearingListReclaimsAllPagesButStillWritesRoot()
+    {
+        var previous = Enumerable.Range(0, 33).Select(i => new byte[2]).ToArray();
+        var pages = StorageBudgetCalculator.ProfilePages(previous, [], hadRoot: true);
+        Assert.Equal(new[] { 12 }, pages.PayloadSizes);
+        Assert.Equal(120, pages.ReplacedBytes);
+        var first = StorageBudgetCalculator.ProfilePages(previous, previous, hadRoot: false);
+        Assert.Equal(new[] { 16, 64, 2 }, first.PayloadSizes);
+        Assert.Equal(0, first.ReplacedBytes);
+    }
 
     private static DeviceStorageStats Stats(uint used, uint dirty)
     {

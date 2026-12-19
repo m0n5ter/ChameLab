@@ -1,0 +1,319 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using ChameLab.Models;
+
+namespace ChameLab.Protocol;
+
+public sealed partial class ChameleonClient
+{
+    public Task<bool> SupportsManualHfProfilesAsync(CancellationToken ct = default) => HasCommandAsync(Command.HfSelectProfile, ct);
+    public Task<bool> SupportsManualLfProfilesAsync(CancellationToken ct = default) => HasCommandAsync(Command.LfSelectProfile, ct);
+
+    public Task<CardProfilePosition?> GetHfProfilePositionAsync(int slot, CancellationToken ct = default) =>
+        GetProfilePositionAsync(slot, Command.HfGetProfilePosition, ct);
+
+    public Task<CardProfilePosition?> GetLfProfilePositionAsync(int slot, CancellationToken ct = default) =>
+        GetProfilePositionAsync(slot, Command.LfGetProfilePosition, ct);
+
+    private async Task<CardProfilePosition?> GetProfilePositionAsync(int slot, Command command, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        if (!await HasCommandAsync(command, ct)) return null;
+        var frame = await conn.SendExpectAsync(command, Status.Success, [(byte)(slot - 1)], ct: ct);
+        if (frame.Data.Length != 9 || frame.Data[4] > 1) throw new InvalidDataException("Invalid profile position.");
+        var selected = BinaryPrimitives.ReadUInt16BigEndian(frame.Data);
+        var count = BinaryPrimitives.ReadUInt16BigEndian(frame.Data.AsSpan(2));
+        StoredCardLists.ValidateSelection(count, selected);
+        return new CardProfilePosition(selected, count, frame.Data[4] != 0, BinaryPrimitives.ReadUInt32BigEndian(frame.Data.AsSpan(5)));
+    }
+
+    public async Task<IReadOnlyList<HfProfilesSummary>?> GetHfProfilesSummaryAsync(CancellationToken ct = default)
+    {
+        if (!await HasCommandAsync(Command.HfGetProfilesSummary, ct)) return null;
+        var frame = await conn.SendExpectAsync(Command.HfGetProfilesSummary, Status.Success, ct: ct);
+        if (frame.Data.Length != 8 * 11) throw new InvalidDataException("Invalid HF profiles summary.");
+        var result = new HfProfilesSummary[8];
+        for (var slot = 0; slot < 8; slot++)
+        {
+            var entry = frame.Data.AsSpan(slot * 11, 11);
+            var count = BinaryPrimitives.ReadUInt16BigEndian(entry);
+            var selected = BinaryPrimitives.ReadUInt16BigEndian(entry[5..]);
+            StoredCardLists.ValidateSelection(count, selected);
+            if (entry[2] != StoredCardLists.ManualMode || entry[3] != 0 || entry[4] != 0)
+                throw new InvalidDataException("Invalid HF profiles summary mode.");
+            result[slot] = new HfProfilesSummary(count, selected, BinaryPrimitives.ReadUInt32BigEndian(entry[7..]));
+        }
+        return result;
+    }
+
+    private sealed record ProfilePage(uint Revision, int Count, int Selected, bool Stored, byte[] Entries);
+
+    private async Task<ProfilePage> ReadProfilePageAsync(int slot, bool hf, int start, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        byte[] request = [(byte)(slot - 1), (byte)(start >> 8), (byte)start, StoredCardLists.PageCards];
+        var response = await conn.SendExpectAsync(hf ? Command.HfGetSlotProfiles : Command.LfGetSlotProfiles,
+            Status.Success, request, timeoutMs: 10000, ct: ct);
+        var data = response.Data;
+        if (data.Length < 12) throw new InvalidDataException("Invalid profile list response.");
+        var count = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(4));
+        var selected = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(6));
+        var returnedStart = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(8));
+        var returned = data[11];
+        if (returnedStart != start || start > count || returned != Math.Min(StoredCardLists.PageCards, count - start) ||
+            data.Length != 12 + returned * 22 || data[10] is not (0 or StoredCardLists.ManualMode))
+            throw new InvalidDataException("Invalid profile list page.");
+        StoredCardLists.ValidateSelection(count, selected);
+        return new ProfilePage(BinaryPrimitives.ReadUInt32BigEndian(data), count, selected,
+            data[10] == StoredCardLists.ManualMode, data[12..]);
+    }
+
+    public Task<HfCardList?> GetHfProfilesAsync(int slot, CancellationToken ct = default) =>
+        WithSlotLockAsync(() => GetHfProfilesCoreAsync(slot, ct), ct);
+
+    private async Task<HfCardList?> GetHfProfilesCoreAsync(int slot, CancellationToken ct)
+    {
+        if (!await SupportsManualHfProfilesAsync(ct)) return null;
+        var first = await ReadProfilePageAsync(slot, true, 0, ct);
+        var cards = new List<StoredHfCard>(first.Count);
+        for (var start = 0; start < first.Count; start += StoredCardLists.PageCards)
+        {
+            var page = start == 0 ? first : await ReadProfilePageAsync(slot, true, start, ct);
+            CheckProfilePage(first, page);
+            for (var offset = 0; offset < page.Entries.Length; offset += 22)
+            {
+                var key = BinaryPrimitives.ReadUInt16BigEndian(page.Entries.AsSpan(offset));
+                var encoded = await ReadHfProfileAsync(slot, key, ct);
+                var card = HfCompactCodec.Decode(encoded);
+                if ((ushort)card.Type != BinaryPrimitives.ReadUInt16BigEndian(page.Entries.AsSpan(offset + 2)) ||
+                    card.Uid.Length != page.Entries[offset + 4] ||
+                    !card.Uid.AsSpan().SequenceEqual(page.Entries.AsSpan(offset + 5, card.Uid.Length)))
+                    throw new ChameleonException("Profile changed while reading.", Status.StateConflict);
+                cards.Add(new StoredHfCard(key, card));
+            }
+        }
+        return new HfCardList(cards.ToArray(), first.Selected, first.Revision, first.Stored);
+    }
+
+    public Task<LfCardList?> GetLfProfilesAsync(int slot, CancellationToken ct = default) =>
+        WithSlotLockAsync(() => GetLfProfilesCoreAsync(slot, ct), ct);
+
+    private async Task<LfCardList?> GetLfProfilesCoreAsync(int slot, CancellationToken ct)
+    {
+        if (!await SupportsManualLfProfilesAsync(ct)) return null;
+        var first = await ReadProfilePageAsync(slot, false, 0, ct);
+        if (!first.Stored) return null;
+        var cards = new List<LfCycleCard>(first.Count);
+        for (var start = 0; start < first.Count; start += StoredCardLists.PageCards)
+        {
+            var page = start == 0 ? first : await ReadProfilePageAsync(slot, false, start, ct);
+            CheckProfilePage(first, page);
+            for (var offset = 0; offset < page.Entries.Length; offset += 22)
+            {
+                var type = (TagSpecificType)BinaryPrimitives.ReadUInt16BigEndian(page.Entries.AsSpan(offset));
+                var idSize = type.LfIdLength();
+                if (idSize is < 1 or > 16) throw new InvalidDataException("Invalid LF profile type.");
+                var frequency = checked((int)BinaryPrimitives.ReadUInt32BigEndian(page.Entries.AsSpan(offset + 18)));
+                if (frequency is < 100000 or > 160000) throw new InvalidDataException("Invalid LF profile frequency.");
+                var card = new LfCycleCard(type, page.Entries.AsSpan(offset + 2, idSize).ToArray(), frequency);
+                if (!card.IsValid) throw new InvalidDataException("Invalid LF profile.");
+                cards.Add(card);
+            }
+        }
+        return new LfCardList(cards.ToArray(), first.Selected, first.Revision);
+    }
+
+    private static void CheckProfilePage(ProfilePage first, ProfilePage page)
+    {
+        if (page.Count != first.Count || page.Selected != first.Selected || page.Revision != first.Revision || page.Stored != first.Stored)
+            throw new ChameleonException("Profile list changed while reading.", Status.StateConflict);
+    }
+
+    private async Task<byte[]> ReadHfProfileAsync(int slot, ushort key, CancellationToken ct)
+    {
+        byte[] request = [(byte)(slot - 1), (byte)(key >> 8), (byte)key, 0, 0, 0, 0];
+        var first = await conn.SendExpectAsync(Command.HfReadProfile, Status.Success, request, ct: ct);
+        if (first.Data.Length != 2) throw new InvalidDataException("Invalid HF profile length reply.");
+        var total = BinaryPrimitives.ReadUInt16BigEndian(first.Data);
+        if (total < 14 || total > HfCompactCodec.MaxRecordBytes) throw new InvalidDataException("Invalid HF profile size.");
+        var result = new byte[total];
+        for (var offset = 0; offset < total; offset += 1024)
+        {
+            var size = Math.Min(1024, total - offset);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(3), (ushort)offset);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(5), (ushort)size);
+            var response = await conn.SendExpectAsync(Command.HfReadProfile, Status.Success, request, ct: ct);
+            if (response.Data.Length != size + 2 || BinaryPrimitives.ReadUInt16BigEndian(response.Data) != total)
+                throw new InvalidDataException("Invalid HF profile chunk.");
+            response.Data.AsSpan(2).CopyTo(result.AsSpan(offset));
+        }
+        return result;
+    }
+
+    private async Task<ushort> WriteHfProfileAsync(int slot, HfCompactCard card, CancellationToken ct)
+    {
+        var encoded = HfCompactCodec.Encode(card);
+        ushort key = 0;
+        for (var offset = 0; offset < encoded.Length; offset += 1024)
+        {
+            var size = Math.Min(1024, encoded.Length - offset);
+            var request = new byte[7 + size];
+            request[0] = (byte)(slot - 1);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(1), key);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(3), (ushort)encoded.Length);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(5), (ushort)offset);
+            encoded.AsSpan(offset, size).CopyTo(request.AsSpan(7));
+            var response = await conn.SendExpectAsync(Command.HfWriteProfile, Status.Success, request, timeoutMs: 10000, ct: ct);
+            if (response.Data.Length != 2) throw new InvalidDataException("Invalid HF upload acknowledgement.");
+            var allocated = BinaryPrimitives.ReadUInt16BigEndian(response.Data);
+            if (allocated < 0x10 || allocated >= 0x4000 || (key != 0 && key != allocated))
+                throw new InvalidDataException("Invalid HF upload key.");
+            key = allocated;
+        }
+        return key;
+    }
+
+    public Task SetHfProfilesAsync(int slot, HfCardList list, CancellationToken ct = default) =>
+        WriteProfilesExclusiveAsync(slot, true, () => SetHfProfilesCoreAsync(slot, list, ct), ct);
+
+    private async Task SetHfProfilesCoreAsync(int slot, HfCardList list, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        StoredCardLists.ValidateSelection(list.Cards.Length, list.SelectedIndex);
+        if (!await SupportsManualHfProfilesAsync(ct)) throw new NotSupportedException("Firmware does not support stored HF profiles.");
+        var current = await ReadProfilePageAsync(slot, true, 0, ct);
+        if (current.Revision != list.Revision) throw new ChameleonException("Profile list changed before saving.", Status.StateConflict);
+        await CheckProfileBudgetAsync(slot, true, current,
+            list.Cards.Select(profile => new byte[] { (byte)(profile.Key >> 8), (byte)profile.Key }).ToArray(),
+            list.Cards.Where(profile => profile.Key == 0).Select(profile => HfCompactCodec.Encode(profile.Card).Length).ToArray(), ct);
+        var keys = new ushort[list.Cards.Length];
+        for (var i = 0; i < keys.Length; i++)
+            keys[i] = list.Cards[i].Key != 0 ? list.Cards[i].Key : await WriteHfProfileAsync(slot, list.Cards[i].Card, ct);
+        if (keys.Distinct().Count() != keys.Length) throw new ArgumentException("Each profile must have a distinct storage key.");
+        await WriteProfilePagesAsync(slot, true, list.Revision, list.SelectedIndex, keys.Length, start =>
+        {
+            var size = Math.Min(StoredCardLists.PageCards, keys.Length - start);
+            var page = new byte[size * 2];
+            for (var i = 0; i < size; i++) BinaryPrimitives.WriteUInt16BigEndian(page.AsSpan(i * 2), keys[start + i]);
+            return page;
+        }, ct);
+    }
+
+    public Task SetLfProfilesAsync(int slot, LfCardList list, CancellationToken ct = default) =>
+        WriteProfilesExclusiveAsync(slot, false, () => SetLfProfilesCoreAsync(slot, list, ct), ct);
+
+    private async Task SetLfProfilesCoreAsync(int slot, LfCardList list, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        StoredCardLists.ValidateSelection(list.Cards.Length, list.SelectedIndex);
+        if (list.Cards.Any(card => !card.IsValid)) throw new ArgumentException("Invalid LF profiles.", nameof(list));
+        if (!await SupportsManualLfProfilesAsync(ct)) throw new NotSupportedException("Firmware does not support stored LF profiles.");
+        var current = await ReadProfilePageAsync(slot, false, 0, ct);
+        if (current.Revision != list.Revision) throw new ChameleonException("Profile list changed before saving.", Status.StateConflict);
+        byte[] EncodeEntry(LfCycleCard card)
+        {
+            var entry = new byte[22];
+            BinaryPrimitives.WriteUInt16BigEndian(entry, (ushort)card.Type);
+            card.Id.CopyTo(entry, 2);
+            BinaryPrimitives.WriteUInt32BigEndian(entry.AsSpan(18), (uint)card.EffectiveFrequencyHz);
+            return entry;
+        }
+        await CheckProfileBudgetAsync(slot, false, current, list.Cards.Select(EncodeEntry).ToArray(), [], ct);
+        await WriteProfilePagesAsync(slot, false, list.Revision, list.SelectedIndex, list.Cards.Length, start =>
+        {
+            var size = Math.Min(StoredCardLists.PageCards, list.Cards.Length - start);
+            var page = new byte[size * 22];
+            for (var i = 0; i < size; i++)
+            {
+                var card = list.Cards[start + i];
+                BinaryPrimitives.WriteUInt16BigEndian(page.AsSpan(i * 22), (ushort)card.Type);
+                card.Id.CopyTo(page, i * 22 + 2);
+                BinaryPrimitives.WriteUInt32BigEndian(page.AsSpan(i * 22 + 18), (uint)card.EffectiveFrequencyHz);
+            }
+            return page;
+        }, ct);
+    }
+
+    private async Task CheckProfileBudgetAsync(int slot, bool hf, ProfilePage current,
+        IReadOnlyList<byte[]> pending, IReadOnlyList<int> newCardSizes, CancellationToken ct)
+    {
+        if (!await HasCommandAsync(Command.GetStorageStats, ct)) return;
+        var previous = new List<byte[]>(current.Count);
+        for (var start = 0; start < current.Count; start += StoredCardLists.PageCards)
+        {
+            var page = start == 0 ? current : await ReadProfilePageAsync(slot, hf, start, ct);
+            CheckProfilePage(current, page);
+            for (var offset = 0; offset < page.Entries.Length; offset += 22)
+                previous.Add(page.Entries.AsSpan(offset, hf ? 2 : 22).ToArray());
+        }
+        if (await GetStorageStatsAsync(ct) is not { } stats) return;
+        var pages = StorageBudgetCalculator.ProfilePages(previous, pending, current.Stored);
+        var budget = StorageBudgetCalculator.Calculate(stats, [.. pages.PayloadSizes, .. newCardSizes], 0);
+        if (budget.Fit == StorageFit.Insufficient)
+            throw new ChameleonException(ChameLab.Localization.Strings.Profiles_Insufficient, Status.FlashFull);
+    }
+
+    private async Task WriteProfilePagesAsync(int slot, bool hf, uint revision, int selected, int total,
+        Func<int, byte[]> readPage, CancellationToken ct)
+    {
+        for (var start = 0; start < Math.Max(1, total); start += StoredCardLists.PageCards)
+        {
+            var page = readPage(start);
+            var request = new byte[12 + page.Length];
+            request[0] = (byte)(slot - 1);
+            BinaryPrimitives.WriteUInt32BigEndian(request.AsSpan(1), revision);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(5), (ushort)total);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(7), (ushort)selected);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(9), (ushort)start);
+            request[11] = (byte)(page.Length / (hf ? 2 : 22));
+            page.CopyTo(request, 12);
+            await conn.SendExpectAsync(hf ? Command.HfSetSlotProfiles : Command.LfSetSlotProfiles, Status.Success,
+                request, timeoutMs: 15000, ct: ct);
+        }
+    }
+
+    public async Task SelectHfProfileAsync(int slot, uint revision, int index, CancellationToken ct = default) =>
+        await SelectProfileAsync(slot, true, revision, index, ct);
+
+    public async Task SelectLfProfileAsync(int slot, uint revision, int index, CancellationToken ct = default) =>
+        await SelectProfileAsync(slot, false, revision, index, ct);
+
+    private async Task SelectProfileAsync(int slot, bool hf, uint revision, int index, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        if (index is < 0 or > ushort.MaxValue) throw new ArgumentOutOfRangeException(nameof(index));
+        byte[] request = [(byte)(slot - 1), 0, 0, 0, 0, (byte)(index >> 8), (byte)index];
+        BinaryPrimitives.WriteUInt32BigEndian(request.AsSpan(1), revision);
+        await conn.SendExpectAsync(hf ? Command.HfSelectProfile : Command.LfSelectProfile, Status.Success,
+            request, timeoutMs: 10000, ct: ct);
+    }
+
+    private Task WriteProfilesExclusiveAsync(int slot, bool hf, Func<Task> write, CancellationToken ct) =>
+        WithSlotLockAsync(async () =>
+        {
+            ValidateProfileSlot(slot);
+            if (!await HasCommandAsync(Command.DiscardProfileStaging, ct)) throw new NotSupportedException("Firmware does not support manual profile transactions.");
+            byte[] request = [(byte)(slot - 1), (byte)(hf ? TagSenseType.Hf : TagSenseType.Lf)];
+            await conn.SendExpectAsync(Command.DiscardProfileStaging, Status.Success, request, timeoutMs: 15000, ct: ct);
+            try { await write(); }
+            catch
+            {
+                if (!conn.IsClosed)
+                {
+                    try { await conn.SendExpectAsync(Command.DiscardProfileStaging, Status.Success, request, timeoutMs: 15000, ct: CancellationToken.None); }
+                    catch { /* Reboot cleanup reclaims an interrupted upload after a lost transport. */ }
+                }
+                throw;
+            }
+        }, ct);
+
+    private static void ValidateProfileSlot(int slot)
+    {
+        if (slot is < 1 or > 8) throw new ArgumentOutOfRangeException(nameof(slot));
+    }
+}

@@ -79,7 +79,9 @@ public static class DeviceBackupService
                         lfCycle = new LfCardCycle([]) { PrimaryFrequencyHz = slot.LfFrequencyHz };
                     }
 
-                    slotContents.Add(new SlotContent(slot.Index, hf, lf, emulator, lfCycle));
+                    var hfProfiles = await client.GetHfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
+                    var lfProfiles = await client.GetLfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
+                    slotContents.Add(new SlotContent(slot.Index, hf, lf, emulator, lfCycle, hfProfiles, lfProfiles));
                 }
             }
             finally
@@ -116,6 +118,9 @@ public static class DeviceBackupService
         {
             var caps = await client.GetCapabilitiesAsync(ct).ConfigureAwait(false);
             var byIndex = backup.Slots.ToDictionary(s => s.Index);
+            if (backup.Slots.Any(slot => slot.HfProfiles is { Cards.Length: > 0 }) && !caps.Contains((ushort)Command.HfSelectProfile) ||
+                backup.Slots.Any(slot => slot.LfProfiles is { Cards.Length: > 0 }) && !caps.Contains((ushort)Command.LfSelectProfile))
+                throw new NotSupportedException(ChameLab.Localization.Strings.Profiles_Unsupported);
 
             for (var index = 1; index <= DeviceBackup.SlotCount; index++)
             {
@@ -197,19 +202,40 @@ public static class DeviceBackupService
         await client.SaveSettingsAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task WriteSlotForImportAsync(
+    internal static async Task WriteSlotForImportAsync(
         ChameleonClient client, IReadOnlyList<ushort> caps, int slotIndex, SlotContent content, CancellationToken ct)
     {
         foreach (var (sense, side) in new[] { (TagSenseType.Hf, content.Hf), (TagSenseType.Lf, content.Lf) })
         {
+            var restoredProfiles = false;
+            if (sense == TagSenseType.Hf && content.HfProfiles is { } hfProfiles && caps.Contains((ushort)Command.HfSelectProfile))
+            {
+                var current = await client.GetHfProfilesAsync(slotIndex, ct).ConfigureAwait(false);
+                await client.SetHfProfilesAsync(slotIndex, StoredCardLists.ReuseHfRecords(hfProfiles, current), ct).ConfigureAwait(false);
+                restoredProfiles = true;
+            }
+            if (sense == TagSenseType.Lf && content.LfProfiles is { } lfProfiles && caps.Contains((ushort)Command.LfSelectProfile))
+            {
+                var current = await client.GetLfProfilesAsync(slotIndex, ct).ConfigureAwait(false);
+                await client.SetLfProfilesAsync(slotIndex, lfProfiles with { Revision = current?.Revision ?? 0 }, ct).ConfigureAwait(false);
+                restoredProfiles = true;
+            }
             if (side is null)
             {
+                if (restoredProfiles) continue;
                 try { await client.DeleteSlotSenseTypeAsync(slotIndex, sense, ct).ConfigureAwait(false); }
                 catch (ChameleonException) { /* already empty */ }
                 continue;
             }
 
-            await client.LoadCardToSlotAsync(side.Card, slotIndex, ct: ct).ConfigureAwait(false);
+            if (!restoredProfiles)
+            {
+                // An explicit backup restore may replace a manual list with a legacy single card.
+                if ((sense == TagSenseType.Hf && await client.SupportsManualHfProfilesAsync(ct).ConfigureAwait(false)) ||
+                    (sense == TagSenseType.Lf && await client.SupportsManualLfProfilesAsync(ct).ConfigureAwait(false)))
+                    await client.DeleteSlotSenseTypeAsync(slotIndex, sense, ct).ConfigureAwait(false);
+                await client.LoadCardToSlotAsync(side.Card, slotIndex, ct: ct).ConfigureAwait(false);
+            }
             if (string.IsNullOrEmpty(side.Nick))
             {
                 try { await client.DeleteSlotNickAsync(slotIndex, sense, ct).ConfigureAwait(false); }
@@ -223,16 +249,15 @@ public static class DeviceBackupService
             try { await client.SetSlotColorAsync(slotIndex, sense, side.Color, ct).ConfigureAwait(false); }
             catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
 
-            if (!side.Enabled)
-                await client.SetSlotEnableAsync(slotIndex, sense, enabled: false, ct).ConfigureAwait(false);
+            await client.SetSlotEnableAsync(slotIndex, sense, side.Enabled, ct).ConfigureAwait(false);
         }
 
-        if (content.Hf is not null && content.Emulator != SlotEmulatorSettings.None)
+        if (content.HfProfiles is null && content.Hf is not null && content.Emulator != SlotEmulatorSettings.None)
         {
             await client.ApplyEmulatorSettingsAsync(slotIndex, content.Emulator, ct).ConfigureAwait(false);
         }
 
-        if (content.Lf is not null)
+        if (content.LfProfiles is null && content.Lf is not null)
         {
             if (caps.Contains((ushort)Command.LfSetSlotCycle) || caps.Contains((ushort)Command.LfSetCycle))
             {

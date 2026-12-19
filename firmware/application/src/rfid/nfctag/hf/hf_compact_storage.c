@@ -11,6 +11,10 @@
 static hf_compact_card_t m_card;
 static uint8_t m_encoded[HF_COMPACT_MAX_RECORD] ALIGN_U32;
 
+bool hf_storage_validate_record(const uint8_t *data, uint16_t length) {
+    return hf_compact_decode(data, length, &m_card);
+}
+
 static bool classic(tag_specific_type_t type) {
     return type >= TAG_TYPE_MIFARE_Mini && type <= TAG_TYPE_MIFARE_4096;
 }

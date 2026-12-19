@@ -83,10 +83,13 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     public HfSlotListViewModel HfCards { get; }
     public LfSlotListViewModel LfCards { get; }
+    public StoredProfilesViewModel HfProfiles { get; }
+    public StoredProfilesViewModel LfProfiles { get; }
+    private StoredProfilesViewModel? _profilePicker;
     public bool SupportsMultiLf => _supportsLfCycle;
 
     /// <summary>How the cards are switched: shown for a list on firmware that has the modes.</summary>
-    public bool ShowLfCycle => _supportsLfCycle && _supportsCycleMode && LfCards.Cards.Count > 1;
+    public bool ShowLfCycle => !LfProfiles.HasStoredList && _supportsLfCycle && _supportsCycleMode && LfCards.Cards.Count > 1;
     public bool ShowCycleTiming => ShowLfCycle && CycleWhilePresent;
 
     /// <summary>The next card on each appearance of the reader's field (the default).</summary>
@@ -194,6 +197,15 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         Lf.Partner = Hf;
         HfCards = new HfSlotListViewModel(Hf);
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
+        HfProfiles = new StoredProfilesViewModel(device, _slot, true, () => OpenProfilePicker(true), openCard, FlushLegacyAsync, onChanged);
+        LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard, FlushLegacyAsync, onChanged);
+        foreach (var profiles in new[] { HfProfiles, LfProfiles })
+            profiles.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(StoredProfilesViewModel.IsDirty)) this.RaisePropertyChanged(nameof(HasPendingChanges));
+                if (args.PropertyName == nameof(IsBusy)) this.RaisePropertyChanged(nameof(HasActivity));
+                if (args.PropertyName == nameof(StoredProfilesViewModel.HasStoredList)) this.RaisePropertyChanged(nameof(ShowLfCycle));
+            };
         _hasOtherEnabledSlot = hasOtherEnabledSlot;
         _savedSlotEnabled = _isSlotEnabled = (info.HfType != TagSpecificType.Undefined && info.HfEnabled)
             || (info.LfType != TagSpecificType.Undefined && info.LfEnabled);
@@ -243,9 +255,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public EmulatorCaptureViewModel MfcCapture { get; }
     public EmulatorCaptureViewModel UlCapture { get; }
 
-    public override bool HasActivity => base.HasActivity || MfcCapture.IsBusy || UlCapture.IsBusy;
+    public override bool HasActivity => base.HasActivity || MfcCapture.IsBusy || UlCapture.IsBusy || HfProfiles.IsBusy || LfProfiles.IsBusy;
 
-    internal bool HasPendingChanges => Hf.IsDirty || Lf.IsDirty || IsEmulatorDirty || IsCycleDirty
+    internal bool HasPendingChanges => HasPendingLegacyChanges || HfProfiles.IsDirty || LfProfiles.IsDirty;
+    private bool HasPendingLegacyChanges => Hf.IsDirty || Lf.IsDirty || IsEmulatorDirty || IsCycleDirty
         || IsSlotEnabled != _savedSlotEnabled;
 
     private void OnCapturePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -518,6 +531,12 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
             });
             await RefreshStorageStatsAsync(client);
+            await HfProfiles.LoadAsync();
+            var legacyLf = Lf.HasCard
+                ? new[] { new LfCycleCard(Lf.SavedType, Lf.CurrentCard().Uid, _shownCycle?.EffectivePrimaryFrequencyHz ?? LfFrequencies.DefaultHz) }
+                    .Concat(_shownCycle?.Extras ?? []).ToArray()
+                : [];
+            await LfProfiles.LoadAsync(legacyLf);
             // Refresh acquires the slot lock itself; run it after loading the slot has released it.
             if (activate && capture is not null) await capture.RefreshAsync();
         }
@@ -537,6 +556,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         try
         {
             Hf.ApplyLiveSnapshot(snapshot.Hf);
+            HfProfiles.ApplySnapshot(snapshot.HfProfiles);
+            LfProfiles.ApplySnapshot(snapshot.LfProfiles);
             StorageStats = snapshot.StorageStats;
             var lfChanged = Lf.ApplyLiveSnapshot(snapshot.Lf);
             var capabilitiesChanged = _supportsLfCycle != snapshot._supportsLfCycle || _supportsLfFrequency != snapshot._supportsLfFrequency;
@@ -767,16 +788,19 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     }
 
     /// <summary>Flushes the last edit before navigation; it does not cancel a transaction already sending.</summary>
-    internal async Task<bool> FlushAsync()
+    private async Task<bool> FlushLegacyAsync()
     {
         await _pickerLoad;
         CancelDebounce();
         do
         {
             if (!await WritePendingAsync(CancellationToken.None)) return false;
-        } while (HasPendingChanges);
+        } while (HasPendingLegacyChanges);
         return true;
     }
+
+    internal async Task<bool> FlushAsync() => await FlushLegacyAsync() &&
+        await HfProfiles.SavePendingAsync() && await LfProfiles.SavePendingAsync();
 
     internal async Task<bool> CloseAsync()
     {
@@ -809,8 +833,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         await _writeGate.WaitAsync(ct);
         try
         {
-            if (_client is null || _client.Connection.IsClosed || !ReferenceEquals(_device.Client, _client)) return !HasPendingChanges;
-            if (!HasPendingChanges) return true;
+            if (_client is null || _client.Connection.IsClosed || !ReferenceEquals(_device.Client, _client)) return !HasPendingLegacyChanges;
+            if (!HasPendingLegacyChanges) return true;
             if (StaticNonceError is { } nonceError)
             {
                 WriteError = nonceError;
@@ -1014,6 +1038,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         set
         {
             if (value is null || _pickerSide is not { } side) return;
+            var profiles = _profilePicker;
             // Keep a chosen card in the transition queue even if its lazy library load finishes later.
             var picked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _pickerLoad = Task.WhenAll(_pickerLoad, picked.Task);
@@ -1024,7 +1049,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     if (_closed || !ReferenceEquals(_pickerSide, side)) return;
                     ClosePicker();
                     var card = value.LoadedCard ?? (_library.IsReady ? await _library.GetCardAsync(value.Id) : null);
-                    if (!_closed && card is not null) PickSavedCard(side, card);
+                    if (!_closed && card is not null)
+                    {
+                        if (profiles is not null) profiles.Add(card);
+                        else PickSavedCard(side, card);
+                    }
                 }
                 catch (Exception ex) { WriteError = ex.Message; ReportError(ex.Message); }
                 finally { picked.TrySetResult(); }
@@ -1052,9 +1081,21 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         this.RaisePropertyChanged(nameof(IsPicking));
     }
 
+    private void OpenProfilePicker(bool hf)
+    {
+        _profilePicker = hf ? HfProfiles : LfProfiles;
+        _pickerSide = hf ? Hf : Lf;
+        PickerCards = [];
+        this.RaisePropertyChanged(nameof(PickerTitle));
+        this.RaisePropertyChanged(nameof(PickerEmptyText));
+        RebuildPicker();
+        this.RaisePropertyChanged(nameof(IsPicking));
+    }
+
     private void ClosePicker()
     {
         _pickerSide = null;
+        _profilePicker = null;
         PickerCards.Clear();
         this.RaisePropertyChanged(nameof(IsPicking));
     }
@@ -1068,7 +1109,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         var summaries = await _library.GetSummariesBySenseAsync(side.Sense);
         if (!ReferenceEquals(_pickerSide, side)) return;
         foreach (var s in summaries)
-            if (side != Lf || LfCards.CanChoose(s))
+            if (_profilePicker is { } profiles ? profiles.CanImport(s) : side != Lf || LfCards.CanChoose(s))
                 PickerCards.Add(new CardItemViewModel(s));
     }
 }

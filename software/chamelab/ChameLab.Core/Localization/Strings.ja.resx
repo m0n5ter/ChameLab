@@ -5598,4 +5598,31 @@ B - インポート</value>
   <data name="Status_FlashFull" xml:space="preserve">
     <value>デバイスのフラッシュメモリがいっぱいです。</value>
   </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>保存済みプロファイル</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>選択したカードを使用</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>プロファイル一覧が変更されました。保存前に再読み込みしてください。</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>このファームウェアはプロファイル一覧の復元に対応していません。</value>
+  </data>
+  <data name="Profiles_DeltaFormat" xml:space="preserve">
+    <value>変更 {0:+#;-#;0} B</value>
+  </data>
+  <data name="Profiles_Fits" xml:space="preserve">
+    <value>空き容量は十分です</value>
+  </data>
+  <data name="Profiles_Uncertain" xml:space="preserve">
+    <value>デバイスが空き容量を確認します</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>空き容量が不足しています</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>手動選択</value>
+  </data>
 </root>

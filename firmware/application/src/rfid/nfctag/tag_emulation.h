@@ -102,6 +102,8 @@ tag_sense_type_t get_sense_type_from_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write);
 ret_code_t tag_emulation_flush_slot_hf_cache(void);
+// Flush pending edits before invalidating a cache whose stored profile list changed.
+void tag_emulation_invalidate_slot_hf_cache(uint8_t slot);
 
 // Set the card slot currently used
 void tag_emulation_set_slot(uint8_t index);

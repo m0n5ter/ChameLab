@@ -13,6 +13,7 @@
 #include "rgb_marquee.h"
 #include "tag_persistence.h"
 #include "hf_compact_storage.h"
+#include "profile_store.h"
 
 #define NRF_LOG_MODULE_NAME tag_emu
 #include "nrf_log.h"
@@ -68,6 +69,7 @@ static tag_data_buffer_t m_slot_scratch_hf_buf = {sizeof(m_slot_scratch_hf), m_s
 static bool m_slot_cache_hf_valid = false;
 static bool m_slot_cache_hf_dirty = false;
 static uint8_t m_slot_cache_hf_slot = 0;
+static uint16_t m_slot_cache_hf_key = 2;
 static tag_specific_type_t m_slot_cache_hf_type = TAG_TYPE_UNDEFINED;
 
 /**
@@ -226,7 +228,7 @@ static int tag_hf_fds_save_size(tag_specific_type_t tag_type) {
     }
 }
 
-static void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) {
+void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) {
     if (m_slot_cache_hf_valid && m_slot_cache_hf_slot == slot) {
         m_slot_cache_hf_valid = false;
         m_slot_cache_hf_dirty = false;
@@ -244,6 +246,7 @@ ret_code_t tag_emulation_flush_slot_hf_cache(void) {
     }
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(m_slot_cache_hf_slot, TAG_SENSE_HF, &map_info);
+    map_info.key = m_slot_cache_hf_key;
     ret_code_t ret = hf_storage_write(map_info.id, map_info.key, m_slot_cache_hf_type, (uint16_t)save_len, m_slot_scratch_hf);
     if (ret == NRF_SUCCESS) {
         m_slot_cache_hf_dirty = false;
@@ -256,7 +259,8 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
     if (slot >= TAG_MAX_SLOT_NUM) {
         return NULL;
     }
-    tag_specific_type_t tag_hf = slotConfig.slots[slot].tag_hf;
+    uint16_t profile_key;
+    tag_specific_type_t tag_hf = profile_resolve(slot, TAG_SENSE_HF, slotConfig.slots[slot].tag_hf, &profile_key);
     if (get_sense_type_from_tag_type(tag_hf) != TAG_SENSE_HF) {
         return NULL;
     }
@@ -266,7 +270,7 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
     if (slot == tag_emulation_get_slot()) {
         return get_buffer_by_tag_type(tag_hf);
     }
-    if (!m_slot_cache_hf_valid || m_slot_cache_hf_slot != slot || m_slot_cache_hf_type != tag_hf) {
+    if (!m_slot_cache_hf_valid || m_slot_cache_hf_slot != slot || m_slot_cache_hf_type != tag_hf || m_slot_cache_hf_key != profile_key) {
         if (tag_emulation_flush_slot_hf_cache() != NRF_SUCCESS) {
             return NULL;
         }
@@ -274,6 +278,7 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
         m_slot_cache_hf_dirty = false;
         fds_slot_record_map_t map_info;
         get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_HF, &map_info);
+        map_info.key = profile_key;
         memset(m_slot_scratch_hf, 0, sizeof(m_slot_scratch_hf));
         uint16_t length = sizeof(m_slot_scratch_hf);
         if (!hf_storage_read(map_info.id, map_info.key, tag_hf, &length, m_slot_scratch_hf)) {
@@ -282,6 +287,7 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
         m_slot_cache_hf_valid = true;
         m_slot_cache_hf_slot = slot;
         m_slot_cache_hf_type = tag_hf;
+        m_slot_cache_hf_key = profile_key;
         m_slot_cache_hf_dirty = !hf_storage_is_compact(map_info.id, map_info.key);
         if ((tag_hf == TAG_TYPE_MIFARE_Mini || tag_hf == TAG_TYPE_MIFARE_1024 ||
              tag_hf == TAG_TYPE_MIFARE_2048 || tag_hf == TAG_TYPE_MIFARE_4096) &&
@@ -341,6 +347,23 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
 
+    profile_list_info_t profiles;
+    bool has_profiles = profile_list_info(slot, sense_type, &profiles);
+    if (sense_type == TAG_SENSE_HF && has_profiles && !profile_hf_key(slot, profiles.selected, &map_info.key)) return;
+    if (sense_type == TAG_SENSE_LF && has_profiles) {
+        uint8_t entry[PROFILE_LF_ENTRY_SIZE];
+        if (!profile_lf_entry(slot, profiles.selected, entry)) return;
+        memset(buffer->buffer, 0, buffer->length);
+        memcpy(buffer->buffer, entry + 2, 16);
+        buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
+        buffer->buffer[LF_CYCLE_VERSION] = 6;
+        buffer->buffer[LF_CYCLE_COUNT] = 1;
+        buffer->buffer[LF_CYCLE_BURSTS] = 1;
+        memcpy(buffer->buffer + LF_CYCLE_FREQS, entry + 18, 4);
+        tag_emulation_load_by_buffer(tag_type, true);
+        return;
+    }
+
     // load data to the buffer according to the card slot currently activated.
     // If the length of data does not match the length of the buffer,
     // it may be caused by the firmware update at this time, the data must be deleted and rebuilt.
@@ -398,13 +421,18 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
+    profile_list_info_t profiles;
+    bool has_profiles = profile_list_info(slot, sense_type, &profiles);
+    if (sense_type == TAG_SENSE_HF && has_profiles && !profile_hf_key(slot, profiles.selected, &map_info.key)) return NRF_ERROR_INVALID_DATA;
     // An unchanged legacy HF record still needs conversion on its next save.
     if (crc == *buffer->crc && (sense_type != TAG_SENSE_HF || hf_storage_is_compact(map_info.id, map_info.key))) {
         NRF_LOG_INFO("Tag slot data no change, length = %d", data_byte_length);
         return NRF_SUCCESS;
     }
     // Call the blocked FDS to write the function, and write the data of the specified field type of the card slot into the Flash
-    ret_code_t ret = sense_type == TAG_SENSE_HF
+    ret_code_t ret = sense_type == TAG_SENSE_LF && has_profiles
+        ? profile_lf_update_selected(slot, tag_type, buffer->buffer, lf_cycle_freq(buffer->buffer, buffer->length, 0))
+        : sense_type == TAG_SENSE_HF
         ? hf_storage_write(map_info.id, map_info.key, tag_type, data_byte_length, buffer->buffer)
         : fds_write_sync_result(map_info.id, map_info.key, data_byte_length, buffer->buffer);
     if (ret == NRF_SUCCESS) {
@@ -436,8 +464,10 @@ static void delete_data_by_tag_type(uint8_t slot, tag_sense_type_t sense_type) {
  */
 void tag_emulation_load_data(void) {
     uint8_t slot = tag_emulation_get_slot();
-    load_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
-    load_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
+    tag_slot_specific_type_t types;
+    tag_emulation_get_specific_types_by_slot(slot, &types);
+    load_data_by_tag_type(slot, types.tag_hf);
+    load_data_by_tag_type(slot, types.tag_lf);
 }
 
 /**
@@ -445,8 +475,10 @@ void tag_emulation_load_data(void) {
  */
 static ret_code_t tag_emulation_save_data(void) {
     uint8_t slot = tag_emulation_get_slot();
-    ret_code_t hf_result = save_data_by_tag_type(slot, slotConfig.slots[slot].tag_hf);
-    ret_code_t lf_result = save_data_by_tag_type(slot, slotConfig.slots[slot].tag_lf);
+    tag_slot_specific_type_t types;
+    tag_emulation_get_specific_types_by_slot(slot, &types);
+    ret_code_t hf_result = save_data_by_tag_type(slot, types.tag_hf);
+    ret_code_t lf_result = save_data_by_tag_type(slot, types.tag_lf);
     return hf_result != NRF_SUCCESS ? hf_result : lf_result;
 }
 
@@ -457,14 +489,16 @@ static ret_code_t tag_emulation_save_data(void) {
  * @param tag_type Label
  */
 void tag_emulation_get_specific_types_by_slot(uint8_t slot, tag_slot_specific_type_t *tag_types) {
-    tag_types->tag_hf = slotConfig.slots[slot].tag_hf;
-    tag_types->tag_lf = slotConfig.slots[slot].tag_lf;
+    uint16_t key;
+    tag_types->tag_hf = profile_resolve(slot, TAG_SENSE_HF, slotConfig.slots[slot].tag_hf, &key);
+    tag_types->tag_lf = profile_resolve(slot, TAG_SENSE_LF, slotConfig.slots[slot].tag_lf, &key);
 }
 
 /**
  * Delete the data specified by a card slot, if it is the current activated card slot data, we also need to dynamically close the emulation of this card
  */
 void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
+    profile_list_forget(slot, sense_type);
     if (sense_type == TAG_SENSE_HF) {
         tag_emulation_invalidate_slot_hf_cache(slot);
     }
@@ -497,9 +531,12 @@ void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
  * Set the data of a card slot to the preset data from the factory
  */
 bool tag_emulation_factory_data(uint8_t slot, tag_specific_type_t tag_type) {
+    profile_list_info_t profiles;
+    if (profile_list_info(slot, get_sense_type_from_tag_type(tag_type), &profiles)) return false;
     tag_datas_factory_t factory = get_data_factory_from_tag_type(tag_type);
     // The process of implementing the data formatting data!
     if (factory != NULL && factory(slot, tag_type)) {
+        profile_list_forget(slot, get_sense_type_from_tag_type(tag_type));
         if (get_sense_type_from_tag_type(tag_type) == TAG_SENSE_HF) {
             tag_emulation_invalidate_slot_hf_cache(slot);
         }
@@ -518,13 +555,15 @@ bool tag_emulation_factory_data(uint8_t slot, tag_specific_type_t tag_type) {
  */
 static void tag_emulation_sense_switch_all(bool enable) {
     uint8_t slot = tag_emulation_get_slot();
+    tag_slot_specific_type_t types;
+    tag_emulation_get_specific_types_by_slot(slot, &types);
     // NRF_LOG_INFO("Slot %d tag type hf %d, lf %d", slot, slotConfig.slots[slot].tag_hf, slotConfig.slots[slot].tag_lf);
-    if (enable && (slotConfig.slots[slot].enabled_hf) && (slotConfig.slots[slot].tag_hf != TAG_TYPE_UNDEFINED)) {
+    if (enable && (slotConfig.slots[slot].enabled_hf) && (types.tag_hf != TAG_TYPE_UNDEFINED)) {
         nfc_tag_14a_sense_switch(true);
     } else {
         nfc_tag_14a_sense_switch(false);
     }
-    if (enable && (slotConfig.slots[slot].enabled_lf) && (slotConfig.slots[slot].tag_lf != TAG_TYPE_UNDEFINED)) {
+    if (enable && (slotConfig.slots[slot].enabled_lf) && (types.tag_lf != TAG_TYPE_UNDEFINED)) {
         lf_tag_125khz_sense_switch(true);
     } else {
         lf_tag_125khz_sense_switch(false);
@@ -538,6 +577,8 @@ static void tag_emulation_sense_switch_all(bool enable) {
  */
 void tag_emulation_sense_switch(tag_sense_type_t type, bool enable) {
     uint8_t slot = tag_emulation_get_slot();
+    tag_slot_specific_type_t types;
+    tag_emulation_get_specific_types_by_slot(slot, &types);
     // Check the parameters, not allowed to switch non -normal field
     switch (type) {
         case TAG_SENSE_NO:
@@ -545,7 +586,7 @@ void tag_emulation_sense_switch(tag_sense_type_t type, bool enable) {
             break;
         case TAG_SENSE_HF:
             if (enable && (slotConfig.slots[slot].enabled_hf) &&
-                    (slotConfig.slots[slot].tag_hf != TAG_TYPE_UNDEFINED)) {
+                    (types.tag_hf != TAG_TYPE_UNDEFINED)) {
                 nfc_tag_14a_sense_switch(true);
             } else {
                 nfc_tag_14a_sense_switch(false);
@@ -553,7 +594,7 @@ void tag_emulation_sense_switch(tag_sense_type_t type, bool enable) {
             break;
         case TAG_SENSE_LF:
             if (enable && (slotConfig.slots[slot].enabled_lf) &&
-                    (slotConfig.slots[slot].tag_lf != TAG_TYPE_UNDEFINED)) {
+                    (types.tag_lf != TAG_TYPE_UNDEFINED)) {
                 lf_tag_125khz_sense_switch(true);
             } else {
                 lf_tag_125khz_sense_switch(false);
@@ -814,8 +855,10 @@ void tag_emulation_slot_set_color(uint8_t slot, tag_sense_type_t sense_type, uin
 }
 
 static bool is_slot_active_for_cycle(uint8_t slot) {
-    return (slotConfig.slots[slot].enabled_hf && slotConfig.slots[slot].tag_hf != TAG_TYPE_UNDEFINED) ||
-           (slotConfig.slots[slot].enabled_lf && slotConfig.slots[slot].tag_lf != TAG_TYPE_UNDEFINED);
+    tag_slot_specific_type_t types;
+    tag_emulation_get_specific_types_by_slot(slot, &types);
+    return (slotConfig.slots[slot].enabled_hf && types.tag_hf != TAG_TYPE_UNDEFINED) ||
+           (slotConfig.slots[slot].enabled_lf && types.tag_lf != TAG_TYPE_UNDEFINED);
 }
 
 /**
@@ -856,6 +899,8 @@ uint8_t tag_emulation_slot_find_prev(uint8_t slot_now) {
  */
 void tag_emulation_change_type(uint8_t slot, tag_specific_type_t tag_type) {
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
+    profile_list_info_t profiles;
+    if (profile_list_info(slot, sense_type, &profiles)) return;
     NRF_LOG_INFO("sense type = %d", sense_type);
     switch (sense_type) {
         case TAG_SENSE_LF: {

@@ -550,7 +550,9 @@
           <!-- ===================== HF (with the emulator settings of its card) ===================== -->
           <Border Classes="card">
             <StackPanel Spacing="14">
-              <ContentControl Content="{Binding HfCards}" ContentTemplate="{StaticResource SlotCardSection}" />
+              <ContentControl Content="{Binding HfCards}" ContentTemplate="{StaticResource SlotCardSection}"
+                              IsVisible="{Binding !HfProfiles.HasStoredList}" />
+              <c:StoredProfilesPanel DataContext="{Binding HfProfiles}" />
 
               <!-- MIFARE Classic emulator settings -->
               <Expander HorizontalAlignment="Stretch" IsVisible="{Binding ShowMfcSettings}"
@@ -659,7 +661,9 @@
           <!-- ===================== LF ===================== -->
           <Border Classes="card">
             <StackPanel Spacing="12">
-              <ContentControl Content="{Binding LfCards}" ContentTemplate="{StaticResource SlotCardSection}" />
+              <ContentControl Content="{Binding LfCards}" ContentTemplate="{StaticResource SlotCardSection}"
+                              IsVisible="{Binding !LfProfiles.HasStoredList}" />
+              <c:StoredProfilesPanel DataContext="{Binding LfProfiles}" />
               <!-- How the cards are switched; its description and timing indented under it -->
               <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowLfCycle}">
                 <Panel IsVisible="False" />

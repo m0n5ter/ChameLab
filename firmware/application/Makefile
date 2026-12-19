@@ -27,6 +27,7 @@ SRC_FILES += \
   $(PROJ_DIR)/rfid/parity.c \
   $(PROJ_DIR)/rfid/nfctag/tag_emulation.c \
   $(PROJ_DIR)/rfid/nfctag/tag_persistence.c \
+  $(PROJ_DIR)/rfid/nfctag/profile_store.c \
   $(PROJ_DIR)/rfid/nfctag/hf/crypto1_helper.c \
   $(PROJ_DIR)/rfid/nfctag/hf/hf_compact_record.c \
   $(PROJ_DIR)/rfid/nfctag/hf/hf_compact_storage.c \

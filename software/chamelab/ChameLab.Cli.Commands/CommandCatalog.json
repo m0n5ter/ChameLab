@@ -7751,5 +7751,693 @@
     "reader": true,
     "device": true,
     "scopedSlot": false
+  },
+  {
+    "name": "hf profiles get",
+    "description": "get stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--json"
+        ],
+        "dest": "json",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Print JSON",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles add",
+    "description": "add stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      },
+      {
+        "names": [
+          "--compact"
+        ],
+        "dest": "compact",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Read a binary compact HF profile",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles remove",
+    "description": "remove stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles clear",
+    "description": "clear stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles select",
+    "description": "select stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles move",
+    "description": "move stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      },
+      {
+        "names": [
+          "--to"
+        ],
+        "dest": "to",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based destination index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles export",
+    "description": "export stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles import",
+    "description": "import stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles get",
+    "description": "get stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--json"
+        ],
+        "dest": "json",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Print JSON",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles add",
+    "description": "add stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      },
+      {
+        "names": [
+          "--freq"
+        ],
+        "dest": "freq",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Carrier frequency in kHz (100-160)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles remove",
+    "description": "remove stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles clear",
+    "description": "clear stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles select",
+    "description": "select stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles move",
+    "description": "move stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      },
+      {
+        "names": [
+          "--to"
+        ],
+        "dest": "to",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based destination index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles export",
+    "description": "export stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles import",
+    "description": "import stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles frequency",
+    "description": "Set the carrier frequency of one stored LF profile",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8)",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      },
+      {
+        "names": [
+          "--freq"
+        ],
+        "dest": "freq",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Carrier frequency in kHz (100-160)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
   }
 ]
