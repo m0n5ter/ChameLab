@@ -19,6 +19,9 @@ public sealed class SerialTransport(string portName) : ITransport
     public TransportKind Kind => TransportKind.Serial;
     public string DisplayName => portName;
     public bool IsConnected => _port?.IsOpen ?? false;
+    // USB packets can combine several writes, but the firmware has one RX frame buffer.
+    // Wait for each response before sending another command, including dashboard reads.
+    public bool OneRequestAtATime => true;
 
     public Task ConnectAsync(CancellationToken ct = default)
     {

@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: serialize desktop USB requests until each response arrives, fixing command timeouts while loading the dashboard after automatic connection.
  - ChameLab: persistent HF/LF profile lists with explicit card selection, drag reorder, per-card LF frequencies and memory estimates in the slot editor; add `hf profiles` and `lf profiles` CLI commands.
  - Firmware: save profile lists atomically with paginated storage, revision checks and interrupted-upload cleanup; card count is limited by available flash instead of eight entries.
  - ChameLab: device backups and slot copying retain complete profile lists, HF emulator data and selected indexes; version 1 backups remain readable.
