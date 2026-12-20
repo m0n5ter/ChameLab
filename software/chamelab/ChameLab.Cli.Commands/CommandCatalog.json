@@ -8439,5 +8439,145 @@
     "reader": false,
     "device": true,
     "scopedSlot": false
+  },
+  {
+    "name": "hf profiles mode",
+    "description": "Get or set the switching mode of stored HF profiles (tap, field, or manual)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--mode"
+        ],
+        "dest": "mode",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": [
+          "tap",
+          "field",
+          "manual"
+        ],
+        "help": "Switching mode: tap (each tap), field (timed in field), or manual",
+        "const": null
+      },
+      {
+        "names": [
+          "--dwell"
+        ],
+        "dest": "dwell",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Time per card in seconds (0.1-10.0, for field mode)",
+        "const": null
+      },
+      {
+        "names": [
+          "--silence"
+        ],
+        "dest": "silence",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Silence between cards in seconds (0.0-3.0, for field mode)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles mode",
+    "description": "Get or set the switching mode of stored LF profiles (tap, field, or manual)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--mode"
+        ],
+        "dest": "mode",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": [
+          "tap",
+          "field",
+          "manual"
+        ],
+        "help": "Switching mode: tap (each tap), field (timed in field), or manual",
+        "const": null
+      },
+      {
+        "names": [
+          "--bursts"
+        ],
+        "dest": "bursts",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Bursts per card (1-10, for field mode)",
+        "const": null
+      },
+      {
+        "names": [
+          "--silence"
+        ],
+        "dest": "silence",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Silence between cards in seconds (0.0-3.0, for field mode)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
   }
 ]

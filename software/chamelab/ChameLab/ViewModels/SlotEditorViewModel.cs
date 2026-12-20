@@ -88,12 +88,12 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private readonly ProfileSlotListViewModel _hfProfileCards;
     private readonly ProfileSlotListViewModel _lfProfileCards;
     public SlotCardSectionViewModel HfCardSection => HfProfiles.Supported ? _hfProfileCards : HfCards;
-    public SlotCardSectionViewModel LfCardSection => LfProfiles.HasStoredList ? _lfProfileCards : LfCards;
+    public SlotCardSectionViewModel LfCardSection => LfProfiles.Supported ? _lfProfileCards : LfCards;
     private StoredProfilesViewModel? _profilePicker;
     public bool SupportsMultiLf => _supportsLfCycle;
 
-    /// <summary>How the cards are switched: shown for a list on firmware that has the modes.</summary>
-    public bool ShowLfCycle => !LfProfiles.HasStoredList && _supportsLfCycle && _supportsCycleMode && LfCards.Cards.Count > 1;
+    /// <summary>How the cards are switched on legacy firmware (before v2 profile mode commands).</summary>
+    public bool ShowLfCycle => !(LfProfiles.Supported && LfProfiles.SupportsSwitchMode) && !LfProfiles.HasStoredList && _supportsLfCycle && _supportsCycleMode && LfCards.Cards.Count > 1;
     public bool ShowCycleTiming => ShowLfCycle && CycleWhilePresent;
 
     /// <summary>The next card on each appearance of the reader's field (the default).</summary>
@@ -205,6 +205,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard, FlushLegacyAsync, onChanged);
         _hfProfileCards = new ProfileSlotListViewModel(HfProfiles, Hf, library, openCard, RaiseDirty, saveFolder, compareCards);
         _lfProfileCards = new ProfileSlotListViewModel(LfProfiles, Lf, library, openCard, RaiseDirty, saveFolder, compareCards);
+        HfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Hf, HfProfiles);
+        LfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Lf, LfProfiles);
         foreach (var profiles in new[] { HfProfiles, LfProfiles })
             profiles.PropertyChanged += (_, args) =>
             {
@@ -217,12 +219,12 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         else RaiseDirty();
                     }
                 }
-                if (args.PropertyName == nameof(StoredProfilesViewModel.Supported) && ReferenceEquals(profiles, HfProfiles))
-                    this.RaisePropertyChanged(nameof(HfCardSection));
+                if (args.PropertyName == nameof(StoredProfilesViewModel.Supported))
+                    this.RaisePropertyChanged(ReferenceEquals(profiles, HfProfiles) ? nameof(HfCardSection) : nameof(LfCardSection));
                 if (args.PropertyName == nameof(IsBusy)) this.RaisePropertyChanged(nameof(HasActivity));
-                if (args.PropertyName == nameof(StoredProfilesViewModel.HasStoredList) && ReferenceEquals(profiles, LfProfiles))
+                if (ReferenceEquals(profiles, LfProfiles) && args.PropertyName is
+                    nameof(StoredProfilesViewModel.HasStoredList) or nameof(StoredProfilesViewModel.Supported) or nameof(StoredProfilesViewModel.SupportsSwitchMode))
                 {
-                    this.RaisePropertyChanged(nameof(LfCardSection));
                     this.RaisePropertyChanged(nameof(ShowLfCycle));
                     this.RaisePropertyChanged(nameof(ShowCycleTiming));
                 }
@@ -298,7 +300,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         MifareClassicPrngType.Static, MifareClassicPrngType.Weak, MifareClassicPrngType.Hard
     ];
 
-    public bool HasAnyCard => Hf.HasCard || Lf.HasCard;
+    public bool HasAnyCard =>
+        (HfProfiles.Supported ? HfProfiles.Cards.Count > 0 : Hf.HasCard) ||
+        (LfProfiles.Supported ? LfProfiles.Cards.Count > 0 : Lf.HasCard);
     public bool CanToggleSlotEnabled => HasAnyCard && (!IsSlotEnabled || _hasOtherEnabledSlot);
 
     public void SetHasOtherEnabledSlot(bool value)
@@ -393,6 +397,70 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             IsSlotEnabled = false;
         _hadAnyCard = hasAny;
         this.RaisePropertyChanged(nameof(CanToggleSlotEnabled));
+    }
+
+    private void SyncSideFromProfiles(SlotSideViewModel side, StoredProfilesViewModel profiles)
+    {
+        if (!profiles.Supported) return;
+        _autoSaveSuppression++;
+        var prevRefreshing = _refreshingLive;
+        _refreshingLive = true;
+        var reloadEmulator = false;
+        try
+        {
+            var activeRow = profiles.ActiveCard;
+            var changed = side.SyncFromProfile(activeRow?.Card(), activeRow?.PreferredName);
+            Hf.RaiseLed();
+            Lf.RaiseLed();
+            var hasAny = HasAnyCard;
+            if (!_hadAnyCard && hasAny)
+            {
+                _savedSlotEnabled = _isSlotEnabled = true;
+                this.RaisePropertyChanged(nameof(IsSlotEnabled));
+            }
+            else if (!hasAny)
+            {
+                _savedSlotEnabled = _isSlotEnabled = false;
+                this.RaisePropertyChanged(nameof(IsSlotEnabled));
+            }
+            _hadAnyCard = hasAny;
+            this.RaisePropertyChanged(nameof(HasAnyCard));
+            this.RaisePropertyChanged(nameof(CanToggleSlotEnabled));
+            if (ReferenceEquals(side, Hf))
+            {
+                var kind = TypeKind;
+                if (kind != _fieldsKind)
+                {
+                    _fieldsKind = kind;
+                    SetEmulator(kind == _savedKind ? _savedEmulator : Emulator.Defaults);
+                }
+                this.RaisePropertyChanged(nameof(ShowMfcSettings));
+                RaisePrngShown();
+                this.RaisePropertyChanged(nameof(ShowUlSettings));
+                if (changed && !profiles.IsDirty && kind != EmulatorKind.None)
+                    reloadEmulator = true;
+            }
+        }
+        finally
+        {
+            _refreshingLive = prevRefreshing;
+            _autoSaveSuppression--;
+        }
+        if (reloadEmulator && _client is { } client && ReferenceEquals(_device.Client, client) && !_closed)
+            _ = ReloadEmulatorForProfileAsync(client);
+    }
+
+    private async Task ReloadEmulatorForProfileAsync(ChameleonClient client)
+    {
+        try
+        {
+            await client.WithSlotLockAsync(async () =>
+            {
+                if (await client.GetActiveSlotAsync() == _slot)
+                    await LoadEmulatorAsync(client);
+            });
+        }
+        catch (Exception ex) { DiagnosticLog.Record("Reload emulator after profile switch failed", ex); }
     }
 
     private void OnLfChanged()
@@ -555,11 +623,23 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             });
             await RefreshStorageStatsAsync(client);
             await HfProfiles.LoadAsync();
-            var legacyLf = Lf.HasCard
-                ? new[] { new LfCycleCard(Lf.SavedType, Lf.CurrentCard().Uid, _shownCycle?.EffectivePrimaryFrequencyHz ?? LfFrequencies.DefaultHz) }
-                    .Concat(_shownCycle?.Extras ?? []).ToArray()
-                : [];
-            await LfProfiles.LoadAsync(legacyLf);
+            LfCycleCard[] legacyLf = [];
+            if (Lf.HasCard)
+            {
+                var primaryUid = Lf.CurrentCard().Uid;
+                if (primaryUid.Length == 0 && Lf.SavedType != TagSpecificType.Undefined)
+                {
+                    try { primaryUid = await client.GetLfEmulatorIdAsync(_slot, Lf.SavedType); }
+                    catch (Exception ex) when (ex is ChameleonException or NotSupportedException) { }
+                }
+                var primary = new LfCycleCard(Lf.SavedType, primaryUid, _shownCycle?.EffectivePrimaryFrequencyHz ?? Lf.SavedLfFrequencyHz);
+                legacyLf = (primary.IsValid ? new[] { primary } : Array.Empty<LfCycleCard>())
+                    .Concat(_shownCycle?.Extras.Where(c => c.IsValid) ?? []).ToArray();
+            }
+            CardSwitchSettings? legacyLfSwitch = _shownCycle is { Extras.Length: > 0 } legacyCycle
+                ? new CardSwitchSettings((CardSwitchMode)legacyCycle.Mode, legacyCycle.Bursts, legacyCycle.GapSteps).Normalize(false)
+                : null;
+            await LfProfiles.LoadAsync(legacyLf, _shownCycleIndex ?? 0, legacyLfSwitch);
             // Refresh acquires the slot lock itself; run it after loading the slot has released it.
             if (activate && capture is not null) await capture.RefreshAsync();
         }
@@ -638,12 +718,20 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     }
 
     internal bool CanRefreshCyclePosition =>
-        _supportsCyclePos && SupportsMultiLf && _shownCycle is { Extras.Length: > 0 } && !LfCards.IsDirty;
+        (_supportsCyclePos && SupportsMultiLf && _shownCycle is { Extras.Length: > 0 } && !LfCards.IsDirty && !LfProfiles.HasStoredList) ||
+        HfProfiles.CanRefreshRuntimePosition ||
+        LfProfiles.CanRefreshRuntimePosition;
 
     internal async Task RefreshCyclePositionAsync(CancellationToken ct = default)
     {
         var client = _client;
         if (client is null || !ReferenceEquals(_device.Client, client) || !CanRefreshCyclePosition) return;
+        if (HfProfiles.CanRefreshRuntimePosition)
+            await HfProfiles.RefreshRuntimePositionAsync(ct);
+        if (LfProfiles.CanRefreshRuntimePosition)
+            await LfProfiles.RefreshRuntimePositionAsync(ct);
+        if (!(_supportsCyclePos && SupportsMultiLf && _shownCycle is { Extras.Length: > 0 } && !LfCards.IsDirty && !LfProfiles.HasStoredList))
+            return;
         int? cyclePos = null;
         var updated = false;
         try
@@ -938,6 +1026,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 await client.SaveSlotConfigAsync();
             });
             await RefreshStorageStatsAsync(client);
+            if (writeEmulator && kind != EmulatorKind.None && HfProfiles.Supported && !HfProfiles.IsDirty)
+                await HfProfiles.LoadAsync();
             // Acknowledge the values actually sent; edits made while awaiting I/O stay pending.
             await OnUiAsync(() =>
             {
@@ -1050,7 +1140,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     /// <summary>The dialog listing the saved cards of one frequency is open.</summary>
     public bool IsPicking => _pickerSide is not null;
 
-    public string PickerTitle => SupportsMultiLf && _pickerSide == Lf && LfCards.HasCards
+    public string PickerTitle => (SupportsMultiLf || LfProfiles.Supported) && _pickerSide == Lf && LfCardSection.HasCards
         ? Strings.Slots_AddSavedLf : string.Format(Strings.Slots_ChooseSavedSide, _pickerSide?.Label);
 
     /// <summary>
@@ -1099,12 +1189,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     internal void PickSavedCard(SlotSideViewModel side, CardSave card)
     {
-        if (side == Lf) LfCards.Add(card);
+        if (side == Lf && LfProfiles.Supported) LfProfiles.Add(card);
+        else if (side == Lf) LfCards.Add(card);
         else side.Pick(card);
     }
 
     private void OpenPicker(SlotSideViewModel side)
     {
+        if (side == Lf && LfProfiles.Supported)
+        {
+            OpenProfilePicker(false);
+            return;
+        }
         if (side == Lf && !LfCards.CanAdd) return;
         if (side == Hf && !HfCards.CanAdd) return;
         _pickerSide = side;
@@ -1117,7 +1213,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void OpenProfilePicker(bool hf)
     {
-        _profilePicker = hf ? HfProfiles : LfProfiles;
+        var profiles = hf ? HfProfiles : LfProfiles;
+        if (!profiles.CanAdd) return;
+        _profilePicker = profiles;
         _pickerSide = hf ? Hf : Lf;
         PickerCards = [];
         this.RaisePropertyChanged(nameof(PickerTitle));

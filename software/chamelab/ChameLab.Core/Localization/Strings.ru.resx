@@ -5625,4 +5625,16 @@ B - импортируемый объект</value>
   <data name="Profiles_Manual" xml:space="preserve">
     <value>Ручной выбор</value>
   </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>Вручную</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>Всегда эмулируется выбранная карта. Поле считывателя не переключает карты; активная карта выбирается в ChameLab.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>Время на карту, с</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>Эмулировать</value>
+  </data>
 </root>

@@ -104,6 +104,14 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
 ret_code_t tag_emulation_flush_slot_hf_cache(void);
 // Flush pending edits before invalidating a cache whose stored profile list changed.
 void tag_emulation_invalidate_slot_hf_cache(uint8_t slot);
+ret_code_t tag_emulation_ensure_hf_compact(uint8_t slot, uint16_t key);
+
+// Multi-HF / Multi-LF runtime profile cycling hooks and main-loop processor.
+void tag_emulation_on_hf_field_detected(void);
+void tag_emulation_on_hf_frame_activity(void);
+void tag_emulation_on_hf_field_lost(void);
+void tag_emulation_cycle_process(void);
+void tag_emulation_get_hf_profile_pos(uint8_t slot, uint16_t count, uint8_t mode, uint16_t selected, uint16_t *index_out, bool *emulating_out);
 
 // Set the card slot currently used
 void tag_emulation_set_slot(uint8_t index);

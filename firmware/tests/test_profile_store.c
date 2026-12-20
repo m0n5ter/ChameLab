@@ -116,7 +116,7 @@ static void test_large_lf_and_selection(void) {
     assert(profile_list_info(0, TAG_SENSE_LF, &info) && info.selected == 256 && info.revision == 2);
     assert(save_lf(0, 2, 0, 0, cards) == NRF_SUCCESS);
     assert(profile_list_info(0, TAG_SENSE_LF, &info) && info.count == 0);
-    assert(used() == 24);
+    assert(used() == 28);
 }
 
 static void test_power_loss_and_full_flash(void) {
@@ -155,7 +155,7 @@ static void test_unchanged_pages_are_reused(void) {
     uint8_t cards[300 * 22]; lf_cards(cards, 300, 95);
     assert(save_lf(0, 0, 300, 299, cards) == NRF_SUCCESS);
     size_t baseline = used();
-    capacity = baseline + 716 + 44;
+    capacity = baseline + 716 + 48;
     cards[256 * 22 + 2] ^= 1;
     assert(save_lf(0, 1, 300, 299, cards) == NRF_SUCCESS);
     assert(used() == baseline);
@@ -225,9 +225,64 @@ static void test_legacy_reclamation_and_deleted_transaction(void) {
     assert(save_lf(0, 0, 64, 0, cards) == NRF_SUCCESS);
 }
 
+static void test_modes_v1_compat_and_odd_hf_shrink(void) {
+    reset();
+    uint8_t cards[3 * 22]; lf_cards(cards, 3, 21);
+    assert(save_lf(1, 0, 3, 0, cards) == NRF_SUCCESS);
+    profile_list_info_t info;
+    assert(profile_list_info(1, TAG_SENSE_LF, &info));
+    assert(info.mode == PROFILE_MODE_PER_FIELD && info.timing_primary == PROFILE_LF_BURSTS_DEFAULT && info.timing_silence == PROFILE_LF_SILENCE_DEFAULT);
+
+    // Invalid mode/timing rejected
+    assert(profile_list_set_mode(1, TAG_SENSE_LF, info.revision, 3, 1, 0) == NRF_ERROR_INVALID_PARAM);
+    assert(profile_list_set_mode(1, TAG_SENSE_LF, info.revision, PROFILE_MODE_WHILE_PRESENT, 0, 0) == NRF_ERROR_INVALID_PARAM);
+    assert(profile_list_set_mode(1, TAG_SENSE_LF, info.revision, PROFILE_MODE_WHILE_PRESENT, 11, 0) == NRF_ERROR_INVALID_PARAM);
+    assert(profile_list_set_mode(1, TAG_SENSE_LF, info.revision, PROFILE_MODE_WHILE_PRESENT, 2, 31) == NRF_ERROR_INVALID_PARAM);
+    // Stale revision rejected
+    assert(profile_list_set_mode(1, TAG_SENSE_LF, 0, PROFILE_MODE_MANUAL, 1, 0) == NRF_ERROR_INVALID_STATE);
+    // Valid update persists across subsequent list page saves
+    assert(profile_list_set_mode(1, TAG_SENSE_LF, info.revision, PROFILE_MODE_WHILE_PRESENT, 4, 15) == NRF_SUCCESS);
+    assert(profile_list_info(1, TAG_SENSE_LF, &info));
+    assert(info.mode == PROFILE_MODE_WHILE_PRESENT && info.timing_primary == 4 && info.timing_silence == 15 && info.revision == 2);
+    assert(save_lf(1, info.revision, 2, 1, cards) == NRF_SUCCESS);
+    assert(profile_list_info(1, TAG_SENSE_LF, &info));
+    assert(info.mode == PROFILE_MODE_WHILE_PRESENT && info.timing_primary == 4 && info.timing_silence == 15 && info.count == 2);
+
+    // Runtime pos retention
+    profile_runtime_pos_set(TAG_SENSE_LF, 1, 1);
+    assert(profile_runtime_pos_get(TAG_SENSE_LF, 1, 2, 0) == 1);
+    assert(profile_runtime_pos_get(TAG_SENSE_LF, 2, 2, 0) == 0);
+    profile_runtime_pos_clear(TAG_SENSE_LF);
+    assert(profile_runtime_pos_get(TAG_SENSE_LF, 1, 2, 1) == 1);
+
+    // v1 root (12-byte header, reserved byte 3 = 0) reads as Each tap with defaults
+    uint8_t v1_root[12] = { 'P', 1, TAG_SENSE_HF, 0, 0, 0, 0, 0, 0, 0, 0, 7 };
+    assert(fds_write_sync_result(0x1102, 3, sizeof(v1_root), v1_root) == NRF_SUCCESS);
+    assert(profile_list_info(2, TAG_SENSE_HF, &info));
+    assert(info.revision == 7 && info.mode == PROFILE_MODE_PER_FIELD && info.timing_primary == PROFILE_HF_DWELL_DEFAULT && info.timing_silence == PROFILE_HF_SILENCE_DEFAULT);
+
+    // Shrinking a 2-card HF page (4 B) to 1-card (2 B + 2 pad) must not falsely match old page
+    hf_compact_card_t card = {0}; card.type = 1001; card.uid_size = 4; card.uid[0] = 0xAA;
+    card.payload_size = hf_compact_memory_size(card.type); assert(hf_compact_defaults(card.type, card.payload, sizeof(card.payload)));
+    uint8_t encoded[HF_COMPACT_MAX_RECORD]; size_t length = hf_compact_encode(&card, encoded, sizeof(encoded)); assert(length);
+    uint16_t k1 = 0, k2 = 0;
+    assert(profile_hf_upload(3, &k1, length, 0, length, encoded) == NRF_SUCCESS);
+    card.uid[0] = 0xBB;
+    length = hf_compact_encode(&card, encoded, sizeof(encoded)); assert(length);
+    assert(profile_hf_upload(3, &k2, length, 0, length, encoded) == NRF_SUCCESS);
+    uint8_t two[4] = { (uint8_t)(k1 >> 8), (uint8_t)k1, (uint8_t)(k2 >> 8), (uint8_t)k2 };
+    assert(profile_list_page(3, TAG_SENSE_HF, 0, 2, 0, 0, 2, two) == NRF_SUCCESS);
+    uint8_t one[2] = { (uint8_t)(k1 >> 8), (uint8_t)k1 };
+    assert(profile_list_page(3, TAG_SENSE_HF, 1, 1, 0, 0, 1, one) == NRF_SUCCESS);
+    assert(fds_is_exists(0x1103, k1) && !fds_is_exists(0x1103, k2));
+    uint16_t got_key = 0;
+    assert(profile_hf_key(3, 0, &got_key) && got_key == k1);
+    assert(!profile_hf_key(3, 1, &got_key));
+}
+
 int main(void) {
     test_large_lf_and_selection(); test_power_loss_and_full_flash(); test_final_page_retry(); test_hf_upload_and_atomic_index();
     test_unchanged_pages_are_reused(); test_discard_reclaims_uncommitted_data();
-    test_legacy_reclamation_and_deleted_transaction();
-    reset(); puts("Manual profile persistence, capacity and failure checks passed"); return 0;
+    test_legacy_reclamation_and_deleted_transaction(); test_modes_v1_compat_and_odd_hf_shrink();
+    reset(); puts("Profile persistence, mode, capacity and failure checks passed"); return 0;
 }

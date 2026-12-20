@@ -143,6 +143,9 @@ public sealed class CardLibrary : IFolderLibrary
     public Task<SlotCardMatch> FindSlotMatchAsync(CardSave card, string? preferredNick = null, CancellationToken ct = default) =>
         _store.FindSlotCardMatchAsync(card, preferredNick, ct);
 
+    public Task<string?> FindNameByIdentityAsync(TagSpecificType tag, byte[] uid, string? preferredNick = null, CancellationToken ct = default) =>
+        _store.FindCardNameByIdentityAsync(tag, uid, preferredNick, ct);
+
     public Task<CardSave?> FindScanMatchAsync(CardSave scanned, CancellationToken ct = default) =>
         _store.FindScanMatchAsync(scanned, ct);
 
@@ -246,6 +249,12 @@ public sealed class CardLibrary : IFolderLibrary
     {
         TryEnsureReadySync();
         return LoadError is not null ? null : _store.FindCardMatchAsync(card, preferredNick, preferredId, preferredName).GetAwaiter().GetResult();
+    }
+
+    public string? FindNameByIdentity(TagSpecificType tag, byte[] uid, string? preferredNick = null)
+    {
+        TryEnsureReadySync();
+        return LoadError is not null ? null : _store.FindCardNameByIdentityAsync(tag, uid, preferredNick).GetAwaiter().GetResult();
     }
 
     public string? FindFolder(string? path)

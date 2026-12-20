@@ -8,12 +8,12 @@
     <WrapPanel ItemSpacing="12" LineSpacing="4">
       <TextBlock Text="{x:Static loc:Strings.Storage_FdsHeader}" FontWeight="SemiBold" />
       <TextBlock>
-        <Run Text="{Binding UsedKiB, StringFormat='{}{0:0.0}'}" />
+        <Run Text="{Binding LiveKiB, StringFormat='{}{0:0.0}'}" />
         <Run Text=" / " />
         <Run Text="{Binding TotalKiB, StringFormat='{}{0:0.0} KiB'}" />
       </TextBlock>
     </WrapPanel>
-    <ProgressBar Minimum="0" Maximum="100" Value="{Binding UsedPercent}" />
+    <ProgressBar Minimum="0" Maximum="100" Value="{Binding LivePercent}" />
     <TextBlock Classes="caption" TextWrapping="Wrap"
                Text="{Binding FreeAfterGcKiB, StringFormat={x:Static loc:Strings.Storage_FreeAfterGcFormat}}" />
   </StackPanel>

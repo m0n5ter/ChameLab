@@ -31,6 +31,10 @@ public class ProfileCommandTests
             Assert.Equal(0, fixture.Selected);
             Assert.Equal(0, await cli.ExecuteAsync("lf profiles select --slot 1 --index 256"));
             Assert.Equal(256, fixture.Selected);
+            Assert.Equal(0, await cli.ExecuteAsync("lf profiles mode --slot 1 --mode field --bursts 3 --silence 0.5"));
+            Assert.Equal(1, fixture.Mode);
+            Assert.Equal(3, fixture.TimingPrimary);
+            Assert.Equal(5, fixture.TimingSilence);
             Assert.Equal(0, await cli.ExecuteAsync("lf profiles clear --slot 1"));
             Assert.Empty(fixture.Cards);
             Assert.Equal(0, await cli.ExecuteAsync($"lf profiles import --slot 1 --file \"{path}\""));
@@ -68,6 +72,7 @@ public class ProfileCommandTests
             return entry;
         }).ToArray();
         public int Selected = 299;
+        public byte Mode = 2, TimingPrimary = 1, TimingSilence = 0;
         public bool FailWrites;
         private uint _revision = 7;
         private readonly List<byte[]> _pending = [];
@@ -77,10 +82,28 @@ public class ProfileCommandTests
             var data = request.Data;
             if (request.Command == Command.GetDeviceCapabilities)
             {
-                var caps = new byte[4];
+                var caps = new byte[8];
                 BinaryPrimitives.WriteUInt16BigEndian(caps, (ushort)Command.LfSelectProfile);
                 BinaryPrimitives.WriteUInt16BigEndian(caps.AsSpan(2), (ushort)Command.DiscardProfileStaging);
+                BinaryPrimitives.WriteUInt16BigEndian(caps.AsSpan(4), (ushort)Command.LfSetProfileMode);
+                BinaryPrimitives.WriteUInt16BigEndian(caps.AsSpan(6), (ushort)Command.LfGetProfileMode);
                 return ScriptedTransport.Reply(request, caps);
+            }
+            if (request.Command == Command.LfGetProfileMode)
+            {
+                var resp = new byte[7];
+                resp[0] = Mode; resp[1] = TimingPrimary; resp[2] = TimingSilence;
+                BinaryPrimitives.WriteUInt32BigEndian(resp.AsSpan(3), _revision);
+                return ScriptedTransport.Reply(request, resp);
+            }
+            if (request.Command == Command.LfSetProfileMode)
+            {
+                if (BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(1)) != _revision)
+                    return ScriptedTransport.Reply(request, status: Status.StateConflict);
+                if (FailWrites) return ScriptedTransport.Reply(request, status: Status.FlashFull);
+                Mode = data[5]; TimingPrimary = data[6]; TimingSilence = data[7];
+                _revision++;
+                return ScriptedTransport.Reply(request);
             }
             if (request.Command == Command.LfGetSlotProfiles)
             {

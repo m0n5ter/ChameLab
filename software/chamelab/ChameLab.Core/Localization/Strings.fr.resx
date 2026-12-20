@@ -5625,4 +5625,16 @@ B - importé</value>
   <data name="Profiles_Manual" xml:space="preserve">
     <value>Sélection manuelle</value>
   </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>Manuel</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>Émule toujours la carte sélectionnée. Le champ du lecteur ne change jamais de carte ; choisissez la carte active dans ChameLab.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>Temps par carte, s</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>Émuler</value>
+  </data>
 </root>

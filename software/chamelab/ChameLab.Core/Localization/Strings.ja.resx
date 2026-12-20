@@ -5625,4 +5625,16 @@ B - インポート</value>
   <data name="Profiles_Manual" xml:space="preserve">
     <value>手動選択</value>
   </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>手動</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>常に選択中のカードをエミュレートします。リーダーの磁界では切り替わらず、ChameLabでアクティブなカードを選択します。</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>カードあたりの時間 (秒)</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>エミュレート</value>
+  </data>
 </root>

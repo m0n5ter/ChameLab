@@ -195,7 +195,7 @@
                     <!-- Name and type as runs of one line, so they share a baseline. -->
                     <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasHf}">
                       <TextBlock>
-                        <Run Text="{Binding HfNick}" FontWeight="Bold" />
+                        <Run Text="{Binding HfNames}" FontWeight="Bold" />
                         <Run Text="{Binding HfTypeLabel}" FontSize="12"
                              Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
                       </TextBlock>

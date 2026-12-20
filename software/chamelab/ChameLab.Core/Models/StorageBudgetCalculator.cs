@@ -28,8 +28,8 @@ public static class StorageBudgetCalculator
         const int pageCards = StoredCardLists.PageCards;
         var oldPages = hadRoot ? (previous.Count + pageCards - 1) / pageCards : 0;
         var newPages = (pending.Count + pageCards - 1) / pageCards;
-        var sizes = new List<int> { 12 + newPages * 2 };
-        long replaced = hadRoot ? RecordFlashBytes(12 + oldPages * 2) : 0;
+        var sizes = new List<int> { StoredCardLists.RootHeaderBytes + newPages * 2 };
+        long replaced = hadRoot ? RecordFlashBytes(StoredCardLists.RootHeaderBytes + oldPages * 2) : 0;
         for (var page = 0; page < Math.Max(oldPages, newPages); page++)
         {
             var oldEntries = page < oldPages ? previous.Skip(page * pageCards).Take(pageCards).ToArray() : [];

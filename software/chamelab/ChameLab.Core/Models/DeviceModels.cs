@@ -70,6 +70,9 @@ public sealed class SlotInfo
     public LfCardCycle? LfCycle { get; set; }
     public int LfFrequencyHz { get; set; } = LfFrequencies.DefaultHz;
     public LfCycleCard[] LfCycleCards => LfCycle?.Extras ?? [];
+    public int HfProfileCount { get; set; }
+    public HfProfileHeader[] HfProfileHeaders { get; set; } = [];
+    public int LfProfileCount { get; set; }
     public bool IsActive { get; set; }
 }
 

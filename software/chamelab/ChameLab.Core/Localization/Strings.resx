@@ -5628,4 +5628,16 @@ B - imported</value>
   <data name="Profiles_Manual" xml:space="preserve">
     <value>Manual selection</value>
   </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>Manual</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>Always emulates the selected card. Reader activity never switches cards; choose the active card in ChameLab.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>Time per card, s</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>Emulate</value>
+  </data>
 </root>

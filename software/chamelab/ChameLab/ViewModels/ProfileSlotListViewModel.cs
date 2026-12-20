@@ -28,6 +28,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     private readonly Func<string>? _saveFolder;
     private readonly Action<CardSave, CardSave>? _compare;
     private bool _syncing;
+    private SlotCardViewModel? _revealCard;
 
     public ProfileSlotListViewModel(StoredProfilesViewModel store, SlotSideViewModel side, CardLibrary library,
         Action<CardSave> open, Action changed, Func<string>? saveFolder = null, Action<CardSave, CardSave>? compare = null)
@@ -35,6 +36,11 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
         _store = store; _side = side; _library = library; _open = open; _changed = changed;
         _saveFolder = saveFolder; _compare = compare;
         store.Cards.CollectionChanged += OnCardsChanged;
+        store.CardAdded += source =>
+        {
+            _revealCard = Cards.OfType<ProfileSlotCardViewModel>().FirstOrDefault(row => ReferenceEquals(row.Source, source));
+            this.RaisePropertyChanged(nameof(RevealCard));
+        };
         store.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(store.CanAdd))
@@ -65,6 +71,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     public override bool ShowCount => true;
     public override string CountLabel => Cards.Count.ToString();
     public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
+    public override SlotCardViewModel? RevealCard => _revealCard;
     public override bool CanAdd => _store.CanAdd;
     public override bool CanReorder => Cards.Count > 1;
     public override bool IsBusy => _store.IsBusy;
@@ -107,11 +114,17 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
             }
         }
         finally { _syncing = false; }
+        if (_revealCard is not null && !Cards.Contains(_revealCard))
+        {
+            _revealCard = null;
+            this.RaisePropertyChanged(nameof(RevealCard));
+        }
         RefreshState();
     }
 
     private void RefreshState()
     {
+        foreach (var row in Cards.OfType<ProfileSlotCardViewModel>()) row.RefreshCanUse();
         foreach (var name in new[] { nameof(SelectedCard), nameof(HasSelectedCard), nameof(HasCards), nameof(CountLabel),
                      nameof(CanAdd), nameof(CanReorder) }) this.RaisePropertyChanged(name);
     }
@@ -142,6 +155,11 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         _customFrequency = LfFrequencies.FindPreset(FrequencyHz) is null;
         OpenCommand = ReactiveCommand.Create(() => open(_match ?? _card.Clone()));
         RemoveCommand = ReactiveCommand.Create(() => store.Remove(source));
+        UseCommand = ReactiveCommand.Create(() =>
+        {
+            store.Selected = source;
+            store.UseCommand.Execute(null);
+        });
         SaveCommand = AsyncCommand(async () =>
         {
             if (!library.IsReady) return;
@@ -189,6 +207,8 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
     public override ICommand OpenCommand { get; }
     public override ICommand SaveCommand { get; }
     public override ICommand RemoveCommand { get; }
+    public override bool CanUse => _store.Cards.Count > 1 && !Source.IsActive;
+    public override ICommand UseCommand { get; }
     public override ICommand UpdateCommand { get; }
     public override ICommand CompareCommand { get; }
     public override bool IsCurrentCycleCard => Source.IsActive;
@@ -212,9 +232,10 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         }
     }
     public override decimal FrequencyKHz { get => Source.FrequencyKHz; set => Source.FrequencyKHz = value; }
+    internal void RefreshCanUse() => this.RaisePropertyChanged(nameof(CanUse));
     internal void RefreshState()
     {
-        foreach (var name in new[] { nameof(IsCurrentCycleCard), nameof(FrequencyPrefix), nameof(FrequencyPrefixSeparator),
+        foreach (var name in new[] { nameof(IsCurrentCycleCard), nameof(CanUse), nameof(FrequencyPrefix), nameof(FrequencyPrefixSeparator),
                      nameof(SelectedFrequencyOption), nameof(IsCustomFrequency), nameof(FrequencyKHz) }) this.RaisePropertyChanged(name);
     }
     internal void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);

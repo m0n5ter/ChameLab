@@ -12,8 +12,12 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
 {
     private SlotInfo _info = info;
 
-    /// <summary>The extra LF cards are named after the saved cards they match.</summary>
-    public void OnLibraryChanged() => this.RaisePropertyChanged(nameof(LfNames));
+    /// <summary>Cards in HF and LF lists are named after the saved cards they match.</summary>
+    public void OnLibraryChanged()
+    {
+        this.RaisePropertyChanged(nameof(HfNames));
+        this.RaisePropertyChanged(nameof(LfNames));
+    }
 
     /// <summary>Takes the slot as read back from the device, keeping this row (and the list selection).</summary>
     public void Update(SlotInfo info)
@@ -24,7 +28,7 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
                  {
                      nameof(Info), nameof(HfNick), nameof(LfNick), nameof(HfType), nameof(LfType),
                      nameof(HasHf), nameof(HasLf), nameof(IsEmpty), nameof(IsEnabled), nameof(HfLed), nameof(LfLed), nameof(LedLeft), nameof(LedRight),
-                     nameof(HfLabel), nameof(LfLabel), nameof(LfNames), nameof(HfTypeLabel), nameof(LfTypeLabel), nameof(Summary),
+                     nameof(HfLabel), nameof(HfNames), nameof(LfLabel), nameof(LfNames), nameof(HfTypeLabel), nameof(LfTypeLabel), nameof(Summary),
                  })
             this.RaisePropertyChanged(name);
     }
@@ -61,6 +65,27 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         ? (!string.IsNullOrEmpty(_info.LfNick) ? _info.LfNick : _info.LfType.DisplayName())
         : "-";
 
+    /// <summary>Every card of the HF side in order, named from the library when matched.</summary>
+    public string HfNames
+    {
+        get
+        {
+            if (!HasHf) return "-";
+            var headers = _info.HfProfileHeaders;
+            if (headers.Length == 0) return HfLabel;
+            var names = headers.Select((card, i) => HfCardName(card, i == 0 && headers.Length == 1)).ToList();
+            if (_info.HfProfileCount > headers.Length)
+                names.Add($"+{_info.HfProfileCount - headers.Length}");
+            return string.Join("  •  ", names);
+        }
+    }
+
+    private string HfCardName(HfProfileHeader card, bool fallbackToNick) =>
+        library?.FindNameByIdentity(card.Type, card.Uid, fallbackToNick ? _info.HfNick : null)
+        ?? (fallbackToNick && !string.IsNullOrEmpty(_info.HfNick)
+            ? _info.HfNick
+            : $"{card.Type.DisplayName()} {System.Convert.ToHexString(card.Uid)}");
+
     /// <summary>Every card of the LF side in the order it cycles through them: its own card, then the extra ones.</summary>
     public string LfNames => HasLf
         ? string.Join("  •  ", _info.LfCycleCards.Select(ExtraName).Prepend(LfLabel))
@@ -81,7 +106,7 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
     public string Summary => IsEmpty
         ? Strings.Slots_EmptySlot
         : string.Join("  •  ",
-            new[] { HasHf ? $"HF: {HfLabel}" : null, HasLf ? $"LF: {LfLabel}" : null }
+            new[] { HasHf ? $"HF: {HfNames}" : null, HasLf ? $"LF: {LfNames}" : null }
             .Where(x => x is not null)!);
 
     public bool IsActive

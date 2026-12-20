@@ -5625,4 +5625,16 @@ B - 导入</value>
   <data name="Profiles_Manual" xml:space="preserve">
     <value>手动选择</value>
   </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>手动</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>始终模拟所选卡片。读卡器场不会切换卡片，请在 ChameLab 中选择活动卡片。</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>每张卡片时间（秒）</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>模拟</value>
+  </data>
 </root>

@@ -182,9 +182,18 @@ void nfc_tag_14a_clear_tx_sniff_cb(void) {
 /* Passive sniff mode: suppress all tag TX responses so the CU does not
  * participate in anticollision and avoids colliding with the real card. */
 static bool m_sniff_passive = false;
+static volatile bool m_hf_silent = false;
 
 void nfc_tag_14a_set_sniff_passive(bool passive) {
     m_sniff_passive = passive;
+}
+
+void nfc_tag_14a_set_silent(bool silent) {
+    m_hf_silent = silent;
+    m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+    if (silent && m_tag_handler.cb_reset != NULL) {
+        m_tag_handler.cb_reset();
+    }
 }
 static uint8_t m_nfc_tx_buffer[MAX_NFC_TX_BUFFER_SIZE] = { 0x00 };
 // The N -secondary connection needs to use SAK, when the "third 'bit' in SAK is 1 is 1, the logo UID is incomplete
@@ -801,7 +810,11 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             g_usb_led_marquee_enable = false;
 
             set_slot_light_color(RGB_GREEN);
-            TAG_FIELD_LED_ON()
+            if (!m_hf_silent) {
+                TAG_FIELD_LED_ON()
+            }
+
+            tag_emulation_on_hf_field_detected();
 
             NRF_LOG_INFO("HF FIELD DETECTED");
 
@@ -829,6 +842,8 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
 
             TAG_FIELD_LED_OFF()
             m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+
+            tag_emulation_on_hf_field_lost();
 
             // Reset NFCT if configured or if any TX failed to complete / NFCT error fired,
             // preventing the nRF52840 peripheral from staying stuck echoing RX bytes without delaying healthy polls.
@@ -879,8 +894,19 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             break;
         }
         case NRFX_NFCT_EVT_RX_FRAMEEND: {
+            if (m_hf_silent) {
+                if (p_event->params.rx_frameend.rx_status != 0) {
+                    m_needs_nfct_reset = true;
+                }
+                nfc_fdt_reset();
+                NRFX_NFCT_RX_BYTES
+                break;
+            }
             set_slot_light_color(RGB_GREEN);
             TAG_FIELD_LED_ON()
+            if (!m_sniff_passive) {
+                tag_emulation_on_hf_frame_activity();
+            }
 
             if (p_event->params.rx_frameend.rx_status != 0) {
                 m_needs_nfct_reset = true;

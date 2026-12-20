@@ -154,7 +154,7 @@
           </Border>
           <Panel Grid.Column="1">
             <StackPanel Classes.ghost="{Binding !HasHf}">
-              <c:Marquee><TextBlock Text="{Binding HfLabel}" FontWeight="SemiBold" /></c:Marquee>
+              <c:Marquee><TextBlock Text="{Binding HfNames}" FontWeight="SemiBold" /></c:Marquee>
               <TextBlock Text="{Binding HfTypeLabel}" Classes="caption" TextWrapping="NoWrap"
                          TextTrimming="CharacterEllipsis" />
             </StackPanel>
@@ -342,6 +342,15 @@
                   <PathIcon Classes="match-keys" Data="{StaticResource Icon.key}" IsVisible="{Binding IsKeysChanged}" />
                   <PathIcon Classes="match-unknown" Data="{StaticResource Icon.question}" IsVisible="{Binding IsUnknownCard}" />
                 </Panel>
+                <Button Command="{Binding UseCommand}" IsVisible="{Binding CanUse}"
+                        c:ActionRow.Priority="5" c:ActionRow.PushRight="True"
+                        ToolTip.Tip="{x:Static loc:Strings.Profiles_Use}"
+                        AutomationProperties.Name="{x:Static loc:Strings.Profiles_Use}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource Icon.slots}" />
+                    <TextBlock Text="{x:Static loc:Strings.Slots_EmulateCard}" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button Command="{Binding OpenCommand}" IsVisible="{Binding HasReadCard}"
                         c:ActionRow.Priority="4" c:ActionRow.PushRight="True"
                         ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
@@ -400,6 +409,63 @@
                   IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
         </StackPanel>
         <TextBlock Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 3-mode card switching panel shared by Multi-HF and Multi-LF profile lists -->
+    <DataTemplate x:Key="ProfileSwitchMode" x:DataType="vm:StoredProfilesViewModel">
+      <StackPanel Spacing="12" IsVisible="{Binding ShowSwitchMode}">
+        <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True">
+          <Panel IsVisible="False" />
+          <TextBlock Text="{x:Static loc:Strings.Slots_SwitchCards}" VerticalAlignment="Center" TextWrapping="Wrap" />
+          <Panel IsVisible="False" />
+          <Border Classes="segmented compact">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton Classes="segment" IsChecked="{Binding ModePerField}">
+                <TextBlock Text="{x:Static loc:Strings.Slots_CyclePerField}" FontWeight="SemiBold" />
+              </RadioButton>
+              <RadioButton Classes="segment" IsChecked="{Binding ModeWhilePresent}">
+                <TextBlock Text="{x:Static loc:Strings.Slots_CycleWhilePresent}" FontWeight="SemiBold" />
+              </RadioButton>
+              <RadioButton Classes="segment" IsChecked="{Binding ModeManual}">
+                <TextBlock Text="{x:Static loc:Strings.Slots_CycleManual}" FontWeight="SemiBold" />
+              </RadioButton>
+            </StackPanel>
+          </Border>
+        </c:SettingRow>
+        <StackPanel Margin="20,0,0,0" Spacing="12">
+          <Panel>
+            <TextBlock Text="{x:Static loc:Strings.Slots_CyclePerFieldHint}" Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding ModePerField}" />
+            <TextBlock Text="{x:Static loc:Strings.Slots_CycleWhilePresentHint}" Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding ModeWhilePresent}" />
+            <TextBlock Text="{x:Static loc:Strings.Slots_CycleManualHint}" Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding ModeManual}" />
+          </Panel>
+          <!-- HF dwell time (0.1-10.0 s) -->
+          <c:SettingRow Classes="setting compact" Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowSwitchTiming}">
+            <Panel IsVisible="False" />
+            <Panel>
+              <TextBlock Text="{x:Static loc:Strings.Slots_TimePerCardSeconds}" TextWrapping="Wrap" IsVisible="{Binding IsHf}" />
+              <TextBlock Text="{x:Static loc:Strings.Slots_TimePerCardBursts}" TextWrapping="Wrap" IsVisible="{Binding IsLf}"
+                         ToolTip.Tip="{x:Static loc:Strings.Slots_TimePerCardTip}" />
+            </Panel>
+            <TextBlock Text="{x:Static loc:Strings.Slots_OneBurstByCardType}" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding IsLf}" />
+            <Panel VerticalAlignment="Center">
+              <NumericUpDown Classes="stepper" Width="100" Minimum="0.1" Maximum="10" Increment="0.1"
+                             FormatString="0.0" Value="{Binding DwellSeconds}" IsVisible="{Binding IsHf}" />
+              <NumericUpDown Classes="stepper" Width="100" Minimum="1" Maximum="10" Increment="1"
+                             FormatString="0" Value="{Binding Bursts}" IsVisible="{Binding IsLf}" />
+            </Panel>
+          </c:SettingRow>
+          <c:SettingRow Classes="setting compact" Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowSwitchTiming}">
+            <Panel IsVisible="False" />
+            <TextBlock Text="{x:Static loc:Strings.Slots_SilenceBetweenCardsS}" TextWrapping="Wrap" />
+            <Panel IsVisible="False" />
+            <NumericUpDown Classes="stepper" Width="100" Minimum="0" Maximum="3" Increment="0.1" VerticalAlignment="Center"
+                           FormatString="0.0" Value="{Binding SilenceSeconds}" />
+          </c:SettingRow>
+        </StackPanel>
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
@@ -494,7 +560,7 @@
                      Fill="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
             <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasHf}">
               <TextBlock>
-                <Run Text="{Binding HfNick}" FontWeight="Bold" />
+                <Run Text="{Binding HfNames}" FontWeight="Bold" />
                 <Run Text="{Binding HfTypeLabel}" FontSize="12"
                      Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
               </TextBlock>
@@ -559,6 +625,8 @@
           <Border Classes="card">
             <StackPanel Spacing="14">
               <ContentControl Content="{Binding HfCardSection}" ContentTemplate="{StaticResource SlotCardSection}" />
+              <ContentControl Content="{Binding HfProfiles}" ContentTemplate="{StaticResource ProfileSwitchMode}"
+                              IsVisible="{Binding HfProfiles.ShowSwitchMode}" />
 
               <!-- MIFARE Classic emulator settings -->
               <Expander HorizontalAlignment="Stretch" IsVisible="{Binding ShowMfcSettings}"
@@ -668,7 +736,9 @@
           <Border Classes="card">
             <StackPanel Spacing="12">
               <ContentControl Content="{Binding LfCardSection}" ContentTemplate="{StaticResource SlotCardSection}" />
-              <!-- How the cards are switched; its description and timing indented under it -->
+              <ContentControl Content="{Binding LfProfiles}" ContentTemplate="{StaticResource ProfileSwitchMode}"
+                              IsVisible="{Binding LfProfiles.ShowSwitchMode}" />
+              <!-- How the cards are switched on legacy firmware; its description and timing indented under it -->
               <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowLfCycle}">
                 <Panel IsVisible="False" />
                 <TextBlock Text="{x:Static loc:Strings.Slots_SwitchCards}" VerticalAlignment="Center" TextWrapping="Wrap" />

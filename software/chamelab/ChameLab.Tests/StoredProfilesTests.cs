@@ -71,6 +71,7 @@ public class StoredProfilesTests
         bank.Add(hf ? StoredCardLists.ToCardSave(Hf(0).Card) : new CardSave { Tag = TagSpecificType.Em410x, Uid = Lf(0).Id });
         var addedSource = bank.Cards[2];
         var addedRow = list.Cards[2];
+        Assert.Same(addedRow, list.RevealCard);
         var editor = addedRow.ParserResults;
         Assert.True(await bank.SavePendingAsync());
         if (hf) Assert.NotEqual(0, addedSource.Hf!.Key);
@@ -90,6 +91,7 @@ public class StoredProfilesTests
         Assert.Same(rows[0], list.Cards[0]);
         Assert.Same(rows[1], list.Cards[1]);
         Assert.Same(addedRow, list.SelectedCard);
+        Assert.Same(addedRow, list.RevealCard);
         Assert.Same(editor, list.SelectedCard!.ParserResults);
         Assert.Equal(2, dirtyNotifications);
 
@@ -109,6 +111,8 @@ public class StoredProfilesTests
         Assert.Equal(4, dirtyNotifications);
         Assert.Equal(uploads, transport.Uploads);
         Assert.DoesNotContain(transport.Requests, command => command is Command.HfSelectProfile or Command.LfSelectProfile);
+        bank.Remove(addedSource);
+        Assert.Null(list.RevealCard);
     }
 
     [Theory]
@@ -160,8 +164,10 @@ public class StoredProfilesTests
         Assert.DoesNotContain(transport.Requests, command => command is Command.HfSelectProfile or Command.LfSelectProfile);
     }
 
-    [Fact]
-    public async Task CommonSectionsAutosaveNewHfCardsWithoutASeparatePanel()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CommonSectionsAutosaveNewCardsWithoutASeparatePanel(bool hf)
     {
         var transport = new ProfileTransport();
         await using var connection = new ChameleonConnection(transport);
@@ -180,13 +186,123 @@ public class StoredProfilesTests
             if (change.PropertyName is nameof(editor.HfCardSection) or nameof(editor.LfCardSection)) reboundSections++;
         };
         Assert.IsType<ProfileSlotListViewModel>(editor.HfCardSection);
-        Assert.Same(editor.LfCards, editor.LfCardSection);
-        editor.HfProfiles.Add(StoredCardLists.ToCardSave(Hf(0).Card));
+        Assert.IsType<ProfileSlotListViewModel>(editor.LfCardSection);
+        var profiles = hf ? editor.HfProfiles : editor.LfProfiles;
+        profiles.Add(hf ? StoredCardLists.ToCardSave(Hf(0).Card)
+            : new CardSave { Tag = Lf(0).Type, Uid = Lf(0).Id });
         await applied.Task.WaitAsync(TimeSpan.FromSeconds(3));
-        Assert.Single(editor.HfCardSection.Cards);
-        Assert.False(editor.HfProfiles.IsDirty);
-        Assert.Single((await client.GetHfProfilesAsync(1))!.Cards);
+        Assert.Single((hf ? editor.HfCardSection : editor.LfCardSection).Cards);
+        Assert.False(profiles.IsDirty);
+        Assert.Equal(1, hf ? (await client.GetHfProfilesAsync(1))!.Cards.Length : (await client.GetLfProfilesAsync(1))!.Cards.Length);
         Assert.Equal(0, reboundSections);
+    }
+
+    [Fact]
+    public async Task LegacyLfListMigratesOnEditAndCanGrowPastEightAndOnePage()
+    {
+        var transport = new ProfileTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var editor = new SlotEditorViewModel(device, library, new SlotInfo { Index = 1 }, () => { }, _ => { })
+            { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            var legacy = Enumerable.Range(0, 8).Select(Lf).ToArray();
+            await editor.LfProfiles.LoadAsync(legacy, 5);
+            var list = Assert.IsType<ProfileSlotListViewModel>(editor.LfCardSection);
+            var rows = list.Cards.ToArray();
+            Assert.Equal("8", list.CountLabel);
+            Assert.True(list.CanAdd);
+            Assert.False(editor.LfProfiles.HasStoredList);
+            Assert.False(editor.HasPendingChanges);
+            Assert.True(rows[5].IsCurrentCycleCard);
+            Assert.DoesNotContain(Command.LfSetSlotProfiles, transport.Requests);
+
+            list.AddCommand.Execute(null);
+            Assert.True(editor.IsPicking);
+            Assert.Equal(ChameLab.Localization.Strings.Slots_AddSavedLf, editor.PickerTitle);
+            editor.PickSavedCard(editor.Lf, new CardSave { Tag = Lf(8).Type, Uid = Lf(8).Id });
+            editor.ClosePickerCommand.Execute(null);
+            Assert.Equal(9, list.Cards.Count);
+            for (var i = 9; i < 40; i++)
+                editor.PickSavedCard(editor.Lf, new CardSave { Tag = Lf(i).Type, Uid = Lf(i).Id });
+            Assert.True(await editor.FlushAsync());
+            var migrated = (await client.GetLfProfilesAsync(1))!;
+            Assert.Equal(40, migrated.Cards.Length);
+            Assert.Equal(5, migrated.SelectedIndex);
+            Assert.All(legacy.Zip(migrated.Cards), pair => Assert.True(pair.First.SameAs(pair.Second)));
+            Assert.All(rows.Select((row, i) => (row, i)), item => Assert.Same(item.row, list.Cards[item.i]));
+            Assert.Same(list, editor.LfCardSection);
+            Assert.Equal("40", list.CountLabel);
+            Assert.True(list.CanAdd);
+
+            list.Cards[0].FrequencyKHz = 134.2m;
+            list.SelectedCard = list.Cards[35];
+            var selectedEditor = list.SelectedCard;
+            list.MoveItem(5, 39);
+            list.CommitOrder();
+            list.Cards[2].RemoveCommand.Execute(null);
+            var expected = editor.LfProfiles.Cards.Select(row => row.Lf!).ToArray();
+            Assert.True(await editor.FlushAsync());
+            await editor.LfProfiles.LoadAsync();
+            var restored = (await client.GetLfProfilesAsync(1))!;
+            Assert.Equal(39, restored.Cards.Length);
+            Assert.Equal(38, restored.SelectedIndex);
+            Assert.Equal(134200, restored.Cards[0].EffectiveFrequencyHz);
+            Assert.All(expected.Zip(restored.Cards), pair => Assert.True(pair.First.SameAs(pair.Second)));
+            Assert.Same(selectedEditor, list.SelectedCard);
+            Assert.DoesNotContain(transport.Requests, command => command is Command.LfSetCycle or Command.LfSetCycleMode or Command.LfSelectProfile);
+        }
+        finally { editor.Abandon(); }
+    }
+
+    [Fact]
+    public async Task FailedLfMigrationRetainsPendingCardsAndCanBeRetried()
+    {
+        var transport = new ProfileTransport { FailLfPage = 0 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, false, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        var legacy = Enumerable.Range(0, 8).Select(Lf).ToArray();
+        await bank.LoadAsync(legacy, 7);
+        bank.Add(new CardSave { Tag = Lf(8).Type, Uid = Lf(8).Id });
+        var pending = bank.Cards.ToArray();
+        Assert.False(await bank.SavePendingAsync());
+        Assert.True(bank.IsDirty);
+        Assert.False(bank.HasStoredList);
+        Assert.NotNull(bank.LastSaveError);
+        Assert.Equal(pending, bank.Cards);
+        Assert.Null(await client.GetLfProfilesAsync(1));
+        transport.FailLfPage = -1;
+        Assert.True(await bank.SavePendingAsync());
+        var restored = (await client.GetLfProfilesAsync(1))!;
+        Assert.Equal(9, restored.Cards.Length);
+        Assert.Equal(7, restored.SelectedIndex);
+        Assert.All(legacy.Zip(restored.Cards), pair => Assert.True(pair.First.SameAs(pair.Second)));
+        Assert.Equal(pending, bank.Cards);
+    }
+
+    [Fact]
+    public async Task UnsupportedFirmwareKeepsTheLegacyLfSection()
+    {
+        var transport = new ProfileTransport { Supported = false };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var editor = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()), new SlotInfo { Index = 1 },
+            () => { }, _ => { });
+        await editor.LfProfiles.LoadAsync();
+        Assert.Same(editor.LfCards, editor.LfCardSection);
+        Assert.DoesNotContain(Command.LfGetSlotProfiles, transport.Requests);
     }
 
     [Fact]
@@ -358,6 +474,91 @@ public class StoredProfilesTests
         Assert.Null(DeviceBackup.FromJson(old).Slots[0].HfProfiles);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SwitchModesPersistAcrossSaveAndBackupRoundTrip(bool hf)
+    {
+        var transport = new ProfileTransport { SupportsMode = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var sw = hf
+            ? new CardSwitchSettings(CardSwitchMode.WhilePresent, 25, 6)
+            : new CardSwitchSettings(CardSwitchMode.WhilePresent, 4, 12);
+        if (hf) await client.SetHfProfilesAsync(1, new HfCardList([Hf(0), Hf(1)], 0, Switch: sw));
+        else await client.SetLfProfilesAsync(1, new LfCardList([Lf(0), Lf(1)], 0, Switch: sw));
+
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, hf, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+        Assert.True(bank.SupportsSwitchMode);
+        Assert.True(bank.ShowSwitchMode);
+        Assert.True(bank.ModeWhilePresent);
+        Assert.True(bank.ShowSwitchTiming);
+        if (hf) Assert.Equal(2.5m, bank.DwellSeconds);
+        else Assert.Equal(4, bank.Bursts);
+        Assert.Equal(hf ? 0.6m : 1.2m, bank.SilenceSeconds);
+
+        // Mode-only change writes via SetProfileMode without rewriting pages
+        bank.ModeManual = true;
+        Assert.True(bank.IsDirty);
+        var pageWritesBefore = transport.Requests.Count(c => c is Command.HfSetSlotProfiles or Command.LfSetSlotProfiles);
+        Assert.True(await bank.SavePendingAsync());
+        var pageWritesAfter = transport.Requests.Count(c => c is Command.HfSetSlotProfiles or Command.LfSetSlotProfiles);
+        Assert.Equal(pageWritesBefore, pageWritesAfter);
+        Assert.True(bank.ModeManual);
+        Assert.False(bank.ShowSwitchTiming);
+
+        // Backup round-trip preserves switch settings
+        var backup = new DeviceBackup(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
+            new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
+                ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
+            [new SlotContent(1, null, null, SlotEmulatorSettings.None, null,
+                hf ? new HfCardList([Hf(0), Hf(1)], 1, Switch: sw) : null,
+                hf ? null : new LfCardList([Lf(0), Lf(1)], 1, Switch: sw))]);
+        var restored = DeviceBackup.FromBytes(backup.ToBytes());
+        var restoredSw = hf ? restored.Slots[0].HfProfiles!.Switch : restored.Slots[0].LfProfiles!.Switch;
+        Assert.Equal(sw, restoredSw);
+    }
+
+    [Fact]
+    public async Task SlotEditorSyncsSideAndEmulatorKindWhenProfileListChanges()
+    {
+        var transport = new ProfileTransport { SupportsMode = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var editor = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()), new SlotInfo { Index = 1 },
+            () => { }, _ => { }) { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            await editor.HfProfiles.LoadAsync();
+            await editor.LfProfiles.LoadAsync();
+            Assert.False(editor.HasAnyCard);
+            Assert.False(editor.ShowMfcSettings);
+
+            // Adding a MIFARE Classic card updates Hf side, HasAnyCard, and ShowMfcSettings
+            editor.HfProfiles.Add(StoredCardLists.ToCardSave(Hf(0).Card));
+            Assert.True(editor.HasAnyCard);
+            Assert.True(editor.Hf.HasCard);
+            Assert.True(editor.ShowMfcSettings);
+            Assert.False(editor.ShowUlSettings);
+            Assert.True(await editor.FlushAsync());
+
+            // Removing the last card clears Hf side, HasAnyCard, and emulator settings
+            editor.HfProfiles.Remove(editor.HfProfiles.Cards[0]);
+            Assert.False(editor.HasAnyCard);
+            Assert.False(editor.Hf.HasCard);
+            Assert.False(editor.ShowMfcSettings);
+            Assert.True(await editor.FlushAsync());
+        }
+        finally { editor.Abandon(); }
+    }
+
     private static DeviceBackup Backup() => new(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
         new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
             ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
@@ -376,9 +577,12 @@ public class StoredProfilesTests
         private uint _hfRevision, _lfRevision;
         private int _hfSelected, _lfSelected;
         private bool _hfStored, _lfStored;
+        private CardSwitchSettings _hfSwitch = CardSwitchSettings.DefaultHf;
+        private CardSwitchSettings _lfSwitch = CardSwitchSettings.DefaultLf;
         private ushort _nextKey = 16;
         private int _uploadChunks;
         public bool Supported { get; init; } = true;
+        public bool SupportsMode { get; init; }
         public int FailLfPage { get; set; } = -1;
         public int Uploads { get; private set; }
         public int MaxUploadChunks { get; private set; }
@@ -403,15 +607,37 @@ public class StoredProfilesTests
         public bool NearlyFull { get; init; }
         private (Status, byte[]) Process(Command command, byte[] data)
         {
-            if (command is Command.SetSlotEnable or Command.SlotDataConfigSave) return (Status.Success, []);
+            if (command is Command.SetSlotEnable or Command.SlotDataConfigSave or Command.SetSlotTagNick or Command.DeleteSlotTagNick) return (Status.Success, []);
+            if (command == Command.GetActiveSlot) return (Status.Success, [0]);
             if (command == Command.GetDeviceCapabilities)
             {
                 Command[] capabilities = Supported ? [Command.DiscardProfileStaging, Command.HfSelectProfile, Command.LfSelectProfile,
                     Command.HfGetProfilePosition, Command.LfGetProfilePosition, Command.HfGetProfilesSummary] : [];
+                if (Supported && SupportsMode)
+                    capabilities = [.. capabilities, Command.HfSetProfileMode, Command.HfGetProfileMode, Command.LfSetProfileMode, Command.LfGetProfileMode];
                 if (NearlyFull) capabilities = [.. capabilities, Command.GetStorageStats];
                 var result = new byte[capabilities.Length * 2];
                 for (var i = 0; i < capabilities.Length; i++) Put16(result, i * 2, (int)capabilities[i]);
                 return (Status.Success, result);
+            }
+            if (command is Command.HfGetProfileMode or Command.LfGetProfileMode)
+            {
+                var hf = command == Command.HfGetProfileMode;
+                var sw = hf ? _hfSwitch : _lfSwitch;
+                var result = new byte[7];
+                result[0] = (byte)sw.Mode; result[1] = (byte)sw.TimingPrimary; result[2] = (byte)sw.SilenceSteps;
+                BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(3), hf ? _hfRevision : _lfRevision);
+                return (Status.Success, result);
+            }
+            if (command is Command.HfSetProfileMode or Command.LfSetProfileMode)
+            {
+                var hf = command == Command.HfSetProfileMode;
+                if (U32(data, 1) != (hf ? _hfRevision : _lfRevision)) return (Status.StateConflict, []);
+                var sw = new CardSwitchSettings((CardSwitchMode)data[5], data[6], data[7]);
+                if (!sw.IsValid(hf)) return (Status.ParErr, []);
+                if (hf) { _hfSwitch = sw; _hfRevision++; }
+                else { _lfSwitch = sw; _lfRevision++; }
+                return (Status.Success, []);
             }
             if (command == Command.GetStorageStats)
             {

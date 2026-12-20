@@ -1274,6 +1274,7 @@ int main(void) {
             profile_cleanup_pending = false;
             profile_store_cleanup();
         }
+        tag_emulation_cycle_process();
         data_frame_process();
         device_state_process();
         // Log print process

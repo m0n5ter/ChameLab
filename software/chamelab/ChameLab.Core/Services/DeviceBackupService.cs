@@ -80,6 +80,7 @@ public static class DeviceBackupService
                     }
 
                     var hfProfiles = await client.GetHfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
+                    if (hfProfiles is not { IsStored: true }) hfProfiles = null;
                     var lfProfiles = await client.GetLfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
                     slotContents.Add(new SlotContent(slot.Index, hf, lf, emulator, lfCycle, hfProfiles, lfProfiles));
                 }

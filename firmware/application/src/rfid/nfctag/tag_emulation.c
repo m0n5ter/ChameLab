@@ -1,5 +1,6 @@
 #include "tag_emulation.h"
 
+#include "app_timer.h"
 #include "crc_utils.h"
 #include "device_state.h"
 #include "fds_ids.h"
@@ -71,6 +72,54 @@ static bool m_slot_cache_hf_dirty = false;
 static uint8_t m_slot_cache_hf_slot = 0;
 static uint16_t m_slot_cache_hf_key = 2;
 static tag_specific_type_t m_slot_cache_hf_type = TAG_TYPE_UNDEFINED;
+
+APP_TIMER_DEF(m_hf_cycle_timer);
+static bool m_hf_cycle_timer_created = false;
+
+typedef enum {
+    HF_CYCLE_IDLE = 0,
+    HF_CYCLE_DWELLING,
+    HF_CYCLE_SILENCE,
+} hf_cycle_phase_t;
+
+static struct {
+    bool active;
+    uint8_t slot;
+    uint16_t count;
+    uint8_t mode;
+    uint8_t dwell_steps;
+    uint8_t silence_steps;
+    uint16_t index;
+    uint16_t loaded_key;
+    tag_specific_type_t loaded_type;
+    volatile bool field_present;
+    volatile bool field_saw_activity;
+    volatile hf_cycle_phase_t phase;
+    volatile bool switch_pending;
+    volatile uint16_t pending_index;
+    volatile bool start_dwell_pending;
+    volatile bool stop_timer_pending;
+    volatile bool timer_expired;
+} m_hf_cycle;
+
+static void hf_cycle_timer_handler(void *p_context) {
+    (void)p_context;
+    m_hf_cycle.timer_expired = true;
+}
+
+static void hf_cycle_stop_runtime(void) {
+    if (m_hf_cycle_timer_created) {
+        app_timer_stop(m_hf_cycle_timer);
+    }
+    m_hf_cycle.field_present = false;
+    m_hf_cycle.field_saw_activity = false;
+    m_hf_cycle.phase = HF_CYCLE_IDLE;
+    m_hf_cycle.switch_pending = false;
+    m_hf_cycle.start_dwell_pending = false;
+    m_hf_cycle.stop_timer_pending = false;
+    m_hf_cycle.timer_expired = false;
+    nfc_tag_14a_set_silent(false);
+}
 
 /**
  * Eight card slots, each card slot has its own unique configuration
@@ -255,6 +304,48 @@ ret_code_t tag_emulation_flush_slot_hf_cache(void) {
     return ret;
 }
 
+ret_code_t tag_emulation_ensure_hf_compact(uint8_t slot, uint16_t key) {
+    if (slot >= TAG_MAX_SLOT_NUM) return NRF_ERROR_INVALID_PARAM;
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_HF, &map_info);
+    map_info.key = key;
+    if (hf_storage_is_compact(map_info.id, map_info.key)) {
+        return NRF_SUCCESS;
+    }
+    ret_code_t ret = tag_emulation_flush_slot_hf_cache();
+    if (ret != NRF_SUCCESS) return ret;
+
+    tag_specific_type_t tag_hf = key == 2 ? slotConfig.slots[slot].tag_hf : TAG_TYPE_UNDEFINED;
+    if (tag_hf == TAG_TYPE_UNDEFINED) {
+        tag_slot_specific_type_t types;
+        tag_emulation_get_specific_types_by_slot(slot, &types);
+        tag_hf = types.tag_hf;
+    }
+    int save_len = tag_hf_fds_save_size(tag_hf);
+    if (save_len <= 0 || save_len > (int)sizeof(m_slot_scratch_hf)) {
+        return NRF_ERROR_INVALID_DATA;
+    }
+
+    const uint8_t *src = NULL;
+    if (slot == tag_emulation_get_slot() && m_hf_cycle.loaded_key == key && m_hf_cycle.loaded_type == tag_hf) {
+        src = m_tag_data_hf.buffer;
+    } else {
+        m_slot_cache_hf_valid = false;
+        m_slot_cache_hf_dirty = false;
+        memset(m_slot_scratch_hf, 0, sizeof(m_slot_scratch_hf));
+        uint16_t length = sizeof(m_slot_scratch_hf);
+        if (!hf_storage_read(map_info.id, map_info.key, tag_hf, &length, m_slot_scratch_hf)) {
+            return NRF_ERROR_NOT_FOUND;
+        }
+        if (tag_hf == TAG_TYPE_MIFARE_Mini || tag_hf == TAG_TYPE_MIFARE_1024 ||
+            tag_hf == TAG_TYPE_MIFARE_2048 || tag_hf == TAG_TYPE_MIFARE_4096) {
+            nfc_tag_mf1_normalize_buffer(tag_hf, m_slot_scratch_hf);
+        }
+        src = m_slot_scratch_hf;
+    }
+    return hf_storage_write(map_info.id, map_info.key, tag_hf, (uint16_t)save_len, src);
+}
+
 tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write) {
     if (slot >= TAG_MAX_SLOT_NUM) {
         return NULL;
@@ -267,7 +358,9 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
     if (type_out != NULL) {
         *type_out = tag_hf;
     }
-    if (slot == tag_emulation_get_slot()) {
+    if (slot == tag_emulation_get_slot() &&
+        m_hf_cycle.loaded_key == profile_key &&
+        m_hf_cycle.loaded_type == tag_hf) {
         return get_buffer_by_tag_type(tag_hf);
     }
     if (!m_slot_cache_hf_valid || m_slot_cache_hf_slot != slot || m_slot_cache_hf_type != tag_hf || m_slot_cache_hf_key != profile_key) {
@@ -349,10 +442,34 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
 
     profile_list_info_t profiles;
     bool has_profiles = profile_list_info(slot, sense_type, &profiles);
-    if (sense_type == TAG_SENSE_HF && has_profiles && !profile_hf_key(slot, profiles.selected, &map_info.key)) return;
+    if (sense_type == TAG_SENSE_HF) {
+        hf_cycle_stop_runtime();
+        m_hf_cycle.active = false;
+        m_hf_cycle.slot = slot;
+        m_hf_cycle.loaded_key = 0;
+        m_hf_cycle.loaded_type = TAG_TYPE_UNDEFINED;
+        if (has_profiles) {
+            if (profiles.count == 0) return;
+            uint16_t start_index = (profiles.mode != PROFILE_MODE_MANUAL && profiles.count > 1)
+                ? profile_runtime_pos_get(TAG_SENSE_HF, slot, profiles.count, profiles.selected)
+                : profiles.selected;
+            tag_type = profile_resolve_index(slot, TAG_SENSE_HF, start_index, tag_type, &map_info.key);
+            if (tag_type == TAG_TYPE_UNDEFINED) return;
+            m_hf_cycle.active = profiles.count > 1;
+            m_hf_cycle.count = profiles.count;
+            m_hf_cycle.mode = profiles.mode;
+            m_hf_cycle.dwell_steps = profiles.timing_primary;
+            m_hf_cycle.silence_steps = profiles.timing_silence;
+            m_hf_cycle.index = start_index;
+        }
+    }
     if (sense_type == TAG_SENSE_LF && has_profiles) {
+        if (profiles.count == 0) return;
+        uint16_t start_index = (profiles.mode != PROFILE_MODE_MANUAL && profiles.count > 1)
+            ? profile_runtime_pos_get(TAG_SENSE_LF, slot, profiles.count, profiles.selected)
+            : profiles.selected;
         uint8_t entry[PROFILE_LF_ENTRY_SIZE];
-        if (!profile_lf_entry(slot, profiles.selected, entry)) return;
+        if (!profile_lf_entry(slot, start_index, entry)) return;
         memset(buffer->buffer, 0, buffer->length);
         memcpy(buffer->buffer, entry + 2, 16);
         buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
@@ -360,7 +477,8 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
         buffer->buffer[LF_CYCLE_COUNT] = 1;
         buffer->buffer[LF_CYCLE_BURSTS] = 1;
         memcpy(buffer->buffer + LF_CYCLE_FREQS, entry + 18, 4);
-        tag_emulation_load_by_buffer(tag_type, true);
+        calc_14a_crc_lut(buffer->buffer, LF_CYCLE_SIZE, (uint8_t *)buffer->crc);
+        lf_tag_load_profile_list(slot, profiles.count, start_index, profiles.mode, profiles.timing_primary, profiles.timing_silence);
         return;
     }
 
@@ -379,6 +497,11 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
     }
     ret = tag_emulation_load_by_buffer(tag_type, true);
     if (ret) {
+        if (sense_type == TAG_SENSE_HF) {
+            m_hf_cycle.slot = slot;
+            m_hf_cycle.loaded_key = map_info.key;
+            m_hf_cycle.loaded_type = tag_type;
+        }
         NRF_LOG_INFO("load tag data in slot %d, type %d done.", slot, tag_type);
     }
 }
@@ -390,6 +513,20 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     // Maybe the card slot is not enabled to use the emulation of this type of label, and skip it directly to save this data
     if (tag_type == TAG_TYPE_UNDEFINED) {
         return NRF_SUCCESS;
+    }
+
+    tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
+    profile_list_info_t profiles;
+    bool has_profiles = profile_list_info(slot, sense_type, &profiles);
+    if (sense_type == TAG_SENSE_HF) {
+        if (slot == m_hf_cycle.slot && m_hf_cycle.loaded_type != TAG_TYPE_UNDEFINED) {
+            tag_type = m_hf_cycle.loaded_type;
+            map_info.key = m_hf_cycle.loaded_key;
+        } else if (has_profiles && !profile_hf_key(slot, profiles.selected, &map_info.key)) {
+            return NRF_ERROR_INVALID_DATA;
+        }
     }
 
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_type);
@@ -418,12 +555,6 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     }
     uint16_t crc;
     calc_14a_crc_lut(buffer->buffer, data_byte_length, (uint8_t *)&crc);
-    tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
-    fds_slot_record_map_t map_info;
-    get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
-    profile_list_info_t profiles;
-    bool has_profiles = profile_list_info(slot, sense_type, &profiles);
-    if (sense_type == TAG_SENSE_HF && has_profiles && !profile_hf_key(slot, profiles.selected, &map_info.key)) return NRF_ERROR_INVALID_DATA;
     // An unchanged legacy HF record still needs conversion on its next save.
     if (crc == *buffer->crc && (sense_type != TAG_SENSE_HF || hf_storage_is_compact(map_info.id, map_info.key))) {
         NRF_LOG_INFO("Tag slot data no change, length = %d", data_byte_length);
@@ -443,6 +574,152 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
         NRF_LOG_ERROR("Save tag slot data error.");
     }
     return ret;
+}
+
+static void hf_cycle_load_card(uint16_t target_index, bool keep_silent) {
+    if (!m_hf_cycle.active || target_index >= m_hf_cycle.count) {
+        if (!keep_silent) nfc_tag_14a_set_silent(false);
+        return;
+    }
+    if (m_hf_cycle.loaded_type != TAG_TYPE_UNDEFINED) {
+        save_data_by_tag_type(m_hf_cycle.slot, m_hf_cycle.loaded_type);
+    }
+    uint16_t next_key = 0;
+    tag_specific_type_t next_type = profile_resolve_index(m_hf_cycle.slot, TAG_SENSE_HF, target_index, TAG_TYPE_UNDEFINED, &next_key);
+    if (next_type == TAG_TYPE_UNDEFINED) {
+        if (!keep_silent) nfc_tag_14a_set_silent(false);
+        return;
+    }
+    nfc_tag_14a_set_silent(true);
+    memset(m_tag_data_hf.buffer, 0, m_tag_data_hf.length);
+    fds_slot_record_map_t map_info;
+    get_fds_map_by_slot_sense_type_for_dump(m_hf_cycle.slot, TAG_SENSE_HF, &map_info);
+    map_info.key = next_key;
+    uint16_t length = m_tag_data_hf.length;
+    if (hf_storage_read(map_info.id, map_info.key, next_type, &length, m_tag_data_hf.buffer)) {
+        if (tag_emulation_load_by_buffer(next_type, true)) {
+            m_hf_cycle.index = target_index;
+            m_hf_cycle.loaded_key = next_key;
+            m_hf_cycle.loaded_type = next_type;
+        }
+    }
+    if (!keep_silent) {
+        nfc_tag_14a_set_silent(false);
+    }
+}
+
+void tag_emulation_on_hf_field_detected(void) {
+    m_hf_cycle.field_present = true;
+    m_hf_cycle.field_saw_activity = false;
+    if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_WHILE_PRESENT) {
+        m_hf_cycle.phase = HF_CYCLE_DWELLING;
+        m_hf_cycle.timer_expired = false;
+        m_hf_cycle.stop_timer_pending = false;
+        m_hf_cycle.start_dwell_pending = true;
+    }
+}
+
+void tag_emulation_on_hf_frame_activity(void) {
+    m_hf_cycle.field_saw_activity = true;
+}
+
+void tag_emulation_on_hf_field_lost(void) {
+    m_hf_cycle.field_present = false;
+    m_hf_cycle.start_dwell_pending = false;
+    m_hf_cycle.timer_expired = false;
+    m_hf_cycle.phase = HF_CYCLE_IDLE;
+    m_hf_cycle.stop_timer_pending = true;
+    nfc_tag_14a_set_silent(false);
+    if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_PER_FIELD && m_hf_cycle.field_saw_activity) {
+        m_hf_cycle.field_saw_activity = false;
+        uint16_t next = (uint16_t)((m_hf_cycle.index + 1) % m_hf_cycle.count);
+        m_hf_cycle.pending_index = next;
+        m_hf_cycle.switch_pending = true;
+        profile_runtime_pos_set(TAG_SENSE_HF, m_hf_cycle.slot, next);
+    }
+}
+
+void tag_emulation_cycle_process(void) {
+    lf_tag_profile_process();
+
+    if (m_hf_cycle.stop_timer_pending) {
+        m_hf_cycle.stop_timer_pending = false;
+        if (m_hf_cycle_timer_created) {
+            app_timer_stop(m_hf_cycle_timer);
+        }
+    }
+    if (m_hf_cycle.start_dwell_pending) {
+        m_hf_cycle.start_dwell_pending = false;
+        if (m_hf_cycle.field_present && m_hf_cycle.active &&
+            m_hf_cycle.mode == PROFILE_MODE_WHILE_PRESENT && m_hf_cycle.phase == HF_CYCLE_DWELLING) {
+            nfc_tag_14a_set_silent(false);
+            if (m_hf_cycle_timer_created) {
+                app_timer_stop(m_hf_cycle_timer);
+                app_timer_start(m_hf_cycle_timer, APP_TIMER_TICKS((uint32_t)m_hf_cycle.dwell_steps * 100u), NULL);
+            }
+        }
+    }
+    if (m_hf_cycle.switch_pending) {
+        uint16_t next = m_hf_cycle.pending_index;
+        m_hf_cycle.switch_pending = false;
+        hf_cycle_load_card(next, false);
+    }
+    if (m_hf_cycle.timer_expired) {
+        m_hf_cycle.timer_expired = false;
+        if (m_hf_cycle.field_present && m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_WHILE_PRESENT) {
+            if (m_hf_cycle.phase == HF_CYCLE_DWELLING) {
+                uint16_t next = (uint16_t)((m_hf_cycle.index + 1) % m_hf_cycle.count);
+                bool has_silence = m_hf_cycle.silence_steps > 0;
+                nfc_tag_14a_set_silent(true);
+                if (has_silence) {
+                    TAG_FIELD_LED_OFF();
+                }
+                hf_cycle_load_card(next, has_silence);
+                profile_runtime_pos_set(TAG_SENSE_HF, m_hf_cycle.slot, next);
+                if (!m_hf_cycle.field_present) {
+                    nfc_tag_14a_set_silent(false);
+                } else if (has_silence) {
+                    m_hf_cycle.phase = HF_CYCLE_SILENCE;
+                    if (m_hf_cycle_timer_created) {
+                        app_timer_start(m_hf_cycle_timer, APP_TIMER_TICKS((uint32_t)m_hf_cycle.silence_steps * 100u), NULL);
+                    }
+                } else {
+                    m_hf_cycle.phase = HF_CYCLE_DWELLING;
+                    nfc_tag_14a_set_silent(false);
+                    if (m_hf_cycle_timer_created) {
+                        app_timer_start(m_hf_cycle_timer, APP_TIMER_TICKS((uint32_t)m_hf_cycle.dwell_steps * 100u), NULL);
+                    }
+                }
+            } else if (m_hf_cycle.phase == HF_CYCLE_SILENCE) {
+                m_hf_cycle.phase = HF_CYCLE_DWELLING;
+                nfc_tag_14a_set_silent(false);
+                set_slot_light_color(RGB_GREEN);
+                TAG_FIELD_LED_ON();
+                if (m_hf_cycle_timer_created) {
+                    app_timer_start(m_hf_cycle_timer, APP_TIMER_TICKS((uint32_t)m_hf_cycle.dwell_steps * 100u), NULL);
+                }
+            }
+        }
+    }
+}
+
+void tag_emulation_get_hf_profile_pos(uint8_t slot, uint16_t count, uint8_t mode, uint16_t selected, uint16_t *index_out, bool *emulating_out) {
+    bool is_active = slot == tag_emulation_get_slot();
+    *emulating_out = is_active && m_hf_cycle.field_present;
+    if (count == 0) {
+        *index_out = 0;
+        return;
+    }
+    if (mode == PROFILE_MODE_MANUAL || count <= 1) {
+        *index_out = selected < count ? selected : 0;
+        return;
+    }
+    if (is_active && m_hf_cycle.active && m_hf_cycle.slot == slot) {
+        uint16_t idx = m_hf_cycle.switch_pending ? m_hf_cycle.pending_index : m_hf_cycle.index;
+        *index_out = idx < count ? idx : 0;
+        return;
+    }
+    *index_out = profile_runtime_pos_get(TAG_SENSE_HF, slot, count, selected < count ? selected : 0);
 }
 
 /**
@@ -561,6 +838,7 @@ static void tag_emulation_sense_switch_all(bool enable) {
     if (enable && (slotConfig.slots[slot].enabled_hf) && (types.tag_hf != TAG_TYPE_UNDEFINED)) {
         nfc_tag_14a_sense_switch(true);
     } else {
+        hf_cycle_stop_runtime();
         nfc_tag_14a_sense_switch(false);
     }
     if (enable && (slotConfig.slots[slot].enabled_lf) && (types.tag_lf != TAG_TYPE_UNDEFINED)) {
@@ -589,6 +867,7 @@ void tag_emulation_sense_switch(tag_sense_type_t type, bool enable) {
                     (types.tag_hf != TAG_TYPE_UNDEFINED)) {
                 nfc_tag_14a_sense_switch(true);
             } else {
+                hf_cycle_stop_runtime();
                 nfc_tag_14a_sense_switch(false);
             }
             break;
@@ -736,6 +1015,10 @@ void tag_emulation_sense_end(void) {
  * Initialized tag emulation
  */
 void tag_emulation_init(void) {
+    if (!m_hf_cycle_timer_created) {
+        APP_ERROR_CHECK(app_timer_create(&m_hf_cycle_timer, APP_TIMER_MODE_SINGLE_SHOT, hf_cycle_timer_handler));
+        m_hf_cycle_timer_created = true;
+    }
     tag_emulation_load_config();  // Configuration of loading the card slot of the emulation card
     tag_emulation_load_data();    // Load the data of the emulated card
 }

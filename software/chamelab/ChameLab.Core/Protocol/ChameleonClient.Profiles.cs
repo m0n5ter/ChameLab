@@ -13,12 +13,53 @@ public sealed partial class ChameleonClient
 {
     public Task<bool> SupportsManualHfProfilesAsync(CancellationToken ct = default) => HasCommandAsync(Command.HfSelectProfile, ct);
     public Task<bool> SupportsManualLfProfilesAsync(CancellationToken ct = default) => HasCommandAsync(Command.LfSelectProfile, ct);
+    public Task<bool> SupportsProfileModeAsync(bool hf, CancellationToken ct = default) =>
+        HasCommandAsync(hf ? Command.HfSetProfileMode : Command.LfSetProfileMode, ct);
 
     public Task<CardProfilePosition?> GetHfProfilePositionAsync(int slot, CancellationToken ct = default) =>
         GetProfilePositionAsync(slot, Command.HfGetProfilePosition, ct);
 
     public Task<CardProfilePosition?> GetLfProfilePositionAsync(int slot, CancellationToken ct = default) =>
         GetProfilePositionAsync(slot, Command.LfGetProfilePosition, ct);
+
+    public Task<(CardSwitchSettings Settings, uint Revision)?> GetHfProfileModeAsync(int slot, CancellationToken ct = default) =>
+        GetProfileModeAsync(slot, true, ct);
+
+    public Task<(CardSwitchSettings Settings, uint Revision)?> GetLfProfileModeAsync(int slot, CancellationToken ct = default) =>
+        GetProfileModeAsync(slot, false, ct);
+
+    public Task SetHfProfileModeAsync(int slot, uint revision, CardSwitchSettings settings, CancellationToken ct = default) =>
+        SetProfileModeAsync(slot, true, revision, settings, ct);
+
+    public Task SetLfProfileModeAsync(int slot, uint revision, CardSwitchSettings settings, CancellationToken ct = default) =>
+        SetProfileModeAsync(slot, false, revision, settings, ct);
+
+    private async Task<(CardSwitchSettings Settings, uint Revision)?> GetProfileModeAsync(int slot, bool hf, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        var cmd = hf ? Command.HfGetProfileMode : Command.LfGetProfileMode;
+        if (!await HasCommandAsync(cmd, ct)) return null;
+        var frame = await conn.SendExpectAsync(cmd, Status.Success, [(byte)(slot - 1)], ct: ct);
+        if (frame.Data.Length != 7) throw new InvalidDataException("Invalid profile mode response.");
+        var settings = new CardSwitchSettings((CardSwitchMode)frame.Data[0], frame.Data[1], frame.Data[2]);
+        if (!settings.IsValid(hf)) throw new InvalidDataException("Invalid profile mode settings.");
+        return (settings, BinaryPrimitives.ReadUInt32BigEndian(frame.Data.AsSpan(3)));
+    }
+
+    private async Task SetProfileModeAsync(int slot, bool hf, uint revision, CardSwitchSettings settings, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        if (!settings.IsValid(hf)) throw new ArgumentOutOfRangeException(nameof(settings));
+        var cmd = hf ? Command.HfSetProfileMode : Command.LfSetProfileMode;
+        if (!await HasCommandAsync(cmd, ct)) throw new NotSupportedException("Firmware does not support profile switching modes.");
+        var request = new byte[8];
+        request[0] = (byte)(slot - 1);
+        BinaryPrimitives.WriteUInt32BigEndian(request.AsSpan(1), revision);
+        request[5] = (byte)settings.Mode;
+        request[6] = (byte)settings.TimingPrimary;
+        request[7] = (byte)settings.SilenceSteps;
+        await conn.SendExpectAsync(cmd, Status.Success, request, timeoutMs: 10000, ct: ct);
+    }
 
     private async Task<CardProfilePosition?> GetProfilePositionAsync(int slot, Command command, CancellationToken ct)
     {
@@ -44,14 +85,95 @@ public sealed partial class ChameleonClient
             var count = BinaryPrimitives.ReadUInt16BigEndian(entry);
             var selected = BinaryPrimitives.ReadUInt16BigEndian(entry[5..]);
             StoredCardLists.ValidateSelection(count, selected);
-            if (entry[2] != StoredCardLists.ManualMode || entry[3] != 0 || entry[4] != 0)
+            var modeByte = entry[2];
+            if (modeByte > (byte)CardSwitchMode.Manual)
                 throw new InvalidDataException("Invalid HF profiles summary mode.");
-            result[slot] = new HfProfilesSummary(count, selected, BinaryPrimitives.ReadUInt32BigEndian(entry[7..]));
+            CardSwitchSettings sw;
+            if (modeByte == (byte)CardSwitchMode.Manual && entry[3] == 0 && entry[4] == 0)
+            {
+                // Backwards compatibility with v1 profile summary that reported (2, 0, 0).
+                sw = CardSwitchSettings.DefaultHf with { Mode = CardSwitchMode.Manual };
+            }
+            else
+            {
+                sw = new CardSwitchSettings((CardSwitchMode)modeByte, entry[3], entry[4]);
+                if (!sw.IsValid(true)) throw new InvalidDataException("Invalid HF profiles summary timing.");
+            }
+            result[slot] = new HfProfilesSummary(count, selected, BinaryPrimitives.ReadUInt32BigEndian(entry[7..]), sw);
         }
         return result;
     }
 
-    private sealed record ProfilePage(uint Revision, int Count, int Selected, bool Stored, byte[] Entries);
+    /// <summary>Populates HF profile counts and compact card headers (without reading full dumps) for every slot.</summary>
+    public async Task ReadHfProfileSummariesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
+    {
+        IReadOnlyList<HfProfilesSummary>? summaries;
+        try { summaries = await GetHfProfilesSummaryAsync(ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException) { return; }
+        if (summaries is null) return;
+        foreach (var slot in slots)
+        {
+            if (slot.Index is < 1 or > 8) continue;
+            var summary = summaries[slot.Index - 1];
+            slot.HfProfileCount = summary.Count;
+            if (summary.Count == 0)
+            {
+                slot.HfProfileHeaders = [];
+                continue;
+            }
+            try
+            {
+                var page = await ReadProfilePageAsync(slot.Index, true, 0, ct).ConfigureAwait(false);
+                var headers = new List<HfProfileHeader>(page.Entries.Length / 22);
+                for (var offset = 0; offset + 22 <= page.Entries.Length; offset += 22)
+                {
+                    var key = BinaryPrimitives.ReadUInt16BigEndian(page.Entries.AsSpan(offset));
+                    var type = (TagSpecificType)BinaryPrimitives.ReadUInt16BigEndian(page.Entries.AsSpan(offset + 2));
+                    var uidLen = page.Entries[offset + 4];
+                    if (uidLen > 10) continue;
+                    var uid = page.Entries.AsSpan(offset + 5, uidLen).ToArray();
+                    var atqa = page.Entries.AsSpan(offset + 15, 2).ToArray();
+                    var sak = page.Entries[offset + 17];
+                    var flashBytes = BinaryPrimitives.ReadUInt32BigEndian(page.Entries.AsSpan(offset + 18));
+                    headers.Add(new HfProfileHeader(key, type, uid, atqa, sak, flashBytes));
+                }
+                slot.HfProfileHeaders = headers.ToArray();
+            }
+            catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException)
+            {
+                slot.HfProfileHeaders = [];
+            }
+        }
+    }
+
+    private sealed record ProfilePage(uint Revision, int Count, int Selected, bool Stored, CardSwitchMode Mode, byte[] Entries);
+
+    private static bool TryDecodeWireMode(byte wireMode, out bool stored, out CardSwitchMode mode)
+    {
+        switch (wireMode)
+        {
+            case 0:
+                stored = false;
+                mode = CardSwitchMode.PerField;
+                return true;
+            case StoredCardLists.ManualMode:
+                stored = true;
+                mode = CardSwitchMode.Manual;
+                return true;
+            case 0x10:
+                stored = true;
+                mode = CardSwitchMode.PerField;
+                return true;
+            case 0x11:
+                stored = true;
+                mode = CardSwitchMode.WhilePresent;
+                return true;
+            default:
+                stored = false;
+                mode = CardSwitchMode.PerField;
+                return false;
+        }
+    }
 
     private async Task<ProfilePage> ReadProfilePageAsync(int slot, bool hf, int start, CancellationToken ct)
     {
@@ -66,11 +188,10 @@ public sealed partial class ChameleonClient
         var returnedStart = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(8));
         var returned = data[11];
         if (returnedStart != start || start > count || returned != Math.Min(StoredCardLists.PageCards, count - start) ||
-            data.Length != 12 + returned * 22 || data[10] is not (0 or StoredCardLists.ManualMode))
+            data.Length != 12 + returned * 22 || !TryDecodeWireMode(data[10], out var stored, out var mode))
             throw new InvalidDataException("Invalid profile list page.");
         StoredCardLists.ValidateSelection(count, selected);
-        return new ProfilePage(BinaryPrimitives.ReadUInt32BigEndian(data), count, selected,
-            data[10] == StoredCardLists.ManualMode, data[12..]);
+        return new ProfilePage(BinaryPrimitives.ReadUInt32BigEndian(data), count, selected, stored, mode, data[12..]);
     }
 
     public Task<HfCardList?> GetHfProfilesAsync(int slot, CancellationToken ct = default) =>
@@ -97,7 +218,10 @@ public sealed partial class ChameleonClient
                 cards.Add(new StoredHfCard(key, card));
             }
         }
-        return new HfCardList(cards.ToArray(), first.Selected, first.Revision, first.Stored);
+        var sw = await GetProfileModeAsync(slot, true, ct) is { } modeInfo
+            ? modeInfo.Settings
+            : CardSwitchSettings.DefaultHf with { Mode = first.Mode };
+        return new HfCardList(cards.ToArray(), first.Selected, first.Revision, first.Stored, sw);
     }
 
     public Task<LfCardList?> GetLfProfilesAsync(int slot, CancellationToken ct = default) =>
@@ -125,7 +249,10 @@ public sealed partial class ChameleonClient
                 cards.Add(card);
             }
         }
-        return new LfCardList(cards.ToArray(), first.Selected, first.Revision);
+        var sw = await GetProfileModeAsync(slot, false, ct) is { } modeInfo
+            ? modeInfo.Settings
+            : CardSwitchSettings.DefaultLf with { Mode = first.Mode };
+        return new LfCardList(cards.ToArray(), first.Selected, first.Revision, sw);
     }
 
     private static void CheckProfilePage(ProfilePage first, ProfilePage page)
@@ -202,6 +329,8 @@ public sealed partial class ChameleonClient
             for (var i = 0; i < size; i++) BinaryPrimitives.WriteUInt16BigEndian(page.AsSpan(i * 2), keys[start + i]);
             return page;
         }, ct);
+        if (list.Switch is { } sw && await SupportsProfileModeAsync(true, ct))
+            await SetProfileModeAsync(slot, true, list.Revision + 1, sw, ct);
     }
 
     public Task SetLfProfilesAsync(int slot, LfCardList list, CancellationToken ct = default) =>
@@ -237,6 +366,8 @@ public sealed partial class ChameleonClient
             }
             return page;
         }, ct);
+        if (list.Switch is { } sw && await SupportsProfileModeAsync(false, ct))
+            await SetProfileModeAsync(slot, false, list.Revision + 1, sw, ct);
     }
 
     private async Task CheckProfileBudgetAsync(int slot, bool hf, ProfilePage current,

@@ -441,6 +441,29 @@ public sealed class SlotSideViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(Band));
     }
 
+    /// <summary>Synchronizes committed card metadata with the active card of a stored profile list.</summary>
+    internal bool SyncFromProfile(CardSave? card, string? nick = null)
+    {
+        var type = card is null ? TagSpecificType.Undefined : ChameleonClient.SlotTypeFor(card.Tag);
+        var resolvedNick = card is null ? string.Empty : (!string.IsNullOrEmpty(nick) ? nick : ChameleonClient.SlotNickFor(card));
+        var sameCard = _savedCard is null ? card is null : card is not null && CardSave.ContentEquals(_savedCard, card);
+        if (_savedType == type && _pending is null && !_cleared && sameCard &&
+            (string.IsNullOrEmpty(nick) || _savedNick == resolvedNick))
+            return false;
+        _pending = null;
+        _cleared = false;
+        _savedType = type;
+        if (!string.IsNullOrEmpty(nick) || card is null || string.IsNullOrEmpty(_savedNick))
+            _savedNick = resolvedNick;
+        _savedCard = card;
+        FindMatch();
+        if (_colorMode == _savedMode && _customColor == _savedCustom)
+            (_savedMode, _savedCustom) = (_colorMode, _customColor) = InferColor(_deviceColor);
+        RaiseCard();
+        RaiseColor();
+        return true;
+    }
+
     /// <summary>The edits are on the device now.</summary>
     public void MarkSaved()
     {

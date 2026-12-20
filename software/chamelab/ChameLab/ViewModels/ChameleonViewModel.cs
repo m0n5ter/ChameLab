@@ -454,6 +454,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             {
                 var all = (await client.GetAllSlotsAsync()).ToArray();
                 await client.ReadLfCyclesAsync(all);
+                await client.ReadHfProfileSummariesAsync(all);
                 return all;
             });
             active = slots.FirstOrDefault(s => s.IsActive)?.Index ?? 1;

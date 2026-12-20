@@ -163,6 +163,7 @@ ret_code_t fds_write_sync_result(uint16_t id, uint16_t key, uint16_t length, voi
     }
     if (err_code == NRF_SUCCESS) {
         while (!fds_operation_info.write_completed) {
+            bsp_wdt_feed();
             __NOP();
         }
         err_code = fds_operation_info.write_result;
@@ -192,6 +193,7 @@ int fds_delete_sync(uint16_t id, uint16_t key) {
         APP_ERROR_CHECK(err_code);
         delete_count++;
         while (!fds_operation_info.success) {
+            bsp_wdt_feed();
             __NOP();
         }; //Waiting for operation to complete
     }
@@ -289,6 +291,7 @@ ret_code_t fds_gc_sync(void) {
     ret_code_t err_code = fds_gc();
     if (err_code != NRF_SUCCESS) return err_code;
     while (!fds_operation_info.gc_completed) {
+        bsp_wdt_feed();
         __NOP();
     }
     return fds_operation_info.gc_result;

@@ -23,9 +23,11 @@ public sealed class DeviceStorageStats
 
     public uint FreeNowBytes => TotalBytes - UsedBytes;
     public uint LiveBytes => UsedBytes - DirtyBytes - ReservedBytes;
+    public double LiveKiB => LiveBytes / 1024d;
     public double UsedKiB => UsedBytes / 1024d;
     public double TotalKiB => TotalBytes / 1024d;
     public double FreeAfterGcKiB => FreeAfterGcBytes / 1024d;
+    public double LivePercent => TotalBytes == 0 ? 0 : 100d * LiveBytes / TotalBytes;
     public double UsedPercent => TotalBytes == 0 ? 0 : 100d * UsedBytes / TotalBytes;
 
     public static DeviceStorageStats Decode(ReadOnlySpan<byte> data)

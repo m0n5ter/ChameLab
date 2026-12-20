@@ -45,8 +45,8 @@ public class StorageBudgetCalculatorTests
         var pending = previous.Select(entry => entry.ToArray()).ToArray();
         pending[256][2] = 4;
         var pages = StorageBudgetCalculator.ProfilePages(previous, pending, hadRoot: true);
-        Assert.Equal(new[] { 32, 704 }, pages.PayloadSizes);
-        Assert.Equal(760, pages.ReplacedBytes);
+        Assert.Equal(new[] { 36, 704 }, pages.PayloadSizes);
+        Assert.Equal(764, pages.ReplacedBytes);
     }
 
     [Fact]
@@ -54,10 +54,10 @@ public class StorageBudgetCalculatorTests
     {
         var previous = Enumerable.Range(0, 33).Select(i => new byte[2]).ToArray();
         var pages = StorageBudgetCalculator.ProfilePages(previous, [], hadRoot: true);
-        Assert.Equal(new[] { 12 }, pages.PayloadSizes);
-        Assert.Equal(120, pages.ReplacedBytes);
+        Assert.Equal(new[] { 16 }, pages.PayloadSizes);
+        Assert.Equal(124, pages.ReplacedBytes);
         var first = StorageBudgetCalculator.ProfilePages(previous, previous, hadRoot: false);
-        Assert.Equal(new[] { 16, 64, 2 }, first.PayloadSizes);
+        Assert.Equal(new[] { 20, 64, 2 }, first.PayloadSizes);
         Assert.Equal(0, first.ReplacedBytes);
     }
 

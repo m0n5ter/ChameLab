@@ -46,6 +46,8 @@ public abstract class SlotCardViewModel : ViewModelBase
     public abstract ICommand OpenCommand { get; }
     public abstract ICommand SaveCommand { get; }
     public abstract ICommand RemoveCommand { get; }
+    public virtual bool CanUse => false;
+    public virtual ICommand? UseCommand => null;
     public virtual ICommand? UpdateCommand => null;
     public virtual ICommand? CompareCommand => null;
 

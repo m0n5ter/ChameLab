@@ -5625,4 +5625,16 @@ B - 가져온 항목</value>
   <data name="Profiles_Manual" xml:space="preserve">
     <value>수동 선택</value>
   </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>수동</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>항상 선택한 카드를 에뮬레이션합니다. 리더 필드로는 전환되지 않으며 ChameLab에서 활성 카드를 선택합니다.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>카드당 시간 (초)</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>에뮬레이션</value>
+  </data>
 </root>

@@ -39,3 +39,6 @@ bool lf_tag_indala_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_pyramid_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool is_lf_field_exists(void);
 void lf_tag_get_cycle_pos(uint8_t slot, uint8_t count, uint8_t *index_out, bool *emulating_out);
+bool lf_tag_load_profile_list(uint8_t slot, uint16_t count, uint16_t start_index, uint8_t mode, uint8_t bursts, uint8_t silence);
+void lf_tag_profile_process(void);
+void lf_tag_get_profile_pos(uint8_t slot, uint16_t count, uint8_t mode, uint16_t selected, uint16_t *index_out, bool *emulating_out);

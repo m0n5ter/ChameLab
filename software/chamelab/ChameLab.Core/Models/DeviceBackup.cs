@@ -159,14 +159,28 @@ public sealed record DeviceBackup(
         {
             var cards = new JsonArray();
             foreach (var profile in hfProfiles.Cards) cards.Add((JsonNode?)JsonValue.Create(Convert.ToBase64String(HfCompactCodec.Encode(profile.Card))));
-            o["hfProfiles"] = new JsonObject { ["selected"] = hfProfiles.SelectedIndex, ["cards"] = cards };
+            var hpObj = new JsonObject { ["selected"] = hfProfiles.SelectedIndex, ["cards"] = cards };
+            if (hfProfiles.Switch is { } hsw)
+            {
+                hpObj["mode"] = (int)hsw.Mode;
+                hpObj["timingPrimary"] = hsw.TimingPrimary;
+                hpObj["silenceSteps"] = hsw.SilenceSteps;
+            }
+            o["hfProfiles"] = hpObj;
         }
         if (slot.LfProfiles is { } lfProfiles)
         {
             var cards = new JsonArray();
             foreach (var profile in lfProfiles.Cards)
                 cards.Add((JsonNode)new JsonObject { ["type"] = (int)profile.Type, ["id"] = Convert.ToHexString(profile.Id), ["frequencyHz"] = profile.EffectiveFrequencyHz });
-            o["lfProfiles"] = new JsonObject { ["selected"] = lfProfiles.SelectedIndex, ["cards"] = cards };
+            var lpObj = new JsonObject { ["selected"] = lfProfiles.SelectedIndex, ["cards"] = cards };
+            if (lfProfiles.Switch is { } lsw)
+            {
+                lpObj["mode"] = (int)lsw.Mode;
+                lpObj["timingPrimary"] = lsw.TimingPrimary;
+                lpObj["silenceSteps"] = lsw.SilenceSteps;
+            }
+            o["lfProfiles"] = lpObj;
         }
         return o;
     }
@@ -193,7 +207,13 @@ public sealed record DeviceBackup(
                 if (encoded.Length > (HfCompactCodec.MaxRecordBytes + 2) / 3 * 4) throw new FormatException(Strings.DeviceBackup_Invalid);
                 return new StoredHfCard(0, HfCompactCodec.Decode(Convert.FromBase64String(encoded)));
             }).ToArray();
-            hfProfiles = new HfCardList(profiles, selected);
+            CardSwitchSettings? hsw = hp["mode"] is not null
+                ? new CardSwitchSettings(
+                    ParseEnum(hp["mode"], CardSwitchMode.PerField),
+                    (int?)hp["timingPrimary"] ?? CardSwitchSettings.HfDwellDefault,
+                    (int?)hp["silenceSteps"] ?? CardSwitchSettings.HfSilenceDefault).Normalize(true)
+                : null;
+            hfProfiles = new HfCardList(profiles, selected, Switch: hsw);
         }
         LfCardList? lfProfiles = null;
         if (o["lfProfiles"] is JsonObject lp)
@@ -209,7 +229,13 @@ public sealed record DeviceBackup(
                 if (!profile.IsValid) throw new FormatException(Strings.DeviceBackup_Invalid);
                 return profile;
             }).ToArray();
-            lfProfiles = new LfCardList(profiles, selected);
+            CardSwitchSettings? lsw = lp["mode"] is not null
+                ? new CardSwitchSettings(
+                    ParseEnum(lp["mode"], CardSwitchMode.PerField),
+                    (int?)lp["timingPrimary"] ?? CardSwitchSettings.LfBurstsDefault,
+                    (int?)lp["silenceSteps"] ?? CardSwitchSettings.LfSilenceDefault).Normalize(false)
+                : null;
+            lfProfiles = new LfCardList(profiles, selected, Switch: lsw);
         }
         return new SlotContent(index, hf, lf, emulator, lfCycle, hfProfiles, lfProfiles);
     }

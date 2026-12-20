@@ -649,6 +649,37 @@ public sealed partial class LibraryStore
         }
     }
 
+    public async Task<string?> FindCardNameByIdentityAsync(
+        TagSpecificType tag,
+        byte[] uid,
+        string? preferredNick = null,
+        CancellationToken ct = default)
+    {
+        if (uid.Length == 0) return null;
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var rows = await _conn.QueryAsync(
+            "SELECT name, tag, uid FROM cards WHERE slot_tag = @stag AND uid = @uid ORDER BY position ASC, id ASC;",
+            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(tag)), SqliteParam.Blob("@uid", uid)],
+            ct).ConfigureAwait(false);
+        string? first = null;
+        foreach (var row in rows)
+        {
+            var name = row.GetString(0);
+            first ??= name;
+            if (!string.IsNullOrEmpty(preferredNick))
+            {
+                var stub = new CardSave { Name = name, Tag = (TagSpecificType)row.GetInt32(1), Uid = row.GetBlob(2) };
+                if (ChameleonClient.SlotNickFor(stub) == preferredNick)
+                    return name;
+            }
+            else
+            {
+                return name;
+            }
+        }
+        return first;
+    }
+
     public async Task<CardSummary?> FindSlotFallbackMatchAsync(
         TagSenseType sense,
         TagSpecificType slotTag,

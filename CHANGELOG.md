@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: add Multi-HF and unlimited Multi-LF runtime switching with three modes (Each tap, timed In the field with dwell/bursts and silence gap, and Manual) and `.noinit` RAM position retention across System OFF; add `4921-4922` / `5922-5923` mode commands, WDT feeding during FDS writes/GC, and compact conversion in shadow mode.
+ - ChameLab: add 3-mode card switching controls (`Each tap`, `In the field`, `Manual`), an `Emulate` active-card button, live cycling indicator, and `hf/lf profiles mode` CLI commands for Multi-HF and unlimited Multi-LF slots; fix slot-tile multi-card counts, live FDS usage bar, slot/emulator state sync, and backup compatibility with older firmware.
+ - ChameLab: use paginated storage for LF list edits without the eight-card limit, retaining the existing card-list interface and migrating legacy cards, order, frequencies and current index on the first edit.
  - ChameLab: prevent HF card-list flicker after adding or removing cards by retaining rows and the selected editor during autosave and live refresh.
  - ChameLab: use the existing LF card-list layout for both HF and LF, with drag reorder, Add/Edit/Save/Copy/Delete actions and automatic list saving; remove the separate Stored profiles panels.
  - ChameLab: serialize desktop USB requests until each response arrives, fixing command timeouts while loading the dashboard after automatic connection.

@@ -1,10 +1,20 @@
 # Stored HF and LF profiles
 
-Firmware `2.4.47-cl.dev.4` adds persistent card lists with explicit selection in each
-of the eight slots. HF and LF lists are independent. Reader activity does not
-advance the selection. The selected index is saved in flash and survives restart
-and System OFF. Existing legacy LF lists keep their previous behavior until
-explicitly converted by saving a profile list.
+Firmware `2.4.47-cl.dev.5` adds persistent multi-card HF and LF profile lists in each
+of the eight slots without the legacy eight-card ceiling. HF and LF lists are
+independent and support three switching modes:
+
+- **Each tap (`0`)**: advances to the next card on each reader field presentation
+  (HF advances on field loss after reader frame activity; LF advances on field appearance).
+- **In the field (`1`)**: cycles automatically while the reader's field remains present
+  with configurable timing (HF dwell `0.1-10.0 s` + silence `0.0-3.0 s`; LF `1-10` bursts
+  + silence `0.0-3.0 s`).
+- **Manual (`2`)**: always emulates the selected card; reader activity never advances it.
+
+The selected index and switching settings are persisted in flash (v2 root). Automatic
+runtime positions for both HF and LF are retained across System OFF in `.noinit` RAM
+(16-bit indexes, no 8-card `GPREGRET` cap). Existing legacy LF lists keep their previous
+behavior until converted on first edit, migrating their cards, frequencies, mode, and timing.
 
 Lists use 16-bit counts and indexes instead of the legacy eight-card limit. Actual
 capacity depends on free FDS space, card contents and the temporary space needed
@@ -12,18 +22,19 @@ for an atomic save. The application checks capabilities, rather than version tex
 
 ## GUI and CLI
 
-The slot editor shows one card list per band. HF and LF share the original LF
-layout: colored card rows, drag reorder and the selected card's Add, Edit,
-Save/Copy, Update/Compare and Delete actions. There is no separate profile panel.
-LF retains its legacy list, cycling behavior, frequency presets and custom
-100-160 kHz editor until a native list has explicitly been stored. List edits save
-automatically; dragging saves after the drop. The editing selection survives a
-save, while the active marker follows the emulated card during reorder. Clicking
-a row selects its editor and actions; it does not change the emulated card.
-There is no Use selected button. Save/Copy copies a card
-to the library. Pending list changes show their memory estimate and can be retried
-if saving fails. Navigation also attempts to save pending edits; a failed save
-keeps the editor open with its pending data.
+The slot editor shows one card list per band. HF and LF share the unified card-list
+layout: colored card rows, drag reorder, and the selected card's Add, Emulate (when a
+band has multiple cards), Edit, Save/Copy, Update/Compare and Delete actions. When a
+band holds more than one card on supported firmware, a three-mode `Switch cards`
+selector (`Each tap`, `In the field`, `Manual`) and timing controls appear below the list.
+On supported firmware, both bands use paginated storage from their first list edit,
+including LF slots that still have legacy records. Opening the editor only reads
+existing data. The first LF list edit transfers all legacy cards, their order,
+frequencies, current index, and cycle mode/timing into the atomic native list.
+List edits and mode changes save automatically; dragging saves after the drop. Mode-only
+updates use `4921`/`5922` directly without rewriting card pages. Pending list changes
+show their memory estimate and can be retried if saving fails. Navigation also attempts
+to save pending edits; a failed save keeps the editor open with its pending data.
 
 Each HF row shows its complete encoded record size including the FDS header and
 alignment. An LF row occupies 22 payload bytes within a shared page. The memory
@@ -42,6 +53,7 @@ hf profiles add --slot 1 --file card.json
 hf profiles add --slot 1 --file profile.bin --compact
 hf profiles move --slot 1 --index 2 --to 0
 hf profiles select --slot 1 --index 0
+hf profiles mode --slot 1 --mode field --dwell 1.5 --silence 0.3
 hf profiles remove --slot 1 --index 2
 hf profiles export --slot 1 --file hf-profiles.json
 hf profiles import --slot 2 --file hf-profiles.json
@@ -50,6 +62,7 @@ lf profiles get --slot 1
 lf profiles add --slot 1 --file card.json --freq 125
 lf profiles frequency --slot 1 --index 0 --freq 134.2
 lf profiles select --slot 1 --index 0
+lf profiles mode --slot 1 --mode tap
 ```
 
 LF also supports `move`, `remove`, `clear`, `export` and `import`. Omitting `--slot`
@@ -94,18 +107,22 @@ Per-slot file IDs remain `0x1100 + slot0`. Key 1 is legacy LF, key 2 is legacy/b
 key 3 is the HF list root, and key 4 is the LF list root. Managed HF records and index
 pages use keys `0x0010..0x3fff`; LF pages use `0x4000..0x7fff`.
 
-All numbers in roots, pages and command payloads are big-endian. A version 1 root is:
+All numbers in roots, pages and command payloads are big-endian. A version 2 root is
+(version 1 12-byte roots remain readable as `Each tap` with default timing):
 
 | Offset | Bytes | Meaning |
 | --- | --- | --- |
 | 0 | 1 | `0x50` |
-| 1 | 1 | Version 1 |
+| 1 | 1 | Version 2 |
 | 2 | 1 | Sense: 1 LF, 2 HF |
-| 3 | 1 | Reserved zero |
+| 3 | 1 | Switching mode: 0 Each tap, 1 In the field, 2 Manual |
 | 4 | 2 | Card count |
 | 6 | 2 | Selected index; zero for an empty list |
 | 8 | 4 | Revision |
-| 12 | `2 * ceil(count / 32)` | Immutable page record keys |
+| 12 | 1 | Primary timing: HF dwell (`1-100`, x100 ms) or LF bursts (`1-10`) |
+| 13 | 1 | Silence between cards (`0-30`, x100 ms) |
+| 14 | 2 | Reserved zero |
+| 16 | `2 * ceil(count / 32)` | Immutable page record keys |
 
 Each page contains up to 32 entries. HF entries are two-byte record keys pointing
 to [complete compact records](hf-compact-record.md). LF entries are 22 bytes:
@@ -149,14 +166,19 @@ on success. All payload sizes fit the existing 4096-byte frame limit.
 | HfGetProfilePosition | 4918 | `slot0:u8` | Position below |
 | HfGetProfilesSummary | 4919 | Empty | Eight 11-byte summaries below |
 | HfSelectProfile | 4920 | `slot0:u8, revision:u32, index:u16` | Empty |
+| HfSetProfileMode | 4921 | `slot0:u8, revision:u32, mode:u8, dwell:u8, silence:u8` | Empty |
+| HfGetProfileMode | 4922 | `slot0:u8` | `mode:u8, dwell:u8, silence:u8, revision:u32` |
 | LfGetSlotProfiles | 5918 | Same as HF get | List page below |
 | LfSetSlotProfiles | 5919 | List write below | Empty |
 | LfGetProfilePosition | 5920 | `slot0:u8` | Position below |
 | LfSelectProfile | 5921 | Same as HF select | Empty |
+| LfSetProfileMode | 5922 | `slot0:u8, revision:u32, mode:u8, bursts:u8, silence:u8` | Empty |
+| LfGetProfileMode | 5923 | `slot0:u8` | `mode:u8, bursts:u8, silence:u8, revision:u32` |
 
 List read header (12 bytes):
 `revision:u32, count:u16, selected:u16, start:u16, mode:u8, returned:u8`.
-Mode 2 means a stored manual list; mode 0 exposes the legacy primary card. `max`
+Mode `0` exposes the legacy primary card; `0x02` is a stored `Manual` list, `0x10` is a
+stored `Each tap` list, and `0x11` is a stored `In the field` list. `max`
 is 1-32. Every returned entry is 22 bytes. LF uses the page entry format above.
 HF summaries are `key:u16, type:u16, uidLength:u8, uid:10 zero-padded bytes,
 atqa:2 bytes, sak:u8, flashBytes:u32`.
@@ -166,12 +188,12 @@ List write header (12 bytes):
 It is followed by HF keys (2 bytes each) or LF entries (22 bytes each). `start`
 must be a multiple of 32; every page is full except the final page. Empty lists
 use total/selected/start/entries all zero. Position is
-`selected:u16, count:u16, emulating:u8, revision:u32`.
+`activeIndex:u16, count:u16, emulating:u8, revision:u32` (reporting the live
+runtime cycle index in automatic modes, or `selected` in manual mode).
 
 Each 11-byte HF slot summary is
-`count:u16, mode:u8, reserved:2 zero bytes, selected:u16, flashBytes:u32`.
-Its mode is 2, indicating the manual-profile API; use the list page mode to detect
-whether that particular slot still uses legacy storage.
+`count:u16, mode:u8, timingPrimary:u8, timingSilence:u8, activeIndex:u16, flashBytes:u32`.
+Use the list page mode (`4914`) to detect whether that slot still uses legacy storage.
 
 HF upload key zero allocates a new immutable record; subsequent chunks supply the
 returned key. Total encoded length is at most 4416 bytes. Read length zero queries
