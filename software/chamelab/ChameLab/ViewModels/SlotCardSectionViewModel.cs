@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Media;
 using ChameLab.Converters;
@@ -130,6 +131,8 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
     public override ICommand? UpdateCommand => _side.UpdateSavedCommand;
     public override ICommand? CompareCommand => _side.CompareCommand;
 
+    internal Task EnsureParsedAsync() => ParserResults.ParseAsync(_side.SlotCard);
+
     internal void Refresh()
     {
         foreach (var name in new[]
@@ -185,6 +188,8 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
 
     public override bool CanAdd => !_side.HasCard;
     public override ICommand AddCommand { get; }
+
+    internal Task EnsureParsedAsync() => _side.HasCard ? _card.EnsureParsedAsync() : Task.CompletedTask;
 
     internal void Sync()
     {

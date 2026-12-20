@@ -5637,4 +5637,7 @@ B - импортируемый объект</value>
   <data name="Slots_EmulateCard" xml:space="preserve">
     <value>Эмулировать</value>
   </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>Загрузка…</value>
+  </data>
 </root>

@@ -1171,6 +1171,28 @@
     </Style.Animations>
   </Style>
 
+  <!-- Loading indicator shown while an editor loads its full data in the background. -->
+  <Style Selector="Panel.loading-spinner Ellipse.spinner-track">
+    <Setter Property="Stroke" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    <Setter Property="Opacity" Value="0.2" />
+  </Style>
+  <Style Selector="Panel.loading-spinner Arc.spinner">
+    <Setter Property="Stroke" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+  </Style>
+  <Style Selector="Panel.loading-spinner.on Arc.spinner">
+    <Style.Animations>
+      <Animation Duration="0:0:0.85" IterationCount="INFINITE">
+        <KeyFrame Cue="0%">
+          <Setter Property="RotateTransform.Angle" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="RotateTransform.Angle" Value="360" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
   <!-- Why the edits could not be saved: in the save bar, above its buttons. -->
   <Style Selector="DockPanel.saveerror">
     <Setter Property="HorizontalSpacing" Value="8" />

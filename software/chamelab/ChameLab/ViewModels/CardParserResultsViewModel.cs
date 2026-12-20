@@ -152,6 +152,7 @@ public sealed class CardParserResultItemViewModel
 public sealed class CardParserResultsViewModel : ViewModelBase
 {
     private CancellationTokenSource? _cts;
+    private Task _currentTask = Task.CompletedTask;
     private CardSave? _lastCard;
     private string? _lastHash;
     private string? _lastFingerprint;
@@ -178,26 +179,48 @@ public sealed class CardParserResultsViewModel : ViewModelBase
 
     public void ScheduleParse(CardSave? card, int debounceMs = 0)
     {
+        _ = StartParseAsync(card, debounceMs, showParsingIndicator: true, CancellationToken.None);
+    }
+
+    internal Task ParseAsync(CardSave? card, CancellationToken ct = default) =>
+        StartParseAsync(card, debounceMs: 0, showParsingIndicator: false, ct);
+
+    private async Task StartParseAsync(CardSave? card, int debounceMs, bool showParsingIndicator, CancellationToken ct)
+    {
         _lastCard = card;
         if (card is null || !CardParserService.Shared.HasEnabledParsers)
         {
             CancelPending();
             _lastHash = null;
             _lastFingerprint = null;
-            ApplyResults([]);
+            _currentTask = Task.CompletedTask;
+            await InvokeOnUiAsync(() => ApplyResults([]));
             return;
         }
 
         var hash = card.ContentHash();
         var fingerprint = PluginManager.Shared.EnabledParsersFingerprint();
-        if (hash == _lastHash && fingerprint == _lastFingerprint) return;
+        if (hash == _lastHash && fingerprint == _lastFingerprint)
+        {
+            var running = _currentTask;
+            if (!running.IsCompleted)
+            {
+                try { await running.WaitAsync(ct); }
+                catch (OperationCanceledException) { }
+            }
+            return;
+        }
 
         CancelPending();
         _lastHash = hash;
         _lastFingerprint = fingerprint;
-        var cts = new CancellationTokenSource();
+        var cts = ct.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+            : new CancellationTokenSource();
         _cts = cts;
-        _ = RunAsync(card, debounceMs, cts);
+        var task = RunAsync(card, debounceMs, showParsingIndicator, cts);
+        _currentTask = task;
+        await task;
     }
 
     private void OnPluginsChanged()
@@ -218,37 +241,41 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         _cts = null;
     }
 
-    private async Task RunAsync(CardSave card, int debounceMs, CancellationTokenSource cts)
+    private async Task RunAsync(CardSave card, int debounceMs, bool showParsingIndicator, CancellationTokenSource cts)
     {
         var token = cts.Token;
         try
         {
             if (debounceMs > 0) await Task.Delay(debounceMs, token).ConfigureAwait(false);
-            Post(() =>
+            if (showParsingIndicator)
             {
-                if (!token.IsCancellationRequested) IsParsing = true;
-            });
+                await InvokeOnUiAsync(() =>
+                {
+                    if (!token.IsCancellationRequested) IsParsing = true;
+                }).ConfigureAwait(false);
+            }
             var language = LocalizationService.LoadLanguage();
             var matches = await Task.Run(() => CardParserService.Shared.ParseAsync(card, language, token), token)
                 .ConfigureAwait(false);
             if (token.IsCancellationRequested) return;
             var items = matches.Select(m => new CardParserResultItemViewModel(m)).ToArray();
-            Post(() =>
+            await InvokeOnUiAsync(() =>
             {
                 if (token.IsCancellationRequested) return;
                 ApplyResults(items);
-            });
+            }).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            // Superseded by a newer card or edit.
+            // Superseded by a newer card or edit; allow a subsequent parse for the same hash if still current.
+            if (ReferenceEquals(_cts, cts)) _lastHash = null;
         }
         catch
         {
-            Post(() =>
+            await InvokeOnUiAsync(() =>
             {
                 if (!token.IsCancellationRequested) IsParsing = false;
-            });
+            }).ConfigureAwait(false);
         }
     }
 

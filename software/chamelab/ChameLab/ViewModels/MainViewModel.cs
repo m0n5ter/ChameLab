@@ -630,15 +630,22 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task OpenSlotCardAsync(CardSave card)
     {
+        var preload = !Cards.HasUnsavedWork;
         try
         {
+            if (preload) Cards.BeginExternalCardLoad();
             await NavigateToContentAsync(Cards);
-            if (!ReferenceEquals(CurrentPage, Cards)) return;
+            if (!ReferenceEquals(CurrentPage, Cards))
+            {
+                if (preload) Cards.CancelExternalCardLoad();
+                return;
+            }
             if (await _cards.GetCardAsync(card.Id) is not null) Cards.OpenCard(card.Id);
             else Cards.OpenUnsavedCard(card);
         }
         catch (Exception ex)
         {
+            if (preload) Cards.CancelExternalCardLoad();
             DiagnosticLog.Record("Opening slot card failed", ex);
             CurrentPage.ReportError(ex.Message);
         }

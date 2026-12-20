@@ -5637,4 +5637,7 @@ B - 导入</value>
   <data name="Slots_EmulateCard" xml:space="preserve">
     <value>模拟</value>
   </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>正在加载…</value>
+  </data>
 </root>

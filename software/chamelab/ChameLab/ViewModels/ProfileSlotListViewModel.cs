@@ -50,6 +50,8 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
                 case nameof(store.Selected):
                     this.RaisePropertyChanged(nameof(SelectedCard));
                     this.RaisePropertyChanged(nameof(HasSelectedCard));
+                    if (SelectedCard is ProfileSlotCardViewModel selectedRow)
+                        selectedRow.ScheduleParse();
                     break;
                 case nameof(store.IsBusy): this.RaisePropertyChanged(nameof(IsBusy)); break;
                 case nameof(store.IsDirty): this.RaisePropertyChanged(nameof(HasPendingChanges)); break;
@@ -130,6 +132,15 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     }
 
     public void OnLibraryChanged() { foreach (var row in Cards.OfType<ProfileSlotCardViewModel>()) row.Refresh(); }
+
+    internal async Task EnsureLoadedAsync()
+    {
+        var rows = Cards.OfType<ProfileSlotCardViewModel>().ToArray();
+        if (rows.Length > 0)
+            await Task.WhenAll(rows.Select(row => row.WaitForMatchAsync()));
+        if (SelectedCard is ProfileSlotCardViewModel selected)
+            await selected.EnsureParsedAsync();
+    }
     public IList ReorderItems => Cards;
     public string ReorderKey(object item) => ((ProfileSlotCardViewModel)item).Source.GetHashCode().ToString();
     public void OpenItem(object item) => SelectedCard = (SlotCardViewModel)item;
@@ -146,6 +157,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
     private CardSave? _match;
     private SlotCardMatchKind _kind;
     private bool _customFrequency;
+    private Task _matchTask = Task.CompletedTask;
     private static readonly LfFrequencyPreset CustomFrequency = new(0, Strings.Cards_FrequencyCustom);
 
     internal ProfileSlotCardViewModel(SlotCardSectionViewModel section, StoredProfileRow source, StoredProfilesViewModel store,
@@ -239,7 +251,18 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
                      nameof(SelectedFrequencyOption), nameof(IsCustomFrequency), nameof(FrequencyKHz) }) this.RaisePropertyChanged(name);
     }
     internal void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
-    private async Task RefreshAsync()
+    internal Task WaitForMatchAsync() => _matchTask;
+    internal Task EnsureParsedAsync() => ParserResults.ParseAsync(_card);
+    internal void ScheduleParse() => ParserResults.ScheduleParse(_card);
+
+    private Task RefreshAsync()
+    {
+        var task = RefreshCoreAsync();
+        _matchTask = task;
+        return task;
+    }
+
+    private async Task RefreshCoreAsync()
     {
         if (_library.IsReady)
         {
@@ -249,6 +272,5 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         foreach (var name in new[] { nameof(Title), nameof(ColorBrush), nameof(HasMatch), nameof(IsFullMatch), nameof(IsDataChanged),
                      nameof(IsKeysChanged), nameof(HasChangedMatch), nameof(IsUnknownCard), nameof(MatchStatus), nameof(EditTip), nameof(SaveLabel), nameof(SaveTip) })
             this.RaisePropertyChanged(name);
-        ParserResults.ScheduleParse(_card);
     }
 }

@@ -343,6 +343,9 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         foreach (var row in Cards.OfType<LfSlotCardViewModel>()) row.Refresh();
     }
 
+    internal Task WaitForRefreshAsync() =>
+        Task.WhenAll(Cards.OfType<LfSlotCardViewModel>().Select(row => row.WaitForRefreshAsync()));
+
     /// <summary>
     /// The UID the slot emulates was read after the list was laid out: the saved first card is
     /// the one with that UID, so the row it refreshed to doesn't count as an edit.
@@ -426,6 +429,7 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
     private bool _isCustomFrequency;
     private bool _supportsFrequency;
     private bool _isCurrentCycleCard;
+    private Task _refreshTask = Task.CompletedTask;
 
     public LfSlotCardViewModel(SlotCardSectionViewModel section, CardSave card, int frequencyHz, CardLibrary library,
         Action<CardSave> open, Action<LfSlotCardViewModel> remove, Action<LfSlotCardViewModel>? frequencyChanged = null,
@@ -575,6 +579,8 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
 
     public void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
 
+    internal Task WaitForRefreshAsync() => _refreshTask;
+
     internal void SyncFromPrimary(CardSave updated)
     {
         var changed = !Card.Uid.AsSpan().SequenceEqual(updated.Uid)
@@ -590,7 +596,14 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
         Refresh();
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
+    {
+        var task = RefreshCoreAsync();
+        _refreshTask = task;
+        return task;
+    }
+
+    private async Task RefreshCoreAsync()
     {
         _match = _library.IsReady
             ? await _library.FindMatchAsync(Card, preferredId: Card.Id, preferredName: Card.Name)

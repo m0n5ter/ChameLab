@@ -258,6 +258,7 @@
         <StackPanel Spacing="10" IsVisible="{Binding HasCards}">
           <ListBox Classes="cards"
                    ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}"
+                   AutoScrollToSelectedItem="False"
                    b:BringIntoViewOnShow.Item="{Binding RevealCard}"
                    Loaded="OnSlotCardListLoaded" DoubleTapped="OnSlotCardDoubleTapped"
                    Background="Transparent" BorderThickness="0"
@@ -591,13 +592,17 @@
                   b:DialogKeys.IsBack="True">
             <PathIcon Data="{StaticResource Icon.back}" />
           </Button>
-          <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10"
-                      DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
-            <ToggleSwitch VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent=""
-                          IsChecked="{Binding IsSlotEnabled}"
-                          IsEnabled="{Binding CanToggleSlotEnabled}" />
-            <TextBlock Text="{x:Static loc:Strings.Slots_SlotActive}" VerticalAlignment="Center" />
-          </StackPanel>
+          <Panel Grid.Row="2" Grid.Column="1"
+                 Opacity="{Binding HasEditor, Converter={x:Static conv:BoolToOpacityConverter.Instance}}"
+                 IsHitTestVisible="{Binding HasEditor}">
+            <StackPanel Orientation="Horizontal" Spacing="10"
+                        DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
+              <ToggleSwitch VerticalAlignment="Center" MinWidth="0" OnContent="" OffContent=""
+                            IsChecked="{Binding IsSlotEnabled}"
+                            IsEnabled="{Binding CanToggleSlotEnabled}" />
+              <TextBlock Text="{x:Static loc:Strings.Slots_SlotActive}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Panel>
         </Grid>
       </Border>
 
@@ -611,8 +616,25 @@
         </StackPanel>
       </Border>
 
-      <ScrollViewer Grid.Row="1" Classes="pagescroll" IsVisible="{Binding HasPane}" IsEnabled="{Binding !IsAsking}">
-        <StackPanel Classes="panestack" DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
+      <!-- Loading selected slot -->
+      <Border Grid.Row="1" Classes="card" VerticalAlignment="Stretch" IsVisible="{Binding IsLoadingEditor}">
+        <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Panel Classes="loading-spinner" Classes.on="{Binding IsLoadingEditor}"
+                 Width="28" Height="28" HorizontalAlignment="Center">
+            <Ellipse Classes="spinner-track" StrokeThickness="2.5" />
+            <Arc Classes="spinner" StartAngle="0" SweepAngle="110" StrokeThickness="2.5" StrokeLineCap="Round">
+              <Arc.RenderTransform>
+                <RotateTransform />
+              </Arc.RenderTransform>
+            </Arc>
+          </Panel>
+          <TextBlock Classes="caption" HorizontalAlignment="Center"
+                     Text="{x:Static loc:Strings.Common_Loading}" />
+        </StackPanel>
+      </Border>
+
+      <ScrollViewer Grid.Row="1" Name="EditorScroll" Classes="pagescroll" IsVisible="{Binding HasEditor}" IsEnabled="{Binding !IsAsking}">
+        <StackPanel Name="EditorContent" Classes="panestack" DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsEnabled="{Binding !IsBusy}">
 
           <Border Classes="card" IsVisible="{Binding StorageStats, Converter={x:Static ObjectConverters.IsNotNull}}">
             <StackPanel Spacing="4">
@@ -790,8 +812,9 @@
 
       <!-- Choosing a saved card for a frequency: search, then click one. -->
       <Border Grid.Row="0" Grid.RowSpan="3" Name="PickerDialog" Classes="savebar dialog picker"
-              DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel" IsVisible="{Binding IsPicking}">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+              IsVisible="{Binding IsAsking}">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14"
+              DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel">
           <c:DialogHeader Title="{Binding PickerTitle}" Icon="{StaticResource Icon.cards}" />
           <c:CardPicker Grid.Row="1" Name="Picker" ItemsSource="{Binding PickerCards}"
                   SelectedItem="{Binding PickerSelected}" EmptyText="{Binding PickerEmptyText}" />

@@ -50,6 +50,7 @@ public sealed class SlotSideViewModel : ViewModelBase
     private CardItemViewModel? _match;
     private SlotCardMatchKind _matchKind;
     private int _matchVersion;
+    private Task _matchTask = Task.CompletedTask;
     // The color of the last matched card, kept for Card mode if the card goes away meanwhile.
     private string _cardColor = CardSave.DefaultColor;
 
@@ -270,7 +271,16 @@ public sealed class SlotSideViewModel : ViewModelBase
 
     private void FindMatch() => RunAsyncOrSyncInTests(FindMatchAsync);
 
-    private async Task FindMatchAsync()
+    internal Task WaitForMatchAsync() => _matchTask;
+
+    private Task FindMatchAsync()
+    {
+        var task = FindMatchCoreAsync();
+        _matchTask = task;
+        return task;
+    }
+
+    private async Task FindMatchCoreAsync()
     {
         var version = ++_matchVersion;
         CardSave? match;

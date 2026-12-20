@@ -36,7 +36,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private Task _loadTask = Task.CompletedTask;
     private Task _pickerLoad = Task.CompletedTask;
     private int _autoSaveSuppression = 1;
-    private bool _closed, _applying, _refreshingLive;
+    private bool _closed, _applying, _refreshingLive, _loadingInitial;
     internal int EditVersion { get; private set; }
     internal bool IsApplying => _applying;
     internal TimeSpan AutoSaveDelay { get; set; } = TimeSpan.FromMilliseconds(300);
@@ -446,7 +446,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             _refreshingLive = prevRefreshing;
             _autoSaveSuppression--;
         }
-        if (reloadEmulator && _client is { } client && ReferenceEquals(_device.Client, client) && !_closed)
+        if (reloadEmulator && !_loadingInitial && _client is { } client && ReferenceEquals(_device.Client, client) && !_closed)
             _ = ReloadEmulatorForProfileAsync(client);
     }
 
@@ -578,24 +578,23 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private async Task ReadSlotAsync(bool activate)
     {
         _autoSaveSuppression++;
+        _loadingInitial = true;
         try
         {
             var client = _client;
-            if (client is null || !ReferenceEquals(_device.Client, client)) return;
-            var capture = TypeKind switch
-            {
-                EmulatorKind.Mfc => MfcCapture,
-                EmulatorKind.Ul => UlCapture,
-                _ => null,
-            };
+            if (client is null || !ReferenceEquals(_device.Client, client) || _closed) return;
             await client.WithSlotLockAsync(async () =>
             {
                 async Task ReadAsync()
                 {
+                    if (_closed) return;
                     if (activate) await client.SetActiveSlotAsync(_slot);
                     else if (await client.GetActiveSlotAsync() != _slot || _device.LiveState?.FieldActive == true) return;
+                    if (_closed) return;
                     await LoadCardAsync(client, Hf);
+                    if (_closed) return;
                     await LoadCardAsync(client, Lf);
+                    if (_closed) return;
                     var capabilities = await client.GetCapabilitiesAsync();
                     var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
                     var supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
@@ -607,7 +606,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         var pos = await client.GetLfCyclePositionAsync();
                         cyclePos = pos.Count > 1 ? pos.Index : null;
                     }
-                    PostToUi(() =>
+                    await OnUiAsync(() =>
                     {
                         SetLfCapabilities(capabilities);
                         SetHfCapabilities(capabilities);
@@ -615,14 +614,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
                         else SetCurrentCyclePosition(cyclePos);
                     });
+                    if (_closed) return;
                     await LoadEmulatorAsync(client);
                     if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
                 }
                 if (activate) await ReadAsync();
                 else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
             });
+            if (_closed || (!activate && !LiveLoaded)) return;
             await RefreshStorageStatsAsync(client);
+            if (_closed) return;
             await HfProfiles.LoadAsync();
+            if (_closed) return;
             LfCycleCard[] legacyLf = [];
             if (Lf.HasCard)
             {
@@ -640,11 +643,30 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 ? new CardSwitchSettings((CardSwitchMode)legacyCycle.Mode, legacyCycle.Bursts, legacyCycle.GapSteps).Normalize(false)
                 : null;
             await LfProfiles.LoadAsync(legacyLf, _shownCycleIndex ?? 0, legacyLfSwitch);
+            if (_closed) return;
+            if (TypeKind != _savedKind && TypeKind != EmulatorKind.None)
+                await ReloadEmulatorForProfileAsync(client);
+            if (_closed) return;
+            var capture = TypeKind switch
+            {
+                EmulatorKind.Mfc => MfcCapture,
+                EmulatorKind.Ul => UlCapture,
+                _ => null,
+            };
             // Refresh acquires the slot lock itself; run it after loading the slot has released it.
             if (activate && capture is not null) await capture.RefreshAsync();
+            if (!_closed)
+            {
+                await Task.WhenAll(
+                    Hf.WaitForMatchAsync(),
+                    Lf.WaitForMatchAsync(),
+                    HfProfiles.Supported ? _hfProfileCards.EnsureLoadedAsync() : HfCards.EnsureParsedAsync(),
+                    LfProfiles.Supported ? _lfProfileCards.EnsureLoadedAsync() : LfCards.WaitForRefreshAsync());
+            }
         }
         finally
         {
+            _loadingInitial = false;
             await OnUiAsync(() => _autoSaveSuppression--);
         }
     }
@@ -829,7 +851,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     StaticNonce = staticNonce,
                 };
                 UpdateSavedCollection(kind, e);
-                PostToUi(() =>
+                await OnUiAsync(() =>
                 {
                     _supportsPrng = supportsPrng;
                     _supportsStaticNonce = supportsStaticNonce;
@@ -853,7 +875,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         catch (ChameleonException) { /* the firmware defaults are shown */ }
 
         UpdateSavedCollection(kind, e);
-        PostToUi(() =>
+        await OnUiAsync(() =>
         {
             _savedEmulator = e;
             _savedKind = _fieldsKind = kind;

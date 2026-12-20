@@ -91,6 +91,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private CancellationTokenSource? _keyTargetsCts;
     private bool _pendingRebuild;
     private bool _pendingKeyRebuild;
+    private bool _isLoadingCard;
+    private PreloadedKeySources? _preloadedKeySources;
+
+    private sealed record PreloadedKeySources(
+        IReadOnlyList<byte[]> KnownKeys,
+        IReadOnlyList<DictionarySummary> Summaries,
+        int UniqueKeyCount);
 
     internal Task PendingRefresh { get; private set; } = Task.CompletedTask;
 
@@ -522,7 +529,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 if (!IsWriteDialogOpen) return;
                 if (card is null) throw new InvalidOperationException(Strings.Cards_NotFound);
                 if (!card.Tag.CanWriteToTag()) throw new InvalidOperationException(Strings.Cards_CannotWriteType);
-                SetSelected(new CardItemViewModel(card));
+                await SetSelectedAsync(new CardItemViewModel(card));
+                if (!IsWriteDialogOpen) return;
                 Toggle(CardAction.Write);
             });
         });
@@ -554,12 +562,75 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     }
 
     /// <summary>Review a slot snapshot as a new card without adding it to the library.</summary>
-    public void OpenUnsavedCard(CardSave card) => LeaveThen(() =>
+    public void OpenUnsavedCard(CardSave card) => LeaveThen(() => RunAsyncOrSyncInTests(() => OpenUnsavedCardAsync(card)));
+
+    internal void BeginExternalCardLoad()
     {
-        BeginAdd();
-        _scannedAts = card.Ats.ToArray();
-        Form = new CardEditorViewModel(card.Clone(), sameFrequency: true);
-    });
+        if (!IsHeadlessTest && !HasUnsavedWork) BeginLoadingCard();
+    }
+
+    internal void CancelExternalCardLoad()
+    {
+        if (_isLoadingCard && _openSelectionCts is null) IsLoadingCard = false;
+    }
+
+    private void CancelPendingCardOpen()
+    {
+        _openSelectionCts?.Cancel();
+        _openSelectionCts?.Dispose();
+        _openSelectionCts = null;
+    }
+
+    private void BeginLoadingCard(CancellationTokenSource? cts = null)
+    {
+        CancelPendingCardOpen();
+        _openSelectionCts = cts;
+        IsLoadingCard = true;
+        if (_selected is not null)
+        {
+            _selected = null;
+            this.RaisePropertyChanged(nameof(Selected));
+        }
+        Action = CardAction.None;
+        SetSlotUpdate(null);
+        if (_pane == CardsPane.Add) ResetAddState();
+        _openedCard = null;
+        Form = null;
+        Pane = CardsPane.None;
+    }
+
+    private async Task OpenUnsavedCardAsync(CardSave card)
+    {
+        var cts = new CancellationTokenSource();
+        var ct = cts.Token;
+        if (!IsHeadlessTest)
+        {
+            BeginLoadingCard(cts);
+        }
+        else
+        {
+            CancelPendingCardOpen();
+            _openSelectionCts = cts;
+            BeginAdd();
+        }
+        try
+        {
+            var copy = card.Clone();
+            var (form, keySources) = await PrepareCardEditorAsync(copy, restrictType: false, sameFrequency: true, ct);
+            if (ct.IsCancellationRequested) return;
+            CommitLoadedCard(copy, form, CardsPane.Add, keySources, scannedAts: copy.Ats.ToArray());
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_openSelectionCts, cts))
+            {
+                IsLoadingCard = false;
+                DiagnosticLog.Record("Opening unsaved card failed", ex);
+                ReportError(ex.Message);
+            }
+        }
+    }
 
     public async Task OpenCardAsync(string id)
     {
@@ -569,84 +640,146 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             return;
         }
         _pendingOpenCardId = null;
-        if (await _library.GetSummaryAsync(id) is not { } summary) return;
-        if (Cards.All(c => c.Id != id))
+        CancellationTokenSource? cts = null;
+        if (!IsHeadlessTest)
         {
-            await FolderTree.ShowAsync(summary.Folder);
-            ResetFilters();
-            await RebuildAsync(ensureIncludedId: id);
+            cts = new CancellationTokenSource();
+            BeginLoadingCard(cts);
         }
-        SetSelected(Cards.FirstOrDefault(c => c.Id == id) ?? new CardItemViewModel(summary));
+        try
+        {
+            var ct = cts?.Token ?? CancellationToken.None;
+            if (await _library.GetSummaryAsync(id, ct) is not { } summary)
+            {
+                if (cts is null || ReferenceEquals(_openSelectionCts, cts)) IsLoadingCard = false;
+                return;
+            }
+            if (ct.IsCancellationRequested) return;
+            if (Cards.All(c => c.Id != id))
+            {
+                await FolderTree.ShowAsync(summary.Folder);
+                if (ct.IsCancellationRequested) return;
+                ResetFilters();
+                await RebuildAsync(ensureIncludedId: id);
+                if (ct.IsCancellationRequested) return;
+            }
+            await SetSelectedAsync(Cards.FirstOrDefault(c => c.Id == id) ?? new CardItemViewModel(summary));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (cts is null || ReferenceEquals(_openSelectionCts, cts))
+            {
+                IsLoadingCard = false;
+                DiagnosticLog.Record("Opening card failed", ex);
+                ReportError(ex.Message);
+            }
+        }
     }
 
     private async Task SelectByIdAsync(string id)
     {
         await RebuildAsync();
-        SetSelected(Cards.FirstOrDefault(c => c.Id == id));
+        await SetSelectedAsync(Cards.FirstOrDefault(c => c.Id == id));
     }
 
-    private void SetSelected(CardItemViewModel? value)
+    private void SetSelected(CardItemViewModel? value) =>
+        RunAsyncOrSyncInTests(() => SetSelectedAsync(value));
+
+    private async Task SetSelectedAsync(CardItemViewModel? value)
     {
-        if (ReferenceEquals(value, _selected)) return;
-        _openSelectionCts?.Cancel();
-        _openSelectionCts?.Dispose();
-        _openSelectionCts = null;
+        if (ReferenceEquals(value, _selected) && (value is null || (_form is not null && _pane == CardsPane.Card && !_isLoadingCard)))
+            return;
+        CancelPendingCardOpen();
 
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
         Action = CardAction.None;
         // Moving to another card or closing the editor answers the slot question with “no”.
         SetSlotUpdate(null);
-        if (value is not null)
+        if (value is null)
         {
-            // Leaving the add pane drops the scan (and stops a dump still in flight).
-            if (_pane == CardsPane.Add) ResetAddState();
-            // Once saved, a card entered by hand is read and recovered like any other.
-            _isManual = false;
-            if (value.LoadedCard is { } loaded)
+            IsLoadingCard = false;
+            _openedCard = null;
+            if (_pane == CardsPane.Card)
             {
-                _openedCard = loaded;
-                Form = new CardEditorViewModel(loaded, restrictType: true);
-                Pane = CardsPane.Card;
-                RaiseCardInfo();
-                RebuildTargets();
-                return;
+                Form = null;
+                Pane = CardsPane.None;
             }
-
-            var cts = _openSelectionCts = new CancellationTokenSource();
-            RunAsyncOrSyncInTests(() => OpenSelectedSummaryAsync(value, cts.Token));
+            RaiseCardInfo();
+            RebuildTargets();
             return;
         }
 
-        _openedCard = null;
-        if (_pane == CardsPane.Card)
+        // Leaving the add pane drops the scan (and stops a dump still in flight).
+        if (_pane == CardsPane.Add) ResetAddState();
+        // Once saved, a card entered by hand is read and recovered like any other.
+        _isManual = false;
+
+        var cts = _openSelectionCts = new CancellationTokenSource();
+        var ct = cts.Token;
+        if (!IsHeadlessTest)
         {
+            IsLoadingCard = true;
+            _openedCard = null;
             Form = null;
             Pane = CardsPane.None;
         }
-        RaiseCardInfo();
-        RebuildTargets();
-    }
 
-    private async Task OpenSelectedSummaryAsync(CardItemViewModel row, CancellationToken ct)
-    {
         try
         {
-            var card = await _library.GetCardAsync(row.Id, ct);
-            if (ct.IsCancellationRequested || !ReferenceEquals(_selected, row)) return;
+            var card = value.LoadedCard ?? await _library.GetCardAsync(value.Id, ct);
+            if (ct.IsCancellationRequested || _selected?.Id != value.Id) return;
             if (card is null)
             {
-                SetSelected(null);
+                await SetSelectedAsync(null);
                 return;
             }
-            _openedCard = card;
-            if (_pane == CardsPane.Add) ResetAddState();
-            _isManual = false;
-            Form = new CardEditorViewModel(card, restrictType: true);
-            Pane = CardsPane.Card;
-            RaiseCardInfo();
-            RebuildTargets();
+            var (form, keySources) = await PrepareCardEditorAsync(card, restrictType: true, sameFrequency: false, ct);
+            if (ct.IsCancellationRequested || _selected?.Id != value.Id) return;
+            CommitLoadedCard(card, form, CardsPane.Card, keySources);
         }
         catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_openSelectionCts, cts))
+            {
+                IsLoadingCard = false;
+                DiagnosticLog.Record("Opening card failed", ex);
+                ReportError(ex.Message);
+            }
+        }
+    }
+
+    private async Task<(CardEditorViewModel Form, PreloadedKeySources? KeySources)> PrepareCardEditorAsync(
+        CardSave card, bool restrictType, bool sameFrequency, CancellationToken ct)
+    {
+        var form = new CardEditorViewModel(card, restrictType: restrictType, sameFrequency: sameFrequency, deferParse: true);
+        var parseTask = form.ParserResults.ParseAsync(form.Draft(), ct);
+        var keySourcesTask = PreloadKeySourcesAsync(card, ct);
+        await Task.WhenAll(parseTask, keySourcesTask);
+        return (form, await keySourcesTask);
+    }
+
+    private void CommitLoadedCard(CardSave card, CardEditorViewModel form, CardsPane pane,
+        PreloadedKeySources? keySources, byte[]? scannedAts = null)
+    {
+        _openedCard = pane == CardsPane.Card ? card : null;
+        if (pane == CardsPane.Add) ResetAddState();
+        if (scannedAts is not null) _scannedAts = scannedAts;
+        _isManual = false;
+        _preloadedKeySources = keySources;
+        try
+        {
+            Pane = pane;
+            Form = form;
+            IsLoadingCard = false;
+        }
+        finally
+        {
+            _preloadedKeySources = null;
+        }
+        RaiseCardInfo();
+        RebuildTargets();
     }
 
     // ---- Leaving unsaved work -------------------------------------------
@@ -792,8 +925,26 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
     }
 
+    /// <summary>A card editor is loading its full data in the background before being displayed.</summary>
+    public bool IsLoadingCard
+    {
+        get => _isLoadingCard;
+        private set
+        {
+            if (_isLoadingCard == value) return;
+            this.RaiseAndSetIfChanged(ref _isLoadingCard, value);
+            this.RaisePropertyChanged(nameof(HasPane));
+            this.RaisePropertyChanged(nameof(HasActivity));
+            this.RaisePropertyChanged(nameof(ShowCardHeader));
+            this.RaisePropertyChanged(nameof(ShowEditor));
+            this.RaisePropertyChanged(nameof(ShowMemoryEditor));
+        }
+    }
+
+    public override bool HasActivity => base.HasActivity || _isLoadingCard;
+
     /// <summary>A card (saved or new) is open: its color, name and actions stay above the scrolling editor.</summary>
-    public bool ShowCardHeader => IsCardOpen || IsEditingNew;
+    public bool ShowCardHeader => !_isLoadingCard && (IsCardOpen || IsEditingNew);
 
     public bool IsAdding => _pane == CardsPane.Add;
 
@@ -844,7 +995,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public bool IsCardOpen => _pane == CardsPane.Card;
 
     /// <summary>The right-hand pane is in use; on phones it replaces the list.</summary>
-    public bool HasPane => _pane != CardsPane.None;
+    public bool HasPane => _pane != CardsPane.None || _isLoadingCard;
 
     public bool IsConnected
     {
@@ -1184,6 +1335,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             this.RaisePropertyChanged(nameof(Selected));
             RaiseCardInfo();
         }
+        else if (reselect is not null && _isLoadingCard)
+        {
+            _selected = reselect;
+            this.RaisePropertyChanged(nameof(Selected));
+        }
         else if (!ReferenceEquals(reselect, _selected))
         {
             SetSelected(reselect);
@@ -1302,7 +1458,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void ClosePane()
     {
-        if (_pane == CardsPane.Card) SetSelected(null);
+        if (_pane == CardsPane.Card || _isLoadingCard) SetSelected(null);
         // Back from a scanned or imported card returns to choosing a source, not to an empty pane.
         else if (IsEditingNew) CancelAdd();
         else
@@ -1567,7 +1723,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void BeginAdd()
     {
-        if (_selected is not null) SetSelected(null);
+        if (_selected is not null || _isLoadingCard) SetSelected(null);
         ResetAddState();
         Form = null;
         Pane = CardsPane.Add;
@@ -1670,7 +1826,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             }
         }
         catch (FormatException) { /* The manual identity is still being entered. */ }
-        RebuildKeySources();
+        if (_preloadedKeySources is { } preloaded)
+        {
+            _preloadedKeySources = null;
+            ApplyPreloadedKeySources(preloaded);
+        }
+        else
+        {
+            RebuildKeySources();
+        }
         if ((_cardInspection ?? Form?.MifareInfo) is { } info) ApplyCardInspection(info);
         UpdateRecoveryMethods();
         RaiseSaveLabel();
@@ -2391,6 +2555,66 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var n => Loc.Plural(Strings.Plural_UniqueKeys, n),
     };
 
+    private async Task<PreloadedKeySources?> PreloadKeySourcesAsync(CardSave card, CancellationToken ct)
+    {
+        if (!_dictionaries.IsReady) return null;
+        MifareDump? dump = null;
+        if (card.Tag.IsMifareClassic())
+        {
+            try { dump = card.ToMifareDump(); }
+            catch (FormatException) { }
+        }
+        var knownKeys = dump is not null
+            ? await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct)
+            : [];
+        var summaries = await _dictionaries.GetAllSummariesAsync(requiredKeyLength: 6, ct);
+        if (ct.IsCancellationRequested) return null;
+
+        var extraKeys = new List<byte[]>();
+        var dictIds = new List<string>();
+        if (KeySourceSelection.IsSelected(KnownCardKeys.Id))
+            extraKeys.AddRange(knownKeys);
+        if (KeySourceSelection.IsSelected(DumpKeySourceViewModel.BuiltInId))
+            extraKeys.AddRange(MifareClassic.DefaultKeys);
+        foreach (var d in summaries)
+            if (KeySourceSelection.IsSelected(d.Id))
+                dictIds.Add(d.Id);
+        if (dump is not null)
+        {
+            for (var sector = 0; sector < dump.SectorCount; sector++)
+                extraKeys.AddRange(dump.TrailerKeys(sector));
+        }
+
+        var uniqueCount = dictIds.Count > 0
+            ? await _dictionaries.CountUniqueKeysAsync(dictIds, 6, extraKeys, ct)
+            : extraKeys.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).Count();
+        return new PreloadedKeySources(knownKeys, summaries, uniqueCount);
+    }
+
+    private void ApplyPreloadedKeySources(PreloadedKeySources preloaded)
+    {
+        _pendingKeyRebuild = false;
+        _keySourcesCts?.Cancel();
+        _keySourcesCts?.Dispose();
+        _keySourcesCts = null;
+
+        DumpKeySources.Clear();
+        DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, preloaded.KnownKeys));
+        DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
+        foreach (var d in preloaded.Summaries)
+        {
+            DumpKeySources.Add(NewKeySource(
+                d.Id,
+                string.IsNullOrWhiteSpace(d.Name) ? Strings.Common_Untitled : d.Name,
+                d.KeyCount,
+                d.Color,
+                folder: d.Folder));
+        }
+        WriteRecovery.SetKeySources(DumpKeySources);
+        DumpKeyCount = preloaded.UniqueKeyCount;
+        WriteRecovery.Refresh();
+    }
+
     /// <summary>Rebuilds the source list from the dictionary library, keeping earlier unchecks.</summary>
     private void RebuildKeySources() => RunAsyncOrSyncInTests(RebuildKeySourcesAsync);
 
@@ -2824,8 +3048,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// </summary>
     public bool ListLocked => IsWriting;
 
-    /// <summary>The card editor is shown unless the writer view has taken over the pane.</summary>
-    public bool ShowEditor => _form is not null && !IsWriteOpen;
+    /// <summary>The card editor is shown unless loading or the writer view has taken over the pane.</summary>
+    public bool ShowEditor => !_isLoadingCard && _form is not null && !IsWriteOpen;
 
     /// <summary>The memory panel is shown only for an open card with readable or editable memory.</summary>
     public bool ShowMemoryEditor => ShowEditor && (CanDump || _form?.Memory is not null);

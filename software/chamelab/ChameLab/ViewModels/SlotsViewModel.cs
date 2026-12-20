@@ -77,11 +77,13 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             _requestedSlot = null;
             _reloadQueued = false;
             // Nothing to show or edit without the device.
+            _loadingEditor?.Abandon();
             _editor?.Abandon();
+            _switchingEditor = false;
             SetSelected(null);
             Slots.Clear();
             RaiseListState();
-            this.RaisePropertyChanged(nameof(IsAsking));
+            RaiseEditorVisibility();
         });
         PropertyChanged += (_, e) =>
         {
@@ -249,12 +251,13 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     private void QueueEditor(SlotItemViewModel? value, bool auto = false)
     {
+        _loadingEditor?.Abandon();
         var previous = Editor;
-        Editor = null;
         _autoOpened = auto && value is not null;
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
-        _switchingEditor = true;
-        this.RaisePropertyChanged(nameof(HasActivity));
+        _switchingEditor = value is not null || previous is not null;
+        Editor = null;
+        RaiseEditorVisibility();
         var version = ++_selectionVersion;
         _editorTransition = SwitchEditorAsync(_editorTransition, previous, value, version);
     }
@@ -269,10 +272,17 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             if (version != _selectionVersion || !IsConnected || slot is null || !_capturePageActive) return;
             var editor = new SlotEditorViewModel(_device, _cards, slot.Info, OnSlotChanged, OpenCard, _dictionaries,
                 Slots.Any(s => s.Index != slot.Index && s.IsEnabled), _saveFolder, CompareCards);
-            Editor = editor;
+            await ActivateEditorAsync(editor);
+            if (version != _selectionVersion || !IsConnected || !_capturePageActive)
+            {
+                editor.Abandon();
+                return;
+            }
             foreach (var item in Slots) item.IsActive = item.Index == slot.Index;
             this.RaisePropertyChanged(nameof(CountText));
-            await ActivateEditorAsync(editor);
+            if (editor.Error is { } error) ReportError(error);
+            _switchingEditor = false;
+            Editor = editor;
         }
         catch (Exception ex) { if (IsConnected) ReportError(ex.Message); }
         finally
@@ -280,7 +290,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             if (version == _selectionVersion)
             {
                 _switchingEditor = false;
-                this.RaisePropertyChanged(nameof(HasActivity));
+                RaiseEditorVisibility();
             }
         }
     }
@@ -300,12 +310,24 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     {
         _loadingEditor = editor;
         _captureTimer?.Stop();
-        try { await editor.OnActivatedAsync(); }
+        try
+        {
+            await editor.OnActivatedAsync();
+            await FlushUiQueueAsync();
+        }
         finally
         {
             if (ReferenceEquals(_loadingEditor, editor)) _loadingEditor = null;
             ScheduleCaptureRefresh();
         }
+    }
+
+    private static Task FlushUiQueueAsync()
+    {
+        if (Avalonia.Application.Current is null) return Task.CompletedTask;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(() => done.TrySetResult());
+        return done.Task;
     }
 
     public override Task OnActivatedAsync()
@@ -521,10 +543,17 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             if (_editor is null) _captureTimer?.Stop();
             else ScheduleCaptureRefresh();
             if (_editor is not null) _editor.PropertyChanged += OnEditorPropertyChanged;
-            this.RaisePropertyChanged(nameof(HasActivity));
-            this.RaisePropertyChanged(nameof(HasPane));
-            this.RaisePropertyChanged(nameof(IsAsking));
+            RaiseEditorVisibility();
         }
+    }
+
+    private void RaiseEditorVisibility()
+    {
+        this.RaisePropertyChanged(nameof(HasEditor));
+        this.RaisePropertyChanged(nameof(IsLoadingEditor));
+        this.RaisePropertyChanged(nameof(HasPane));
+        this.RaisePropertyChanged(nameof(HasActivity));
+        this.RaisePropertyChanged(nameof(IsAsking));
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -547,8 +576,14 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         }
     }
 
+    /// <summary>The loaded slot editor is ready to show.</summary>
+    public bool HasEditor => _editor is not null;
+
+    /// <summary>The selected slot is loading its full data in the background.</summary>
+    public bool IsLoadingEditor => _switchingEditor && _selected is not null && _editor is null;
+
     /// <summary>The right-hand pane is in use; on phones it replaces the list.</summary>
-    public bool HasPane => _editor is not null;
+    public bool HasPane => _editor is not null || IsLoadingEditor;
 
     public override bool HasActivity => base.HasActivity || _switchingEditor || _editor?.HasActivity == true;
     internal bool IsApplying => _editor?.IsApplying == true;

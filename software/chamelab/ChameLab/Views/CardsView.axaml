@@ -562,8 +562,33 @@
         </StackPanel>
       </Border>
 
-      <ScrollViewer x:Name="PaneScroll" Grid.Row="1" Classes="pagescroll" IsEnabled="{Binding !IsAsking}">
-        <StackPanel Classes="panestack">
+      <!-- Loading card editor -->
+      <Border Grid.Row="1" Classes="card" VerticalAlignment="Stretch" IsVisible="{Binding IsLoadingCard}">
+        <Grid RowDefinitions="Auto,*">
+          <Button Grid.Row="0" Classes="icon backonly" HorizontalAlignment="Left" Margin="-8,-4,0,0"
+                  Command="{Binding CloseCommand}" ToolTip.Tip="{Binding HeaderBackTip}"
+                  b:DialogKeys.IsBack="True">
+            <PathIcon Data="{StaticResource Icon.back}" />
+          </Button>
+          <StackPanel Grid.Row="1" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Panel Classes="loading-spinner" Classes.on="{Binding IsLoadingCard}"
+                   Width="28" Height="28" HorizontalAlignment="Center">
+              <Ellipse Classes="spinner-track" StrokeThickness="2.5" />
+              <Arc Classes="spinner" StartAngle="0" SweepAngle="110" StrokeThickness="2.5" StrokeLineCap="Round">
+                <Arc.RenderTransform>
+                  <RotateTransform />
+                </Arc.RenderTransform>
+              </Arc>
+            </Panel>
+            <TextBlock Classes="caption" HorizontalAlignment="Center"
+                       Text="{x:Static loc:Strings.Common_Loading}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <ScrollViewer x:Name="PaneScroll" Grid.Row="1" Classes="pagescroll"
+                    IsVisible="{Binding !IsLoadingCard}" IsEnabled="{Binding !IsAsking}">
+        <StackPanel x:Name="PaneContent" Classes="panestack">
 
           <!-- Nothing open (desktop only) -->
           <Border Classes="card" IsVisible="{Binding !HasPane}">

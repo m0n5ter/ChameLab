@@ -50,7 +50,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     /// <param name="blankMemory">
     /// A card entered by hand: memory it lacks is filled with a factory-blank card's, which is saved with it.
     /// </param>
-    public CardEditorViewModel(CardSave source, bool restrictType = false, bool sameFrequency = false, bool blankMemory = false)
+    public CardEditorViewModel(CardSave source, bool restrictType = false, bool sameFrequency = false,
+        bool blankMemory = false, bool deferParse = false)
     {
         _source = source;
         _mifareInfo = source.Tag.IsMifareClassic() ? source.Extra.MifareInfo : null;
@@ -71,7 +72,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         Ndef = new NdefEditorViewModel(() => (_data, _tag), WriteNdef);
         RebuildRows();
         _baseline = Fingerprint();
-        ParserResults.ScheduleParse(Draft());
+        if (!deferParse) ParserResults.ScheduleParse(Draft());
         ClearSectorCommand = ReactiveCommand.Create(() =>
         {
             if (_tag.IsMifareClassic())

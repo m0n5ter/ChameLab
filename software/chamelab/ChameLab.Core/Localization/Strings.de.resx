@@ -5637,4 +5637,7 @@ B - importiert</value>
   <data name="Slots_EmulateCard" xml:space="preserve">
     <value>Emulieren</value>
   </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>Wird geladen…</value>
+  </data>
 </root>

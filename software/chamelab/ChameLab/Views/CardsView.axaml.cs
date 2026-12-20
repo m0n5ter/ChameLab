@@ -13,6 +13,9 @@ namespace ChameLab.Views;
 
 public partial class CardsView : UserControl
 {
+    private bool _suppressPaneBringIntoView;
+    private int _paneScrollVersion;
+
     public CardsView()
     {
         InitializeComponent();
@@ -24,6 +27,25 @@ public partial class CardsView : UserControl
         _ = new FolderScrollMemory(this, dc => (dc as CardsViewModel)?.FolderTree, ListScroll);
         // NDEF records are dragged into place by their grip, within the editor pane.
         _ = new ListReorder(NdefList, PaneScroll);
+        // Suppress automatic BringIntoView requests while a newly opened card performs its first layout pass.
+        PaneContent.AddHandler(RequestBringIntoViewEvent, (_, e) =>
+        {
+            if (_suppressPaneBringIntoView) e.Handled = true;
+        });
+        // Every newly opened card starts at the top of the editor pane.
+        PaneScroll.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty || !PaneScroll.IsVisible) return;
+            var version = ++_paneScrollVersion;
+            _suppressPaneBringIntoView = true;
+            PaneScroll.Offset = default;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (version != _paneScrollVersion) return;
+                PaneScroll.Offset = default;
+                _suppressPaneBringIntoView = false;
+            }, DispatcherPriority.ContextIdle);
+        };
     }
 
     private void OnContinuousCardTapped(object? sender, TappedEventArgs e)

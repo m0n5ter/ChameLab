@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -17,6 +18,8 @@ public partial class SlotsView : UserControl
     private const double WideSlotCardMinWidth = 280;
 
     private readonly ConditionalWeakTable<ListBox, ListReorder> _lfReorders = new();
+    private bool _suppressEditorBringIntoView;
+    private int _editorScrollVersion;
 
     private void OnSlotCardListLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
@@ -46,6 +49,25 @@ public partial class SlotsView : UserControl
         {
             if (e.Property == IsVisibleProperty && PickerDialog.IsVisible)
                 Picker.FocusFilter();
+        };
+        // Suppress automatic BringIntoView requests while a newly opened slot performs its first layout pass.
+        EditorContent.AddHandler(RequestBringIntoViewEvent, (_, e) =>
+        {
+            if (_suppressEditorBringIntoView) e.Handled = true;
+        });
+        // Every newly opened slot starts at the top of the editor pane.
+        EditorScroll.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty || !EditorScroll.IsVisible) return;
+            var version = ++_editorScrollVersion;
+            _suppressEditorBringIntoView = true;
+            EditorScroll.Offset = default;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (version != _editorScrollVersion) return;
+                EditorScroll.Offset = default;
+                _suppressEditorBringIntoView = false;
+            }, DispatcherPriority.ContextIdle);
         };
         // The page only opens a slot by itself while the list and the details fit side by side.
         Split.Classes.CollectionChanged += (_, _) => SyncSinglePane();
