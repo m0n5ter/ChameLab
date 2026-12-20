@@ -31,19 +31,19 @@
     <value>Questo non è un backup di ChameLab.</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>Condizione critica</value>
+    <value>Critica</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>Condizione eccellente</value>
+    <value>Eccellente</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>Condizione discreta</value>
+    <value>Discreta</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>Condizione buona</value>
+    <value>Buona</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>Condizione scarsa</value>
+    <value>Scarsa</value>
   </data>
   <data name="Ble_LinkClosed" xml:space="preserve">
     <value>Collegamento BLE chiuso.</value>
@@ -5585,6 +5585,12 @@ B - importato</value>
   </data>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>Viene eseguito automaticamente all'apertura di carte salvate, lette o slot del dispositivo.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>Memoria</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>Memoria FDS</value>

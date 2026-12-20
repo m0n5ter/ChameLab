@@ -2806,19 +2806,19 @@
     <value>Симметричная анимация</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>Критический уровень</value>
+    <value>Критический</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>Отличный уровень</value>
+    <value>Отличный</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>Средний уровень</value>
+    <value>Средний</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>Хороший уровень</value>
+    <value>Хороший</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>Низкий уровень</value>
+    <value>Низкий</value>
   </data>
   <data name="Button_Battery" xml:space="preserve">
     <value>Показать заряд батареи</value>
@@ -5585,6 +5585,12 @@ B - импортируемый объект</value>
   </data>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>Запускается автоматически при открытии сохранённых карт, считанных карт или слотов устройства.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>Память</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} КиБ</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>Память FDS</value>

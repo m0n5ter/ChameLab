@@ -114,7 +114,7 @@ public sealed class MainViewModel : ViewModelBase
         LocalizationService.LanguageChanged += () =>
         {
             UpdateDeviceSummary();
-            RaiseHeaderBatteryChanged();
+            RaiseHeaderResourcesChanged();
             UpdateContentBackTarget();
             RaiseLibraryStateChanged();
         };
@@ -168,7 +168,8 @@ public sealed class MainViewModel : ViewModelBase
         SyncNavItems();
         Chameleon.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ChameleonViewModel.Battery)) RaiseHeaderBatteryChanged();
+            if (e.PropertyName is nameof(ChameleonViewModel.Battery) or nameof(ChameleonViewModel.StorageStats))
+                RaiseHeaderResourcesChanged();
         };
         _device.StateChanged += OnStateChanged;
         UpdateWatching();
@@ -488,20 +489,40 @@ public sealed class MainViewModel : ViewModelBase
     } = Strings.Main_NotConnected;
 
     public bool HasHeaderBattery => IsConnected && Chameleon.Battery is not null;
-    public bool ShowConnectedDot => IsConnected && Chameleon.Battery is null;
+    public bool HasHeaderStorage => IsConnected && Chameleon.StorageStats is not null;
+    public bool HasHeaderResources => HasHeaderBattery || HasHeaderStorage;
+    public bool ShowConnectedDot => IsConnected && !HasHeaderResources;
     public int HeaderBatteryPercent => Math.Clamp(Chameleon.Battery?.Percent ?? 0, 0, 100);
+    public int HeaderStoragePercent => Chameleon.StorageStats?.FreeAfterGcPercent ?? 0;
+    public string HeaderDeviceName => _device.DeviceInfo?.ModelName ?? Strings.Main_Connected;
+    public string? HeaderFirmwareVersion => _device.DeviceInfo?.FullFirmwareVersion;
 
-    public string HeaderConnectionTip => !IsConnected ? DeviceSummary
-        : Chameleon.Battery is not { } bat ? DeviceSummary
-        : bat.Millivolts > 0
-            ? $"{DeviceSummary} - {HeaderBatteryPercent}% ({string.Format(Strings.Chameleon_BatteryVolts, bat.Volts)})"
-            : $"{DeviceSummary} - {HeaderBatteryPercent}%";
+    public string HeaderConnectionTip
+    {
+        get
+        {
+            var lines = new List<string> { DeviceSummary };
+            if (HasHeaderBattery && Chameleon.Battery is { } battery)
+            {
+                var batteryText = $"{Strings.Chameleon_BatteryHeader}: {HeaderBatteryPercent}%";
+                if (battery.Millivolts > 0)
+                    batteryText += $" ({string.Format(Strings.Chameleon_BatteryVolts, battery.Volts)})";
+                lines.Add(batteryText);
+            }
+            if (HasHeaderStorage && Chameleon.StorageStats is { } stats)
+                lines.Add($"{Strings.Storage_FdsHeader}: {HeaderStoragePercent}% - {string.Format(Strings.Storage_FreeAfterGcFormat, stats.FreeAfterGcKiB)}");
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
 
-    private void RaiseHeaderBatteryChanged()
+    private void RaiseHeaderResourcesChanged()
     {
         this.RaisePropertyChanged(nameof(HasHeaderBattery));
+        this.RaisePropertyChanged(nameof(HasHeaderStorage));
+        this.RaisePropertyChanged(nameof(HasHeaderResources));
         this.RaisePropertyChanged(nameof(ShowConnectedDot));
         this.RaisePropertyChanged(nameof(HeaderBatteryPercent));
+        this.RaisePropertyChanged(nameof(HeaderStoragePercent));
         this.RaisePropertyChanged(nameof(HeaderConnectionTip));
     }
 
@@ -783,8 +804,11 @@ public sealed class MainViewModel : ViewModelBase
                 // Connecting from the Connect page goes on to the device; any other page stays.
                 if (ReferenceEquals(CurrentPage, _connect))
                     await NavigateAsync(Chameleon, remember: false, returnOnContentClose: false);
-                else if (_device.LiveState is null)
-                    _ = Chameleon.RefreshBatteryAsync();
+                else
+                {
+                    if (_device.LiveState is null) _ = Chameleon.RefreshBatteryAsync();
+                    if (_device.Client is { } client) _ = Chameleon.RefreshStorageStatsAsync(client);
+                }
             }
             else
             {
@@ -795,7 +819,7 @@ public sealed class MainViewModel : ViewModelBase
                 if (!NavPages.Contains(CurrentPage))
                     await NavigateAsync(_connect, remember: false, returnOnContentClose: false);
             }
-            RaiseHeaderBatteryChanged();
+            RaiseHeaderResourcesChanged();
         }
         catch (Exception ex)
         {
@@ -810,6 +834,8 @@ public sealed class MainViewModel : ViewModelBase
         DeviceSummary = !IsConnected ? Strings.Main_NotConnected
             : info is null ? Strings.Main_Connected
             : string.Format(Strings.Main_DeviceSummary, info.ModelName, info.FullFirmwareVersion);
+        this.RaisePropertyChanged(nameof(HeaderDeviceName));
+        this.RaisePropertyChanged(nameof(HeaderFirmwareVersion));
     }
 
     public ICommand RetryLibraryCommand { get; }

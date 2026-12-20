@@ -31,19 +31,19 @@
     <value>这不是 ChameLab 备份。</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>电量危急</value>
+    <value>危急</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>电量充足</value>
+    <value>充足</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>电量一般</value>
+    <value>一般</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>电量良好</value>
+    <value>良好</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>电量低</value>
+    <value>低</value>
   </data>
   <data name="Ble_LinkClosed" xml:space="preserve">
     <value>BLE 连接已关闭。</value>
@@ -5585,6 +5585,12 @@ B - 导入</value>
   </data>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>打开已保存卡片、刚读取的卡片或设备槽位时自动运行。</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>存储空间</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>FDS 存储空间</value>

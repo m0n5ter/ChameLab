@@ -31,7 +31,7 @@
     <value>ChameLab 백업이 아닙니다.</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>위험 상태</value>
+    <value>위험</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
     <value>매우 좋음</value>
@@ -5585,6 +5585,12 @@ B - 가져온 항목</value>
   </data>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>저장된 카드, 읽은 카드 또는 장치 슬롯을 열 때 자동으로 실행됩니다.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>저장 공간</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>FDS 저장 공간</value>

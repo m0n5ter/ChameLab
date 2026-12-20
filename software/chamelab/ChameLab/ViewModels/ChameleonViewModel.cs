@@ -46,6 +46,9 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         _device = device;
         _cards = cards;
+        StorageStats = device.StorageStats;
+        device.StorageStatsChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            StorageStats = device.StorageStats);
         _cards.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             foreach (var slot in Slots) slot.OnLibraryChanged();
@@ -181,6 +184,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
     internal void ClearSlots()
     {
         ApplySlots([], 1);
+        Battery = null;
         StorageStats = null;
     }
 
@@ -244,13 +248,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
     internal async Task RefreshStorageStatsAsync(ChameleonClient client)
     {
-        DeviceStorageStats? stats = null;
-        try { stats = await _device.RefreshStorageStatsAsync(client); }
+        try { await _device.RefreshStorageStatsAsync(client); }
         catch (Exception ex) { DiagnosticLog.Record("Storage statistics unavailable", ex); }
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            if (ReferenceEquals(_device.Client, client)) StorageStats = stats;
-        });
     }
 
     public bool ReaderMode

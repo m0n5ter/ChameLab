@@ -31,6 +31,7 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
     public ChameleonClient? Client { get; private set; }
     public DeviceInfo? DeviceInfo { get; private set; }
     public DeviceStorageStats? StorageStats { get; private set; }
+    public event Action? StorageStatsChanged;
     /// <summary>What the current (or last) connection was made to.</summary>
     public TransportCandidate? Candidate { get; private set; }
 
@@ -41,18 +42,16 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
     public async Task<DeviceStorageStats?> RefreshStorageStatsAsync(ChameleonClient client, CancellationToken ct = default)
     {
         if (!ReferenceEquals(Client, client)) return null;
-        DeviceStorageStats? stats = null;
-        try
+        var stats = await client.GetStorageStatsAsync(ct);
+        lock (_liveSync)
         {
-            stats = await client.GetStorageStatsAsync(ct);
-            return ReferenceEquals(Client, client) ? stats : null;
-        }
-        finally
-        {
-            lock (_liveSync)
+            if (!ReferenceEquals(Client, client)) return null;
+            if (!ReferenceEquals(StorageStats, stats))
             {
-                if (ReferenceEquals(Client, client)) StorageStats = stats;
+                StorageStats = stats;
+                StorageStatsChanged?.Invoke();
             }
+            return stats;
         }
     }
 
@@ -202,7 +201,11 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
         lock (_liveSync)
         {
             LiveState = null;
-            StorageStats = null;
+            if (StorageStats is not null)
+            {
+                StorageStats = null;
+                StorageStatsChanged?.Invoke();
+            }
             _slotRevisions = null;
         }
         if (conn is not null)

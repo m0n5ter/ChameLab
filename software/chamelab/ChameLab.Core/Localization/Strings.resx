@@ -2809,19 +2809,19 @@
     <value>Symmetric animation</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>Critical condition</value>
+    <value>Critical</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>Excellent condition</value>
+    <value>Excellent</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>Fair condition</value>
+    <value>Fair</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>Good condition</value>
+    <value>Good</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>Low condition</value>
+    <value>Low</value>
   </data>
   <data name="Button_Battery" xml:space="preserve">
     <value>Show battery level</value>
@@ -5588,6 +5588,12 @@ B - imported</value>
   </data>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>Runs automatically when opening saved cards, scanned cards, or device slots.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>Storage</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>FDS storage</value>

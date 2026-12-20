@@ -31,7 +31,7 @@
     <value>ChameLab のバックアップではありません。</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>危険な状態</value>
+    <value>危険</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
     <value>非常に良好</value>
@@ -5585,6 +5585,12 @@ B - インポート</value>
   </data>
   <data name="Plugins_CardParserHint" xml:space="preserve">
     <value>保存済みカード、読み取りカード、またはスロットを開くと自動的に実行されます。</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>ストレージ</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>FDS ストレージ</value>

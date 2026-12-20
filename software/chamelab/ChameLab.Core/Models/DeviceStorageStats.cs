@@ -27,6 +27,8 @@ public sealed class DeviceStorageStats
     public double UsedKiB => UsedBytes / 1024d;
     public double TotalKiB => TotalBytes / 1024d;
     public double FreeAfterGcKiB => FreeAfterGcBytes / 1024d;
+    public int FreeAfterGcPercent => TotalBytes == 0 ? 0
+        : (int)Math.Round(100d * FreeAfterGcBytes / TotalBytes, MidpointRounding.AwayFromZero);
     public double LivePercent => TotalBytes == 0 ? 0 : 100d * LiveBytes / TotalBytes;
     public double UsedPercent => TotalBytes == 0 ? 0 : 100d * UsedBytes / TotalBytes;
 

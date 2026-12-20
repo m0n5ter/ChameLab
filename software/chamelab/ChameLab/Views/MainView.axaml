@@ -51,13 +51,13 @@
     <Border Grid.Row="0" Padding="10,8,12,8" Background="{actipro:ThemeResource Container1BackgroundBrush}"
             BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="0,0,0,1">
       <c:AppBarGrid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
-        <Button Grid.Column="0" Classes="icon" Command="{Binding TogglePaneCommand}"
-                ToolTip.Tip="{x:Static loc:Strings.Main_ToggleNavigation}" Margin="0,0,6,0">
+        <Button Grid.Column="0" Classes="icon header-menu" Command="{Binding TogglePaneCommand}"
+                ToolTip.Tip="{x:Static loc:Strings.Main_ToggleNavigation}">
           <PathIcon Data="{StaticResource Icon.menu}" />
         </Button>
 
         <!-- Brand mark: the ChameLab logo. -->
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <StackPanel Grid.Column="1" Classes="header-brand" Orientation="Horizontal" VerticalAlignment="Center">
           <c:ChameleonLogo Fill="#BBA678" Height="32" VerticalAlignment="Center" Classes="header-logo" />
           <Button Classes="brand" VerticalAlignment="Center"
                   Command="{Binding AppUpdate.OpenDownloadCommand}"
@@ -65,11 +65,10 @@
                   Focusable="{Binding AppUpdate.IsUpdateAvailable}"
                   ToolTip.Tip="{Binding AppUpdate.Message}"
                   ToolTip.IsEnabled="{Binding AppUpdate.IsUpdateAvailable}"
-                  Padding="4,0"
                   AutomationProperties.Name="{x:Static loc:Strings.Main_ChameLabDownloadUpdate}">
             <StackPanel Spacing="0">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock Text="ChameLab" FontSize="16" FontWeight="SemiBold"
+              <StackPanel Classes="header-brand-title" Orientation="Horizontal">
+                <TextBlock Text="ChameLab" Classes="header-brand-name" FontWeight="SemiBold"
                            Foreground="{actipro:ThemeResource DefaultForegroundBrush}" />
                 <PathIcon Data="{StaticResource Icon.upload}" Width="12" Height="12"
                           VerticalAlignment="Center" IsVisible="{Binding AppUpdate.IsUpdateAvailable}"
@@ -82,57 +81,56 @@
           </Button>
         </StackPanel>
 
-        <!-- Connection pill: device name, firmware, and battery when connected, "Offline" otherwise;
-             collapses to a compact circular battery gauge (or dot without gauge) when space runs out. -->
-        <Border Grid.Column="3" VerticalAlignment="Center" Margin="16,0,0,0"
-                Classes="header-pill" Classes.battery="{Binding HasHeaderBattery}"
-                CornerRadius="12" Padding="10,4"
+        <!-- Battery and available storage share vertically aligned meters at every header width. -->
+        <Border Grid.Column="3" VerticalAlignment="Center"
+                Classes="header-pill" CornerRadius="12"
                 Background="{actipro:ThemeResource Container2BackgroundBrush}">
-          <Grid RowDefinitions="Auto,Auto">
-            <ProgressBar Grid.Row="0" Classes="header-connection-label header-battery-only"
-                         Height="3" MinHeight="3" MinWidth="0" Margin="0,1,0,3"
-                         CornerRadius="1.5" HorizontalAlignment="Stretch"
-                         Minimum="0" Maximum="100"
-                         Value="{Binding HeaderBatteryPercent}"
-                         Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                         Background="{actipro:ThemeResource Container5BackgroundBrush}" />
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="7">
-              <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                       Fill="{actipro:ThemeResource DefaultForegroundBrushTertiary}" IsVisible="{Binding !IsConnected}" />
-              <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                       Fill="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" IsVisible="{Binding ShowConnectedDot}" />
-              <StackPanel Classes="header-connection-compact header-battery-only"
-                          Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Panel Width="22" Height="22" VerticalAlignment="Center">
-                  <Ellipse StrokeThickness="2.5" Stroke="{actipro:ThemeResource Container5BackgroundBrush}" />
-                  <Arc StartAngle="-90" StrokeThickness="2.5" StrokeLineCap="Round"
-                       SweepAngle="{Binding HeaderBatteryPercent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
-                       Stroke="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
-                  <PathIcon Data="{StaticResource Icon.bolt}" Width="9" Height="9"
-                            Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
-                </Panel>
-                <TextBlock Text="{Binding HeaderBatteryPercent, StringFormat='{}{0}%'}"
-                           FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Fill="{actipro:ThemeResource DefaultForegroundBrushTertiary}" IsVisible="{Binding !IsConnected}" />
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Fill="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" IsVisible="{Binding ShowConnectedDot}" />
+            <StackPanel Spacing="1" VerticalAlignment="Center" IsVisible="{Binding HasHeaderResources}">
+              <Grid Classes="header-resource-row" ColumnDefinitions="12,Auto,Auto" IsVisible="{Binding HasHeaderBattery}">
+                <PathIcon Data="{StaticResource Icon.bolt}" Width="12" Height="12"
+                          Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+                <ProgressBar Grid.Column="1" Classes="header-resource-meter" Value="{Binding HeaderBatteryPercent}"
+                             Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
+                             AutomationProperties.Name="{x:Static loc:Strings.Chameleon_BatteryHeader}" />
+                <TextBlock Grid.Column="2" Classes="header-resource-percent"
+                           Text="{Binding HeaderBatteryPercent, StringFormat='{}{0}%'}"
                            Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
-              </StackPanel>
-              <Panel Classes="header-connection-label" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="7">
-                  <TextBlock Classes="header-battery-only"
-                             Text="{Binding HeaderBatteryPercent, StringFormat='{}{0}%'}"
-                             FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                             Foreground="{Binding HeaderBatteryPercent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
-                  <TextBlock Text="{Binding DeviceSummary}" FontSize="12" IsVisible="{Binding IsConnected}" VerticalAlignment="Center" />
-                  <TextBlock Text="{x:Static loc:Strings.Main_Offline}" FontSize="12" IsVisible="{Binding !IsConnected}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Panel>
+              </Grid>
+              <Grid Classes="header-resource-row" ColumnDefinitions="12,Auto,Auto" IsVisible="{Binding HasHeaderStorage}">
+                <PathIcon Data="{StaticResource Icon.database}" Width="12" Height="12"
+                          Foreground="{DynamicResource BrandBlueBrush}" />
+                <ProgressBar Grid.Column="1" Classes="header-resource-meter" Value="{Binding HeaderStoragePercent}"
+                             Foreground="{DynamicResource BrandBlueBrush}"
+                             AutomationProperties.Name="{x:Static loc:Strings.Storage_FdsHeader}" />
+                <TextBlock Grid.Column="2" Classes="header-resource-percent"
+                           Text="{Binding HeaderStoragePercent, StringFormat='{}{0}%'}"
+                           Foreground="{DynamicResource BrandBlueBrush}" />
+              </Grid>
             </StackPanel>
-          </Grid>
+            <Border Classes="header-connection-label header-device-label" Classes.has-resources="{Binding HasHeaderResources}"
+                    VerticalAlignment="Center">
+              <Panel>
+                <StackPanel IsVisible="{Binding IsConnected}" Spacing="1">
+                  <TextBlock Text="{Binding HeaderDeviceName}" FontSize="12" />
+                  <TextBlock Text="{Binding HeaderFirmwareVersion}" Classes="caption" FontSize="11"
+                             IsVisible="{Binding HeaderFirmwareVersion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+                <TextBlock Text="{x:Static loc:Strings.Main_Offline}" FontSize="12"
+                           IsVisible="{Binding !IsConnected}" VerticalAlignment="Center" />
+              </Panel>
+            </Border>
+          </StackPanel>
           <ToolTip.Tip>
             <TextBlock Text="{Binding HeaderConnectionTip}" />
           </ToolTip.Tip>
         </Border>
 
-        <Button Grid.Column="4" Margin="8,0,0,0" Classes="danger header-disconnect" Command="{Binding DisconnectCommand}"
+        <Button Grid.Column="4" Classes="danger header-disconnect" Command="{Binding DisconnectCommand}"
                 IsVisible="{Binding IsConnected}" ToolTip.Tip="{x:Static loc:Strings.Main_DisconnectFromTheDevice}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{StaticResource Icon.power}" />
