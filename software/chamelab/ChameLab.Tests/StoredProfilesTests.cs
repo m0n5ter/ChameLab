@@ -680,6 +680,90 @@ public class StoredProfilesTests
         Assert.Equal("Auto Assigned GUID", reloaded.Cards[2].Meta?.Name);
     }
 
+    [Fact]
+    public async Task ConcurrentEditsDuringSaveAndSelectKeepRevisionInSync()
+    {
+        var transport = new ProfileTransport { SupportsMode = true, SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, true, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+
+        var cardA = new CardSave { Id = Guid.NewGuid().ToString(), Name = "Card A", Tag = TagSpecificType.Mifare1024, Uid = [0x11, 0x22, 0x33, 0x44], Atqa = [0x04, 0x00], Sak = 0x08 };
+        var cardB = new CardSave { Id = Guid.NewGuid().ToString(), Name = "Card B", Tag = TagSpecificType.Mifare1024, Uid = [0x55, 0x66, 0x77, 0x88], Atqa = [0x04, 0x00], Sak = 0x08 };
+        var cardC = new CardSave { Id = Guid.NewGuid().ToString(), Name = "Card C", Tag = TagSpecificType.Mifare1024, Uid = [0x99, 0xAA, 0xBB, 0xCC], Atqa = [0x04, 0x00], Sak = 0x08 };
+
+        // Simulate user adding Card B right while Save #1 (Card A) is committing on the device.
+        var injectedB = false;
+        transport.BeforeProcess = cmd =>
+        {
+            if (cmd == Command.HfSetSlotProfiles && !injectedB)
+            {
+                injectedB = true;
+                bank.Add(cardB);
+            }
+        };
+        bank.Add(cardA);
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Null(bank.LastSaveError);
+        Assert.False(bank.IsDirty);
+        Assert.Equal(2, bank.Cards.Count);
+        // Card A's storage key should have been adopted instead of re-uploaded on pass 2 (2 uploads total, not 3).
+        Assert.Equal(2, transport.Uploads);
+
+        // Simulate user adding Card C while UseCommand (SelectHfProfile) is in flight.
+        var injectedC = false;
+        transport.BeforeProcess = cmd =>
+        {
+            if (cmd == Command.HfSelectProfile && !injectedC)
+            {
+                injectedC = true;
+                bank.Add(cardC);
+            }
+        };
+        bank.Selected = bank.Cards[1];
+        var useCmd = (ReactiveUI.IReactiveCommand)bank.UseCommand;
+        var useDone = new TaskCompletionSource();
+        using var sub = useCmd.IsExecuting.Subscribe(running => { if (!running && injectedC) useDone.TrySetResult(); });
+        bank.UseCommand.Execute(null);
+        await useDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(injectedC);
+        Assert.True(bank.IsDirty);
+        Assert.Equal(3, bank.Cards.Count);
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Null(bank.LastSaveError);
+        Assert.Equal(3, (await client.GetHfProfilesAsync(1))!.Cards.Length);
+    }
+
+    [Fact]
+    public async Task PartialWriteFailureResyncsRevisionForRetry()
+    {
+        var transport = new ProfileTransport { SupportsMode = true, SupportsMeta = true, FailNextMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, true, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+
+        bank.Add(new CardSave { Id = Guid.NewGuid().ToString(), Name = "Retry Card", Tag = TagSpecificType.Mifare1024, Uid = [0x12, 0x34, 0x56, 0x78], Atqa = [0x04, 0x00], Sak = 0x08 });
+        // First save fails at metadata after page write already advanced device revision.
+        Assert.False(await bank.SavePendingAsync());
+        Assert.NotNull(bank.LastSaveError);
+        Assert.True(bank.IsDirty);
+
+        // Retry succeeds without hitting a stale revision conflict.
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Null(bank.LastSaveError);
+        var reloaded = (await client.GetHfProfilesAsync(1))!;
+        Assert.Single(reloaded.Cards);
+        Assert.Equal("Retry Card", reloaded.Cards[0].Meta?.Name);
+    }
+
     private static DeviceBackup Backup() => new(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
         new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
             ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
@@ -709,6 +793,8 @@ public class StoredProfilesTests
         public bool Supported { get; init; } = true;
         public bool SupportsMode { get; init; }
         public bool SupportsMeta { get; init; }
+        public bool FailNextMeta { get; set; }
+        public Action<Command>? BeforeProcess { get; set; }
         public int FailLfPage { get; set; } = -1;
         public int Uploads { get; private set; }
         public int MaxUploadChunks { get; private set; }
@@ -723,6 +809,7 @@ public class StoredProfilesTests
         {
             var request = new FrameParser().Push(bytes).Single();
             Requests.Add(request.Command);
+            BeforeProcess?.Invoke(request.Command);
             var (status, data) = Process(request.Command, request.Data);
             _responses.Writer.TryWrite(FrameCodec.Encode(request.Command, data, (ushort)status));
             return Task.CompletedTask;
@@ -807,6 +894,7 @@ public class StoredProfilesTests
             }
             if (command is Command.HfSetProfileMeta or Command.LfSetProfileMeta)
             {
+                if (FailNextMeta) { FailNextMeta = false; return (Status.FlashWriteFail, []); }
                 var hf = command == Command.HfSetProfileMeta;
                 if (U32(data, 1) != (hf ? _hfRevision : _lfRevision)) return (Status.StateConflict, []);
                 var total = U16(data, 5); var start = U16(data, 7); var count = data[9];

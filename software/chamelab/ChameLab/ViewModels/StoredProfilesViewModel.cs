@@ -21,16 +21,19 @@ public sealed class StoredProfileRow : ViewModelBase
     private readonly Action _changed;
     private int? _encodedLength;
     private string? _contentKey;
-    public StoredProfileRow(StoredHfCard? hf, LfCycleCard? lf, Action changed, ProfileMetadata? meta = null)
+    public StoredProfileRow(StoredHfCard? hf, LfCycleCard? lf, Action changed, ProfileMetadata? meta = null,
+        SlotCardMatch? initialMatch = null)
     {
         Hf = hf;
         Lf = lf;
         Meta = meta ?? hf?.Meta;
+        InitialMatch = initialMatch;
         _changed = changed;
     }
     public StoredHfCard? Hf { get; private set; }
     public LfCycleCard? Lf { get; private set; }
     public ProfileMetadata? Meta { get; private set; }
+    internal SlotCardMatch? InitialMatch { get; }
     internal string? PreferredName => string.IsNullOrWhiteSpace(Meta?.Name) ? null : Meta!.Name;
     public string Title => (Hf?.Card.Type ?? Lf!.Type).DisplayName();
     public string Uid => Convert.ToHexString(Hf?.Card.Uid ?? Lf!.Id);
@@ -122,6 +125,8 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     private LfCardList? _savedLf;
     private DeviceStorageStats? _stats;
     private uint _revision;
+    private int _listGen;
+    private int _modeGen;
     private bool _listDirty;
     private bool _modeDirty;
     private CardSwitchSettings _savedSwitch;
@@ -142,10 +147,15 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         ApplySwitchSettings(_savedSwitch, markDirty: false);
         AddCommand = ReactiveCommand.Create(choose);
         SaveCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { await SaveCoreAsync(); }));
-        ReloadCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () => { ClearDirty(); await LoadCoreAsync(); }));
+        ReloadCommand = ReactiveCommand.CreateFromTask(() => RunAsync(async () =>
+        {
+            await _saveGate.WaitAsync();
+            try { ClearDirty(); await RefreshFromDeviceAsync(applyListToUi: true, applyModeToUi: true); }
+            finally { _saveGate.Release(); }
+        }));
         UseCommand = ReactiveCommand.CreateFromTask(() => RunAsync(UseAsync));
         RemoveCommand = ReactiveCommand.Create(() => { if (Selected is { } row) Remove(row); });
-        ClearCommand = ReactiveCommand.Create(() => { Cards.Clear(); _active = null; Selected = null; MarkListDirty(); });
+        ClearCommand = ReactiveCommand.Create(() => { _active = null; Selected = null; Cards.Clear(); MarkListDirty(); });
         OpenCommand = ReactiveCommand.Create(() => { if (Selected is { } row) open(row.Card()); });
         PropertyChanged += (_, args) =>
         {
@@ -253,9 +263,8 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
 
     private void UpdateModeDirty()
     {
-        var dirty = CurrentSwitchSettings != _savedSwitch;
-        if (_modeDirty == dirty) return;
-        _modeDirty = dirty;
+        _modeGen++;
+        _modeDirty = CurrentSwitchSettings != _savedSwitch;
         this.RaisePropertyChanged(nameof(IsDirty));
         RaiseState();
     }
@@ -358,6 +367,11 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             return retained;
         }).ToArray();
         var keep = desired.ToHashSet();
+        var nextActive = desired.ElementAtOrDefault(activeIndex);
+        var nextSelected = selected is not null && keep.Contains(selected) ? selected
+            : desired.ElementAtOrDefault(editingIndex) ?? nextActive ?? desired.FirstOrDefault();
+        if (nextSelected is not null && !ReferenceEquals(Selected, nextSelected) && Cards.Contains(nextSelected))
+            Selected = nextSelected;
         for (var i = Cards.Count - 1; i >= 0; i--) if (!keep.Contains(Cards[i])) Cards.RemoveAt(i);
         for (var i = 0; i < desired.Length; i++)
         {
@@ -366,19 +380,22 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             if (oldIndex >= 0) Cards.Move(oldIndex, i);
             else Cards.Insert(i, desired[i]);
         }
-        _active = Cards.ElementAtOrDefault(activeIndex);
-        Selected = selected is not null && keep.Contains(selected) ? selected
-            : Cards.ElementAtOrDefault(editingIndex) ?? _active ?? Cards.FirstOrDefault();
+        _active = nextActive;
+        Selected = nextSelected;
     }
 
-    public void Add(CardSave card)
+    public void Add(CardSave card, SlotCardMatch? initialMatch = null)
     {
         if (!CanAdd || !CanImport(card)) return;
         var meta = ProfileMetadata.FromCard(card);
-        var row = _hf ? new StoredProfileRow(new StoredHfCard(0, HfCompactCodec.FromCardSave(card), meta), null, MarkListDirty, meta)
-            : new StoredProfileRow(null, new LfCycleCard(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray()), MarkListDirty, meta);
+        var row = _hf ? new StoredProfileRow(new StoredHfCard(0, HfCompactCodec.FromCardSave(card), meta), null, MarkListDirty, meta, initialMatch)
+            : new StoredProfileRow(null, new LfCycleCard(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray()), MarkListDirty, meta, initialMatch);
+        if (_active is null)
+        {
+            _active = row;
+            row.SetActive(true);
+        }
         Cards.Add(row);
-        _active ??= row;
         Selected = row;
         MarkListDirty();
         CardAdded?.Invoke(row);
@@ -389,19 +406,51 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     {
         var index = Cards.IndexOf(row);
         if (index < 0) return;
+        var next = Cards.Count > 1 ? Cards[index + 1 < Cards.Count ? index + 1 : index - 1] : null;
+        if (ReferenceEquals(_active, row))
+        {
+            row.SetActive(false);
+            _active = next;
+            _active?.SetActive(true);
+        }
+        if (ReferenceEquals(Selected, row)) Selected = next;
         Cards.RemoveAt(index);
-        if (ReferenceEquals(_active, row)) _active = Cards.ElementAtOrDefault(Math.Min(index, Cards.Count - 1));
-        if (ReferenceEquals(Selected, row)) Selected = Cards.ElementAtOrDefault(Math.Min(index, Cards.Count - 1));
         MarkListDirty();
         ActiveCardChanged?.Invoke();
     }
 
-    public Task LoadAsync(LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null) =>
-        IsBusy || IsDirty ? Task.CompletedTask : RunAsync(() => LoadCoreAsync(legacyLf, legacyLfSelectedIndex, legacyLfSwitch));
-
-    private async Task LoadCoreAsync(LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null)
+    private void AdoptStorageKeysOnly(IEnumerable<StoredProfileRow> incoming)
     {
-        if (IsDirty || _device.Client is not { } client) return;
+        if (!_hf) return;
+        var usedKeys = Cards.Where(r => r.Hf is { Key: > 0 }).Select(r => r.Hf!.Key).ToHashSet();
+        var byContent = incoming.Where(row => row.Hf is { Key: > 0 } hf && !usedKeys.Contains(hf.Key))
+            .GroupBy(row => row.ContentKey)
+            .ToDictionary(group => group.Key, group => new Queue<StoredProfileRow>(group));
+        foreach (var row in Cards)
+        {
+            if (row.Hf is { Key: 0 } && byContent.TryGetValue(row.ContentKey, out var queue) && queue.Count > 0)
+                row.AdoptStorageKey(queue.Dequeue());
+        }
+    }
+
+    public Task LoadAsync(LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null) =>
+        IsBusy || IsDirty ? Task.CompletedTask : RunAsync(async () =>
+        {
+            await _saveGate.WaitAsync();
+            try
+            {
+                if (IsDirty) return;
+                await RefreshFromDeviceAsync(applyListToUi: true, applyModeToUi: true, legacyLf, legacyLfSelectedIndex, legacyLfSwitch);
+            }
+            finally { _saveGate.Release(); }
+        });
+
+    private async Task RefreshFromDeviceAsync(bool applyListToUi, bool applyModeToUi,
+        LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null)
+    {
+        if (_device.Client is not { } client) return;
+        var startListGen = _listGen;
+        var startModeGen = _modeGen;
         if (legacyLf is not null)
         {
             _legacyLf = legacyLf;
@@ -413,6 +462,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         SupportsSwitchMode = await client.SupportsProfileModeAsync(_hf);
         SupportsProfileMeta = await client.SupportsProfileMetaAsync(_hf);
         int activeIndex;
+        StoredProfileRow[] incoming;
         if (_hf)
         {
             _savedHf = await client.GetHfProfilesAsync(_slot);
@@ -429,7 +479,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 }
                 catch (ChameleonException) { }
             }
-            ReconcileRows((_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, null, MarkListDirty, card.Meta)), activeIndex);
+            incoming = (_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, null, MarkListDirty, card.Meta)).ToArray();
         }
         else
         {
@@ -449,10 +499,24 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             }
             var lfCards = _savedLf?.Cards ?? _legacyLf;
             var lfMeta = _savedLf?.Metadata;
-            ReconcileRows(lfCards.Select((card, i) => new StoredProfileRow(null, card, MarkListDirty,
-                lfMeta is not null && i < lfMeta.Length ? lfMeta[i] : null)), activeIndex);
+            incoming = lfCards.Select((card, i) => new StoredProfileRow(null, card, MarkListDirty,
+                lfMeta is not null && i < lfMeta.Length ? lfMeta[i] : null)).ToArray();
         }
-        ApplySwitchSettings(_savedSwitch, markDirty: false);
+        if (applyListToUi && !_listDirty && _listGen == startListGen)
+            ReconcileRows(incoming, activeIndex);
+        else
+            AdoptStorageKeysOnly(incoming);
+        if (applyModeToUi && !_modeDirty && _modeGen == startModeGen)
+            ApplySwitchSettings(_savedSwitch, markDirty: false);
+        else
+        {
+            var modeDirty = CurrentSwitchSettings != _savedSwitch;
+            if (_modeDirty != modeDirty)
+            {
+                _modeDirty = modeDirty;
+                this.RaisePropertyChanged(nameof(IsDirty));
+            }
+        }
         // Switch the editor only after its rows are ready, including legacy fallback data.
         Supported = true;
         _stats = await _device.RefreshStorageStatsAsync(client);
@@ -487,7 +551,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         RaiseState();
     }
 
-    private void MarkListDirty() { _listDirty = true; this.RaisePropertyChanged(nameof(IsDirty)); RaiseState(); }
+    private void MarkListDirty() { _listGen++; _listDirty = true; this.RaisePropertyChanged(nameof(IsDirty)); RaiseState(); }
     private void ClearDirty()
     {
         if (!_listDirty && !_modeDirty) return;
@@ -508,11 +572,18 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         if (!IsDirty) return true;
         LastSaveError = null;
         var saved = false;
+        var ran = false;
         await RunAsync(async () =>
         {
+            ran = true;
             try { saved = await SaveCoreAsync(); }
             catch (Exception exception) { LastSaveError = exception.Message; ReportError(exception.Message); }
         });
+        if (!ran && IsDirty)
+        {
+            try { saved = await SaveCoreAsync(); }
+            catch (Exception exception) { LastSaveError = exception.Message; ReportError(exception.Message); }
+        }
         return saved;
     }
 
@@ -525,86 +596,148 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
 
     private async Task<bool> SaveCoreLockedAsync(bool force)
     {
-        if ((!IsDirty && !force) || _device.Client is not { } client) return !IsDirty;
-        if (!await _flushLegacy()) return false;
-        var sense = _hf ? TagSenseType.Hf : TagSenseType.Lf;
-        var selected = Math.Max(0, _active is null ? 0 : Cards.IndexOf(_active));
-        var desiredSwitch = CurrentSwitchSettings;
-        var modeOnly = !_listDirty && !force && _modeDirty && HasStoredList && SupportsSwitchMode;
-        await client.WithSlotLockAsync(async () =>
+        var didSave = false;
+        while (true)
         {
-            if (modeOnly)
-            {
-                if (_hf) await client.SetHfProfileModeAsync(_slot, _revision, desiredSwitch);
-                else await client.SetLfProfileModeAsync(_slot, _revision, desiredSwitch);
-                return;
-            }
-            var wasEmpty = _hf ? (_savedHf?.Cards.Length ?? 0) == 0 : (_savedLf?.Cards.Length ?? _legacyLf.Length) == 0;
-            if (_hf) _savedHf = await client.GetHfProfilesAsync(_slot);
-            else _savedLf = await client.GetLfProfilesAsync(_slot);
-            var currentRevision = _hf ? _savedHf?.Revision ?? 0 : _savedLf?.Revision ?? 0;
-            if (currentRevision != _revision) throw new ChameleonException(Strings.Profiles_Changed, Status.StateConflict);
-            _stats = await _device.RefreshStorageStatsAsync(client);
-            RaiseState();
-            if (Budget?.Fit == StorageFit.Insufficient) throw new InvalidOperationException(Strings.Profiles_Insufficient);
-            var switchToWrite = SupportsSwitchMode ? desiredSwitch : null;
-            var metaToWrite = SupportsProfileMeta && Cards.Count > 0
-                ? Cards.Select(row => row.EnsureMetaForSave()).ToArray()
+            if ((!IsDirty && !force) || _device.Client is not { } client)
+                return !IsDirty;
+            if (!await _flushLegacy()) return false;
+            if ((!IsDirty && !force) || _device.Client is not { } activeClient)
+                return !IsDirty;
+            client = activeClient;
+            var saveListGen = _listGen;
+            var saveModeGen = _modeGen;
+            var rowsSnapshot = Cards.ToArray();
+            var selected = Math.Max(0, _active is null ? 0 : Array.IndexOf(rowsSnapshot, _active));
+            var desiredSwitch = CurrentSwitchSettings;
+            var modeOnly = !_listDirty && !force && _modeDirty && HasStoredList && SupportsSwitchMode;
+            var sense = _hf ? TagSenseType.Hf : TagSenseType.Lf;
+            var metaToWrite = !modeOnly && SupportsProfileMeta && rowsSnapshot.Length > 0
+                ? rowsSnapshot.Select(row => row.EnsureMetaForSave()).ToArray()
                 : null;
-            if (_hf)
+            var hfCardsToWrite = !modeOnly && _hf
+                ? rowsSnapshot.Select((row, idx) =>
+                    metaToWrite is not null ? row.Hf! with { Meta = metaToWrite[idx] } : row.Hf!).ToArray()
+                : null;
+            var lfCardsToWrite = !modeOnly && !_hf
+                ? rowsSnapshot.Select(row => row.Lf!).ToArray()
+                : null;
+            var wroteToDevice = false;
+            try
             {
-                var hfCards = Cards.Select((row, idx) =>
-                    metaToWrite is not null ? row.Hf! with { Meta = metaToWrite[idx] } : row.Hf!).ToArray();
-                await client.SetHfProfilesAsync(_slot, new HfCardList(hfCards, selected, _revision, Switch: switchToWrite));
+                await client.WithSlotLockAsync(async () =>
+                {
+                    if (modeOnly)
+                    {
+                        try
+                        {
+                            if (_hf) await client.SetHfProfileModeAsync(_slot, _revision, desiredSwitch);
+                            else await client.SetLfProfileModeAsync(_slot, _revision, desiredSwitch);
+                        }
+                        catch (ChameleonException ex) when (ex.Status == Status.StateConflict)
+                        {
+                            throw new ChameleonException(Strings.Profiles_Changed, Status.StateConflict);
+                        }
+                        return;
+                    }
+                    var wasEmpty = _hf ? (_savedHf?.Cards.Length ?? 0) == 0 : (_savedLf?.Cards.Length ?? _legacyLf.Length) == 0;
+                    if (_hf) _savedHf = await client.GetHfProfilesAsync(_slot);
+                    else _savedLf = await client.GetLfProfilesAsync(_slot);
+                    var currentRevision = _hf ? _savedHf?.Revision ?? 0 : _savedLf?.Revision ?? 0;
+                    if (currentRevision != _revision) throw new ChameleonException(Strings.Profiles_Changed, Status.StateConflict);
+                    _stats = await _device.RefreshStorageStatsAsync(client);
+                    RaiseState();
+                    if (Budget?.Fit == StorageFit.Insufficient) throw new InvalidOperationException(Strings.Profiles_Insufficient);
+                    var switchToWrite = SupportsSwitchMode ? desiredSwitch : null;
+                    wroteToDevice = true;
+                    if (_hf)
+                    {
+                        await client.SetHfProfilesAsync(_slot, new HfCardList(hfCardsToWrite!, selected, _revision, Switch: switchToWrite));
+                    }
+                    else
+                    {
+                        await client.SetLfProfilesAsync(_slot, new LfCardList(lfCardsToWrite!, selected, _revision, Switch: switchToWrite, Metadata: metaToWrite));
+                    }
+                    if (rowsSnapshot.Length == 0)
+                    {
+                        await client.SetSlotEnableAsync(_slot, sense, false);
+                        try { await client.DeleteSlotNickAsync(_slot, sense); } catch (ChameleonException) { }
+                    }
+                    else
+                    {
+                        if (wasEmpty || !HasStoredList)
+                            await client.SetSlotEnableAsync(_slot, sense, true);
+                        var activeRow = rowsSnapshot[selected];
+                        var nick = ChameleonClient.SlotNickFor(activeRow.Card());
+                        if (!string.IsNullOrEmpty(nick))
+                            try { await client.SetSlotNickAsync(_slot, sense, nick); } catch (ChameleonException) { }
+                    }
+                    await client.SaveSlotConfigAsync();
+                });
             }
-            else
+            catch
             {
-                await client.SetLfProfilesAsync(_slot, new LfCardList(Cards.Select(row => row.Lf!).ToArray(), selected, _revision, Switch: switchToWrite, Metadata: metaToWrite));
+                // A multi-step write (pages -> metadata -> mode) may have advanced the device revision
+                // before failing; resync revision and keys without discarding user edits.
+                if (wroteToDevice)
+                {
+                    try { await RefreshFromDeviceAsync(applyListToUi: false, applyModeToUi: false); }
+                    catch { }
+                }
+                throw;
             }
-            if (Cards.Count == 0)
-            {
-                await client.SetSlotEnableAsync(_slot, sense, false);
-                try { await client.DeleteSlotNickAsync(_slot, sense); } catch (ChameleonException) { }
-            }
-            else
-            {
-                if (wasEmpty || !HasStoredList)
-                    await client.SetSlotEnableAsync(_slot, sense, true);
-                var activeRow = Cards[selected];
-                var nick = ChameleonClient.SlotNickFor(activeRow.Card());
-                if (!string.IsNullOrEmpty(nick))
-                    try { await client.SetSlotNickAsync(_slot, sense, nick); } catch (ChameleonException) { }
-            }
-            await client.SaveSlotConfigAsync();
-        });
-        ClearDirty();
-        await LoadCoreAsync();
-        _saved();
+            force = false;
+            didSave = true;
+            var listStillClean = _listGen == saveListGen;
+            var modeStillClean = _modeGen == saveModeGen;
+            var wasDirty = IsDirty;
+            if (listStillClean) _listDirty = false;
+            if (modeStillClean) _modeDirty = false;
+            if (wasDirty != IsDirty) this.RaisePropertyChanged(nameof(IsDirty));
+            await RefreshFromDeviceAsync(applyListToUi: listStillClean, applyModeToUi: modeStillClean);
+            if (!IsDirty) break;
+        }
+        if (didSave) _saved();
         return true;
     }
 
     private async Task UseAsync()
     {
         if (Selected is null || _device.Client is not { } client) return;
-        var index = Cards.IndexOf(Selected);
-        if (index < 0) return;
-        if (!await SaveCoreAsync(force: !HasStoredList)) return;
-        if (!await _flushLegacy()) return;
-        var sense = _hf ? TagSenseType.Hf : TagSenseType.Lf;
-        await client.WithSlotLockAsync(async () =>
+        var target = Selected;
+        await _saveGate.WaitAsync();
+        try
         {
-            if (_hf) await client.SelectHfProfileAsync(_slot, _revision, index);
-            else await client.SelectLfProfileAsync(_slot, _revision, index);
-            if (index < Cards.Count)
+            if (!await SaveCoreLockedAsync(force: !HasStoredList)) return;
+            if (!await _flushLegacy()) return;
+            var index = Cards.IndexOf(target);
+            if (index < 0) return;
+            var selectListGen = _listGen;
+            var selectModeGen = _modeGen;
+            var sense = _hf ? TagSenseType.Hf : TagSenseType.Lf;
+            var activeCard = Cards[index].Card();
+            await client.WithSlotLockAsync(async () =>
             {
-                var nick = ChameleonClient.SlotNickFor(Cards[index].Card());
+                try
+                {
+                    if (_hf) await client.SelectHfProfileAsync(_slot, _revision, index);
+                    else await client.SelectLfProfileAsync(_slot, _revision, index);
+                }
+                catch (ChameleonException ex) when (ex.Status == Status.StateConflict)
+                {
+                    throw new ChameleonException(Strings.Profiles_Changed, Status.StateConflict);
+                }
+                var nick = ChameleonClient.SlotNickFor(activeCard);
                 if (!string.IsNullOrEmpty(nick))
                     try { await client.SetSlotNickAsync(_slot, sense, nick); } catch (ChameleonException) { }
-            }
-            await client.SaveSlotConfigAsync();
-        });
-        await LoadCoreAsync();
-        _saved();
+                await client.SaveSlotConfigAsync();
+            });
+            await RefreshFromDeviceAsync(
+                applyListToUi: _listGen == selectListGen && !_listDirty,
+                applyModeToUi: _modeGen == selectModeGen && !_modeDirty);
+            _saved();
+        }
+        finally { _saveGate.Release(); }
     }
 
     public bool CanReorder => Cards.Count > 1 && !IsBusy;
