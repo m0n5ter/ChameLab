@@ -125,10 +125,6 @@
     <Style Selector="ListBox.slottiles.compactcards Grid.slotcard.empty">
       <Setter Property="Opacity" Value="1" />
     </Style>
-    <Style Selector="ListBox.slottiles.compactcards c|CardStripe.slotstripes">
-      <Setter Property="StripeWidth" Value="5" />
-      <Setter Property="FilletRadius" Value="7" />
-    </Style>
     <Style Selector="ListBox.slottiles.compactcards Border.slotrow.active">
       <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
     </Style>
