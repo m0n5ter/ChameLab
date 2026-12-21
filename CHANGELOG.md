@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: fix false dirty-CRC detection when saving active slots with 125 kHz Multi-LF profiles, eliminating `LfSetSlotProfiles` / `LfSetProfileMode` revision conflict errors, unnecessary FDS flash writes/GC, and potential card overwrites during cycling; skip redundant slot reloads on intermediate multi-page profile writes.
+ - ChameLab: speed up dashboard, slot list, slot opening, and Multi-HF/LF profile saves by skipping redundant legacy LF/HF dump reads and duplicate storage-stats/live-refresh passes, reusing returned revisions/keys after saves and selection, and caching slot card name lookups in memory.
  - ChameLab: pass the card's HID Prox Wiegand format ID as the scan format hint when verifying T55xx writes, fixing false read-back mismatches on formats that share a bit length with an earlier auto-detect format (such as 37-bit P10004 vs H10302).
  - Firmware: compute FDS storage statistics directly from valid data pages when undefined flash pages or corrupt record tails are present (healing corrupt headers via GC when idle), and erase undefined FDS pages during factory reset so full flash capacity is recovered.
  - ChameLab: allow saving card profiles and importing device backups to proceed when storage statistics are unavailable instead of aborting on preflight errors.

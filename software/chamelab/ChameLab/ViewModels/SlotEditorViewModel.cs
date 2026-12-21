@@ -280,10 +280,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
     }
 
-    private async Task RefreshStorageStatsAsync(ChameleonClient client)
+    private async Task<DeviceStorageStats?> RefreshStorageStatsAsync(ChameleonClient client)
     {
-        try { await _device.RefreshStorageStatsAsync(client); }
-        catch (Exception ex) { DiagnosticLog.Record("Storage statistics unavailable", ex); }
+        try { return await _device.RefreshStorageStatsAsync(client); }
+        catch (Exception ex) { DiagnosticLog.Record("Storage statistics unavailable", ex); return null; }
     }
 
     public SlotSideViewModel Hf { get; }
@@ -601,6 +601,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         {
             var client = _client;
             if (client is null || !ReferenceEquals(_device.Client, client) || _closed) return;
+            var supportsHfProfiles = false;
+            var supportsLfProfiles = false;
+            var readOk = false;
             await client.WithSlotLockAsync(async () =>
             {
                 async Task ReadAsync()
@@ -609,58 +612,107 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     if (activate) await client.SetActiveSlotAsync(_slot);
                     else if (await client.GetActiveSlotAsync() != _slot || _device.LiveState?.FieldActive == true) return;
                     if (_closed) return;
-                    await LoadCardAsync(client, Hf);
-                    if (_closed) return;
-                    await LoadCardAsync(client, Lf);
-                    if (_closed) return;
                     var capabilities = await client.GetCapabilitiesAsync();
-                    var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
-                    var supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
-                    var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
-                        ? await client.GetLfCycleAsync() : new LfCardCycle([]);
-                    int? cyclePos = null;
-                    if (supportsCyclePos && cycle.Extras.Length > 0)
+                    supportsHfProfiles = capabilities.Contains((ushort)Command.HfSelectProfile);
+                    supportsLfProfiles = capabilities.Contains((ushort)Command.LfSelectProfile);
+                    if (!supportsHfProfiles)
                     {
-                        var pos = await client.GetLfCyclePositionAsync();
-                        cyclePos = pos.Count > 1 ? pos.Index : null;
+                        await LoadCardAsync(client, Hf);
+                        if (_closed) return;
                     }
-                    await OnUiAsync(() =>
+                    if (!supportsLfProfiles)
                     {
-                        SetLfCapabilities(capabilities);
-                        SetHfCapabilities(capabilities);
-                        // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
-                        if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
-                        else SetCurrentCyclePosition(cyclePos);
-                    });
+                        await LoadCardAsync(client, Lf);
+                        if (_closed) return;
+                        var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
+                        var supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
+                        var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
+                            ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+                        int? cyclePos = null;
+                        if (supportsCyclePos && cycle.Extras.Length > 0)
+                        {
+                            var pos = await client.GetLfCyclePositionAsync();
+                            cyclePos = pos.Count > 1 ? pos.Index : null;
+                        }
+                        await OnUiAsync(() =>
+                        {
+                            SetLfCapabilities(capabilities);
+                            SetHfCapabilities(capabilities);
+                            // Reloading the same cycle would only rebuild the rows (and drop edits made meanwhile).
+                            if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
+                            else SetCurrentCyclePosition(cyclePos);
+                        });
+                    }
+                    else
+                    {
+                        await OnUiAsync(() =>
+                        {
+                            SetLfCapabilities(capabilities);
+                            SetHfCapabilities(capabilities);
+                        });
+                    }
                     if (_closed) return;
                     await LoadEmulatorAsync(client);
-                    if (!activate) LiveLoaded = await client.GetActiveSlotAsync() == _slot;
+                    readOk = activate || await client.GetActiveSlotAsync() == _slot;
+                    if (!activate) LiveLoaded = readOk;
                 }
                 if (activate) await ReadAsync();
                 else await client.Connection.TryRunWhenIdleAsync(ReadAsync);
             });
-            if (_closed || (!activate && !LiveLoaded)) return;
-            await RefreshStorageStatsAsync(client);
+            if (_closed || !readOk) return;
+            var stats = await RefreshStorageStatsAsync(client);
             if (_closed) return;
-            await HfProfiles.LoadAsync();
-            if (_closed) return;
-            LfCycleCard[] legacyLf = [];
-            if (Lf.HasCard)
+            if (supportsHfProfiles)
             {
-                var primaryUid = Lf.CurrentCard().Uid;
-                if (primaryUid.Length == 0 && Lf.SavedType != TagSpecificType.Undefined)
-                {
-                    try { primaryUid = await client.GetLfEmulatorIdAsync(_slot, Lf.SavedType); }
-                    catch (Exception ex) when (ex is ChameleonException or NotSupportedException) { }
-                }
-                var primary = new LfCycleCard(Lf.SavedType, primaryUid, _shownCycle?.EffectivePrimaryFrequencyHz ?? Lf.SavedLfFrequencyHz);
-                legacyLf = (primary.IsValid ? new[] { primary } : Array.Empty<LfCycleCard>())
-                    .Concat(_shownCycle?.Extras.Where(c => c.IsValid) ?? []).ToArray();
+                await HfProfiles.LoadAsync(refreshStats: false);
+                HfProfiles.SetStorageStats(stats);
             }
-            CardSwitchSettings? legacyLfSwitch = _shownCycle is { Extras.Length: > 0 } legacyCycle
-                ? new CardSwitchSettings((CardSwitchMode)legacyCycle.Mode, legacyCycle.Bursts, legacyCycle.GapSteps).Normalize(false)
-                : null;
-            await LfProfiles.LoadAsync(legacyLf, _shownCycleIndex ?? 0, legacyLfSwitch);
+            if (_closed) return;
+            if (supportsLfProfiles)
+            {
+                await LfProfiles.LoadAsync(refreshStats: false);
+                if (_closed) return;
+                if (!LfProfiles.HasStoredList && Lf.HasCard)
+                {
+                    await client.WithSlotLockAsync(async () =>
+                    {
+                        if (_closed) return;
+                        await LoadCardAsync(client, Lf);
+                        if (_closed) return;
+                        var capabilities = await client.GetCapabilitiesAsync();
+                        var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
+                        var supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
+                        var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
+                            ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+                        int? cyclePos = null;
+                        if (supportsCyclePos && cycle.Extras.Length > 0)
+                        {
+                            var pos = await client.GetLfCyclePositionAsync();
+                            cyclePos = pos.Count > 1 ? pos.Index : null;
+                        }
+                        await OnUiAsync(() =>
+                        {
+                            if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
+                            else SetCurrentCyclePosition(cyclePos);
+                        });
+                    });
+                    if (_closed) return;
+                    var primaryUid = Lf.CurrentCard().Uid;
+                    if (primaryUid.Length == 0 && Lf.SavedType != TagSpecificType.Undefined)
+                    {
+                        try { primaryUid = await client.GetLfEmulatorIdAsync(_slot, Lf.SavedType); }
+                        catch (Exception ex) when (ex is ChameleonException or NotSupportedException) { }
+                    }
+                    var primary = new LfCycleCard(Lf.SavedType, primaryUid, _shownCycle?.EffectivePrimaryFrequencyHz ?? Lf.SavedLfFrequencyHz);
+                    var legacyLf = (primary.IsValid ? new[] { primary } : Array.Empty<LfCycleCard>())
+                        .Concat(_shownCycle?.Extras.Where(c => c.IsValid) ?? []).ToArray();
+                    CardSwitchSettings? legacyLfSwitch = _shownCycle is { Extras.Length: > 0 } legacyCycle
+                        ? new CardSwitchSettings((CardSwitchMode)legacyCycle.Mode, legacyCycle.Bursts, legacyCycle.GapSteps).Normalize(false)
+                        : null;
+                    await LfProfiles.LoadAsync(legacyLf, _shownCycleIndex ?? 0, legacyLfSwitch, refreshStats: false);
+                }
+                LfProfiles.SetStorageStats(stats);
+            }
             if (_closed) return;
             if (TypeKind != _savedKind && TypeKind != EmulatorKind.None)
                 await ReloadEmulatorForProfileAsync(client);

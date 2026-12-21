@@ -418,16 +418,16 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     /// </summary>
     private Task LoadAsync(bool reopen) => RunAsync(() => ReadSlotsAsync(reopen));
 
-    private async Task ReadSlotsAsync(bool reopen)
+    private async Task<System.Collections.Generic.IReadOnlyList<SlotInfo>?> ReadSlotsAsync(bool reopen)
     {
         var client = _device.Client;
-        if (client is null) return;
+        if (client is null) return null;
         var slots = await client.WithSlotLockAsync(async () =>
         {
             var all = await client.GetAllSlotsAsync();
-            await client.ReadLfCyclesAsync(all);
             await client.ReadHfProfileSummariesAsync(all);
             await client.ReadLfProfileSummariesAsync(all);
+            await client.ReadLfCyclesAsync(all);
             return all;
         });
         Dispatcher.UIThread.Post(() =>
@@ -486,6 +486,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 openEditor.SetHasOtherEnabledSlot(Slots.Any(s => s.Index != openEditor.SlotIndex && s.IsEnabled));
             OpenActiveIfIdle();
         });
+        return slots;
     }
 
     // Nothing open yet: start on the slot the device has active. Only beside the list; on a
@@ -511,11 +512,18 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     }
 
     // The editor saved something: show it in the list, keep the editor as it is.
-    private void OnSlotChanged() => _ = RefreshAfterWriteAsync();
+    internal event Action<System.Collections.Generic.IReadOnlyList<SlotInfo>, int>? SlotWrittenAndRefreshed;
 
-    private async Task RefreshAfterWriteAsync()
+    private void OnSlotChanged() => _ = RefreshAfterWriteAsync(_editor?.SlotIndex ?? 0);
+
+    private async Task RefreshAfterWriteAsync(int slotIndex)
     {
-        try { await ReadSlotsAsync(reopen: false); }
+        try
+        {
+            var slots = await ReadSlotsAsync(reopen: false);
+            if (slots is not null && slotIndex is >= 1 and <= 8)
+                Dispatcher.UIThread.Post(() => SlotWrittenAndRefreshed?.Invoke(slots, slotIndex));
+        }
         catch (Exception ex) { ReportError(ex.Message); }
     }
 

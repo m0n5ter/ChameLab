@@ -73,10 +73,14 @@ static data_frame_tx_t *before_profile_write(uint16_t cmd, uint16_t status, uint
 }
 
 static data_frame_tx_t *after_profile_write(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    if (length && data[0] < 8) tag_emulation_invalidate_slot_hf_cache(data[0]);
-    tag_emulation_load_data();
+    bool is_intermediate_page = (cmd == DATA_CMD_HF_SET_SLOT_PROFILES || cmd == DATA_CMD_LF_SET_SLOT_PROFILES) &&
+        length >= 12 && (profile_u16(data + 9) + data[11] < profile_u16(data + 5));
+    if (!is_intermediate_page) {
+        if (length && data[0] < 8) tag_emulation_invalidate_slot_hf_cache(data[0]);
+        tag_emulation_load_data();
+    }
     if (get_device_mode() != DEVICE_MODE_READER) tag_emulation_sense_run();
-    if (length && data[0] < 8) device_state_slot_changed(data[0]);
+    if (!is_intermediate_page && length && data[0] < 8) device_state_slot_changed(data[0]);
     return NULL;
 }
 

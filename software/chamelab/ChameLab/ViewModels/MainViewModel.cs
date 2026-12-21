@@ -125,6 +125,15 @@ public sealed class MainViewModel : ViewModelBase
 
         Slots.OpenCardRequested += card => _ = OpenSlotCardAsync(card);
         Slots.CompareCardsRequested += (saved, slot) => _ = CompareSlotCardAsync(saved, slot);
+        Slots.SlotWrittenAndRefreshed += (slots, slotIndex) =>
+        {
+            Chameleon.ApplyLiveSlots(slots);
+            var bit = (byte)(1 << (slotIndex - 1));
+            _liveSlotsDirty &= (byte)~bit;
+            _liveEditorDirty &= (byte)~bit;
+            if (_liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
+                _liveRefreshTimer.Stop();
+        };
         Chameleon.EditSlotRequested += async index =>
         {
             try
@@ -206,9 +215,9 @@ public sealed class MainViewModel : ViewModelBase
                     var slots = await client.WithSlotLockAsync(async () =>
                     {
                         var all = await client.GetAllSlotsAsync();
-                        await client.ReadLfCyclesAsync(all);
                         await client.ReadHfProfileSummariesAsync(all);
                         await client.ReadLfProfileSummariesAsync(all);
+                        await client.ReadLfCyclesAsync(all);
                         return all;
                     });
                     if (!ReferenceEquals(_device.Client, client)) return;

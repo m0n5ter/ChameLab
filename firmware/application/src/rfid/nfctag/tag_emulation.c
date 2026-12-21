@@ -58,6 +58,7 @@ bool is_tag_specific_type_valid(tag_specific_type_t tag_type) {
  */
 static uint8_t m_tag_data_buffer_lf[LF_CYCLE_SIZE] ALIGN_U32;  // LF card data buffer
 static uint16_t m_tag_data_lf_crc;
+static bool m_lf_profile_dirty = false;
 static tag_data_buffer_t m_tag_data_lf = {sizeof(m_tag_data_buffer_lf), m_tag_data_buffer_lf, &m_tag_data_lf_crc};
 
 static uint8_t m_tag_data_buffer_hf[4500] ALIGN_U32;  // HF card data buffer
@@ -423,6 +424,9 @@ bool tag_emulation_load_by_buffer(tag_specific_type_t tag_type, bool update_crc)
     }
 
     int length = loader(tag_type, buffer);
+    if (length > 0 && get_sense_type_from_tag_type(tag_type) == TAG_SENSE_LF) {
+        m_lf_profile_dirty = !update_crc;
+    }
     if (length > 0 && update_crc) {
         // afterReadingIsCompleted,WeCanSaveACrcOfTheCurrentDataWhenItIsStoredLater,ItCanBeUsedAsAReferenceForChangesComparison
         calc_14a_crc_lut(buffer->buffer, length, (uint8_t *)buffer->crc);
@@ -474,6 +478,9 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
             m_hf_cycle.index = start_index;
         }
     }
+    if (sense_type == TAG_SENSE_LF) {
+        m_lf_profile_dirty = false;
+    }
     if (sense_type == TAG_SENSE_LF && has_profiles) {
         if (profiles.count == 0) return;
         uint16_t start_index = (profiles.mode != PROFILE_MODE_MANUAL && profiles.count > 1)
@@ -481,6 +488,7 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
             : profiles.selected;
         uint8_t entry[PROFILE_LF_ENTRY_SIZE];
         if (!profile_lf_entry(slot, start_index, entry)) return;
+        tag_specific_type_t loaded_type = (tag_specific_type_t)(((uint16_t)entry[0] << 8) | entry[1]);
         memset(buffer->buffer, 0, buffer->length);
         memcpy(buffer->buffer, entry + 2, 16);
         buffer->buffer[LF_CYCLE_MARKER] = 0xC7;
@@ -488,8 +496,10 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
         buffer->buffer[LF_CYCLE_COUNT] = 1;
         buffer->buffer[LF_CYCLE_BURSTS] = 1;
         memcpy(buffer->buffer + LF_CYCLE_FREQS, entry + 18, 4);
-        calc_14a_crc_lut(buffer->buffer, LF_CYCLE_SIZE, (uint8_t *)buffer->crc);
         lf_tag_load_profile_list(slot, profiles.count, start_index, profiles.mode, profiles.timing_primary, profiles.timing_silence);
+        int crc_len = lf_tag_data_savecb(loaded_type, buffer);
+        if (crc_len <= 0 || crc_len > buffer->length) crc_len = LF_CYCLE_SIZE;
+        calc_14a_crc_lut(buffer->buffer, (uint16_t)crc_len, (uint8_t *)buffer->crc);
         return;
     }
 
@@ -531,6 +541,9 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
     profile_list_info_t profiles;
     bool has_profiles = profile_list_info(slot, sense_type, &profiles);
+    if (sense_type == TAG_SENSE_LF && has_profiles && !m_lf_profile_dirty) {
+        return NRF_SUCCESS;
+    }
     if (sense_type == TAG_SENSE_HF) {
         if (slot == m_hf_cycle.slot && m_hf_cycle.loaded_type != TAG_TYPE_UNDEFINED) {
             tag_type = m_hf_cycle.loaded_type;
@@ -580,6 +593,9 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     if (ret == NRF_SUCCESS) {
         NRF_LOG_INFO("Save tag slot data success.");
         *buffer->crc = crc;
+        if (sense_type == TAG_SENSE_LF) {
+            m_lf_profile_dirty = false;
+        }
         device_state_slot_changed(slot);
     } else {
         NRF_LOG_ERROR("Save tag slot data error.");

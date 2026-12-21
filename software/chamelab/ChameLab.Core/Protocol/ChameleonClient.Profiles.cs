@@ -213,6 +213,8 @@ public sealed partial class ChameleonClient
                     entries.Add(new LfProfileSummary(type, id, freq, m));
                 }
                 slot.LfProfileSummaries = entries.ToArray();
+                if (selected >= 0 && selected < entries.Count)
+                    slot.LfFrequencyHz = LfFrequencies.Normalize(entries[selected].FrequencyHz);
             }
             catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException)
             {
@@ -453,18 +455,25 @@ public sealed partial class ChameleonClient
     }
 
     public Task SetHfProfilesAsync(int slot, HfCardList list, CancellationToken ct = default) =>
-        WriteProfilesExclusiveAsync(slot, true, () => SetHfProfilesCoreAsync(slot, list, ct), ct);
+        SetHfProfilesWithResultAsync(slot, list, stats: null, ct);
 
-    private async Task SetHfProfilesCoreAsync(int slot, HfCardList list, CancellationToken ct)
+    public Task<(uint Revision, ushort[] Keys)> SetHfProfilesWithResultAsync(int slot, HfCardList list,
+        DeviceStorageStats? stats = null, CancellationToken ct = default) =>
+        WriteProfilesExclusiveAsync(slot, true, () => SetHfProfilesCoreAsync(slot, list, stats, ct), ct);
+
+    private async Task<(uint Revision, ushort[] Keys)> SetHfProfilesCoreAsync(int slot, HfCardList list,
+        DeviceStorageStats? prefetchedStats, CancellationToken ct)
     {
         ValidateProfileSlot(slot);
         StoredCardLists.ValidateSelection(list.Cards.Length, list.SelectedIndex);
         if (!await SupportsManualHfProfilesAsync(ct)) throw new NotSupportedException("Firmware does not support stored HF profiles.");
         var current = await ReadProfilePageAsync(slot, true, 0, ct);
-        if (current.Revision != list.Revision) throw new ChameleonException("Profile list changed before saving.", Status.StateConflict);
+        if (current.Revision != list.Revision)
+            throw new ChameleonException(ChameLab.Localization.Strings.Profiles_Changed, Status.StateConflict);
         await CheckProfileBudgetAsync(slot, true, current,
             list.Cards.Select(profile => new byte[] { (byte)(profile.Key >> 8), (byte)profile.Key }).ToArray(),
-            list.Cards.Where(profile => profile.Key == 0).Select(profile => HfCompactCodec.Encode(profile.Card).Length).ToArray(), ct);
+            list.Cards.Where(profile => profile.Key == 0).Select(profile => HfCompactCodec.Encode(profile.Card).Length).ToArray(),
+            prefetchedStats, ct);
         var keys = new ushort[list.Cards.Length];
         for (var i = 0; i < keys.Length; i++)
             keys[i] = list.Cards[i].Key != 0 ? list.Cards[i].Key : await WriteHfProfileAsync(slot, list.Cards[i].Card, ct);
@@ -484,20 +493,30 @@ public sealed partial class ChameleonClient
             rev++;
         }
         if (list.Switch is { } sw && await SupportsProfileModeAsync(true, ct))
+        {
             await SetProfileModeAsync(slot, true, rev, sw, ct);
+            rev++;
+        }
+        return (rev, keys);
     }
 
     public Task SetLfProfilesAsync(int slot, LfCardList list, CancellationToken ct = default) =>
-        WriteProfilesExclusiveAsync(slot, false, () => SetLfProfilesCoreAsync(slot, list, ct), ct);
+        SetLfProfilesWithResultAsync(slot, list, stats: null, ct);
 
-    private async Task SetLfProfilesCoreAsync(int slot, LfCardList list, CancellationToken ct)
+    public Task<uint> SetLfProfilesWithResultAsync(int slot, LfCardList list,
+        DeviceStorageStats? stats = null, CancellationToken ct = default) =>
+        WriteProfilesExclusiveAsync(slot, false, () => SetLfProfilesCoreAsync(slot, list, stats, ct), ct);
+
+    private async Task<uint> SetLfProfilesCoreAsync(int slot, LfCardList list,
+        DeviceStorageStats? prefetchedStats, CancellationToken ct)
     {
         ValidateProfileSlot(slot);
         StoredCardLists.ValidateSelection(list.Cards.Length, list.SelectedIndex);
         if (list.Cards.Any(card => !card.IsValid)) throw new ArgumentException("Invalid LF profiles.", nameof(list));
         if (!await SupportsManualLfProfilesAsync(ct)) throw new NotSupportedException("Firmware does not support stored LF profiles.");
         var current = await ReadProfilePageAsync(slot, false, 0, ct);
-        if (current.Revision != list.Revision) throw new ChameleonException("Profile list changed before saving.", Status.StateConflict);
+        if (current.Revision != list.Revision)
+            throw new ChameleonException(ChameLab.Localization.Strings.Profiles_Changed, Status.StateConflict);
         byte[] EncodeEntry(LfCycleCard card)
         {
             var entry = new byte[22];
@@ -506,7 +525,7 @@ public sealed partial class ChameleonClient
             BinaryPrimitives.WriteUInt32BigEndian(entry.AsSpan(18), (uint)card.EffectiveFrequencyHz);
             return entry;
         }
-        await CheckProfileBudgetAsync(slot, false, current, list.Cards.Select(EncodeEntry).ToArray(), [], ct);
+        await CheckProfileBudgetAsync(slot, false, current, list.Cards.Select(EncodeEntry).ToArray(), [], prefetchedStats, ct);
         await WriteProfilePagesAsync(slot, false, list.Revision, list.SelectedIndex, list.Cards.Length, start =>
         {
             var size = Math.Min(StoredCardLists.PageCards, list.Cards.Length - start);
@@ -530,16 +549,23 @@ public sealed partial class ChameleonClient
             rev++;
         }
         if (list.Switch is { } sw && await SupportsProfileModeAsync(false, ct))
+        {
             await SetProfileModeAsync(slot, false, rev, sw, ct);
+            rev++;
+        }
+        return rev;
     }
 
     private async Task CheckProfileBudgetAsync(int slot, bool hf, ProfilePage current,
-        IReadOnlyList<byte[]> pending, IReadOnlyList<int> newCardSizes, CancellationToken ct)
+        IReadOnlyList<byte[]> pending, IReadOnlyList<int> newCardSizes, DeviceStorageStats? prefetchedStats, CancellationToken ct)
     {
         if (!await HasCommandAsync(Command.GetStorageStats, ct)) return;
-        DeviceStorageStats? stats;
-        try { stats = await GetStorageStatsAsync(ct); }
-        catch (Exception ex) when (ex is ChameleonException or InvalidDataException) { return; }
+        DeviceStorageStats? stats = prefetchedStats;
+        if (stats is null)
+        {
+            try { stats = await GetStorageStatsAsync(ct); }
+            catch (Exception ex) when (ex is ChameleonException or InvalidDataException) { return; }
+        }
         if (stats is null) return;
         var previous = new List<byte[]>(current.Count);
         for (var start = 0; start < current.Count; start += StoredCardLists.PageCards)
@@ -591,13 +617,16 @@ public sealed partial class ChameleonClient
     }
 
     private Task WriteProfilesExclusiveAsync(int slot, bool hf, Func<Task> write, CancellationToken ct) =>
+        WriteProfilesExclusiveAsync<int>(slot, hf, async () => { await write(); return 0; }, ct);
+
+    private Task<T> WriteProfilesExclusiveAsync<T>(int slot, bool hf, Func<Task<T>> write, CancellationToken ct) =>
         WithSlotLockAsync(async () =>
         {
             ValidateProfileSlot(slot);
             if (!await HasCommandAsync(Command.DiscardProfileStaging, ct)) throw new NotSupportedException("Firmware does not support manual profile transactions.");
             byte[] request = [(byte)(slot - 1), (byte)(hf ? TagSenseType.Hf : TagSenseType.Lf)];
             await conn.SendExpectAsync(Command.DiscardProfileStaging, Status.Success, request, timeoutMs: 15000, ct: ct);
-            try { await write(); }
+            try { return await write(); }
             catch
             {
                 if (!conn.IsClosed)

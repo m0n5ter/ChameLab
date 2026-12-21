@@ -316,7 +316,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// </summary>
     public async Task ReadLfCyclesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
     {
-        var lf = slots.Where(s => LfCycleCard.CanCycle(s.LfType)).ToList();
+        var lf = slots.Where(s => s.LfProfileCount == 0 && LfCycleCard.CanCycle(s.LfType)).ToList();
         if (lf.Count == 0) return;
         var caps = await GetCapabilitiesAsync(ct);
         if (caps.Contains((ushort)Command.LfGetAllCycles))
