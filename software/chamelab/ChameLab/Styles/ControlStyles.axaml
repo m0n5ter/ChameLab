@@ -1214,7 +1214,7 @@
   <!-- ==================== Compact (phone-width) overrides ==================== -->
   <!-- MainView adds the "compact" class to itself below its width threshold. -->
 
-  <Style Selector="c|AppBarGrid.hide-logo :is(Control).header-logo, c|AppBarGrid.hide-connection-label :is(Control).header-connection-label, c|AppBarGrid.hide-disconnect-label :is(Control).header-disconnect-label">
+  <Style Selector="c|AppBarGrid.hide-connection-label :is(Control).header-connection-label, c|AppBarGrid.hide-disconnect-label :is(Control).header-disconnect-label">
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="Button.header-menu">
@@ -1280,36 +1280,6 @@
   </Style>
   <Style Selector="Button.header-disconnect">
     <Setter Property="Margin" Value="8,0,0,0" />
-  </Style>
-  <Style Selector="c|AppBarGrid.hide-connection-label Border.header-pill">
-    <Setter Property="Margin" Value="6,0,0,0" />
-    <Setter Property="Padding" Value="8,4" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header Button.header-menu">
-    <Setter Property="Margin" Value="0,0,2,0" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header StackPanel.header-brand, c|AppBarGrid.compact-header StackPanel.header-brand-title">
-    <Setter Property="Spacing" Value="3" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header Button.brand">
-    <Setter Property="Padding" Value="2,0" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header TextBlock.header-brand-name">
-    <Setter Property="FontSize" Value="14" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header Border.header-pill">
-    <Setter Property="Margin" Value="4,0,0,0" />
-    <Setter Property="Padding" Value="6,4" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header Grid.header-resource-row">
-    <Setter Property="ColumnSpacing" Value="4" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header TextBlock.header-resource-percent">
-    <Setter Property="FontSize" Value="11" />
-    <Setter Property="Width" Value="30" />
-  </Style>
-  <Style Selector="c|AppBarGrid.compact-header Button.header-disconnect">
-    <Setter Property="Margin" Value="4,0,0,0" />
   </Style>
   <Style Selector="c|AppBarGrid.hide-disconnect-label Button.header-disconnect">
     <Setter Property="Width" Value="36" />

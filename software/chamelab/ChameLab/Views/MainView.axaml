@@ -58,7 +58,7 @@
 
         <!-- Brand mark: the ChameLab logo. -->
         <StackPanel Grid.Column="1" Classes="header-brand" Orientation="Horizontal" VerticalAlignment="Center">
-          <c:ChameleonLogo Fill="#BBA678" Height="32" VerticalAlignment="Center" Classes="header-logo" />
+          <c:ChameleonLogo Fill="#BBA678" Height="32" VerticalAlignment="Center" />
           <Button Classes="brand" VerticalAlignment="Center"
                   Command="{Binding AppUpdate.OpenDownloadCommand}"
                   IsHitTestVisible="{Binding AppUpdate.IsUpdateAvailable}"
