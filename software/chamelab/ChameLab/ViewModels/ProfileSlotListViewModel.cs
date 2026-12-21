@@ -57,8 +57,6 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
                 case nameof(store.IsDirty): this.RaisePropertyChanged(nameof(HasPendingChanges)); break;
                 case nameof(store.CanAdd): this.RaisePropertyChanged(nameof(CanAdd)); break;
                 case nameof(store.CanReorder): this.RaisePropertyChanged(nameof(CanReorder)); break;
-                case nameof(store.DeltaText): this.RaisePropertyChanged(nameof(DeltaText)); break;
-                case nameof(store.BudgetText): this.RaisePropertyChanged(nameof(BudgetText)); break;
                 case nameof(store.Error): this.RaisePropertyChanged(nameof(Error)); break;
                 case nameof(store.CanSave): this.RaisePropertyChanged(nameof(CanSave)); break;
             }
@@ -78,8 +76,6 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     public override bool CanReorder => Cards.Count > 1;
     public override bool IsBusy => _store.IsBusy;
     public override bool HasPendingChanges => _store.IsDirty;
-    public override string DeltaText => _store.DeltaText;
-    public override string BudgetText => _store.BudgetText;
     public override string? Error => _store.Error;
     public override ICommand RetrySaveCommand => _store.SaveCommand;
     public override bool CanSave => _store.CanSave;

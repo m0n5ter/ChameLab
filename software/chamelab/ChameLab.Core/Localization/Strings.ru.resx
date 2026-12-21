@@ -5616,15 +5616,6 @@ B - импортируемый объект</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>Эта прошивка не поддерживает восстановление списков профилей.</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>Изменение {0:+#;-#;0} Б</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>Места достаточно</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>Наличие места проверит устройство</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>Недостаточно памяти</value>
   </data>

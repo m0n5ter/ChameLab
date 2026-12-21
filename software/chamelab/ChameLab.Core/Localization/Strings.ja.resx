@@ -5616,15 +5616,6 @@ B - インポート</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>このファームウェアはプロファイル一覧の復元に対応していません。</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>変更 {0:+#;-#;0} B</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>空き容量は十分です</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>デバイスが空き容量を確認します</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>空き容量が不足しています</value>
   </data>

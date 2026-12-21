@@ -5619,15 +5619,6 @@ B - imported</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>This firmware cannot restore stored profile lists.</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>Change {0:+#;-#;0} B</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>Enough space</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>Space availability will be checked by the device</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>Insufficient storage space</value>
   </data>

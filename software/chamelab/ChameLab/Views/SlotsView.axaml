@@ -403,13 +403,11 @@
             </StackPanel>
           </Border>
         </StackPanel>
-        <StackPanel Spacing="4" IsVisible="{Binding HasPendingChanges}">
-          <TextBlock Text="{Binding DeltaText}" Classes="caption" TextWrapping="Wrap" />
-          <TextBlock Text="{Binding BudgetText}" Classes="caption" TextWrapping="Wrap" />
+        <StackPanel Spacing="4" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />
           <Button Content="{x:Static loc:Strings.Common_Save}" Command="{Binding RetrySaveCommand}" IsEnabled="{Binding CanSave}" HorizontalAlignment="Right"
-                  IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  IsVisible="{Binding HasPendingChanges}" />
         </StackPanel>
-        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
       </StackPanel>
     </DataTemplate>
 

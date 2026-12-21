@@ -5616,15 +5616,6 @@ B - importato</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>Questo firmware non può ripristinare liste di profili.</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>Variazione {0:+#;-#;0} B</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>Spazio sufficiente</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>Il dispositivo verificherà lo spazio disponibile</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>Spazio insufficiente</value>
   </data>

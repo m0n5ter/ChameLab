@@ -5616,15 +5616,6 @@ B - importiert</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>Diese Firmware kann gespeicherte Profillisten nicht wiederherstellen.</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>Änderung {0:+#;-#;0} B</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>Genügend Speicherplatz</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>Das Gerät prüft den verfügbaren Speicherplatz</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>Nicht genügend Speicherplatz</value>
   </data>

@@ -81,8 +81,6 @@ public abstract class SlotCardSectionViewModel : ViewModelBase
     public abstract ICommand AddCommand { get; }
     public virtual bool IsBusy => false;
     public virtual bool HasPendingChanges => false;
-    public virtual string DeltaText => string.Empty;
-    public virtual string BudgetText => string.Empty;
     public virtual string? Error => null;
     public virtual ICommand? RetrySaveCommand => null;
     public virtual bool CanSave => false;

@@ -276,14 +276,6 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             return StorageBudgetCalculator.Calculate(_stats, sizes, Math.Min(replaced, _stats.LiveBytes), (int)_stats.PageUsableBytes);
         }
     }
-    public string DeltaText => Budget is { } budget
-        ? string.Format(Strings.Profiles_DeltaFormat, budget.NewRecordBytes - (budget.ProjectedFreeBytes - budget.PeakFreeBytes)) : "";
-    public string BudgetText => Budget?.Fit switch
-    {
-        StorageFit.Fits => Strings.Profiles_Fits,
-        StorageFit.Insufficient => Strings.Profiles_Insufficient,
-        _ => Strings.Profiles_Uncertain,
-    };
 
     public bool CanImport(CardSave card) => _hf ? card.Sense == TagSenseType.Hf &&
         card.Uid.Length is 4 or 7 or 10 && (HfCompactCodec.MemorySize(card.Tag) > 0 || (ushort)card.Tag is 3000 or 3001) :
@@ -467,7 +459,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     {
         foreach (var row in Cards) row.SetActive(ReferenceEquals(row, _active));
         foreach (var property in new[] { nameof(CanSave), nameof(CanAdd), nameof(CanReorder), nameof(ActiveCard),
-                     nameof(Budget), nameof(BudgetText), nameof(DeltaText), nameof(ShowSwitchMode), nameof(ShowSwitchTiming) })
+                     nameof(Budget), nameof(ShowSwitchMode), nameof(ShowSwitchTiming) })
             this.RaisePropertyChanged(property);
     }
 

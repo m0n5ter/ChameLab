@@ -5616,15 +5616,6 @@ B - importé</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>Ce micrologiciel ne peut pas restaurer les listes de profils.</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>Variation {0:+#;-#;0} o</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>Espace suffisant</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>Le périphérique vérifiera la place disponible</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>Espace insuffisant</value>
   </data>

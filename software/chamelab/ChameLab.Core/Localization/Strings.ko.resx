@@ -5616,15 +5616,6 @@ B - 가져온 항목</value>
   <data name="Profiles_Unsupported" xml:space="preserve">
     <value>이 펌웨어는 프로필 목록 복원을 지원하지 않습니다.</value>
   </data>
-  <data name="Profiles_DeltaFormat" xml:space="preserve">
-    <value>변경 {0:+#;-#;0} B</value>
-  </data>
-  <data name="Profiles_Fits" xml:space="preserve">
-    <value>저장 공간이 충분합니다</value>
-  </data>
-  <data name="Profiles_Uncertain" xml:space="preserve">
-    <value>장치가 사용 가능한 공간을 확인합니다</value>
-  </data>
   <data name="Profiles_Insufficient" xml:space="preserve">
     <value>저장 공간이 부족합니다</value>
   </data>
