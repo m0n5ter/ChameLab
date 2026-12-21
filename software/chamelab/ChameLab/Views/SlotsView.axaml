@@ -94,9 +94,9 @@
     <Style Selector="Grid.slotband">
       <Setter Property="ColumnSpacing" Value="8" />
     </Style>
-    <Style Selector="UniformGrid.slotstripes">
-      <Setter Property="Width" Value="8" />
-      <Setter Property="Background" Value="{actipro:ThemeResource DefaultForegroundBrushDisabled}" />
+    <Style Selector="c|CardStripe.slotstripes">
+      <Setter Property="StripeWidth" Value="8" />
+      <Setter Property="EmptyBrush" Value="{actipro:ThemeResource DefaultForegroundBrushDisabled}" />
     </Style>
     <Style Selector="Border.slotnumber">
       <Setter Property="IsVisible" Value="False" />
@@ -113,6 +113,9 @@
     <Style Selector="ListBox.slottiles.compactcards.shownumbers Border.slotnumber">
       <Setter Property="IsVisible" Value="True" />
     </Style>
+    <Style Selector="ListBox.slottiles.compactcards.shownumbers c|CardStripe.slotstripes">
+      <Setter Property="RoundTop" Value="False" />
+    </Style>
     <Style Selector="ListBox.slottiles.compactcards Border.slotclip">
       <Setter Property="Padding" Value="0" />
     </Style>
@@ -122,8 +125,9 @@
     <Style Selector="ListBox.slottiles.compactcards Grid.slotcard.empty">
       <Setter Property="Opacity" Value="1" />
     </Style>
-    <Style Selector="ListBox.slottiles.compactcards UniformGrid.slotstripes">
-      <Setter Property="Width" Value="5" />
+    <Style Selector="ListBox.slottiles.compactcards c|CardStripe.slotstripes">
+      <Setter Property="StripeWidth" Value="5" />
+      <Setter Property="FilletRadius" Value="7" />
     </Style>
     <Style Selector="ListBox.slottiles.compactcards Border.slotrow.active">
       <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
@@ -278,7 +282,7 @@
                 <Panel>
                   <Border Classes="cardrow"><Border Classes="cardclip" Padding="0">
                     <Grid ColumnDefinitions="8,*,Auto,Auto">
-                      <Border Grid.Column="0" Background="{Binding ColorBrush}" />
+                      <c:CardStripe Grid.Column="0" Brush="{Binding ColorBrush}" />
                       <StackPanel Grid.Column="1" Margin="14,10" Spacing="0">
                         <c:Marquee><TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
                         <c:Marquee>
@@ -288,10 +292,10 @@
                         </c:Marquee>
                       </StackPanel>
                       <TextBlock Grid.Column="2" Text="{Binding SizeLabel}" Classes="caption" Margin="0,0,10,0" VerticalAlignment="Center" />
-                      <Border Grid.Column="3" Width="8"
-                              Background="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}"
-                              IsVisible="{Binding IsCurrentCycleCard}"
-                              ToolTip.Tip="{x:Static loc:Strings.Slots_CurrentCardTip}" />
+                      <c:CardStripe Grid.Column="3" Edge="Right"
+                                    Brush="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}"
+                                    IsVisible="{Binding IsCurrentCycleCard}"
+                                    ToolTip.Tip="{x:Static loc:Strings.Slots_CurrentCardTip}" />
                     </Grid>
                   </Border></Border>
                   <Border Classes="dragframe" />
@@ -516,10 +520,9 @@
                                    FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                       </Border>
                       <!-- HF above LF. An empty band leaves the neutral background visible. -->
-                      <UniformGrid Grid.Row="1" Grid.Column="0" Classes="slotstripes" Columns="1">
-                        <Border Background="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                        <Border Background="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                      </UniformGrid>
+                      <c:CardStripe Grid.Row="1" Grid.Column="0" Classes="slotstripes"
+                                    TopBrush="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}"
+                                    BottomBrush="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
                       <ContentControl Grid.Row="1" Grid.Column="1" Margin="0,8,0,10" Content="{Binding}"
                                       ContentTemplate="{StaticResource SlotTile}" />
                     </Grid>
@@ -527,12 +530,9 @@
                 </Border>
                 <Border Classes="cardrow slotlist" ToolTip.Tip="{Binding Summary}"><Border Classes="cardclip">
                   <Grid ColumnDefinitions="8,*" ColumnSpacing="12" Classes.inactive="{Binding !IsEnabled}">
-                    <UniformGrid Grid.Column="0" Columns="1">
-                      <Border IsVisible="{Binding HasHf}"
-                              Background="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                      <Border IsVisible="{Binding HasLf}"
-                              Background="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                    </UniformGrid>
+                    <c:CardStripe Grid.Column="0"
+                                  TopBrush="{Binding LedLeft, Converter={x:Static conv:HexBrushConverter.Instance}}"
+                                  BottomBrush="{Binding LedRight, Converter={x:Static conv:HexBrushConverter.Instance}}" />
                     <ContentControl Grid.Column="1" Margin="0,8,0,10" Content="{Binding}"
                                     ContentTemplate="{StaticResource SlotTile}" />
                   </Grid>
