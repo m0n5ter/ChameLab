@@ -40,27 +40,42 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
             this.RaisePropertyChanged(name);
     }
 
-    internal void SetActiveCardIndex(bool hf, int? index)
+    internal void SetActiveCardIndex(bool hf, int? index, TagSpecificType? activeType = null, int? activeFrequencyHz = null)
     {
         if (hf)
         {
             var value = index ?? 0;
-            if (_info.HfProfileSelectedIndex == value) return;
+            var nextType = HasHf && activeType is { } t && t != TagSpecificType.Undefined ? t : (TagSpecificType?)null;
+            if (_info.HfProfileSelectedIndex == value && (nextType is null || _info.HfType == nextType.Value)) return;
             _info.HfProfileSelectedIndex = value;
+            if (nextType is { } resolved) _info.HfType = resolved;
             this.RaisePropertyChanged(nameof(HfCardItems));
+            this.RaisePropertyChanged(nameof(HfType));
+            this.RaisePropertyChanged(nameof(HfTypeLabel));
         }
         else if (_info.LfProfileSummaries.Length > 0)
         {
             var value = index ?? 0;
-            if (_info.LfProfileSelectedIndex == value) return;
+            var nextType = HasLf && activeType is { } t && t != TagSpecificType.Undefined ? t : (TagSpecificType?)null;
+            var nextFreq = HasLf && activeFrequencyHz is { } f ? LfFrequencies.Normalize(f) : (int?)null;
+            if (_info.LfProfileSelectedIndex == value
+                && (nextType is null || _info.LfType == nextType.Value)
+                && (nextFreq is null || _info.LfFrequencyHz == nextFreq.Value))
+                return;
             _info.LfProfileSelectedIndex = value;
+            if (nextType is { } resolved) _info.LfType = resolved;
+            if (nextFreq is { } resolvedFreq) _info.LfFrequencyHz = resolvedFreq;
             this.RaisePropertyChanged(nameof(LfCardItems));
+            this.RaisePropertyChanged(nameof(LfType));
+            this.RaisePropertyChanged(nameof(LfTypeLabel));
         }
         else
         {
             if (_info.LfCyclePosition == index) return;
             _info.LfCyclePosition = index;
             this.RaisePropertyChanged(nameof(LfCardItems));
+            this.RaisePropertyChanged(nameof(LfType));
+            this.RaisePropertyChanged(nameof(LfTypeLabel));
         }
     }
 
@@ -71,8 +86,41 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
     public string HfNick => _info.HfNick;
     public string LfNick => _info.LfNick;
 
-    public TagSpecificType HfType => _info.HfType;
-    public TagSpecificType LfType => _info.LfType;
+    public TagSpecificType HfType
+    {
+        get
+        {
+            if (!HasHf) return TagSpecificType.Undefined;
+            var headers = _info.HfProfileHeaders;
+            if (headers.Length > 0 && _info.HfProfileSelectedIndex >= 0 && _info.HfProfileSelectedIndex < headers.Length)
+                return headers[_info.HfProfileSelectedIndex].Type;
+            return _info.HfType;
+        }
+    }
+
+    public TagSpecificType LfType => ActiveLfCard().Type;
+
+    private (TagSpecificType Type, int FrequencyHz) ActiveLfCard()
+    {
+        if (!HasLf) return (TagSpecificType.Undefined, LfFrequencies.DefaultHz);
+        var summaries = _info.LfProfileSummaries;
+        if (summaries.Length > 0)
+        {
+            if (_info.LfProfileSelectedIndex >= 0 && _info.LfProfileSelectedIndex < summaries.Length)
+            {
+                var active = summaries[_info.LfProfileSelectedIndex];
+                return (active.Type, LfFrequencies.Normalize(active.FrequencyHz));
+            }
+            return (_info.LfType, LfFrequencies.Normalize(_info.LfFrequencyHz));
+        }
+        var extras = _info.LfCycleCards;
+        if (extras.Length > 0 && _info.LfCyclePosition is { } pos && pos >= 1 && pos - 1 < extras.Length)
+        {
+            var active = extras[pos - 1];
+            return (active.Type, active.EffectiveFrequencyHz);
+        }
+        return (_info.LfType, LfFrequencies.Normalize(_info.LfFrequencyHz));
+    }
 
     public bool HasHf => _info.HfType != TagSpecificType.Undefined;
     public bool HasLf => _info.LfType != TagSpecificType.Undefined;
@@ -220,13 +268,19 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         library?.FindMatch(new CardSave { Tag = card.Type, Uid = card.Id })?.Name
         ?? LfSlotListViewModel.DefaultName(card);
 
-    /// <summary>Type of each card, under its name in the slot tile; a dash (hidden) when the frequency is empty.</summary>
-    public string HfTypeLabel => HasHf ? _info.HfType.DisplayName() : "-";
-    public string LfTypeLabel => HasLf
-        ? (_info.LfFrequencyHz != LfFrequencies.DefaultHz
-            ? $"{_info.LfType.DisplayName()} · {LfFrequencies.FormatKHz(_info.LfFrequencyHz)}"
-            : _info.LfType.DisplayName())
-        : "-";
+    /// <summary>Type of the active card, under its name in the slot tile; a dash (hidden) when the frequency is empty.</summary>
+    public string HfTypeLabel => HasHf ? HfType.DisplayName() : "-";
+    public string LfTypeLabel
+    {
+        get
+        {
+            if (!HasLf) return "-";
+            var (type, freqHz) = ActiveLfCard();
+            return freqHz != LfFrequencies.DefaultHz
+                ? $"{type.DisplayName()} · {LfFrequencies.FormatKHz(freqHz)}"
+                : type.DisplayName();
+        }
+    }
 
     public string Summary => IsEmpty
         ? Strings.Slots_EmptySlot

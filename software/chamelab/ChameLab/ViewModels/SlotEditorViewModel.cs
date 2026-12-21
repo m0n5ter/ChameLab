@@ -208,8 +208,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _lfProfileCards = new ProfileSlotListViewModel(LfProfiles, Lf, library, openCard, RaiseDirty, saveFolder, compareCards);
         HfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Hf, HfProfiles);
         LfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Lf, LfProfiles);
-        HfProfiles.RuntimePositionChanged += index => ActiveCardPositionChanged?.Invoke(true, index);
-        LfProfiles.RuntimePositionChanged += index => ActiveCardPositionChanged?.Invoke(false, index);
+        HfProfiles.RuntimePositionChanged += index => NotifyActiveCardPosition(true, index);
+        LfProfiles.RuntimePositionChanged += index => NotifyActiveCardPosition(false, index);
         foreach (var profiles in new[] { HfProfiles, LfProfiles })
             profiles.PropertyChanged += (_, args) =>
             {
@@ -251,7 +251,34 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     }
 
     public int SlotIndex => _slot;
-    internal event Action<bool, int?>? ActiveCardPositionChanged;
+    internal event Action<bool, int?, TagSpecificType?, int?>? ActiveCardPositionChanged;
+
+    private void NotifyActiveCardPosition(bool hf, int index)
+    {
+        var profiles = hf ? HfProfiles : LfProfiles;
+        var row = profiles.Cards.ElementAtOrDefault(index);
+        var type = hf ? row?.Hf?.Card.Type : row?.Lf?.Type;
+        var freq = hf ? null : row?.Lf?.EffectiveFrequencyHz;
+        ActiveCardPositionChanged?.Invoke(hf, index, type, freq);
+    }
+
+    internal void NotifyCurrentActiveCards()
+    {
+        if (HfProfiles is { Supported: true, HasStoredList: true, IsDirty: false, ActiveCard: { } hfActive })
+        {
+            var index = HfProfiles.Cards.IndexOf(hfActive);
+            if (index >= 0) NotifyActiveCardPosition(true, index);
+        }
+        if (LfProfiles is { Supported: true, HasStoredList: true, IsDirty: false, ActiveCard: { } lfActive })
+        {
+            var index = LfProfiles.Cards.IndexOf(lfActive);
+            if (index >= 0) NotifyActiveCardPosition(false, index);
+        }
+        else if (!LfProfiles.HasStoredList && _shownCycle is { Extras.Length: > 0 })
+        {
+            ActiveCardPositionChanged?.Invoke(false, _shownCycleIndex, null, null);
+        }
+    }
 
     private async Task RefreshStorageStatsAsync(ChameleonClient client)
     {
@@ -431,6 +458,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         {
             _refreshingLive = prevRefreshing;
             _autoSaveSuppression--;
+        }
+        if (!profiles.IsDirty && profiles.HasStoredList && profiles.ActiveCard is { } committedActive)
+        {
+            var activeIndex = profiles.Cards.IndexOf(committedActive);
+            if (activeIndex >= 0) NotifyActiveCardPosition(ReferenceEquals(side, Hf), activeIndex);
         }
         if (reloadEmulator && !_loadingInitial && _client is { } client && ReferenceEquals(_device.Client, client) && !_closed)
             _ = ReloadEmulatorForProfileAsync(client);
@@ -724,7 +756,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         var changed = _shownCycleIndex != next;
         _shownCycleIndex = next;
         LfCards.SetCurrentCycleIndex(_shownCycleIndex);
-        if (changed) ActiveCardPositionChanged?.Invoke(false, _shownCycleIndex);
+        if (changed) ActiveCardPositionChanged?.Invoke(false, _shownCycleIndex, null, null);
     }
 
     internal bool CanRefreshCyclePosition =>

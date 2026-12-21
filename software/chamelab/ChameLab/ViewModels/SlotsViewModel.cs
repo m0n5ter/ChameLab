@@ -551,6 +551,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             {
                 _editor.PropertyChanged += OnEditorPropertyChanged;
                 _editor.ActiveCardPositionChanged += OnEditorActiveCardPositionChanged;
+                _editor.NotifyCurrentActiveCards();
             }
             RaiseEditorVisibility();
         }
@@ -565,10 +566,10 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         this.RaisePropertyChanged(nameof(IsAsking));
     }
 
-    private void OnEditorActiveCardPositionChanged(bool hf, int? index)
+    private void OnEditorActiveCardPositionChanged(bool hf, int? index, Protocol.TagSpecificType? activeType, int? activeFrequencyHz)
     {
         if (_editor is { } editor)
-            Slots.FirstOrDefault(s => s.Index == editor.SlotIndex)?.SetActiveCardIndex(hf, index);
+            Slots.FirstOrDefault(s => s.Index == editor.SlotIndex)?.SetActiveCardIndex(hf, index, activeType, activeFrequencyHz);
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

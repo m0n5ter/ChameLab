@@ -773,6 +773,73 @@ public class StoredProfilesTests
         Assert.Equal("Retry Card", reloaded.Cards[0].Meta?.Name);
     }
 
+    [Fact]
+    public void SlotItemTypeLabelFollowsActiveCardAcrossProfilesAndLegacyCycles()
+    {
+        var hfInfo = new SlotInfo
+        {
+            Index = 1,
+            HfType = TagSpecificType.Mifare1024,
+            HfProfileCount = 35,
+            HfProfileSelectedIndex = 0,
+            HfProfileHeaders =
+            [
+                new HfProfileHeader(16, TagSpecificType.Mifare1024, [1, 2, 3, 4], [4, 0], 8, 1024, new ProfileMetadata(null, "Mifare")),
+                new HfProfileHeader(17, TagSpecificType.Ntag216, [4, 1, 2, 3, 4, 5, 6], [0x44, 0], 0, 1024, new ProfileMetadata(null, "NTAG")),
+            ],
+            LfType = TagSpecificType.Em410x,
+            LfFrequencyHz = LfFrequencies.DefaultHz,
+            LfProfileCount = 2,
+            LfProfileSelectedIndex = 0,
+            LfProfileSummaries =
+            [
+                new LfProfileSummary(TagSpecificType.Em410x, [1, 2, 3, 4, 5], LfFrequencies.DefaultHz, new ProfileMetadata(null, "Office")),
+                new LfProfileSummary(TagSpecificType.HidProx, new byte[13], 134200, new ProfileMetadata(null, "Gate")),
+            ],
+        };
+        var item = new SlotItemViewModel(hfInfo);
+        var changed = new List<string>();
+        item.PropertyChanged += (_, e) => { if (e.PropertyName is not null) changed.Add(e.PropertyName); };
+
+        Assert.Equal(TagSpecificType.Mifare1024, item.HfType);
+        Assert.Equal(TagSpecificType.Mifare1024.DisplayName(), item.HfTypeLabel);
+        Assert.Equal(TagSpecificType.Em410x, item.LfType);
+        Assert.Equal(TagSpecificType.Em410x.DisplayName(), item.LfTypeLabel);
+
+        item.SetActiveCardIndex(true, 1);
+        Assert.Equal(TagSpecificType.Ntag216, item.HfType);
+        Assert.Equal(TagSpecificType.Ntag216.DisplayName(), item.HfTypeLabel);
+        Assert.Contains(nameof(SlotItemViewModel.HfTypeLabel), changed);
+        Assert.Contains(nameof(SlotItemViewModel.HfType), changed);
+
+        // Beyond first summary page: explicit active type keeps label accurate.
+        item.SetActiveCardIndex(true, 34, TagSpecificType.Mifare4096);
+        Assert.Equal(TagSpecificType.Mifare4096, item.HfType);
+        Assert.Equal(TagSpecificType.Mifare4096.DisplayName(), item.HfTypeLabel);
+
+        changed.Clear();
+        item.SetActiveCardIndex(false, 1);
+        Assert.Equal(TagSpecificType.HidProx, item.LfType);
+        Assert.Equal($"{TagSpecificType.HidProx.DisplayName()} · {LfFrequencies.FormatKHz(134200)}", item.LfTypeLabel);
+        Assert.Contains(nameof(SlotItemViewModel.LfTypeLabel), changed);
+        Assert.Contains(nameof(SlotItemViewModel.LfType), changed);
+
+        // Legacy LF cycle without profile summaries resolves type and frequency from extras.
+        var legacyInfo = new SlotInfo
+        {
+            Index = 2,
+            LfType = TagSpecificType.Em410x,
+            LfFrequencyHz = LfFrequencies.DefaultHz,
+            LfCycle = new LfCardCycle([new LfCycleCard(TagSpecificType.HidProx, new byte[13], 134200)]),
+            LfCyclePosition = 0,
+        };
+        var legacyItem = new SlotItemViewModel(legacyInfo);
+        Assert.Equal(TagSpecificType.Em410x.DisplayName(), legacyItem.LfTypeLabel);
+        legacyItem.SetActiveCardIndex(false, 1);
+        Assert.Equal(TagSpecificType.HidProx, legacyItem.LfType);
+        Assert.Equal($"{TagSpecificType.HidProx.DisplayName()} · {LfFrequencies.FormatKHz(134200)}", legacyItem.LfTypeLabel);
+    }
+
     private static DeviceBackup Backup() => new(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
         new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
             ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
