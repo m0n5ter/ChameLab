@@ -1245,12 +1245,31 @@
     <Setter Property="ColumnSpacing" Value="5" />
   </Style>
   <Style Selector="ProgressBar.header-resource-meter">
-    <Setter Property="Height" Value="6" />
-    <Setter Property="MinHeight" Value="6" />
+    <Setter Property="Height" Value="7" />
+    <Setter Property="MinHeight" Value="7" />
     <Setter Property="MinWidth" Value="0" />
-    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="CornerRadius" Value="3.5" />
     <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Background" Value="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
+    <Setter Property="Background" Value="{actipro:ThemeResource Container4BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+          <Panel>
+            <Border Background="{TemplateBinding Background}"
+                    CornerRadius="{TemplateBinding CornerRadius}" />
+            <Border BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Opacity="0.6" />
+            <Border Name="PART_Indicator"
+                    HorizontalAlignment="Left"
+                    Background="{TemplateBinding Foreground}" />
+          </Panel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
   </Style>
   <Style Selector="TextBlock.header-resource-percent">
     <Setter Property="Width" Value="32" />
