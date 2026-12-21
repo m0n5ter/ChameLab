@@ -100,7 +100,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
             }
             if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
-                or nameof(LongPressThreshold) or nameof(BlePairingEnabled) or nameof(BlePin))
+                or nameof(LongPressThreshold) or nameof(ButtonWakeLock)
+                or nameof(BlePairingEnabled) or nameof(BlePin))
             {
                 if (e.PropertyName == nameof(BlePin)) this.RaisePropertyChanged(nameof(BlePinError));
                 if (!_loadingSettings) ScheduleSettingsSave();
@@ -117,6 +118,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
             SupportsLongPressThreshold = false;
+            SupportsButtonWakeLock = false;
             CancelSettingsDebounce();
             _settingsClient = null;
             _settingsNeedRetry = false;
@@ -326,6 +328,18 @@ public sealed class ChameleonViewModel : PageViewModelBase
         private set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
+    public bool SupportsButtonWakeLock
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public bool ButtonWakeLock
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
     public bool SupportsBle
     {
         get;
@@ -357,10 +371,10 @@ public sealed class ChameleonViewModel : PageViewModelBase
         AnimationMode AnimationMode, int SleepTimeout,
         ButtonPressFunction ButtonAShort, ButtonPressFunction ButtonBShort,
         ButtonPressFunction ButtonALong, ButtonPressFunction ButtonBLong,
-        int LongPressThreshold, bool BlePairingEnabled);
+        int LongPressThreshold, bool ButtonWakeLock, bool BlePairingEnabled);
 
     private Values Current => new(AnimationMode, SleepTimeout, ButtonAShort, ButtonBShort,
-        ButtonALong, ButtonBLong, LongPressThreshold, BlePairingEnabled);
+        ButtonALong, ButtonBLong, LongPressThreshold, ButtonWakeLock, BlePairingEnabled);
 
     public ICommand AskResetCommand { get; }
     public ICommand AskClearBondsCommand { get; }
@@ -579,6 +593,11 @@ public sealed class ChameleonViewModel : PageViewModelBase
         try { threshold = await client.GetLongPressThresholdAsync(); hasThreshold = true; }
         catch { /* older firmware */ }
 
+        var buttonWakeLock = false;
+        var hasButtonWakeLock = false;
+        try { buttonWakeLock = await client.GetButtonWakeLockAsync(); hasButtonWakeLock = true; }
+        catch { /* older firmware */ }
+
         var blePairing = false;
         var hasBle = false;
         try { blePairing = await client.GetBlePairingEnableAsync(); hasBle = true; }
@@ -598,6 +617,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 ButtonBLong = bLong;
                 LongPressThreshold = threshold;
                 SupportsLongPressThreshold = hasThreshold;
+                ButtonWakeLock = buttonWakeLock;
+                SupportsButtonWakeLock = hasButtonWakeLock;
                 BlePairingEnabled = blePairing;
                 SupportsBle = hasBle;
                 BlePin = string.Empty;
@@ -650,6 +671,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             var pin = SupportsBle && IsValidPin(BlePin) ? BlePin : string.Empty;
             var mode = _pendingMode;
             var hasThreshold = SupportsLongPressThreshold;
+            var hasButtonWakeLock = SupportsButtonWakeLock;
             var hasBle = SupportsBle;
             var retry = _settingsNeedRetry;
             _settingsNeedRetry = true;
@@ -665,6 +687,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 if (retry || values.ButtonBLong != saved.ButtonBLong) await client.SetButtonConfigAsync(ButtonType.B, true, values.ButtonBLong);
                 if (hasThreshold && (retry || values.LongPressThreshold != saved.LongPressThreshold))
                     await client.SetLongPressThresholdAsync(values.LongPressThreshold);
+                if (hasButtonWakeLock && (retry || values.ButtonWakeLock != saved.ButtonWakeLock))
+                    await client.SetButtonWakeLockAsync(values.ButtonWakeLock);
                 if (hasBle && (retry || values.BlePairingEnabled != saved.BlePairingEnabled))
                     await client.SetBlePairingEnableAsync(values.BlePairingEnabled);
                 if (pin.Length > 0) await client.SetBlePairingKeyAsync(pin);

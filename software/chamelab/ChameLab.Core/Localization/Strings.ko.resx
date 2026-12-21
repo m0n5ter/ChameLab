@@ -5637,4 +5637,10 @@ B - 가져온 항목</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>불러오는 중…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>버튼 깨우기 잠금</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>절전에서 깨어나려면 아무 버튼이나 빠르게 두 번 눌러야 합니다. 리더기 필드와 USB는 즉시 깨웁니다.</value>
+  </data>
 </root>

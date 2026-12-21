@@ -98,7 +98,8 @@ public sealed class DeviceBackupTests
                 ButtonPressFunction.FieldGen,
                 LongPressThreshold: 750,
                 BlePairingEnabled: true,
-                BlePin: "654321"),
+                BlePin: "654321",
+                ButtonWakeLock: true),
             Slots: slots);
 
         var bytes = original.ToBytes();

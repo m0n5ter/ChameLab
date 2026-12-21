@@ -79,6 +79,7 @@ STATIC_ASSERT(sizeof(tag_slot_config_t) == TAG_SLOT_CONFIG_CURRENT_SIZE);
 
 // The most basic emulation card initialization program
 void tag_emulation_init(void);
+void tag_emulation_peek_active_sense(bool *hf_enabled, bool *lf_enabled);
 // Some of the data stored in RAM can be saved to Flash through this interface
 ret_code_t tag_emulation_save(void);
 

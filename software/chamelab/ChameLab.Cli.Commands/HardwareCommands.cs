@@ -185,6 +185,11 @@ public sealed partial class CliSession
             if (a.Has("duration")) await Client.SetLongPressThresholdAsync(Range(a.Int("duration"), 200, 65535, "duration"), ct);
             Print(await Client.GetLongPressThresholdAsync(ct));
         });
+        Add("hw settings btnlock", async (a, ct) =>
+        {
+            if (a.Flag("enable") || a.Flag("disable")) await Client.SetButtonWakeLockAsync(a.Flag("enable"), ct);
+            Print(await Client.GetButtonWakeLockAsync(ct));
+        });
         Add("hw settings bleclearbonds", async (a, ct) => { Force(a); await Client.DeleteAllBleBondsAsync(ct); });
         Add("hw settings store", (_, ct) => Client.SaveSettingsAsync(ct));
         Add("hw settings reset", async (a, ct) => { Force(a); await Client.ResetSettingsAsync(ct); });

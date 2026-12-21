@@ -1061,6 +1061,18 @@ void tag_emulation_sense_end(void) {
     tag_emulation_sense_switch_all(false);
 }
 
+void tag_emulation_peek_active_sense(bool *hf_enabled, bool *lf_enabled) {
+    tag_slot_config_t cfg ALIGN_U32 = slotConfig;
+    uint16_t length = sizeof(cfg);
+    fds_read_sync(FDS_EMULATION_CONFIG_FILE_ID, FDS_EMULATION_CONFIG_RECORD_KEY, &length, (uint8_t *)&cfg);
+    uint8_t slot = cfg.active_slot < TAG_MAX_SLOT_NUM ? cfg.active_slot : 0;
+    uint16_t key;
+    tag_specific_type_t hf = profile_resolve(slot, TAG_SENSE_HF, cfg.slots[slot].tag_hf, &key);
+    tag_specific_type_t lf = profile_resolve(slot, TAG_SENSE_LF, cfg.slots[slot].tag_lf, &key);
+    *hf_enabled = cfg.slots[slot].enabled_hf && hf != TAG_TYPE_UNDEFINED;
+    *lf_enabled = cfg.slots[slot].enabled_lf && lf != TAG_TYPE_UNDEFINED;
+}
+
 /**
  * Initialized tag emulation
  */

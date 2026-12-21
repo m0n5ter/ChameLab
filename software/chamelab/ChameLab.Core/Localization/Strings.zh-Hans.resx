@@ -5637,4 +5637,10 @@ B - 导入</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>正在加载…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>按键唤醒锁定</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>从休眠唤醒需快速双击任意按键。读卡器磁场和 USB 会立即唤醒设备。</value>
+  </data>
 </root>

@@ -5637,4 +5637,10 @@ B - импортируемый объект</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>Загрузка…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Блокировка пробуждения кнопками</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Требовать быстрое двойное нажатие любой кнопки для выхода из сна. Считыватели и USB будят устройство сразу.</value>
+  </data>
 </root>

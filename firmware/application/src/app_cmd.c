@@ -597,6 +597,23 @@ static data_frame_tx_t *cmd_processor_set_long_press_threshold(uint16_t cmd, uin
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
+static data_frame_tx_t *cmd_processor_get_button_wake_lock(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    (void)length;
+    (void)data;
+    uint8_t enabled = settings_get_button_wake_lock() ? 1 : 0;
+    return data_frame_make(cmd, STATUS_SUCCESS, 1, &enabled);
+}
+
+static data_frame_tx_t *cmd_processor_set_button_wake_lock(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    if (length != 1 || data[0] > 1) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    settings_set_button_wake_lock(data[0] != 0);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
 #if defined(PROJECT_CHAMELEON_ULTRA)
 
 static data_frame_tx_t *cmd_processor_hf14a_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -5010,6 +5027,8 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_GET_ALL_SLOT_COLORS,          NULL,                        cmd_processor_get_all_slot_colors,           NULL                   },
     {    DATA_CMD_GET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_get_long_press_threshold,      NULL                   },
     {    DATA_CMD_SET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_set_long_press_threshold,      NULL                   },
+    {    DATA_CMD_GET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_get_button_wake_lock,          NULL                   },
+    {    DATA_CMD_SET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_set_button_wake_lock,          NULL                   },
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
 

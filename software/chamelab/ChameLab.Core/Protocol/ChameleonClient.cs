@@ -3389,6 +3389,15 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return conn.SendExpectAsync(Command.SetLongPressThreshold, Status.Success, data, ct: ct);
     }
 
+    public async Task<bool> GetButtonWakeLockAsync(CancellationToken ct = default)
+    {
+        var f = await conn.SendExpectAsync(Command.GetButtonWakeLock, Status.Success, ct: ct);
+        return f.Data.Length > 0 && f.Data[0] != 0;
+    }
+
+    public Task SetButtonWakeLockAsync(bool enabled, CancellationToken ct = default) =>
+        conn.SendExpectAsync(Command.SetButtonWakeLock, Status.Success, [(byte)(enabled ? 1 : 0)], ct: ct);
+
     // ---- BLE -----------------------------------------------------------
 
     public async Task<bool> GetBlePairingEnableAsync(CancellationToken ct = default)

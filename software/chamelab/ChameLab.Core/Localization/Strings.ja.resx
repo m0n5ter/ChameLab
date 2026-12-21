@@ -5637,4 +5637,10 @@ B - インポート</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>読み込み中…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>ボタン起動ロック</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>スリープからの起動にいずれかのボタンの素早い2回押しを要求します。リーダー磁界と USB では即座に起動します。</value>
+  </data>
 </root>

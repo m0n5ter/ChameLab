@@ -5637,4 +5637,10 @@ B - importato</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>Caricamento…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Blocco risveglio da pulsanti</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Richiede una rapida doppia pressione di qualsiasi pulsante per uscire dalla sospensione. Lettori e USB lo risvegliano subito.</value>
+  </data>
 </root>

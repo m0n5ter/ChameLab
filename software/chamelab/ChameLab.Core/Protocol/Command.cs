@@ -58,6 +58,8 @@ public enum Command : ushort
     DeviceStateChanged = 1903,
     GetStorageStats = 1904,
     DiscardProfileStaging = 1905,
+    GetButtonWakeLock = 1906,
+    SetButtonWakeLock = 1907,
     HfGetSlotProfiles = 4914,
     HfSetSlotProfiles = 4915,
     HfReadProfile = 4916,

@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: add an optional button wake lock (settings v8, commands `1906-1907`) that ignores accidental single button presses or held buttons from deep sleep without lighting LEDs or starting BLE, unlocking on a quick double press of any button or immediately on HF/LF reader fields and USB.
+ - ChameLab: add the Button wake lock toggle in device settings, device backup support, and the `hw settings btnlock` CLI command.
+
  - ChameLab: validate incomplete Gen4 and PCF7931 hex fields and NDEF edits without throwing exceptions during normal input; debounce manifest name updates in the Lua editor and parse the JSON in the background.
  - ChameLab: fix input lag when editing scanned or saved UID-only HF cards by avoiding repeated hex parsing and exceptions for incomplete UIDs during rendering; retain the sector grid, dictionary rows, and memory editor during card edits, and avoid rebuilding unchanged NDEF and parser results.
  - Firmware: fix USB command timeouts after idle or slot/field activity by reference-counting HFXO through `nrf_drv_clock` across HF/LF emulation, enabling the nRF52840 USBD Anomaly 211 workaround with SOF wake on suspend, and handling CDC RX/TX arming, USB reset, and frame parser resets.

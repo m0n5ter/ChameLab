@@ -63,6 +63,13 @@ jobs:
             firmware/tests/test_ble_radio_policy.c firmware/application/src/utils/ble_radio_policy.c \
             -o "$RUNNER_TEMP/test-ble-radio-policy"
           "$RUNNER_TEMP/test-ble-radio-policy"
+      - name: Test button wake lock state machine
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror \
+            -I firmware/application/src/utils \
+            firmware/tests/test_wake_lock.c firmware/application/src/utils/wake_lock.c \
+            -o "$RUNNER_TEMP/test-wake-lock"
+          "$RUNNER_TEMP/test-wake-lock"
       - name: Work out the firmware version
         id: version
         # firmware/VERSION is bumped only when the firmware changes; commits to firmware/ after

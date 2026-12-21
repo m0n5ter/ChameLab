@@ -156,6 +156,10 @@ public static class DeviceBackupService
         try { threshold = await client.GetLongPressThresholdAsync(ct).ConfigureAwait(false); }
         catch (ChameleonException) { /* older firmware */ }
 
+        bool? buttonWakeLock = null;
+        try { buttonWakeLock = await client.GetButtonWakeLockAsync(ct).ConfigureAwait(false); }
+        catch (ChameleonException) { /* older firmware */ }
+
         bool? blePairing = null;
         string? blePin = null;
         try
@@ -170,7 +174,7 @@ public static class DeviceBackupService
         }
         catch (ChameleonException) { /* lite / older firmware */ }
 
-        return new DeviceSettingsBackup(anim, sleep, aShort, bShort, aLong, bLong, threshold, blePairing, blePin);
+        return new DeviceSettingsBackup(anim, sleep, aShort, bShort, aLong, bLong, threshold, blePairing, blePin, buttonWakeLock);
     }
 
     private static async Task WriteDeviceSettingsAsync(ChameleonClient client, DeviceSettingsBackup settings, CancellationToken ct)
@@ -185,6 +189,12 @@ public static class DeviceBackupService
         if (settings.LongPressThreshold is { } threshold)
         {
             try { await client.SetLongPressThresholdAsync(Math.Clamp(threshold, 100, 2000), ct).ConfigureAwait(false); }
+            catch (ChameleonException) { /* older firmware */ }
+        }
+
+        if (settings.ButtonWakeLock is { } wakeLock)
+        {
+            try { await client.SetButtonWakeLockAsync(wakeLock, ct).ConfigureAwait(false); }
             catch (ChameleonException) { /* older firmware */ }
         }
 

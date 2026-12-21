@@ -5637,4 +5637,10 @@ B - importé</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>Chargement…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Verrouillage du réveil par bouton</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Exige un double appui rapide sur n'importe quel bouton pour sortir de veille. Les lecteurs et l'USB le réveillent immédiatement.</value>
+  </data>
 </root>

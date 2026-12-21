@@ -5637,4 +5637,10 @@ B - importado</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>Cargando…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Bloqueo de activación por botón</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Requiere una doble pulsación rápida de cualquier botón para despertar. Los lectores y el USB lo despiertan al instante.</value>
+  </data>
 </root>

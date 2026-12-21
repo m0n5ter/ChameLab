@@ -46,6 +46,7 @@ NRF_LOG_MODULE_REGISTER();
 #include "rgb_marquee.h"
 #include "tag_persistence.h"
 #include "settings.h"
+#include "wake_lock.h"
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
 #include "nfc_14a_4.h"
@@ -85,9 +86,290 @@ volatile bool m_is_field_on = false;
 // cpu reset reason
 static uint32_t m_reset_source;
 static uint32_t m_gpregret_val;
+static wake_lock_t m_wake_lock = {0};
+
+typedef enum {
+    EARLY_WAKE_NORMAL = 0,
+    EARLY_WAKE_BUTTON_UNLOCKED,
+    EARLY_WAKE_HF_FIELD,
+    EARLY_WAKE_LF_FIELD,
+    EARLY_WAKE_USB,
+} early_wake_result_t;
+
+static early_wake_result_t m_early_wake_result = EARLY_WAKE_NORMAL;
 
 #define GPREGRET_CLEAR_VALUE_DEFAULT (0xFFFFFFFFUL)
 #define RESET_ON_LF_FIELD_EXISTS_Msk (1UL)
+
+static uint8_t read_button_mask(void) {
+    uint8_t mask = 0;
+    if (nrf_gpio_pin_read(BUTTON_2) == 1) {
+        mask |= WAKE_LOCK_BTN_A_Msk;
+    }
+    if (nrf_gpio_pin_read(BUTTON_1) == 1) {
+        mask |= WAKE_LOCK_BTN_B_Msk;
+    }
+    return mask;
+}
+
+static void early_lpcomp_start(void) {
+    nrf_lpcomp_config_t cfg = {
+        .reference = NRF_LPCOMP_REF_SUPPLY_1_16,
+        .detection = NRF_LPCOMP_DETECT_UP,
+        .hyst = NRF_LPCOMP_HYST_50mV,
+    };
+    nrf_lpcomp_disable();
+    nrf_lpcomp_configure(&cfg);
+    nrf_lpcomp_input_select(LF_RSSI);
+    NRF_LPCOMP->INTENCLR = LPCOMP_INTENCLR_CROSS_Msk | LPCOMP_INTENCLR_UP_Msk |
+                           LPCOMP_INTENCLR_DOWN_Msk | LPCOMP_INTENCLR_READY_Msk;
+    nrf_lpcomp_event_clear(NRF_LPCOMP_EVENT_READY);
+    nrf_lpcomp_event_clear(NRF_LPCOMP_EVENT_UP);
+    nrf_lpcomp_enable();
+    nrf_lpcomp_task_trigger(NRF_LPCOMP_TASK_START);
+    while (!nrf_lpcomp_event_check(NRF_LPCOMP_EVENT_READY)) {
+    }
+}
+
+static void early_temp_sense_stop(void) {
+    NRF_NFCT->INTENCLR = 0xFFFFFFFFUL;
+    NRF_NFCT->TASKS_DISABLE = 1;
+    nrf_lpcomp_disable();
+}
+
+// Enter System OFF directly before SoftDevice startup so accidental pocket
+// presses never wait for the 32 kHz crystal / BLE stack and return to deep
+// sleep immediately with HF/LF/button/USB wakeups armed.
+static void early_system_off_enter(bool hf_en, bool lf_en) {
+    // Retain RAM8 section 5 (.noinit) across System OFF.
+    NRF_POWER->RAM[8].POWER =
+        (NRF_POWER->RAM[8].POWER & ~(
+            POWER_RAM_POWER_S0RETENTION_Msk |
+            POWER_RAM_POWER_S1RETENTION_Msk |
+            POWER_RAM_POWER_S2RETENTION_Msk |
+            POWER_RAM_POWER_S3RETENTION_Msk |
+            POWER_RAM_POWER_S4RETENTION_Msk)) |
+        (POWER_RAM_POWER_S5RETENTION_On << POWER_RAM_POWER_S5RETENTION_Pos);
+
+    uint32_t gpio_cfg_default_no_pull[] = {
+#if defined(PROJECT_CHAMELEON_ULTRA)
+        HF_SPI_SELECT,
+        HF_SPI_MISO,
+        HF_SPI_MOSI,
+        LF_OA_OUT,
+#endif
+        BAT_SENSE_PIN,
+    };
+    for (int i = 0; i < ARRAY_SIZE(gpio_cfg_default_no_pull); i++) {
+        nrf_gpio_cfg_default(gpio_cfg_default_no_pull[i]);
+    }
+
+    uint32_t gpio_cfg_output_high[] = {
+#if defined(PROJECT_CHAMELEON_ULTRA)
+        HF_ANT_SEL,
+#endif
+        LED_FIELD, LED_R, LED_G, LED_B,
+    };
+    for (int i = 0; i < ARRAY_SIZE(gpio_cfg_output_high); i++) {
+        nrf_gpio_cfg_output(gpio_cfg_output_high[i]);
+        nrf_gpio_pin_set(gpio_cfg_output_high[i]);
+    }
+
+    uint32_t gpio_cfg_output_low[] = {
+        LED_1, LED_2, LED_3, LED_4, LED_5, LED_6, LED_7, LED_8, LF_MOD,
+#if defined(PROJECT_CHAMELEON_ULTRA)
+        READER_POWER, LF_ANT_DRIVER
+#endif
+    };
+    for (int i = 0; i < ARRAY_SIZE(gpio_cfg_output_low); i++) {
+        nrf_gpio_cfg_output(gpio_cfg_output_low[i]);
+        nrf_gpio_pin_clear(gpio_cfg_output_low[i]);
+    }
+
+    NRF_NFCT->INTENCLR = 0xFFFFFFFFUL;
+    if (hf_en) {
+        NRF_NFCT->EVENTS_FIELDDETECTED = 0;
+        NRF_NFCT->TASKS_SENSE = 1;
+    } else {
+        NRF_NFCT->TASKS_DISABLE = 1;
+    }
+
+    if (lf_en) {
+        early_lpcomp_start();
+    } else {
+        nrf_lpcomp_disable();
+    }
+
+    nrf_delay_ms(10);
+
+    if (lf_en) {
+        nrf_lpcomp_task_trigger(NRF_LPCOMP_TASK_SAMPLE);
+        if (nrf_lpcomp_result_get() == 1) {
+            nrf_lpcomp_disable();
+            NRF_POWER->RESETREAS = NRF_POWER->RESETREAS;
+            NRF_POWER->GPREGRET2 = RESET_ON_LF_FIELD_EXISTS_Msk;
+            NVIC_SystemReset();
+        }
+    }
+
+    // Clear cumulative reset reasons so the next wake sees only its own trigger.
+    NRF_POWER->RESETREAS = NRF_POWER->RESETREAS;
+    NRF_POWER->GPREGRET2 = 0;
+
+    bool any_btn_held = false;
+    if (nrf_gpio_pin_read(BUTTON_1) == 1) {
+        nrf_gpio_cfg_sense_input(BUTTON_1, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_LOW);
+        any_btn_held = true;
+    } else {
+        nrf_gpio_cfg_sense_input(BUTTON_1, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
+    }
+    if (nrf_gpio_pin_read(BUTTON_2) == 1) {
+        nrf_gpio_cfg_sense_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_LOW);
+        any_btn_held = true;
+    } else {
+        nrf_gpio_cfg_sense_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
+    }
+    if (any_btn_held) {
+        NRF_POWER->GPREGRET2 = RESET_ON_WAKE_LOCK_HELD_Msk;
+    }
+
+    NRF_POWER->SYSTEMOFF = 1;
+    __DSB();
+    while (1) {
+        __WFE();
+    }
+}
+
+// Run the double-press wake lock BEFORE ble_slave_init() / LFCLK XTAL startup
+// (~250-350 ms) so quick double taps are never missed during SoftDevice boot.
+static void early_button_wake_lock_gate(void) {
+    if (!settings_get_button_wake_lock()) {
+        return;
+    }
+
+    uint32_t reset_reas = NRF_POWER->RESETREAS;
+    uint32_t gpregret2 = NRF_POWER->GPREGRET2;
+    bool has_field_or_usb =
+        (reset_reas & (POWER_RESETREAS_NFC_Msk | POWER_RESETREAS_LPCOMP_Msk | POWER_RESETREAS_VBUS_Msk)) ||
+        (gpregret2 & RESET_ON_LF_FIELD_EXISTS_Msk) ||
+        (NRF_POWER->USBREGSTATUS & POWER_USBREGSTATUS_VBUSDETECT_Msk);
+
+    if (!(reset_reas & POWER_RESETREAS_OFF_Msk) || has_field_or_usb) {
+        return;
+    }
+
+    nrf_gpio_cfg_input(BUTTON_1, NRF_GPIO_PIN_PULLDOWN);
+    nrf_gpio_cfg_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN);
+
+    bool hf_en = false;
+    bool lf_en = false;
+    tag_emulation_peek_active_sense(&hf_en, &lf_en);
+
+    nrf_gpio_cfg_output(LF_MOD);
+    nrf_gpio_pin_clear(LF_MOD);
+#if defined(PROJECT_CHAMELEON_ULTRA)
+    nrf_gpio_cfg_output(READER_POWER);
+    nrf_gpio_pin_clear(READER_POWER);
+    nrf_gpio_cfg_output(LF_ANT_DRIVER);
+    nrf_gpio_pin_clear(LF_ANT_DRIVER);
+    nrf_gpio_cfg_output(HF_ANT_SEL);
+    nrf_gpio_pin_set(HF_ANT_SEL);
+#endif
+
+    nrf_delay_ms(5);
+
+    bool prev_held = (gpregret2 & RESET_ON_WAKE_LOCK_HELD_Msk) != 0;
+    uint8_t initial = read_button_mask();
+    if (prev_held && initial == 0) {
+        early_system_off_enter(hf_en, lf_en);
+    }
+
+    if (hf_en) {
+        NRF_NFCT->INTENCLR = 0xFFFFFFFFUL;
+        NRF_NFCT->EVENTS_FIELDDETECTED = 0;
+        NRF_NFCT->TASKS_SENSE = 1;
+    }
+    if (lf_en) {
+        early_lpcomp_start();
+    }
+
+    // Guard against a brief contact-bounce low right after wake: if buttons read 0
+    // initially, require WAKE_LOCK_DEBOUNCE_MS of continuous low before accepting
+    // the next press as the second tap.
+    uint32_t elapsed = 0;
+    if (initial == 0) {
+        for (; elapsed < WAKE_LOCK_DEBOUNCE_MS; elapsed++) {
+            uint8_t sample = read_button_mask();
+            if (sample != 0) {
+                initial = sample;
+                break;
+            }
+            nrf_delay_ms(1);
+        }
+    }
+
+    wake_lock_begin(&m_wake_lock, initial, false);
+    uint8_t stable_mask = initial;
+    uint8_t candidate_mask = initial;
+    uint8_t stable_ms = 0;
+
+    for (; elapsed < WAKE_LOCK_WINDOW_MS; elapsed++) {
+        if (NRF_POWER->USBREGSTATUS & POWER_USBREGSTATUS_VBUSDETECT_Msk) {
+            early_temp_sense_stop();
+            wake_lock_unlock_immediate(&m_wake_lock);
+            m_early_wake_result = EARLY_WAKE_USB;
+            return;
+        }
+        if (hf_en && NRF_NFCT->EVENTS_FIELDDETECTED) {
+            early_temp_sense_stop();
+            wake_lock_unlock_immediate(&m_wake_lock);
+            m_early_wake_result = EARLY_WAKE_HF_FIELD;
+            return;
+        }
+        if (lf_en) {
+            nrf_lpcomp_task_trigger(NRF_LPCOMP_TASK_SAMPLE);
+            if (nrf_lpcomp_event_check(NRF_LPCOMP_EVENT_UP) || nrf_lpcomp_result_get() == 1) {
+                early_temp_sense_stop();
+                wake_lock_unlock_immediate(&m_wake_lock);
+                m_early_wake_result = EARLY_WAKE_LF_FIELD;
+                return;
+            }
+        }
+
+        uint8_t sample = read_button_mask();
+        if (sample == candidate_mask) {
+            if (stable_ms < WAKE_LOCK_DEBOUNCE_MS) {
+                stable_ms++;
+            }
+            if (stable_ms == WAKE_LOCK_DEBOUNCE_MS && candidate_mask != stable_mask) {
+                uint8_t changed = (uint8_t)(candidate_mask ^ stable_mask);
+                stable_mask = candidate_mask;
+                if (changed & WAKE_LOCK_BTN_A_Msk) {
+                    wake_lock_on_button_event(&m_wake_lock, WAKE_LOCK_BTN_A_Msk,
+                                              (stable_mask & WAKE_LOCK_BTN_A_Msk) != 0, stable_mask);
+                }
+                if (changed & WAKE_LOCK_BTN_B_Msk) {
+                    wake_lock_on_button_event(&m_wake_lock, WAKE_LOCK_BTN_B_Msk,
+                                              (stable_mask & WAKE_LOCK_BTN_B_Msk) != 0, stable_mask);
+                }
+                if (!wake_lock_is_locked(&m_wake_lock)) {
+                    early_temp_sense_stop();
+                    wake_lock_take_button_unlock(&m_wake_lock);
+                    m_early_wake_result = EARLY_WAKE_BUTTON_UNLOCKED;
+                    return;
+                }
+            }
+        } else {
+            candidate_mask = sample;
+            stable_ms = 0;
+        }
+
+        nrf_delay_ms(1);
+    }
+
+    // No second press within the window: return silently to System OFF.
+    early_system_off_enter(hf_en, lf_en);
+}
 
 extern bool g_is_low_battery_shutdown;
 
@@ -230,6 +512,11 @@ static void timer_button_event_handle(void *arg) {
     }
 
     nrf_drv_gpiote_pin_t pin = *(nrf_drv_gpiote_pin_t *)arg;
+    bool pressed = nrf_gpio_pin_read(pin) == 1;
+    uint8_t btn_bit = (pin == BUTTON_2) ? WAKE_LOCK_BTN_A_Msk : WAKE_LOCK_BTN_B_Msk;
+    if (wake_lock_on_button_event(&m_wake_lock, btn_bit, pressed, read_button_mask())) {
+        return;
+    }
 
     // Check here if the current GPIO is at the pressed level
     if (nrf_gpio_pin_read(pin) == 1) {
@@ -450,6 +737,28 @@ static void system_off_enter(void) {
         return;
     };
 
+    // Arm button SENSE opposite to each pin's current level so a held button
+    // cannot boot-loop System OFF; record held state so its later release returns
+    // straight to sleep when button wake lock is enabled.
+    nrf_drv_gpiote_in_event_disable(BUTTON_1);
+    nrf_drv_gpiote_in_event_disable(BUTTON_2);
+    bool any_btn_held = false;
+    if (nrf_gpio_pin_read(BUTTON_1) == 1) {
+        nrf_gpio_cfg_sense_input(BUTTON_1, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_LOW);
+        any_btn_held = true;
+    } else {
+        nrf_gpio_cfg_sense_input(BUTTON_1, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
+    }
+    if (nrf_gpio_pin_read(BUTTON_2) == 1) {
+        nrf_gpio_cfg_sense_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_LOW);
+        any_btn_held = true;
+    } else {
+        nrf_gpio_cfg_sense_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
+    }
+    if (settings_get_button_wake_lock() && any_btn_held) {
+        sd_power_gpregret_set(1, RESET_ON_WAKE_LOCK_HELD_Msk);
+    }
+
     // Last call, gate is closing
     NRF_LOG_FLUSH();
 
@@ -493,11 +802,25 @@ static void check_wakeup_src(void) {
      * Hint: The above; logic is the logic processed in the wake-up phase, the rest of the logic is converted to the runtime processing phase
      */
 
+    if (m_early_wake_result == EARLY_WAKE_HF_FIELD) {
+        m_reset_source = NRF_POWER_RESETREAS_NFC_MASK;
+    } else if (m_early_wake_result == EARLY_WAKE_LF_FIELD) {
+        m_reset_source = NRF_POWER_RESETREAS_LPCOMP_MASK;
+    } else if (m_early_wake_result == EARLY_WAKE_USB) {
+        m_reset_source = NRF_POWER_RESETREAS_VBUS_MASK;
+    } else if (m_early_wake_result == EARLY_WAKE_BUTTON_UNLOCKED) {
+        m_reset_source = NRF_POWER_RESETREAS_OFF_MASK;
+    }
+
     uint8_t slot = tag_emulation_get_slot();
     uint8_t dir = slot > 3 ? 1 : 0;
     uint32_t color = get_color_by_slot(slot);
+    bool has_field_or_usb =
+        (m_reset_source & (NRF_POWER_RESETREAS_NFC_MASK | NRF_POWER_RESETREAS_LPCOMP_MASK | NRF_POWER_RESETREAS_VBUS_MASK)) ||
+        (m_gpregret_val & RESET_ON_LF_FIELD_EXISTS_Msk) ||
+        (nrfx_power_usbstatus_get() != NRFX_POWER_USB_STATE_DISCONNECTED);
 
-    if (m_reset_source & NRF_POWER_RESETREAS_OFF_MASK) {
+    if ((m_reset_source & NRF_POWER_RESETREAS_OFF_MASK) && !has_field_or_usb) {
         NRF_LOG_INFO("WakeUp from button");
         advertising_start(false); // Turn on Bluetooth radio
 
@@ -1219,6 +1542,7 @@ int main(void) {
     settings_load_config();   // Load settings from flash
 
     init_leds();              // LED initialization
+    early_button_wake_lock_gate();
     log_init();               // Log initialization
     gpio_te_init();           // Initialize GPIO matrix library
     app_timers_init();        // Initialize soft timer

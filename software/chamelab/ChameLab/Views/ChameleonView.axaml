@@ -542,6 +542,17 @@
                                FormatString="0" Value="{Binding LongPressThreshold}" />
               </c:SettingRow>
 
+              <!-- Button wake lock -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsButtonWakeLock}">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.lock}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonWakeLock}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ButtonWakeLockDescription}" />
+                <ToggleSwitch VerticalAlignment="Center" OnContent="" OffContent=""
+                              IsChecked="{Binding ButtonWakeLock}" />
+              </c:SettingRow>
+
               <Separator Opacity="0.6" IsVisible="{Binding SupportsLongPressThreshold}" />
 
               <!-- BLE pairing -->

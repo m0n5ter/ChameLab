@@ -5637,4 +5637,10 @@ B - importiert</value>
   <data name="Common_Loading" xml:space="preserve">
     <value>Wird geladen…</value>
   </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Tasten-Aufwachsperre</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Erfordert ein schnelles doppeltes Drücken einer beliebigen Taste zum Aufwecken. Lesefelder und USB wecken sofort.</value>
+  </data>
 </root>

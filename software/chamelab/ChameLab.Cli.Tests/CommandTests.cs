@@ -18,7 +18,7 @@ public class CommandTests
     {
         using var output = new StringWriter(); using var error = new StringWriter();
         await using var cli = new CliSession(output, error);
-        Assert.Equal(160, CommandCatalog.Commands.Count);
+        Assert.Equal(161, CommandCatalog.Commands.Count);
         Assert.Equal(CommandCatalog.Commands.Select(c => c.Name).Order(), cli.ImplementedCommands.Order());
         foreach (var command in CommandCatalog.Commands)
         {
@@ -599,6 +599,39 @@ public class CommandTests
         Assert.Contains("already set, skipped", output.ToString());
         Assert.Contains("blk 2 byte  3 <= aa : OK", output.ToString());
         Assert.Single(device.Requests, r => r.Command == Command.Pcf7931Write);
+    }
+
+    [Fact]
+    public async Task ButtonWakeLockCommandGetsAndSetsFlag()
+    {
+        var enabled = false;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        await using var cli = new CliSession(output, error);
+        var device = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.SetButtonWakeLock)
+            {
+                enabled = r.Data.Length == 1 && r.Data[0] != 0;
+                return ScriptedTransport.Reply(r);
+            }
+            if (r.Command == Command.GetButtonWakeLock)
+                return ScriptedTransport.Reply(r, [(byte)(enabled ? 1 : 0)]);
+            return ScriptedTransport.Reply(r);
+        });
+        await cli.AttachAsync(device);
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw settings btnlock"));
+        Assert.Equal("False", output.ToString().Trim());
+        output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw settings btnlock --enable"));
+        Assert.Equal("True", output.ToString().Trim());
+        output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw settings btnlock --disable"));
+        Assert.Equal("False", output.ToString().Trim());
+        Assert.Equal(2, await cli.ExecuteAsync("hw settings btnlock --enable --disable"));
     }
 
 }
