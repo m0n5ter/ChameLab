@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: HF emulation passes the OTP 1 check of IronLogic readers with ZERO off: after a REQA right after the SAK, the emulator ignores a SELECT that comes with no anticollision, as a genuine card does after the reader's pause. With ZERO and OTP 1 both off, these readers now poll once more (about 5 ms).
  - ChameLab: show concise, wrapping Auto recovery results with elapsed time, methods and recovered key counts.
  - ChameLab: automatic MIFARE Classic key recovery skips unprofitable cross-sector key checks using measured recovery time and key reuse frequency.
  - ChameLab: export MIFARE Classic card keys to Metrodroid JSON files.
