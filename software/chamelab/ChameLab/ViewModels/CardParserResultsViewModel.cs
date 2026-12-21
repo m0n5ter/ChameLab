@@ -151,11 +151,13 @@ public sealed class CardParserResultItemViewModel
 /// </summary>
 public sealed class CardParserResultsViewModel : ViewModelBase
 {
+    private const int ParsingIndicatorDelayMs = 120;
     private CancellationTokenSource? _cts;
     private Task _currentTask = Task.CompletedTask;
     private CardSave? _lastCard;
     private string? _lastHash;
     private string? _lastFingerprint;
+    private string? _lastLanguage;
 
     public CardParserResultsViewModel()
     {
@@ -164,7 +166,8 @@ public sealed class CardParserResultsViewModel : ViewModelBase
 
     public ObservableCollection<CardParserResultItemViewModel> Results { get; } = [];
     public bool HasResults => Results.Count > 0;
-    public bool ShowPanel => HasResults || IsParsing;
+    public bool ShowParsing => IsParsing && !HasResults;
+    public bool ShowPanel => HasResults || ShowParsing;
 
     public bool IsParsing
     {
@@ -173,6 +176,7 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         {
             if (field == value) return;
             this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(ShowParsing));
             this.RaisePropertyChanged(nameof(ShowPanel));
         }
     }
@@ -193,14 +197,16 @@ public sealed class CardParserResultsViewModel : ViewModelBase
             CancelPending();
             _lastHash = null;
             _lastFingerprint = null;
+            _lastLanguage = null;
             _currentTask = Task.CompletedTask;
-            await InvokeOnUiAsync(() => ApplyResults([]));
+            await RunOnUiAsync(() => ApplyResults([]));
             return;
         }
 
         var hash = card.ContentHash();
         var fingerprint = PluginManager.Shared.EnabledParsersFingerprint();
-        if (hash == _lastHash && fingerprint == _lastFingerprint)
+        var language = LocalizationService.LoadLanguage();
+        if (hash == _lastHash && fingerprint == _lastFingerprint && language == _lastLanguage)
         {
             var running = _currentTask;
             if (!running.IsCompleted)
@@ -211,14 +217,27 @@ public sealed class CardParserResultsViewModel : ViewModelBase
             return;
         }
 
+        if (CardParserService.Shared.TryGetCached(card, language, out var cached))
+        {
+            CancelPending();
+            _lastHash = hash;
+            _lastFingerprint = fingerprint;
+            _lastLanguage = language;
+            _currentTask = Task.CompletedTask;
+            var items = cached.Select(m => new CardParserResultItemViewModel(m)).ToArray();
+            await RunOnUiAsync(() => ApplyResults(items));
+            return;
+        }
+
         CancelPending();
         _lastHash = hash;
         _lastFingerprint = fingerprint;
+        _lastLanguage = language;
         var cts = ct.CanBeCanceled
             ? CancellationTokenSource.CreateLinkedTokenSource(ct)
             : new CancellationTokenSource();
         _cts = cts;
-        var task = RunAsync(card, debounceMs, showParsingIndicator, cts);
+        var task = RunAsync(card, language, debounceMs, showParsingIndicator, cts);
         _currentTask = task;
         await task;
     }
@@ -241,25 +260,34 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         _cts = null;
     }
 
-    private async Task RunAsync(CardSave card, int debounceMs, bool showParsingIndicator, CancellationTokenSource cts)
+    private async Task RunAsync(CardSave card, string language, int debounceMs, bool showParsingIndicator, CancellationTokenSource cts)
     {
         var token = cts.Token;
         try
         {
             if (debounceMs > 0) await Task.Delay(debounceMs, token).ConfigureAwait(false);
-            if (showParsingIndicator)
+            var parseTask = Task.Run(() => CardParserService.Shared.ParseAsync(card, language, token), token);
+            if (showParsingIndicator && !parseTask.IsCompleted)
             {
-                await InvokeOnUiAsync(() =>
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var delayTask = Task.Delay(ParsingIndicatorDelayMs, delayCts.Token);
+                var completed = await Task.WhenAny(parseTask, delayTask).ConfigureAwait(false);
+                if (ReferenceEquals(completed, parseTask))
                 {
-                    if (!token.IsCancellationRequested) IsParsing = true;
-                }).ConfigureAwait(false);
+                    delayCts.Cancel();
+                }
+                else if (!token.IsCancellationRequested)
+                {
+                    await RunOnUiAsync(() =>
+                    {
+                        if (!token.IsCancellationRequested && !parseTask.IsCompleted) IsParsing = true;
+                    }).ConfigureAwait(false);
+                }
             }
-            var language = LocalizationService.LoadLanguage();
-            var matches = await Task.Run(() => CardParserService.Shared.ParseAsync(card, language, token), token)
-                .ConfigureAwait(false);
+            var matches = await parseTask.ConfigureAwait(false);
             if (token.IsCancellationRequested) return;
             var items = matches.Select(m => new CardParserResultItemViewModel(m)).ToArray();
-            await InvokeOnUiAsync(() =>
+            await RunOnUiAsync(() =>
             {
                 if (token.IsCancellationRequested) return;
                 ApplyResults(items);
@@ -272,20 +300,33 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         }
         catch
         {
-            await InvokeOnUiAsync(() =>
+            if (ReferenceEquals(_cts, cts)) _lastHash = null;
+            await RunOnUiAsync(() =>
             {
-                if (!token.IsCancellationRequested) IsParsing = false;
+                if (!token.IsCancellationRequested) ApplyResults([]);
             }).ConfigureAwait(false);
         }
     }
 
     private void ApplyResults(CardParserResultItemViewModel[] items)
     {
+        if (items.Length == 0 && Results.Count == 0 && !IsParsing) return;
         Results.Clear();
         foreach (var item in items) Results.Add(item);
         IsParsing = false;
         this.RaisePropertyChanged(nameof(HasResults));
+        this.RaisePropertyChanged(nameof(ShowParsing));
         this.RaisePropertyChanged(nameof(ShowPanel));
+    }
+
+    private static Task RunOnUiAsync(Action action)
+    {
+        if (Avalonia.Application.Current is null || Dispatcher.UIThread.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        return InvokeOnUiAsync(action);
     }
 
     private static void Post(Action action)

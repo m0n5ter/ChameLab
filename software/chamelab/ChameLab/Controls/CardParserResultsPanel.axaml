@@ -12,7 +12,7 @@
 
   <StackPanel Spacing="10">
     <!-- Loading state when no results are shown yet -->
-    <Border Classes="card" IsVisible="{Binding IsParsing}">
+    <Border Classes="card" IsVisible="{Binding ShowParsing}">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBlock Text="{x:Static loc:Strings.Cards_ParsingCard}" Classes="caption" VerticalAlignment="Center" />
       </StackPanel>

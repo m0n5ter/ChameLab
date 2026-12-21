@@ -74,6 +74,7 @@ public abstract class SlotCardSectionViewModel : ViewModelBase
     public abstract ObservableCollection<SlotCardViewModel> Cards { get; }
     public abstract SlotCardViewModel? SelectedCard { get; set; }
     public bool HasSelectedCard => SelectedCard is not null;
+    public virtual CardParserResultsViewModel? ParserResults => null;
     public virtual SlotCardViewModel? RevealCard => null;
     public bool HasCards => Cards.Count > 0;
     public abstract bool CanAdd { get; }
@@ -165,6 +166,7 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
     public override bool IsLf => false;
     public override string Band => _side.Band;
     public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
+    public override CardParserResultsViewModel ParserResults => _card.ParserResults;
 
     public override SlotCardViewModel? SelectedCard
     {

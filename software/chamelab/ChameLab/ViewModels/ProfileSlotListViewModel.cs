@@ -28,6 +28,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     private readonly Func<string>? _saveFolder;
     private readonly Action<CardSave, CardSave>? _compare;
     private bool _syncing;
+    private SlotCardViewModel? _selectedCard;
     private SlotCardViewModel? _revealCard;
 
     public ProfileSlotListViewModel(StoredProfilesViewModel store, SlotSideViewModel side, CardLibrary library,
@@ -48,10 +49,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
             switch (args.PropertyName)
             {
                 case nameof(store.Selected):
-                    this.RaisePropertyChanged(nameof(SelectedCard));
-                    this.RaisePropertyChanged(nameof(HasSelectedCard));
-                    if (SelectedCard is ProfileSlotCardViewModel selectedRow)
-                        selectedRow.ScheduleParse();
+                    SyncSelection();
                     break;
                 case nameof(store.IsBusy): this.RaisePropertyChanged(nameof(IsBusy)); break;
                 case nameof(store.IsDirty): this.RaisePropertyChanged(nameof(HasPendingChanges)); break;
@@ -62,6 +60,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
             }
         };
         foreach (var source in store.Cards) Cards.Add(CreateRow(source));
+        SyncSelection();
     }
 
     public override string Label => _side.Label;
@@ -71,6 +70,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     public override bool ShowCount => true;
     public override string CountLabel => Cards.Count.ToString();
     public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
+    public override CardParserResultsViewModel ParserResults { get; } = new();
     public override SlotCardViewModel? RevealCard => _revealCard;
     public override bool CanAdd => _store.CanAdd;
     public override bool CanReorder => Cards.Count > 1;
@@ -84,7 +84,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
 
     public override SlotCardViewModel? SelectedCard
     {
-        get => Cards.OfType<ProfileSlotCardViewModel>().FirstOrDefault(row => ReferenceEquals(row.Source, _store.Selected));
+        get => _selectedCard;
         set
         {
             if (_syncing || value is not ProfileSlotCardViewModel row || !Cards.Contains(row)) return;
@@ -94,7 +94,20 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     }
 
     private ProfileSlotCardViewModel CreateRow(StoredProfileRow source) =>
-        new(this, source, _store, _library, _open, _saveFolder, _compare);
+        new(this, source, _store, _library, ParserResults, _open, _saveFolder, _compare);
+
+    private void SyncSelection()
+    {
+        var next = Cards.OfType<ProfileSlotCardViewModel>()
+            .FirstOrDefault(row => ReferenceEquals(row.Source, _store.Selected));
+        if (ReferenceEquals(_selectedCard, next)) return;
+        var hadSelected = _selectedCard is not null;
+        _selectedCard = next;
+        ParserResults.ScheduleParse((_selectedCard as ProfileSlotCardViewModel)?.Card);
+        this.RaisePropertyChanged(nameof(SelectedCard));
+        if (hadSelected != (_selectedCard is not null))
+            this.RaisePropertyChanged(nameof(HasSelectedCard));
+    }
 
     private void OnCardsChanged(object? sender, NotifyCollectionChangedEventArgs args)
     {
@@ -117,13 +130,14 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
             _revealCard = null;
             this.RaisePropertyChanged(nameof(RevealCard));
         }
+        SyncSelection();
         RefreshState();
     }
 
     private void RefreshState()
     {
         foreach (var row in Cards.OfType<ProfileSlotCardViewModel>()) row.RefreshCanUse();
-        foreach (var name in new[] { nameof(SelectedCard), nameof(HasSelectedCard), nameof(HasCards), nameof(CountLabel),
+        foreach (var name in new[] { nameof(HasCards), nameof(CountLabel),
                      nameof(CanAdd), nameof(CanReorder) }) this.RaisePropertyChanged(name);
     }
 
@@ -135,7 +149,7 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
         if (rows.Length > 0)
             await Task.WhenAll(rows.Select(row => row.WaitForMatchAsync()));
         if (SelectedCard is ProfileSlotCardViewModel selected)
-            await selected.EnsureParsedAsync();
+            await ParserResults.ParseAsync(selected.Card);
     }
     public IList ReorderItems => Cards;
     public string ReorderKey(object item) => ((ProfileSlotCardViewModel)item).Source.GetHashCode().ToString();
@@ -157,9 +171,11 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
     private static readonly LfFrequencyPreset CustomFrequency = new(0, Strings.Cards_FrequencyCustom);
 
     internal ProfileSlotCardViewModel(SlotCardSectionViewModel section, StoredProfileRow source, StoredProfilesViewModel store,
-        CardLibrary library, Action<CardSave> open, Func<string>? folder, Action<CardSave, CardSave>? compare) : base(section)
+        CardLibrary library, CardParserResultsViewModel parserResults, Action<CardSave> open, Func<string>? folder,
+        Action<CardSave, CardSave>? compare) : base(section)
     {
         Source = source; _store = store; _library = library; _card = source.Card();
+        ParserResults = parserResults;
         _customFrequency = LfFrequencies.FindPreset(FrequencyHz) is null;
         OpenCommand = ReactiveCommand.Create(() => open(_match ?? _card.Clone()));
         RemoveCommand = ReactiveCommand.Create(() => store.Remove(source));
@@ -197,10 +213,19 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
             if (args.PropertyName == nameof(StoredProfileRow.Meta))
                 this.RaisePropertyChanged(nameof(Title));
         };
-        Refresh();
+        if (source.InitialMatch is { } initialMatch)
+        {
+            _match = initialMatch.Card;
+            _kind = initialMatch.Kind;
+        }
+        else
+        {
+            Refresh();
+        }
     }
 
     internal StoredProfileRow Source { get; }
+    internal CardSave Card => _card;
     public override string Title => _match?.Name
         ?? (!string.IsNullOrWhiteSpace(Source.Meta?.Name) ? Source.Meta!.Name : _card.Name);
     public override string Subtitle => $"{_card.Tag.DisplayName()} · {(_card.Sense == Protocol.TagSenseType.Hf ? "UID" : "ID")} {Hex.Spaced(_card.Uid)}";
@@ -231,7 +256,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
     public override ICommand CompareCommand { get; }
     public override bool IsCurrentCycleCard => Source.IsActive;
     public override string SizeLabel => Source.Size;
-    public override CardParserResultsViewModel ParserResults { get; } = new();
+    public override CardParserResultsViewModel ParserResults { get; }
     private int FrequencyHz => (int)(Source.FrequencyKHz * 1000);
     public override bool SupportsFrequency => Source.IsLf;
     public override string FrequencyPrefix => Source.IsLf && FrequencyHz != LfFrequencies.DefaultHz ? LfFrequencies.FormatKHz(FrequencyHz) : "";

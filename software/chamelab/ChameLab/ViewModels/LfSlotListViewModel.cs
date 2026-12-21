@@ -229,6 +229,8 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
     {
         var idx = Cards.IndexOf(card);
         if (idx < 0) return;
+        if (ReferenceEquals(_selectedCard, card) && Cards.Count > 1)
+            SelectedCard = Cards[idx + 1 < Cards.Count ? idx + 1 : idx - 1];
         Cards.RemoveAt(idx);
         _currentCycleIndex = null;
         UpdateCurrentCycleCards();
@@ -236,7 +238,7 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         if (ReferenceEquals(_selectedCard, card))
         {
             _selectedCard = null;
-            SelectedCard = Cards.Count > 0 ? Cards[Math.Min(idx, Cards.Count - 1)] : null;
+            SelectedCard = null;
         }
         SyncPrimary();
     }

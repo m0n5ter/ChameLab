@@ -33,6 +33,21 @@ public sealed class CardParserService
         }
     }
 
+    public bool TryGetCached(CardSave card, string? language, out IReadOnlyList<CardParserMatch> results)
+    {
+        if (!_manager.HasEnabledParsers())
+        {
+            results = [];
+            return true;
+        }
+        var lang = string.IsNullOrWhiteSpace(language) ? "en" : language;
+        var key = (card.ContentHash(), _manager.EnabledParsersFingerprint(), lang);
+        lock (_sync)
+        {
+            return _cache.TryGetValue(key, out results!);
+        }
+    }
+
     public async Task<IReadOnlyList<CardParserMatch>> ParseAsync(CardSave card, string? language = null, CancellationToken ct = default)
     {
         if (!_manager.HasEnabledParsers()) return [];

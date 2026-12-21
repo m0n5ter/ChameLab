@@ -399,9 +399,9 @@
                   </StackPanel>
                 </Button>
               </c:ActionRow>
-              <c:CardParserResultsPanel DataContext="{Binding ParserResults}" />
             </StackPanel>
           </Border>
+          <c:CardParserResultsPanel DataContext="{Binding ParserResults}" />
         </StackPanel>
         <StackPanel Spacing="4" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
           <TextBlock Text="{Binding Error}" TextWrapping="Wrap" />

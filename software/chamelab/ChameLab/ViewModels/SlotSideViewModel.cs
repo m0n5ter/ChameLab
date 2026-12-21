@@ -235,6 +235,9 @@ public sealed class SlotSideViewModel : ViewModelBase
     {
         _pending = card;
         _cleared = false;
+        _match = new CardItemViewModel(card);
+        _matchKind = SlotCardMatchKind.Full;
+        _cardColor = card.Color;
         FindMatch();
         _colorMode = SupportsColors ? SlotColorMode.Card : SlotColorMode.Default;
         RaiseAll();

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ChameLab.Models;
+using ChameLab.Plugins;
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ReactiveUI;
@@ -1178,14 +1179,62 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     ClosePicker();
                     var card = value.LoadedCard ?? (_library.IsReady ? await _library.GetCardAsync(value.Id) : null);
                     if (!_closed && card is not null)
-                    {
-                        if (profiles is not null) profiles.Add(card);
-                        else PickSavedCard(side, card);
-                    }
+                        await AddPickedCardAsync(side, profiles, card);
                 }
                 catch (Exception ex) { WriteError = ex.Message; ReportError(ex.Message); }
                 finally { picked.TrySetResult(); }
             });
+        }
+    }
+
+    private async Task AddPickedCardAsync(SlotSideViewModel side, StoredProfilesViewModel? profiles, CardSave card)
+    {
+        if (profiles is not null)
+        {
+            if (!profiles.CanAdd || !profiles.CanImport(card)) return;
+            var meta = ProfileMetadata.FromCard(card);
+            var profileCard = profiles.IsHf
+                ? StoredCardLists.ToCardSave(HfCompactCodec.FromCardSave(card), meta)
+                : new CardSave
+                {
+                    Id = meta.CardId?.ToString() ?? card.Id,
+                    Tag = ChameleonClient.SlotTypeFor(card.Tag),
+                    Uid = card.Uid.ToArray(),
+                    Name = !string.IsNullOrWhiteSpace(meta.Name) ? meta.Name : card.Name,
+                };
+            SlotCardMatch? initialMatch = null;
+            var matchTask = _library.IsReady && Guid.TryParse(card.Id, out var parsedId) && parsedId != Guid.Empty
+                ? _library.FindSlotMatchByIdAsync(parsedId, profileCard)
+                : null;
+            var parseTask = WarmParserCacheAsync(profileCard);
+            if (matchTask is not null)
+            {
+                await Task.WhenAll(matchTask, parseTask);
+                initialMatch = matchTask.Result;
+            }
+            else
+            {
+                await parseTask;
+            }
+            if (!_closed) profiles.Add(card, initialMatch);
+            return;
+        }
+        if (side.IsHf) await WarmParserCacheAsync(card);
+        if (!_closed) PickSavedCard(side, card);
+    }
+
+    private static async Task WarmParserCacheAsync(CardSave card)
+    {
+        if (!CardParserService.Shared.HasEnabledParsers) return;
+        var language = LocalizationService.LoadLanguage();
+        if (CardParserService.Shared.TryGetCached(card, language, out _)) return;
+        try
+        {
+            await Task.Run(() => CardParserService.Shared.ParseAsync(card, language));
+        }
+        catch
+        {
+            // Parser errors are handled when the view model schedules the parse.
         }
     }
 
