@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: assign persistent GUIDs to existing library cards with missing or invalid IDs when upgrading the database.
  - Firmware: store optional per-card metadata pages (16-byte GUID and up to 32-byte UTF-8 name) in v3 profile roots (`4923-4924` / `5924-5925`) for exact card identification across devices.
  - ChameLab: save card GUID and name onto the Chameleon for HF and LF profiles; match cards with a stored GUID strictly by ID without content/UID fallback and show the device-stored name when absent from the local library.
  - Firmware: add Multi-HF and unlimited Multi-LF runtime switching with three modes (Each tap, timed In the field with dwell/bursts and silence gap, and Manual) and `.noinit` RAM position retention across System OFF; add `4921-4922` / `5922-5923` mode commands, WDT feeding during FDS writes/GC, and compact conversion in shadow mode.

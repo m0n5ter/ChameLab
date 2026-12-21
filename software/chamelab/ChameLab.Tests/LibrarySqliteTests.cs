@@ -501,7 +501,7 @@ public sealed class LibrarySqliteTests : IDisposable
 
         var cards = await store.GetAllCardsAsync();
         Assert.Equal(2, cards.Count);
-        Assert.Equal("c1", cards[0].Id);
+        Assert.All(cards, card => Assert.True(Guid.TryParse(card.Id, out var guid) && guid != Guid.Empty));
         Assert.Equal("Work/Doors", cards[0].Folder);
 
         var dictKeys = await store.GetDictionaryKeysPageAsync(d1.Id, 0, 10);
@@ -538,7 +538,7 @@ public sealed class LibrarySqliteTests : IDisposable
         Assert.Equal(LibraryStoreState.Ready, store.State);
         var loaded = await store.GetAllCardsAsync();
         Assert.Single(loaded);
-        Assert.Equal("recovered", loaded[0].Id);
+        Assert.True(Guid.TryParse(loaded[0].Id, out var guid) && guid != Guid.Empty);
     }
 
     [Theory]
@@ -853,13 +853,16 @@ public sealed class LibrarySqliteTests : IDisposable
     public async Task VersionTwoUpgradeAddsAddedAtFromRowOrderAndPreservesSyncRevision()
     {
         var kv = new MemoryKeyValueStore();
+        var firstId = Guid.NewGuid().ToString();
+        var secondId = Guid.NewGuid().ToString();
+        var thirdId = Guid.NewGuid().ToString();
         long revision;
         await using (var seed = new LibraryStore(kv))
         {
             await seed.OpenAndMigrateAsync();
             await seed.AddCardsAsync([
-                MakeCard("c1", "First", TagSpecificType.Mifare1024, [1, 2, 3, 1]),
-                MakeCard("c2", "Second", TagSpecificType.Mifare1024, [1, 2, 3, 2]),
+                MakeCard(firstId, "First", TagSpecificType.Mifare1024, [1, 2, 3, 1]),
+                MakeCard(secondId, "Second", TagSpecificType.Mifare1024, [1, 2, 3, 2]),
             ]);
             await seed.AddDictionariesAsync([
                 new KeyDictionary { Id = "d1", Name = "First Dict", Keys = [[1, 2, 3, 4, 5, 1]] },
@@ -884,19 +887,82 @@ public sealed class LibrarySqliteTests : IDisposable
         Assert.Equal(revision, (await upgraded.GetSyncStateAsync()).LibraryRev);
 
         var cardsOldest = await upgraded.QueryCardsPageAsync(new CardQuery(Sort: CardSortOrder.AddedAsc), 0, 10);
-        Assert.Equal(["c1", "c2"], cardsOldest.Items.Select(c => c.Id));
+        Assert.Equal([firstId, secondId], cardsOldest.Items.Select(c => c.Id));
 
         var dictsOldest = await upgraded.QueryDictionariesPageAsync(new DictionaryQuery(Sort: DictionarySortOrder.AddedAsc), 0, 10);
         Assert.Equal(["d1", "d2"], dictsOldest.Items.Select(d => d.Id));
 
-        await upgraded.AddCardsAsync([MakeCard("c3", "Third", TagSpecificType.Mifare1024, [1, 2, 3, 3])]);
+        await upgraded.AddCardsAsync([MakeCard(thirdId, "Third", TagSpecificType.Mifare1024, [1, 2, 3, 3])]);
         await upgraded.AddDictionariesAsync([new KeyDictionary { Id = "d3", Name = "Third Dict", Keys = [[1, 2, 3, 4, 5, 3]] }]);
 
         var cardsNewest = await upgraded.QueryCardsPageAsync(new CardQuery(Sort: CardSortOrder.AddedDesc), 0, 10);
-        Assert.Equal(["c3", "c2", "c1"], cardsNewest.Items.Select(c => c.Id));
+        Assert.Equal([thirdId, secondId, firstId], cardsNewest.Items.Select(c => c.Id));
 
         var dictsNewest = await upgraded.QueryDictionariesPageAsync(new DictionaryQuery(Sort: DictionarySortOrder.AddedDesc), 0, 10);
         Assert.Equal(["d3", "d2", "d1"], dictsNewest.Items.Select(d => d.Id));
+    }
+
+    [Fact]
+    public async Task VersionThreeUpgradeBackfillsCardGuidsAndSyncsReplacedIds()
+    {
+        var kv = new MemoryKeyValueStore();
+        var original = new[]
+        {
+            MakeCard("old-card", "Legacy", TagSpecificType.Mifare1024, [1, 2, 3, 4], "Work"),
+            MakeCard(string.Empty, "Empty ID", TagSpecificType.Em410x, [1, 2, 3, 4, 5]),
+            MakeCard(Guid.Empty.ToString(), "Zero GUID", TagSpecificType.Em410x, [1, 2, 3, 4, 6]),
+            MakeCard(Guid.NewGuid().ToString(), "Valid GUID", TagSpecificType.Mifare1024, [1, 2, 3, 7]),
+        };
+        var doc = new SyncDocument("device-A");
+        await using (var seed = new LibraryStore(kv))
+        {
+            await seed.OpenAndMigrateAsync();
+            await seed.AddCardsAsync(original);
+            var library = new CardLibrary(seed, ensureReadySync: false);
+            new LibrarySync(new CardLibrarySync(library)).Capture(doc);
+            var (revision, _, _) = await seed.GetSyncStateAsync();
+            await seed.ConfirmSyncRevisionAsync(revision, SyncDocument.VectorJson(doc.Vector).ToJsonString());
+        }
+
+        var conn = new NativeSqliteConnectionFactory().Create(kv);
+        await conn.OpenAsync("en-US");
+        await conn.ExecuteBatchAsync([
+            new("UPDATE library_metadata SET value = '3' WHERE key = 'schema_version';"),
+            new("UPDATE card_payloads SET payload_json = json_remove(payload_json, '$.id') WHERE card_id = @id;",
+                [SqliteParam.Text("@id", original[3].Id)]),
+        ]);
+
+        string[] migratedIds;
+        long migratedRevision;
+        await using (var upgraded = new LibraryStore(kv, conn))
+        {
+            await upgraded.OpenAndMigrateAsync();
+            Assert.True(upgraded.IsReady, upgraded.ErrorMessage);
+            var cards = await upgraded.GetAllCardsAsync();
+            migratedIds = cards.Select(c => c.Id).ToArray();
+            Assert.Equal(original.Length, migratedIds.Distinct().Count());
+            Assert.All(migratedIds, id => Assert.True(Guid.TryParse(id, out var guid) && guid != Guid.Empty));
+            Assert.Equal(original[3].Id, cards[3].Id);
+            Assert.Equal(original.Select(c => c.Name), cards.Select(c => c.Name));
+            Assert.Equal(original.Select(c => c.Folder), cards.Select(c => c.Folder));
+            Assert.Equal(original.Select(c => c.ContentHash()), cards.Select(c => c.ContentHash()));
+            Assert.Equal(migratedIds, (await upgraded.GetAllCardSummariesAsync()).Select(c => c.Id));
+            Assert.Empty(await conn.QueryAsync("PRAGMA foreign_key_check;"));
+
+            var library = new CardLibrary(upgraded, ensureReadySync: false);
+            var match = await library.FindSlotMatchByIdAsync(Guid.Parse(cards[0].Id), original[0]);
+            Assert.Equal(cards[0].Id, match.Card?.Id);
+            var sync = new LibrarySync(new CardLibrarySync(library));
+            await sync.CaptureAsync(doc, CaptureMode.Startup, action => action(doc));
+            Assert.Equal(migratedIds.Order(), doc.View(EntityTypes.Card).Select(c => c.Id).Order());
+            (migratedRevision, _, _) = await upgraded.GetSyncStateAsync();
+        }
+
+        await using var reopened = new LibraryStore(kv);
+        await reopened.OpenAndMigrateAsync();
+        Assert.True(reopened.IsReady, reopened.ErrorMessage);
+        Assert.Equal(migratedIds, (await reopened.GetAllCardsAsync()).Select(c => c.Id));
+        Assert.Equal(migratedRevision, (await reopened.GetSyncStateAsync()).LibraryRev);
     }
 
     [Fact]

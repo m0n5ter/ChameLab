@@ -228,12 +228,14 @@ public sealed class LibrarySync
         if (!_library.IsLoaded) return [];
         var folders = _library.Folders.ToList();
         var items = _library.Items().ToList();
-        var ops = CaptureFull(doc, mode, folders, items);
+        string[] migratedIds = [];
         if (_library is ISqliteSyncedLibrary sql)
         {
-            var (rev, _, _) = sql.Store.GetSyncStateAsync().GetAwaiter().GetResult();
+            var (rev, confirmedRev, _) = sql.Store.GetSyncStateAsync().GetAwaiter().GetResult();
+            migratedIds = GetMigratedCardIdsAsync(sql, mode, confirmedRev).GetAwaiter().GetResult();
             _lastCapturedRev = rev;
         }
+        var ops = CaptureFull(doc, mode, folders, items, migratedIds);
         _baselineReady = true;
         return ops;
     }
@@ -249,7 +251,7 @@ public sealed class LibrarySync
         if (_library is not ISqliteSyncedLibrary sql)
             return runLocked(d => Capture(d, mode));
 
-        var (currentRev, _, _) = await sql.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
+        var (currentRev, confirmedRev, _) = await sql.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
         if (_baselineReady && mode == CaptureMode.Normal)
         {
             var changes = await sql.Store.GetLibraryChangesSinceAsync(_lastCapturedRev, ct).ConfigureAwait(false);
@@ -310,10 +312,20 @@ public sealed class LibrarySync
 
         var allFolders = await sql.GetFoldersAsync(ct).ConfigureAwait(false);
         var allItems = await sql.GetAllItemsAsync(ct).ConfigureAwait(false);
-        var fullOps = runLocked(d => CaptureFull(d, mode, allFolders, allItems));
+        var migratedIds = await GetMigratedCardIdsAsync(sql, mode, confirmedRev, ct).ConfigureAwait(false);
+        var fullOps = runLocked(d => CaptureFull(d, mode, allFolders, allItems, migratedIds));
         _lastCapturedRev = currentRev;
         _baselineReady = true;
         return fullOps;
+    }
+
+    private static async Task<string[]> GetMigratedCardIdsAsync(
+        ISqliteSyncedLibrary sql, CaptureMode mode, long confirmedRev, CancellationToken ct = default)
+    {
+        if (mode != CaptureMode.Startup || sql.Section != 0) return [];
+        var changes = await sql.Store.GetLibraryChangesSinceAsync(confirmedRev, ct).ConfigureAwait(false);
+        return changes.Where(c => c.Section == 0 && c.ChangeKind == 1 && c.Detail == LibraryStore.CardGuidMigrationDetail)
+            .Select(c => c.EntityId).ToArray();
     }
 
     private List<SyncOp> CaptureDelta(
@@ -384,7 +396,8 @@ public sealed class LibrarySync
         SyncDocument doc,
         CaptureMode mode,
         IReadOnlyList<string> folders,
-        IReadOnlyList<(string Id, string Folder, JsonObject Json)> allItems)
+        IReadOnlyList<(string Id, string Folder, JsonObject Json)> allItems,
+        IReadOnlyList<string> migratedIds)
     {
         var ops = new List<SyncOp>();
         if (!_library.IsLoaded) return ops;
@@ -420,6 +433,9 @@ public sealed class LibrarySync
             _baseline.Remove(id);
             if (deletes) Add(ops, doc.Delete(_library.ItemType, id));
         }
+        // Startup normally keeps missing remote items, but a migrated ID was explicitly replaced.
+        foreach (var oldId in migratedIds)
+            if (!seen.Contains(oldId)) Add(ops, doc.Delete(_library.ItemType, oldId));
         _order = items.Select(i => i.Id).ToList();
         return ops;
     }

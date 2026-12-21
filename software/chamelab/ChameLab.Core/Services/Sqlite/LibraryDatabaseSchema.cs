@@ -4,7 +4,7 @@ namespace ChameLab.Services.Sqlite;
 
 internal static class LibraryDatabaseSchema
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     public const string MigrationStateKey = "migration_state";
     public const string SchemaVersionKey = "schema_version";

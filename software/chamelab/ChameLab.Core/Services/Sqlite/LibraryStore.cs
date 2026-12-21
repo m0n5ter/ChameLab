@@ -176,6 +176,12 @@ public sealed partial class LibraryStore : IAsyncDisposable
                 schemaVersion = "3";
             }
 
+            if (migrationState == LibraryDatabaseSchema.StateReady && schemaVersion == "3")
+            {
+                await BackfillCardGuidsAsync(ct).ConfigureAwait(false);
+                schemaVersion = "4";
+            }
+
             if (migrationState == LibraryDatabaseSchema.StateReady
                 && schemaVersion == LibraryDatabaseSchema.CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture))
             {
@@ -215,6 +221,8 @@ public sealed partial class LibraryStore : IAsyncDisposable
             SetState(LibraryStoreState.Migrating);
             RecordDiagnostic("Library migration started");
             var summary = await LibraryMigration.MigrateAsync(_conn, _jsonSource, ct).ConfigureAwait(false);
+            preservingReadyDatabase = true;
+            await BackfillCardGuidsAsync(ct).ConfigureAwait(false);
             MigrationDurationMs = summary.DurationMs;
             sw.Stop();
             OpenDurationMs = sw.ElapsedMilliseconds;
