@@ -185,8 +185,8 @@ public sealed record PluginInput
 
 public sealed record PluginCardParser
 {
-    public string[] Tags { get; init; } = [];
-    public int TimeoutMs { get; init; } = 2000;
+    public string[] Tags { get; set; } = [];
+    public int TimeoutMs { get; set; } = 2000;
 
     internal void Validate()
     {

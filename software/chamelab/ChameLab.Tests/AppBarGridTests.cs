@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -29,8 +30,19 @@ public class AppBarGridTests
         public MeasuredButton(Control content)
         {
             Content = content;
-            Template = new FuncControlTemplate<Button>((_, _) => new Border { Child = content });
+            ContentPresenter? presenter = null;
+            Template = new FuncControlTemplate<Button>((control, scope) =>
+            {
+                presenter = new ContentPresenter
+                {
+                    Name = "PART_ContentPresenter",
+                    [!ContentPresenter.ContentProperty] = control[!ContentProperty]
+                };
+                scope.Register(presenter.Name, presenter);
+                return presenter;
+            });
             ApplyTemplate();
+            presenter?.UpdateChild();
         }
 
         protected override Size MeasureOverride(Size availableSize)
