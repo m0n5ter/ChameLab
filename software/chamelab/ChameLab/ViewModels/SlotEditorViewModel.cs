@@ -131,7 +131,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private bool IsCycleModeDirty => CycleWhilePresent != _savedCycleWhilePresent ||
                                      (CycleWhilePresent && (CycleBursts != _savedCycleBursts || CycleGapSeconds != _savedCycleGapSeconds));
 
-    private bool IsCycleDirty => SupportsMultiLf && (LfCards.IsDirty || (ShowLfCycle && IsCycleModeDirty));
+    private bool IsCycleDirty => SupportsMultiLf && ((LfProfiles is not { Supported: true } && LfCards.IsDirty) || (ShowLfCycle && IsCycleModeDirty));
 
     internal void SetLfCapabilities(IReadOnlyList<ushort> capabilities)
     {
@@ -449,7 +449,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         if (_refreshingLive || Lf is null || LfCards is null) return;
         Hf.RaiseLed();
-        LfCards.RefreshPrimary();
+        if (LfProfiles is not { Supported: true }) LfCards.RefreshPrimary();
         UpdateSlotEnabledForCardChange();
         OnLfListChanged();
     }
@@ -464,7 +464,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         if (_refreshingLive || Lf is null || LfCards is null || HfCards is null) return;
         Lf.RaiseLed();
-        HfCards.Sync();
+        if (HfProfiles is not { Supported: true }) HfCards.Sync();
         UpdateSlotEnabledForCardChange();
         // Another kind of card starts from the firmware's defaults; the saved kind gets the slot's settings back.
         var kind = TypeKind;
@@ -976,7 +976,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var captureModeActivated = false;
             var writeEnabled = IsSlotEnabled != _savedSlotEnabled;
             var enabled = IsSlotEnabled;
-            var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || lf.ReplacesCard)
+            var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || (!LfProfiles.Supported && lf.ReplacesCard))
                 ? EditedCycle() : null;
             var lfCards = LfCards.CaptureSnapshot();
             _applying = true;
@@ -1068,7 +1068,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             {
                 WriteError = ex.Message;
                 ReportError(ex.Message);
-                if (ex is not (ArgumentException or FormatException or ChameleonException { Status: Status.FlashFull }))
+                if (ex is not (ArgumentException or FormatException
+                    or ChameleonException { Status: Status.FlashFull or Status.ParErr or Status.InvalidCmd or Status.NotImplemented or Status.InvalidSlotType }))
                     ScheduleAutoSave(TimeSpan.FromSeconds(2));
             }
             return false;

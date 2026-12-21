@@ -559,6 +559,45 @@ public class StoredProfilesTests
         finally { editor.Abandon(); }
     }
 
+    [Fact]
+    public async Task AddingLfProfileCardToEmptySlotNeverTriggersLegacyLfSetSlotCycle()
+    {
+        var transport = new ProfileTransport { SupportsMode = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var saved = new CardSave { Tag = Lf(0).Type, Uid = Lf(0).Id, Name = "Office LF" };
+        await library.AddAsync(saved);
+        var editor = new SlotEditorViewModel(device, library, new SlotInfo { Index = 1 },
+            () => { }, _ => { }) { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            editor.SetLfCapabilities([
+                (ushort)Command.LfSetCycle, (ushort)Command.LfGetCycle,
+                (ushort)Command.LfSetSlotCycle, (ushort)Command.LfSetSlotCycleMode,
+                (ushort)Command.LfSetSlotFreq, (ushort)Command.LfSetCycleMode,
+                (ushort)Command.LfGetCycleMode, (ushort)Command.LfSetFrequency,
+                (ushort)Command.LfGetFrequency,
+            ]);
+            await editor.HfProfiles.LoadAsync();
+            await editor.LfProfiles.LoadAsync();
+
+            editor.LfProfiles.Add(saved);
+            // Simulate async library match finishing after SyncSideFromProfiles resets _refreshingLive.
+            editor.Lf.OnLibraryChanged();
+
+            Assert.False(editor.LfCards.IsDirty);
+            Assert.True(await editor.FlushAsync());
+            Assert.Null(editor.WriteError);
+            Assert.DoesNotContain(transport.Requests, c => c is Command.LfSetSlotCycle or Command.LfSetCycle);
+            Assert.Single((await client.GetLfProfilesAsync(1))!.Cards);
+        }
+        finally { editor.Abandon(); }
+    }
+
     private static DeviceBackup Backup() => new(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
         new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
             ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
