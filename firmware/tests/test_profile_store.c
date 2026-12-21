@@ -280,9 +280,65 @@ static void test_modes_v1_compat_and_odd_hf_shrink(void) {
     assert(!profile_hf_key(3, 1, &got_key));
 }
 
+static void test_v3_root_and_metadata_pages(void) {
+    reset();
+    uint8_t cards[40 * 22]; lf_cards(cards, 40, 55);
+    assert(save_lf(4, 0, 40, 1, cards) == NRF_SUCCESS);
+    profile_list_info_t info;
+    assert(profile_list_info(4, TAG_SENSE_LF, &info) && info.revision == 1 && info.count == 40);
+
+    // Build two packed metadata pages: page 0 = 32 entries, page 1 = 8 entries
+    uint8_t page0[PROFILE_META_PAGE_MAX], page1[PROFILE_META_PAGE_MAX];
+    uint16_t len0 = 0, len1 = 0;
+    for (unsigned i = 0; i < 40; i++) {
+        uint8_t *dst = i < 32 ? page0 : page1;
+        uint16_t *len = i < 32 ? &len0 : &len1;
+        dst[(*len)++] = 1; // has GUID
+        for (unsigned b = 0; b < 16; b++) dst[(*len)++] = (uint8_t)(i + b);
+        char name[16];
+        int nlen = snprintf(name, sizeof(name), "Card-%02u", i);
+        dst[(*len)++] = (uint8_t)nlen;
+        memcpy(dst + *len, name, (size_t)nlen);
+        *len += (uint16_t)nlen;
+    }
+
+    // Reject invalid packed metadata and stale revision
+    uint8_t bad[2] = { 2, 0 };
+    assert(profile_meta_page_write(4, TAG_SENSE_LF, 1, 40, 0, 1, bad, sizeof(bad)) == NRF_ERROR_INVALID_PARAM);
+    assert(profile_meta_page_write(4, TAG_SENSE_LF, 99, 40, 0, 32, page0, len0) == NRF_ERROR_INVALID_STATE);
+
+    // Write both pages atomically -> upgrades root to v3, rev 2
+    assert(profile_meta_page_write(4, TAG_SENSE_LF, 1, 40, 0, 32, page0, len0) == NRF_SUCCESS);
+    assert(profile_meta_page_write(4, TAG_SENSE_LF, 1, 40, 32, 8, page1, len1) == NRF_SUCCESS);
+    assert(profile_list_info(4, TAG_SENSE_LF, &info) && info.revision == 2);
+
+    // Select & mode changes preserve v3 root and metadata pages
+    assert(profile_list_select(4, TAG_SENSE_LF, 2, 35) == NRF_SUCCESS);
+    assert(profile_list_set_mode(4, TAG_SENSE_LF, 3, PROFILE_MODE_WHILE_PRESENT, 3, 5) == NRF_SUCCESS);
+    profile_store_cleanup();
+
+    // Read back page 0 and page 1
+    uint8_t read_buf[PROFILE_META_PAGE_MAX];
+    uint16_t read_len = 0; uint8_t returned = 0;
+    assert(profile_meta_page_read(4, TAG_SENSE_LF, 0, 32, read_buf, sizeof(read_buf), &read_len, &returned, &info));
+    assert(returned == 32 && read_len == len0 && !memcmp(read_buf, page0, len0) && info.revision == 4);
+    assert(profile_meta_page_read(4, TAG_SENSE_LF, 32, 32, read_buf, sizeof(read_buf), &read_len, &returned, &info));
+    assert(returned == 8 && read_len == len1 && !memcmp(read_buf, page1, len1));
+
+    // Rewrite with unchanged page 0 and modified page 1 -> page 0 reused, old page 1 reclaimed
+    size_t before = used();
+    page1[1] ^= 0xFF;
+    assert(profile_meta_page_write(4, TAG_SENSE_LF, 4, 40, 0, 32, page0, len0) == NRF_SUCCESS);
+    assert(profile_meta_page_write(4, TAG_SENSE_LF, 4, 40, 32, 8, page1, len1) == NRF_SUCCESS);
+    assert(used() == before);
+    assert(profile_meta_page_read(4, TAG_SENSE_LF, 32, 32, read_buf, sizeof(read_buf), &read_len, &returned, &info));
+    assert(returned == 8 && read_len == len1 && !memcmp(read_buf, page1, len1));
+}
+
 int main(void) {
     test_large_lf_and_selection(); test_power_loss_and_full_flash(); test_final_page_retry(); test_hf_upload_and_atomic_index();
     test_unchanged_pages_are_reused(); test_discard_reclaims_uncommitted_data();
     test_legacy_reclamation_and_deleted_transaction(); test_modes_v1_compat_and_odd_hf_shrink();
-    reset(); puts("Profile persistence, mode, capacity and failure checks passed"); return 0;
+    test_v3_root_and_metadata_pages();
+    reset(); puts("Profile persistence, mode, metadata, capacity and failure checks passed"); return 0;
 }

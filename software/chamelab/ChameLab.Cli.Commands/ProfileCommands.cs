@@ -20,7 +20,10 @@ public sealed partial class CliSession
                     if (args.Flag("json")) { Json(profiles); return; }
                     Print(FormatSwitchSettings(profiles.EffectiveSwitch, true));
                     for (var i = 0; i < profiles.Cards.Length; i++)
-                        Print($"{i}{(i == profiles.SelectedIndex ? " *" : "")}: {profiles.Cards[i].Card.Type.DisplayName()} {Convert.ToHexString(profiles.Cards[i].Card.Uid)}; {profiles.Cards[i].FlashBytes} B");
+                    {
+                        var metaSuffix = FormatMetaSuffix(profiles.Cards[i].Meta);
+                        Print($"{i}{(i == profiles.SelectedIndex ? " *" : "")}: {profiles.Cards[i].Card.Type.DisplayName()} {Convert.ToHexString(profiles.Cards[i].Card.Uid)}; {profiles.Cards[i].FlashBytes} B{metaSuffix}");
+                    }
                 }
                 else
                 {
@@ -28,7 +31,11 @@ public sealed partial class CliSession
                     if (args.Flag("json")) { Json(profiles); return; }
                     Print(FormatSwitchSettings(profiles.EffectiveSwitch, false));
                     for (var i = 0; i < profiles.Cards.Length; i++)
-                        Print($"{i}{(i == profiles.SelectedIndex ? " *" : "")}: {profiles.Cards[i].Type.DisplayName()} {Convert.ToHexString(profiles.Cards[i].Id)}; {profiles.Cards[i].EffectiveFrequencyHz} Hz");
+                    {
+                        var m = profiles.Metadata is { } ms && i < ms.Length ? ms[i] : null;
+                        var metaSuffix = FormatMetaSuffix(m);
+                        Print($"{i}{(i == profiles.SelectedIndex ? " *" : "")}: {profiles.Cards[i].Type.DisplayName()} {Convert.ToHexString(profiles.Cards[i].Id)}; {profiles.Cards[i].EffectiveFrequencyHz} Hz{metaSuffix}");
+                    }
                 }
             });
             Add(band + " profiles mode", async (args, ct) =>
@@ -80,10 +87,21 @@ public sealed partial class CliSession
                 var bytes = await File.ReadAllBytesAsync(FilePath(args.Text("file")), ct);
                 if (hf)
                 {
-                    var card = args.Flag("compact") ? HfCompactCodec.Decode(bytes)
-                        : HfCompactCodec.FromCardSave(CardSave.FromJson(System.Text.Encoding.UTF8.GetString(bytes)));
+                    HfCompactCard card;
+                    ProfileMetadata meta;
+                    if (args.Flag("compact"))
+                    {
+                        card = HfCompactCodec.Decode(bytes);
+                        meta = ProfileMetadata.EnsureGuid(null, $"{card.Type.DisplayName()} {Convert.ToHexString(card.Uid)}");
+                    }
+                    else
+                    {
+                        var save = CardSave.FromJson(System.Text.Encoding.UTF8.GetString(bytes));
+                        card = HfCompactCodec.FromCardSave(save);
+                        meta = ProfileMetadata.FromCard(save);
+                    }
                     var current = await HfProfiles(slot, ct);
-                    await Client.SetHfProfilesAsync(slot, current with { Cards = [.. current.Cards, new StoredHfCard(0, card)] }, ct);
+                    await Client.SetHfProfilesAsync(slot, current with { Cards = [.. current.Cards, new StoredHfCard(0, card, meta)] }, ct);
                 }
                 else
                 {
@@ -92,7 +110,11 @@ public sealed partial class CliSession
                         args.Has("freq") ? ParseLfFreqHz(args.Text("freq")) : LfFrequencies.DefaultHz);
                     if (!entry.IsValid) throw new ArgumentException("Invalid LF profile.");
                     var current = await LfProfiles(slot, ct);
-                    await Client.SetLfProfilesAsync(slot, current with { Cards = [.. current.Cards, entry] }, ct);
+                    var existingMeta = current.Metadata is { Length: > 0 } ms
+                        ? Enumerable.Range(0, current.Cards.Length).Select(i => i < ms.Length ? ms[i] : ProfileMetadata.Empty).ToList()
+                        : Enumerable.Repeat(ProfileMetadata.Empty, current.Cards.Length).ToList();
+                    existingMeta.Add(ProfileMetadata.FromCard(card));
+                    await Client.SetLfProfilesAsync(slot, current with { Cards = [.. current.Cards, entry], Metadata = existingMeta.ToArray() }, ct);
                 }
                 await Client.SetSlotEnableAsync(slot, hf ? TagSenseType.Hf : TagSenseType.Lf, true, ct);
                 await Client.SaveSlotConfigAsync(ct);
@@ -113,11 +135,15 @@ public sealed partial class CliSession
                     else
                     {
                         var current = await LfProfiles(slot, ct);
-                        var cards = current.Cards.ToList();
-                        var selected = EditProfiles(cards, current.SelectedIndex, action, args);
+                        var paired = current.Cards.Select((c, idx) => (Card: c, Meta: current.Metadata is { } ms && idx < ms.Length ? ms[idx] : ProfileMetadata.Empty)).ToList();
+                        var selected = EditProfiles(paired, current.SelectedIndex, action, args);
                         var stored = await Client.GetLfProfilesAsync(slot, ct);
                         if (action == "select" && stored is not null) await Client.SelectLfProfileAsync(slot, current.Revision, selected, ct);
-                        else await Client.SetLfProfilesAsync(slot, current with { Cards = cards.ToArray(), SelectedIndex = selected }, ct);
+                        else
+                        {
+                            var newMeta = paired.Any(p => !p.Meta.IsEmpty) ? paired.Select(p => p.Meta).ToArray() : null;
+                            await Client.SetLfProfilesAsync(slot, current with { Cards = paired.Select(p => p.Card).ToArray(), SelectedIndex = selected, Metadata = newMeta }, ct);
+                        }
                     }
                 });
             }
@@ -125,6 +151,7 @@ public sealed partial class CliSession
             {
                 var slot = await Slot(args, ct);
                 var cards = new JsonArray();
+                JsonArray? metaJson = null;
                 int selected;
                 CardSwitchSettings sw;
                 if (hf)
@@ -133,6 +160,12 @@ public sealed partial class CliSession
                     selected = list.SelectedIndex;
                     sw = list.EffectiveSwitch;
                     foreach (var card in list.Cards) cards.Add((JsonNode?)JsonValue.Create(Convert.ToBase64String(HfCompactCodec.Encode(card.Card))));
+                    if (list.Cards.Any(c => c.Meta is { IsEmpty: false }))
+                    {
+                        metaJson = new JsonArray();
+                        foreach (var c in list.Cards)
+                            metaJson.Add((JsonNode)new JsonObject { ["id"] = c.Meta?.CardId?.ToString(), ["name"] = c.Meta?.Name });
+                    }
                 }
                 else
                 {
@@ -141,6 +174,12 @@ public sealed partial class CliSession
                     sw = list.EffectiveSwitch;
                     foreach (var card in list.Cards) cards.Add((JsonNode)new JsonObject
                         { ["type"] = (int)card.Type, ["id"] = Convert.ToHexString(card.Id), ["frequencyHz"] = card.EffectiveFrequencyHz });
+                    if (list.Metadata is { Length: > 0 } lms && lms.Any(m => !m.IsEmpty))
+                    {
+                        metaJson = new JsonArray();
+                        foreach (var m in lms)
+                            metaJson.Add((JsonNode)new JsonObject { ["id"] = m.CardId?.ToString(), ["name"] = m.Name });
+                    }
                 }
                 var root = new JsonObject
                 {
@@ -153,6 +192,7 @@ public sealed partial class CliSession
                     ["silenceSteps"] = sw.SilenceSteps,
                     ["cards"] = cards,
                 };
+                if (metaJson is not null) root["metadata"] = metaJson;
                 await File.WriteAllTextAsync(FilePath(args.Text("file")), root.ToJsonString(), ct);
             });
             Add(band + " profiles import", async (args, ct) =>
@@ -165,6 +205,19 @@ public sealed partial class CliSession
                 var cards = root["cards"] as JsonArray ?? throw new FormatException("Missing profile cards.");
                 var selected = (int?)root["selected"] ?? 0;
                 StoredCardLists.ValidateSelection(cards.Count, selected);
+                ProfileMetadata[]? importedMeta = null;
+                if (root["metadata"] is JsonArray ma)
+                {
+                    importedMeta = Enumerable.Range(0, cards.Count).Select(i =>
+                    {
+                        if (i < ma.Count && ma[i] is JsonObject mo)
+                        {
+                            var id = Guid.TryParse((string?)mo["id"], out var g) && g != Guid.Empty ? g : Guid.NewGuid();
+                            return new ProfileMetadata(id, ProfileMetadata.ClampName((string?)mo["name"]));
+                        }
+                        return ProfileMetadata.EnsureGuid(null);
+                    }).ToArray();
+                }
                 CardSwitchSettings? sw = root["mode"] is not null
                     ? new CardSwitchSettings(
                         (CardSwitchMode)Math.Clamp((int)root["mode"]!, 0, 2),
@@ -173,8 +226,8 @@ public sealed partial class CliSession
                     : null;
                 if (hf)
                 {
-                    var profiles = cards.Select(node => new StoredHfCard(0,
-                        HfCompactCodec.Decode(Convert.FromBase64String((string?)node ?? "")))).ToArray();
+                    var profiles = cards.Select((node, idx) => new StoredHfCard(0,
+                        HfCompactCodec.Decode(Convert.FromBase64String((string?)node ?? "")), importedMeta?[idx])).ToArray();
                     var current = await HfProfiles(slot, ct);
                     await Client.SetHfProfilesAsync(slot, StoredCardLists.ReuseHfRecords(new HfCardList(profiles, selected, Switch: sw), current), ct);
                 }
@@ -183,7 +236,7 @@ public sealed partial class CliSession
                     var profiles = cards.Select(node => new LfCycleCard((TagSpecificType)((int?)node?["type"] ?? 0),
                         Convert.FromHexString((string?)node?["id"] ?? ""), (int?)node?["frequencyHz"] ?? LfFrequencies.DefaultHz)).ToArray();
                     var current = await LfProfiles(slot, ct);
-                    await Client.SetLfProfilesAsync(slot, new LfCardList(profiles, selected, current.Revision, sw), ct);
+                    await Client.SetLfProfilesAsync(slot, new LfCardList(profiles, selected, current.Revision, sw, importedMeta), ct);
                 }
                 await Client.SetSlotEnableAsync(slot, hf ? TagSenseType.Hf : TagSenseType.Lf, cards.Count > 0, ct);
                 await Client.SaveSlotConfigAsync(ct);
@@ -213,6 +266,15 @@ public sealed partial class CliSession
         var id = await Client.GetLfEmulatorIdAsync(slot, info.LfType, ct);
         var primary = new LfCycleCard(info.LfType, id, info.LfCycle?.EffectivePrimaryFrequencyHz ?? info.LfFrequencyHz);
         return new LfCardList([primary, .. info.LfCycle?.Extras ?? []]);
+    }
+
+    private static string FormatMetaSuffix(ProfileMetadata? meta)
+    {
+        if (meta is null || meta.IsEmpty) return string.Empty;
+        var parts = new List<string>(2);
+        if (!string.IsNullOrEmpty(meta.Name)) parts.Add(meta.Name);
+        if (meta.CardId is { } id && id != Guid.Empty) parts.Add(id.ToString());
+        return parts.Count == 0 ? string.Empty : " [" + string.Join(", ", parts) + "]";
     }
 
     private static CardSwitchMode ParseSwitchMode(string value) => value.Trim().ToLowerInvariant() switch

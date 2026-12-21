@@ -69,12 +69,16 @@
 #define DATA_CMD_HF_SELECT_PROFILE               (4920)
 #define DATA_CMD_HF_SET_PROFILE_MODE             (4921)
 #define DATA_CMD_HF_GET_PROFILE_MODE             (4922)
+#define DATA_CMD_HF_GET_PROFILE_META             (4923)
+#define DATA_CMD_HF_SET_PROFILE_META             (4924)
 #define DATA_CMD_LF_GET_SLOT_PROFILES            (5918)
 #define DATA_CMD_LF_SET_SLOT_PROFILES            (5919)
 #define DATA_CMD_LF_GET_PROFILE_POS              (5920)
 #define DATA_CMD_LF_SELECT_PROFILE               (5921)
 #define DATA_CMD_LF_SET_PROFILE_MODE             (5922)
 #define DATA_CMD_LF_GET_PROFILE_MODE             (5923)
+#define DATA_CMD_LF_GET_PROFILE_META             (5924)
+#define DATA_CMD_LF_SET_PROFILE_META             (5925)
 
 //
 // ******************************************************************

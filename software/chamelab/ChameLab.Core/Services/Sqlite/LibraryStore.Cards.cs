@@ -649,6 +649,17 @@ public sealed partial class LibraryStore
         }
     }
 
+    public async Task<string?> FindCardNameByIdAsync(string id, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var rows = await _conn.QueryAsync(
+            "SELECT name FROM cards WHERE id = @id LIMIT 1;",
+            [SqliteParam.Text("@id", id)],
+            ct).ConfigureAwait(false);
+        return rows.Count > 0 ? rows[0].GetString(0) : null;
+    }
+
     public async Task<string?> FindCardNameByIdentityAsync(
         TagSpecificType tag,
         byte[] uid,

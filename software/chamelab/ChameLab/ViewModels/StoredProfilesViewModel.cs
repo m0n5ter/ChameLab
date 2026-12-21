@@ -21,16 +21,17 @@ public sealed class StoredProfileRow : ViewModelBase
     private readonly Action _changed;
     private int? _encodedLength;
     private string? _contentKey;
-    public StoredProfileRow(StoredHfCard? hf, LfCycleCard? lf, Action changed, string? preferredName = null)
+    public StoredProfileRow(StoredHfCard? hf, LfCycleCard? lf, Action changed, ProfileMetadata? meta = null)
     {
         Hf = hf;
         Lf = lf;
-        PreferredName = preferredName;
+        Meta = meta ?? hf?.Meta;
         _changed = changed;
     }
     public StoredHfCard? Hf { get; private set; }
     public LfCycleCard? Lf { get; private set; }
-    internal string? PreferredName { get; }
+    public ProfileMetadata? Meta { get; private set; }
+    internal string? PreferredName => string.IsNullOrWhiteSpace(Meta?.Name) ? null : Meta!.Name;
     public string Title => (Hf?.Card.Type ?? Lf!.Type).DisplayName();
     public string Uid => Convert.ToHexString(Hf?.Card.Uid ?? Lf!.Id);
     internal int EncodedLength => _encodedLength ??= Hf is { } hf ? HfCompactCodec.Encode(hf.Card).Length : 22;
@@ -65,13 +66,45 @@ public sealed class StoredProfileRow : ViewModelBase
     {
         // An upload assigns a key to a pending card; its editor and contents stay the same.
         if (Hf is { } current && saved.Hf is { } stored && current.Key != stored.Key)
-            Hf = current with { Key = stored.Key };
+            Hf = current with { Key = stored.Key, Meta = saved.Meta ?? current.Meta };
+        if (saved.Meta is { IsEmpty: false } && (Meta is null || !Meta.HasGuid || Meta != saved.Meta))
+        {
+            Meta = saved.Meta;
+            this.RaisePropertyChanged(nameof(Meta));
+        }
     }
+
+    internal void AdoptLegacyLibraryMatch(CardSave match)
+    {
+        if (Meta is { HasGuid: true }) return;
+        Meta = ProfileMetadata.FromCard(match);
+        if (Hf is not null) Hf = Hf with { Meta = Meta };
+        this.RaisePropertyChanged(nameof(Meta));
+    }
+
+    internal ProfileMetadata EnsureMetaForSave()
+    {
+        var fallbackName = !string.IsNullOrWhiteSpace(Meta?.Name) ? Meta!.Name : $"{Title} {Uid}";
+        var ensured = ProfileMetadata.EnsureGuid(Meta, fallbackName);
+        if (Meta != ensured)
+        {
+            Meta = ensured;
+            if (Hf is not null) Hf = Hf with { Meta = ensured };
+            this.RaisePropertyChanged(nameof(Meta));
+        }
+        return ensured;
+    }
+
     internal CardSave Card()
     {
-        var card = Hf is { } hf ? StoredCardLists.ToCardSave(hf.Card)
-            : new CardSave { Tag = Lf!.Type, Uid = Lf.Id.ToArray(), Name = $"{Title} {Uid}" };
-        if (!string.IsNullOrWhiteSpace(PreferredName)) card.Name = PreferredName;
+        if (Hf is { } hf) return StoredCardLists.ToCardSave(hf.Card, Meta);
+        var card = new CardSave
+        {
+            Tag = Lf!.Type,
+            Uid = Lf.Id.ToArray(),
+            Name = !string.IsNullOrWhiteSpace(Meta?.Name) ? Meta!.Name : $"{Title} {Uid}",
+        };
+        if (Meta?.CardId is { } guid && guid != Guid.Empty) card.Id = guid.ToString();
         return card;
     }
 }
@@ -128,6 +161,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     public bool IsLf => !_hf;
     public bool Supported { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public bool SupportsSwitchMode { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
+    public bool SupportsProfileMeta { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public bool HasStoredList { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public bool IsDirty => _listDirty || _modeDirty;
     public bool CanSave => IsDirty && !IsBusy && (!_listDirty || Budget?.Fit != StorageFit.Insufficient);
@@ -289,6 +323,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         if (IsDirty || IsBusy) { RaiseState(); return; }
         Supported = snapshot.Supported;
         SupportsSwitchMode = snapshot.SupportsSwitchMode;
+        SupportsProfileMeta = snapshot.SupportsProfileMeta;
         HasStoredList = snapshot.HasStoredList;
         _revision = snapshot._revision;
         _savedHf = snapshot._savedHf;
@@ -300,7 +335,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         _savedSwitch = snapshot._savedSwitch;
         ApplySwitchSettings(_savedSwitch, markDirty: false);
         var activeIndex = snapshot._active is null ? 0 : snapshot.Cards.IndexOf(snapshot._active);
-        ReconcileRows(snapshot.Cards.Select(row => new StoredProfileRow(row.Hf, row.Lf, MarkListDirty, row.PreferredName)), activeIndex);
+        ReconcileRows(snapshot.Cards.Select(row => new StoredProfileRow(row.Hf, row.Lf, MarkListDirty, row.Meta)), activeIndex);
         RaiseState();
         ActiveCardChanged?.Invoke();
     }
@@ -339,8 +374,9 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     public void Add(CardSave card)
     {
         if (!CanAdd || !CanImport(card)) return;
-        var row = _hf ? new StoredProfileRow(new StoredHfCard(0, HfCompactCodec.FromCardSave(card)), null, MarkListDirty, card.Name)
-            : new StoredProfileRow(null, new LfCycleCard(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray()), MarkListDirty, card.Name);
+        var meta = ProfileMetadata.FromCard(card);
+        var row = _hf ? new StoredProfileRow(new StoredHfCard(0, HfCompactCodec.FromCardSave(card), meta), null, MarkListDirty, meta)
+            : new StoredProfileRow(null, new LfCycleCard(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray()), MarkListDirty, meta);
         Cards.Add(row);
         _active ??= row;
         Selected = row;
@@ -375,6 +411,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         var supported = _hf ? await client.SupportsManualHfProfilesAsync() : await client.SupportsManualLfProfilesAsync();
         if (!supported) { Supported = false; return; }
         SupportsSwitchMode = await client.SupportsProfileModeAsync(_hf);
+        SupportsProfileMeta = await client.SupportsProfileMetaAsync(_hf);
         int activeIndex;
         if (_hf)
         {
@@ -392,7 +429,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 }
                 catch (ChameleonException) { }
             }
-            ReconcileRows((_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, null, MarkListDirty)), activeIndex);
+            ReconcileRows((_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, null, MarkListDirty, card.Meta)), activeIndex);
         }
         else
         {
@@ -410,7 +447,10 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 }
                 catch (ChameleonException) { }
             }
-            ReconcileRows((_savedLf?.Cards ?? _legacyLf).Select(card => new StoredProfileRow(null, card, MarkListDirty)), activeIndex);
+            var lfCards = _savedLf?.Cards ?? _legacyLf;
+            var lfMeta = _savedLf?.Metadata;
+            ReconcileRows(lfCards.Select((card, i) => new StoredProfileRow(null, card, MarkListDirty,
+                lfMeta is not null && i < lfMeta.Length ? lfMeta[i] : null)), activeIndex);
         }
         ApplySwitchSettings(_savedSwitch, markDirty: false);
         // Switch the editor only after its rows are ready, including legacy fallback data.
@@ -508,8 +548,19 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             RaiseState();
             if (Budget?.Fit == StorageFit.Insufficient) throw new InvalidOperationException(Strings.Profiles_Insufficient);
             var switchToWrite = SupportsSwitchMode ? desiredSwitch : null;
-            if (_hf) await client.SetHfProfilesAsync(_slot, new HfCardList(Cards.Select(row => row.Hf!).ToArray(), selected, _revision, Switch: switchToWrite));
-            else await client.SetLfProfilesAsync(_slot, new LfCardList(Cards.Select(row => row.Lf!).ToArray(), selected, _revision, Switch: switchToWrite));
+            var metaToWrite = SupportsProfileMeta && Cards.Count > 0
+                ? Cards.Select(row => row.EnsureMetaForSave()).ToArray()
+                : null;
+            if (_hf)
+            {
+                var hfCards = Cards.Select((row, idx) =>
+                    metaToWrite is not null ? row.Hf! with { Meta = metaToWrite[idx] } : row.Hf!).ToArray();
+                await client.SetHfProfilesAsync(_slot, new HfCardList(hfCards, selected, _revision, Switch: switchToWrite));
+            }
+            else
+            {
+                await client.SetLfProfilesAsync(_slot, new LfCardList(Cards.Select(row => row.Lf!).ToArray(), selected, _revision, Switch: switchToWrite, Metadata: metaToWrite));
+            }
             if (Cards.Count == 0)
             {
                 await client.SetSlotEnableAsync(_slot, sense, false);

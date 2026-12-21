@@ -172,7 +172,11 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         {
             if (!library.IsReady) return;
             var copy = _card.Clone();
-            copy.Name = await library.FreeNameAsync(_match?.Name ?? copy.Name);
+            if (_match is null && source.Meta is { HasGuid: true } meta)
+                copy.Id = meta.CardId!.Value.ToString();
+            var preferredName = _match?.Name
+                ?? (!string.IsNullOrWhiteSpace(source.Meta?.Name) ? source.Meta!.Name : copy.Name);
+            copy.Name = await library.FreeNameAsync(preferredName);
             var target = folder?.Invoke();
             copy.Folder = string.IsNullOrEmpty(target) ? string.Empty : await library.FindFolderAsync(target) ?? string.Empty;
             await library.AddAsync(copy);
@@ -187,12 +191,18 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
             await RefreshAsync();
         });
         CompareCommand = ReactiveCommand.Create(() => { if (_match is not null) compare?.Invoke(_match, _card.Clone()); });
-        source.PropertyChanged += (_, _) => RefreshState();
+        source.PropertyChanged += (_, args) =>
+        {
+            RefreshState();
+            if (args.PropertyName == nameof(StoredProfileRow.Meta))
+                this.RaisePropertyChanged(nameof(Title));
+        };
         Refresh();
     }
 
     internal StoredProfileRow Source { get; }
-    public override string Title => _match?.Name ?? _card.Name;
+    public override string Title => _match?.Name
+        ?? (!string.IsNullOrWhiteSpace(Source.Meta?.Name) ? Source.Meta!.Name : _card.Name);
     public override string Subtitle => $"{_card.Tag.DisplayName()} · {(_card.Sense == Protocol.TagSenseType.Hf ? "UID" : "ID")} {Hex.Spaced(_card.Uid)}";
     public override IBrush ColorBrush => HexBrushConverter.Brush(_match?.Color ?? _card.Color) ?? Brushes.OrangeRed;
     public override bool HasReadCard => true;
@@ -262,7 +272,17 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
     {
         if (_library.IsReady)
         {
-            var result = await _library.FindSlotMatchAsync(_card, _card.Name);
+            SlotCardMatch result;
+            if (Source.Meta is { HasGuid: true } meta)
+            {
+                // Stored GUID: match strictly by ID with no content/UID fallback.
+                result = await _library.FindSlotMatchByIdAsync(meta.CardId!.Value, _card);
+            }
+            else
+            {
+                result = await _library.FindSlotMatchAsync(_card, _card.Name);
+                if (result.Card is not null) Source.AdoptLegacyLibraryMatch(result.Card);
+            }
             _match = result.Card; _kind = result.Kind;
         }
         foreach (var name in new[] { nameof(Title), nameof(ColorBrush), nameof(HasMatch), nameof(IsFullMatch), nameof(IsDataChanged),

@@ -8,6 +8,7 @@
 
 #define ROOT_HEADER_V1 12
 #define ROOT_HEADER_V2 16
+#define ROOT_FLAG_META 0x01u
 #define ROOT_CAPACITY 8172
 #define SLOT_FILE(slot) (0x1100u + (slot))
 
@@ -32,6 +33,7 @@ static cycle_retention_t m_cycle_retention PROFILE_NOINIT;
 
 static uint8_t m_root[ROOT_CAPACITY] __attribute__((aligned(4)));
 static uint8_t m_upload[HF_COMPACT_MAX_RECORD] __attribute__((aligned(4)));
+static uint8_t m_meta_page[PROFILE_META_PAGE_MAX] __attribute__((aligned(4)));
 static uint8_t m_references[2048];
 static bool m_keep_legacy;
 static struct {
@@ -41,6 +43,13 @@ static struct {
     uint16_t total, selected, received;
     uint32_t revision;
 } m_transaction;
+static struct {
+    bool active, complete;
+    uint8_t slot;
+    tag_sense_type_t sense;
+    uint16_t total, received;
+    uint32_t revision;
+} m_meta_tx;
 static struct {
     bool active, complete;
     uint8_t slot;
@@ -149,10 +158,11 @@ static bool open_record(uint8_t slot, uint16_t key, fds_record_desc_t *desc, fds
 }
 
 static bool parse_root_header(const uint8_t *data, size_t size, tag_sense_type_t sense,
-    profile_list_info_t *info, unsigned *pages_offset) {
+    profile_list_info_t *info, unsigned *pages_offset, bool *has_meta_out) {
     if (size < ROOT_HEADER_V1 || data[0] != 0x50 || data[2] != sense) return false;
     uint8_t version = data[1];
     unsigned header_size;
+    bool has_meta = false;
     if (version == 1) {
         if (data[3] != 0) return false;
         header_size = ROOT_HEADER_V1;
@@ -165,16 +175,26 @@ static bool parse_root_header(const uint8_t *data, size_t size, tag_sense_type_t
         info->timing_primary = data[12];
         info->timing_silence = data[13];
         if (!profile_mode_valid(sense, info->mode, info->timing_primary, info->timing_silence)) return false;
+    } else if (version == 3) {
+        if (size < ROOT_HEADER_V2 || (data[14] & ~ROOT_FLAG_META) != 0 || data[15] != 0) return false;
+        header_size = ROOT_HEADER_V2;
+        has_meta = (data[14] & ROOT_FLAG_META) != 0;
+        info->mode = data[3];
+        info->timing_primary = data[12];
+        info->timing_silence = data[13];
+        if (!profile_mode_valid(sense, info->mode, info->timing_primary, info->timing_silence)) return false;
     } else {
         return false;
     }
     info->count = be16(data + 4);
     info->selected = be16(data + 6);
     info->revision = be32(data + 8);
-    size_t needed = header_size + page_count(info->count) * 2;
+    size_t pages = page_count(info->count);
+    size_t needed = header_size + pages * (has_meta ? 4u : 2u);
     if (needed > size || size - needed > 3) return false;
     if (info->count ? info->selected >= info->count : info->selected != 0) return false;
     if (pages_offset) *pages_offset = header_size;
+    if (has_meta_out) *has_meta_out = has_meta;
     return true;
 }
 
@@ -182,7 +202,7 @@ bool profile_list_info(uint8_t slot, tag_sense_type_t sense, profile_list_info_t
     fds_record_desc_t desc;
     fds_flash_record_t record;
     if (!open_record(slot, root_key(sense), &desc, &record)) return false;
-    bool valid = parse_root_header(record.p_data, (size_t)record.p_header->length_words * 4, sense, info, NULL);
+    bool valid = parse_root_header(record.p_data, (size_t)record.p_header->length_words * 4, sense, info, NULL, NULL);
     return fds_record_close(&desc) == NRF_SUCCESS && valid;
 }
 
@@ -192,11 +212,28 @@ static bool get_page_key(uint8_t slot, tag_sense_type_t sense, uint16_t index, u
     if (!open_record(slot, root_key(sense), &desc, &record)) return false;
     profile_list_info_t info;
     unsigned pages_offset = 0;
-    bool valid = parse_root_header(record.p_data, (size_t)record.p_header->length_words * 4, sense, &info, &pages_offset) &&
+    bool valid = parse_root_header(record.p_data, (size_t)record.p_header->length_words * 4, sense, &info, &pages_offset, NULL) &&
         index < info.count;
     if (valid) {
         *key = be16((const uint8_t *)record.p_data + pages_offset + (index / PROFILE_PAGE_CARDS) * 2);
         valid = *key >= first_key(sense) && *key < end_key(sense);
+    }
+    return fds_record_close(&desc) == NRF_SUCCESS && valid;
+}
+
+static bool get_meta_page_key(uint8_t slot, tag_sense_type_t sense, unsigned page_index, uint16_t *key) {
+    *key = 0;
+    fds_record_desc_t desc;
+    fds_flash_record_t record;
+    if (!open_record(slot, root_key(sense), &desc, &record)) return false;
+    profile_list_info_t info;
+    unsigned pages_offset = 0;
+    bool has_meta = false;
+    bool valid = parse_root_header(record.p_data, (size_t)record.p_header->length_words * 4, sense, &info, &pages_offset, &has_meta);
+    unsigned pages = page_count(info.count);
+    if (valid && has_meta && page_index < pages) {
+        *key = be16((const uint8_t *)record.p_data + pages_offset + pages * 2 + page_index * 2);
+        if (*key != 0 && (*key < first_key(sense) || *key >= end_key(sense))) *key = 0;
     }
     return fds_record_close(&desc) == NRF_SUCCESS && valid;
 }
@@ -323,13 +360,15 @@ static bool collect_references(uint8_t slot, tag_sense_type_t sense) {
     if (!open_record(slot, root_key(sense), &root_desc, &root)) return true;
     profile_list_info_t info;
     unsigned pages_offset = 0;
-    if (!parse_root_header(root.p_data, (size_t)root.p_header->length_words * 4, sense, &info, &pages_offset)) {
+    bool has_meta = false;
+    if (!parse_root_header(root.p_data, (size_t)root.p_header->length_words * 4, sense, &info, &pages_offset, &has_meta)) {
         fds_record_close(&root_desc);
         return false;
     }
     m_keep_legacy = false;
     const uint8_t *root_data = root.p_data;
     bool valid = true;
+    unsigned pages = page_count(info.count);
     for (unsigned i = 0; valid && i < info.count; i += PROFILE_PAGE_CARDS) {
         uint16_t page = be16(root_data + pages_offset + (i / PROFILE_PAGE_CARDS) * 2);
         if (page < first_key(sense) || page >= end_key(sense)) { valid = false; break; }
@@ -351,6 +390,14 @@ static bool collect_references(uint8_t slot, tag_sense_type_t sense) {
         }
         if (fds_record_close(&desc) != NRF_SUCCESS) valid = false;
         bsp_wdt_feed();
+    }
+    if (valid && has_meta) {
+        for (unsigned p = 0; p < pages; p++) {
+            uint16_t mkey = be16(root_data + pages_offset + pages * 2 + p * 2);
+            if (mkey == 0) continue;
+            if (mkey < first_key(sense) || mkey >= end_key(sense)) { valid = false; break; }
+            mark_reference(sense, mkey);
+        }
     }
     return fds_record_close(&root_desc) == NRF_SUCCESS && valid;
 }
@@ -386,6 +433,7 @@ static void cleanup(uint8_t slot, tag_sense_type_t sense) {
 
 void profile_store_cleanup(void) {
     m_transaction.active = false;
+    m_meta_tx.active = false;
     m_upload_state.active = false;
     for (uint8_t slot = 0; slot < 8; slot++) {
         cleanup(slot, TAG_SENSE_HF);
@@ -395,6 +443,7 @@ void profile_store_cleanup(void) {
 
 void profile_discard_staging(uint8_t slot, tag_sense_type_t sense) {
     if (m_transaction.active && m_transaction.slot == slot && m_transaction.sense == sense) m_transaction.active = false;
+    if (m_meta_tx.active && m_meta_tx.slot == slot && m_meta_tx.sense == sense) m_meta_tx.active = false;
     if (sense == TAG_SENSE_HF && m_upload_state.active && m_upload_state.slot == slot) m_upload_state.active = false;
     cleanup(slot, sense);
 }
@@ -483,10 +532,10 @@ ret_code_t profile_hf_upload(uint8_t slot, uint16_t *key, uint16_t total, uint16
     return result;
 }
 
-static void write_root_v2_header(uint8_t *buf, tag_sense_type_t sense, uint8_t mode,
-    uint16_t count, uint16_t selected, uint32_t revision, uint8_t timing_primary, uint8_t timing_silence) {
+static void write_root_header(uint8_t *buf, uint8_t version, tag_sense_type_t sense, uint8_t mode,
+    uint16_t count, uint16_t selected, uint32_t revision, uint8_t timing_primary, uint8_t timing_silence, uint8_t flags) {
     buf[0] = 0x50;
-    buf[1] = 2;
+    buf[1] = version;
     buf[2] = sense;
     buf[3] = mode;
     put16(buf + 4, count);
@@ -494,8 +543,46 @@ static void write_root_v2_header(uint8_t *buf, tag_sense_type_t sense, uint8_t m
     put32(buf + 8, revision);
     buf[12] = timing_primary;
     buf[13] = timing_silence;
-    buf[14] = 0;
+    buf[14] = flags;
     buf[15] = 0;
+}
+
+static bool validate_meta_packed(const uint8_t *buf, uint16_t len, uint8_t expected_count, bool allow_pad, uint16_t *exact_len_out) {
+    uint16_t off = 0;
+    for (unsigned i = 0; i < expected_count; i++) {
+        if (off >= len) return false;
+        uint8_t flags = buf[off++];
+        if (flags > 1u) return false;
+        if (flags & 1u) {
+            if ((unsigned)(len - off) < 16u) return false;
+            off += 16u;
+        }
+        if (off >= len) return false;
+        uint8_t name_len = buf[off++];
+        if (name_len > PROFILE_META_MAX_NAME || (unsigned)(len - off) < name_len) return false;
+        off += name_len;
+    }
+    if (exact_len_out) *exact_len_out = off;
+    if (!allow_pad) return off == len;
+    if (len < off || (unsigned)(len - off) > 3u) return false;
+    for (uint16_t i = off; i < len; i++) {
+        if (buf[i] != 0) return false;
+    }
+    return true;
+}
+
+static bool matching_meta_page(uint8_t slot, tag_sense_type_t sense, unsigned page_index, uint16_t bytes, const uint8_t *packed, uint16_t *key) {
+    if (!get_meta_page_key(slot, sense, page_index, key) || *key == 0) return false;
+    fds_record_desc_t desc;
+    fds_flash_record_t record;
+    if (!open_record(slot, *key, &desc, &record)) return false;
+    unsigned padded = (bytes + 3u) & ~3u;
+    const uint8_t *stored = (const uint8_t *)record.p_data;
+    bool match = (unsigned)record.p_header->length_words * 4 == padded && !memcmp(stored, packed, bytes);
+    for (unsigned i = bytes; match && i < padded; i++) {
+        if (stored[i] != 0) match = false;
+    }
+    return fds_record_close(&desc) == NRF_SUCCESS && match;
 }
 
 ret_code_t profile_list_page(uint8_t slot, tag_sense_type_t sense, uint32_t revision,
@@ -513,6 +600,7 @@ ret_code_t profile_list_page(uint8_t slot, tag_sense_type_t sense, uint32_t revi
     if (!same) {
         if (start) return NRF_ERROR_INVALID_STATE;
         m_transaction.active = false;
+        m_meta_tx.active = false;
         memset(m_root, 0, sizeof(m_root));
         uint8_t mode = has_current ? current.mode : PROFILE_MODE_PER_FIELD;
         uint8_t timing_primary, timing_silence;
@@ -522,7 +610,7 @@ ret_code_t profile_list_page(uint8_t slot, tag_sense_type_t sense, uint32_t revi
         } else {
             profile_default_timing(sense, &timing_primary, &timing_silence);
         }
-        write_root_v2_header(m_root, sense, mode, total, selected, revision + 1, timing_primary, timing_silence);
+        write_root_header(m_root, 2, sense, mode, total, selected, revision + 1, timing_primary, timing_silence, 0);
         m_transaction.active = true; m_transaction.complete = false;
         m_transaction.slot = slot; m_transaction.sense = sense;
         m_transaction.revision = revision; m_transaction.total = total; m_transaction.selected = selected;
@@ -577,32 +665,35 @@ ret_code_t profile_list_page(uint8_t slot, tag_sense_type_t sense, uint32_t revi
     return result;
 }
 
-static bool read_root_as_v2(uint8_t slot, tag_sense_type_t sense, profile_list_info_t *info, uint16_t *v2_size_out) {
+static bool read_root_preserving(uint8_t slot, tag_sense_type_t sense, profile_list_info_t *info, uint16_t *size_out, bool *has_meta_out) {
     uint16_t size = sizeof(m_root);
     if (!fds_read_sync(SLOT_FILE(slot), root_key(sense), &size, m_root)) return false;
     unsigned pages_offset = 0;
-    if (!parse_root_header(m_root, size, sense, info, &pages_offset)) return false;
-    unsigned pages_bytes = page_count(info->count) * 2;
-    if (ROOT_HEADER_V2 + pages_bytes > sizeof(m_root)) return false;
+    bool has_meta = false;
+    if (!parse_root_header(m_root, size, sense, info, &pages_offset, &has_meta)) return false;
+    unsigned payload_bytes = page_count(info->count) * (has_meta ? 4u : 2u);
+    if (ROOT_HEADER_V2 + payload_bytes > sizeof(m_root)) return false;
     if (pages_offset != ROOT_HEADER_V2) {
-        memmove(m_root + ROOT_HEADER_V2, m_root + pages_offset, pages_bytes);
+        memmove(m_root + ROOT_HEADER_V2, m_root + pages_offset, payload_bytes);
     }
-    write_root_v2_header(m_root, sense, info->mode, info->count, info->selected, info->revision,
-        info->timing_primary, info->timing_silence);
-    *v2_size_out = (uint16_t)(ROOT_HEADER_V2 + pages_bytes);
+    write_root_header(m_root, has_meta ? 3 : 2, sense, info->mode, info->count, info->selected, info->revision,
+        info->timing_primary, info->timing_silence, has_meta ? ROOT_FLAG_META : 0);
+    *size_out = (uint16_t)(ROOT_HEADER_V2 + payload_bytes);
+    if (has_meta_out) *has_meta_out = has_meta;
     return true;
 }
 
 ret_code_t profile_list_select(uint8_t slot, tag_sense_type_t sense, uint32_t revision, uint16_t index) {
     profile_list_info_t info;
     if (!profile_list_info(slot, sense, &info) || revision != info.revision || index >= info.count) return NRF_ERROR_INVALID_STATE;
-    if (m_transaction.active && !m_transaction.complete) return NRF_ERROR_BUSY;
-    uint16_t v2_size = 0;
-    if (!read_root_as_v2(slot, sense, &info, &v2_size)) return NRF_ERROR_INVALID_DATA;
+    if ((m_transaction.active && !m_transaction.complete) || (m_meta_tx.active && !m_meta_tx.complete)) return NRF_ERROR_BUSY;
+    uint16_t root_size = 0;
+    if (!read_root_preserving(slot, sense, &info, &root_size, NULL)) return NRF_ERROR_INVALID_DATA;
     put16(m_root + 6, index);
     put32(m_root + 8, revision + 1);
     m_transaction.active = false;
-    ret_code_t result = fds_write_sync_result(SLOT_FILE(slot), root_key(sense), v2_size, m_root);
+    m_meta_tx.active = false;
+    ret_code_t result = fds_write_sync_result(SLOT_FILE(slot), root_key(sense), root_size, m_root);
     if (result == NRF_SUCCESS) {
         profile_runtime_pos_set(sense, slot, index);
     }
@@ -615,18 +706,152 @@ ret_code_t profile_list_set_mode(uint8_t slot, tag_sense_type_t sense, uint32_t 
         !profile_mode_valid(sense, mode, timing_primary, timing_silence)) return NRF_ERROR_INVALID_PARAM;
     profile_list_info_t info;
     if (!profile_list_info(slot, sense, &info) || revision != info.revision) return NRF_ERROR_INVALID_STATE;
-    if (m_transaction.active && !m_transaction.complete) return NRF_ERROR_BUSY;
-    uint16_t v2_size = 0;
-    if (!read_root_as_v2(slot, sense, &info, &v2_size)) return NRF_ERROR_INVALID_DATA;
-    write_root_v2_header(m_root, sense, mode, info.count, info.selected, revision + 1, timing_primary, timing_silence);
+    if ((m_transaction.active && !m_transaction.complete) || (m_meta_tx.active && !m_meta_tx.complete)) return NRF_ERROR_BUSY;
+    uint16_t root_size = 0;
+    bool has_meta = false;
+    if (!read_root_preserving(slot, sense, &info, &root_size, &has_meta)) return NRF_ERROR_INVALID_DATA;
+    write_root_header(m_root, has_meta ? 3 : 2, sense, mode, info.count, info.selected, revision + 1,
+        timing_primary, timing_silence, has_meta ? ROOT_FLAG_META : 0);
     m_transaction.active = false;
-    return fds_write_sync_result(SLOT_FILE(slot), root_key(sense), v2_size, m_root);
+    m_meta_tx.active = false;
+    return fds_write_sync_result(SLOT_FILE(slot), root_key(sense), root_size, m_root);
+}
+
+bool profile_meta_page_read(uint8_t slot, tag_sense_type_t sense, uint16_t start, uint8_t max_entries,
+    uint8_t *out, uint16_t out_capacity, uint16_t *out_len, uint8_t *returned_out, profile_list_info_t *info_out) {
+    if (slot >= 8 || (sense != TAG_SENSE_HF && sense != TAG_SENSE_LF) || !max_entries || max_entries > PROFILE_PAGE_CARDS)
+        return false;
+    profile_list_info_t info = {0};
+    if (!profile_list_info(slot, sense, &info)) return false;
+    if (start > info.count) return false;
+    uint8_t count = (uint8_t)((info.count - start > max_entries) ? max_entries : (info.count - start));
+    uint16_t written = 0;
+    unsigned pos = start;
+    unsigned remaining = count;
+    while (remaining > 0) {
+        unsigned page_idx = pos / PROFILE_PAGE_CARDS;
+        unsigned in_page = pos % PROFILE_PAGE_CARDS;
+        unsigned page_total = info.count - page_idx * PROFILE_PAGE_CARDS;
+        if (page_total > PROFILE_PAGE_CARDS) page_total = PROFILE_PAGE_CARDS;
+        unsigned take = page_total - in_page;
+        if (take > remaining) take = remaining;
+        uint16_t mkey = 0;
+        if (!get_meta_page_key(slot, sense, page_idx, &mkey)) return false;
+        if (mkey == 0) {
+            if ((unsigned)(out_capacity - written) < take * 2u) return false;
+            for (unsigned i = 0; i < take; i++) {
+                out[written++] = 0;
+                out[written++] = 0;
+            }
+        } else {
+            fds_record_desc_t desc;
+            fds_flash_record_t record;
+            if (!open_record(slot, mkey, &desc, &record)) return false;
+            const uint8_t *p = record.p_data;
+            uint16_t plen = (uint16_t)(record.p_header->length_words * 4u);
+            uint16_t exact_len = 0;
+            bool ok = validate_meta_packed(p, plen, (uint8_t)page_total, true, &exact_len);
+            if (ok) {
+                uint16_t off = 0;
+                for (unsigned i = 0; i < in_page; i++) {
+                    uint8_t fl = p[off++];
+                    if (fl & 1u) off += 16u;
+                    off += (uint16_t)(1u + p[off]);
+                }
+                uint16_t copy_start = off;
+                for (unsigned i = 0; i < take; i++) {
+                    uint8_t fl = p[off++];
+                    if (fl & 1u) off += 16u;
+                    off += (uint16_t)(1u + p[off]);
+                }
+                uint16_t slice_len = (uint16_t)(off - copy_start);
+                if (out_capacity - written < slice_len) ok = false;
+                else {
+                    memcpy(out + written, p + copy_start, slice_len);
+                    written += slice_len;
+                }
+            }
+            if (fds_record_close(&desc) != NRF_SUCCESS || !ok) return false;
+        }
+        pos += take;
+        remaining -= take;
+    }
+    *out_len = written;
+    *returned_out = count;
+    if (info_out) *info_out = info;
+    return true;
+}
+
+ret_code_t profile_meta_page_write(uint8_t slot, tag_sense_type_t sense, uint32_t revision,
+    uint16_t total, uint16_t start, uint8_t count, const uint8_t *packed, uint16_t packed_len) {
+    if (slot >= 8 || (sense != TAG_SENSE_HF && sense != TAG_SENSE_LF) ||
+        start > total || count > PROFILE_PAGE_CARDS || count > total - start || start % PROFILE_PAGE_CARDS ||
+        count != (total - start > PROFILE_PAGE_CARDS ? PROFILE_PAGE_CARDS : total - start) ||
+        packed_len > PROFILE_META_PAGE_MAX ||
+        !validate_meta_packed(packed, packed_len, count, false, NULL))
+        return NRF_ERROR_INVALID_PARAM;
+    profile_list_info_t current = {0};
+    if (!profile_list_info(slot, sense, &current)) return NRF_ERROR_INVALID_STATE;
+    if (m_transaction.active && !m_transaction.complete) return NRF_ERROR_BUSY;
+    bool same = m_meta_tx.active && m_meta_tx.slot == slot && m_meta_tx.sense == sense &&
+        m_meta_tx.revision == revision && m_meta_tx.total == total;
+    if (current.revision != revision && !(same && m_meta_tx.complete && current.revision == revision + 1))
+        return NRF_ERROR_INVALID_STATE;
+    if (current.count != total) return NRF_ERROR_INVALID_STATE;
+    if (same && m_meta_tx.complete && !total) return NRF_SUCCESS;
+    unsigned pages = page_count(total);
+    if (ROOT_HEADER_V2 + pages * 4u > sizeof(m_root)) return NRF_ERROR_INVALID_PARAM;
+    if (!same) {
+        if (start) return NRF_ERROR_INVALID_STATE;
+        m_meta_tx.active = false;
+        uint16_t root_size = 0;
+        bool had_meta = false;
+        if (!read_root_preserving(slot, sense, &current, &root_size, &had_meta)) return NRF_ERROR_INVALID_DATA;
+        if (!had_meta) {
+            memset(m_root + ROOT_HEADER_V2 + pages * 2u, 0, pages * 2u);
+        }
+        write_root_header(m_root, 3, sense, current.mode, total, current.selected, revision + 1,
+            current.timing_primary, current.timing_silence, ROOT_FLAG_META);
+        m_meta_tx.active = true; m_meta_tx.complete = false;
+        m_meta_tx.slot = slot; m_meta_tx.sense = sense;
+        m_meta_tx.revision = revision; m_meta_tx.total = total;
+        m_meta_tx.received = 0;
+    }
+    unsigned page_index = start / PROFILE_PAGE_CARDS;
+    unsigned meta_keys_off = ROOT_HEADER_V2 + pages * 2u;
+    if (start < m_meta_tx.received) {
+        uint16_t prev_key = be16(m_root + meta_keys_off + page_index * 2u);
+        uint16_t size = sizeof(m_meta_page);
+        if (!prev_key || !fds_read_sync(SLOT_FILE(slot), prev_key, &size, m_meta_page) ||
+            packed_len > size || memcmp(m_meta_page, packed, packed_len)) return NRF_ERROR_INVALID_DATA;
+        if (m_meta_tx.complete || m_meta_tx.received != total) return NRF_SUCCESS;
+    } else if (start != m_meta_tx.received) return NRF_ERROR_INVALID_STATE;
+    else if (count) {
+        uint16_t meta_key = 0;
+        if (!matching_meta_page(slot, sense, page_index, packed_len, packed, &meta_key)) {
+            ret_code_t result = allocate_key(slot, sense, &meta_key);
+            if (result != NRF_SUCCESS) return result;
+            memset(m_meta_page, 0, (packed_len + 3u) & ~3u);
+            memcpy(m_meta_page, packed, packed_len);
+            result = fds_write_sync_result(SLOT_FILE(slot), meta_key, packed_len, m_meta_page);
+            if (result != NRF_SUCCESS) return result;
+        }
+        put16(m_root + meta_keys_off + page_index * 2u, meta_key);
+        m_meta_tx.received += count;
+    }
+    if (m_meta_tx.received != total) return NRF_SUCCESS;
+    ret_code_t result = fds_write_sync_result(SLOT_FILE(slot), root_key(sense), ROOT_HEADER_V2 + pages * 4u, m_root);
+    if (result == NRF_SUCCESS) {
+        m_meta_tx.complete = true;
+        cleanup(slot, sense);
+    }
+    return result;
 }
 
 ret_code_t profile_lf_update_selected(uint8_t slot, tag_specific_type_t type, const uint8_t *id, uint32_t frequency) {
     profile_list_info_t info;
     if (!profile_list_info(slot, TAG_SENSE_LF, &info) || !info.count) return NRF_ERROR_INVALID_STATE;
-    if (m_transaction.active && !m_transaction.complete) return NRF_ERROR_BUSY;
+    if ((m_transaction.active && !m_transaction.complete) || (m_meta_tx.active && !m_meta_tx.complete)) return NRF_ERROR_BUSY;
     uint16_t old_page;
     if (!get_page_key(slot, TAG_SENSE_LF, info.selected, &old_page)) return NRF_ERROR_INVALID_DATA;
     uint8_t page[PROFILE_PAGE_CARDS * PROFILE_LF_ENTRY_SIZE] __attribute__((aligned(4))) = {0};
@@ -640,11 +865,11 @@ ret_code_t profile_lf_update_selected(uint8_t slot, tag_specific_type_t type, co
     if (result != NRF_SUCCESS) return result;
     result = fds_write_sync_result(SLOT_FILE(slot), key, size, page);
     if (result != NRF_SUCCESS) return result;
-    uint16_t v2_size = 0;
-    if (!read_root_as_v2(slot, TAG_SENSE_LF, &info, &v2_size)) return NRF_ERROR_INVALID_DATA;
+    uint16_t root_size = 0;
+    if (!read_root_preserving(slot, TAG_SENSE_LF, &info, &root_size, NULL)) return NRF_ERROR_INVALID_DATA;
     put16(m_root + ROOT_HEADER_V2 + (info.selected / PROFILE_PAGE_CARDS) * 2, key);
     put32(m_root + 8, info.revision + 1);
-    result = fds_write_sync_result(SLOT_FILE(slot), root_key(TAG_SENSE_LF), v2_size, m_root);
+    result = fds_write_sync_result(SLOT_FILE(slot), root_key(TAG_SENSE_LF), root_size, m_root);
     if (result == NRF_SUCCESS) cleanup(slot, TAG_SENSE_LF);
     return result;
 }

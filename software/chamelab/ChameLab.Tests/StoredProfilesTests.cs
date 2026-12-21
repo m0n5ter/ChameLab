@@ -598,6 +598,88 @@ public class StoredProfilesTests
         finally { editor.Abandon(); }
     }
 
+    [Fact]
+    public async Task MetadataGuidMatchingSkipsContentFallbackAndAssignsMissingGuids()
+    {
+        var transport = new ProfileTransport { SupportsMode = true, SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var library = new CardLibrary(new MemoryKeyValueStore());
+
+        // Card saved in local library with its own GUID
+        var libCard = new CardSave
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "Library Card",
+            Tag = TagSpecificType.Mifare1024,
+            Uid = [0x11, 0x22, 0x33, 0x44],
+            Atqa = [0x04, 0x00],
+            Sak = 0x08,
+        };
+        await library.AddAsync(libCard);
+
+        // Card on device with identical UID/content, DIFFERENT GUID, and its own stored name
+        var otherGuid = Guid.NewGuid();
+        var otherCompact = HfCompactCodec.FromCardSave(libCard);
+        var invalidIdCard = new CardSave
+        {
+            Id = "not-a-valid-guid",
+            Name = "Auto Assigned GUID",
+            Tag = TagSpecificType.Mifare1024,
+            Uid = [0xAA, 0xBB, 0xCC, 0xDD],
+            Atqa = [0x04, 0x00],
+            Sak = 0x08,
+        };
+        await client.SetHfProfilesAsync(1, new HfCardList([
+            new StoredHfCard(0, otherCompact, new ProfileMetadata(otherGuid, "Device Stored Name")),
+            new StoredHfCard(0, HfCompactCodec.FromCardSave(libCard), ProfileMetadata.FromCard(libCard)),
+        ]));
+
+        var bank = new StoredProfilesViewModel(device, 1, true, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+        Assert.True(bank.SupportsProfileMeta);
+        Assert.Equal(2, bank.Cards.Count);
+        Assert.Equal(otherGuid, bank.Cards[0].Meta?.CardId);
+        Assert.Equal("Device Stored Name", bank.Cards[0].Meta?.Name);
+
+        var side = new SlotSideViewModel(TagSenseType.Hf, new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024 },
+            library, false, () => { }, _ => { }, _ => Task.CompletedTask, _ => { });
+        var list = new ProfileSlotListViewModel(bank, side, library, _ => { }, () => { });
+        var row0 = Assert.IsType<ProfileSlotCardViewModel>(list.Cards[0]);
+        var row1 = Assert.IsType<ProfileSlotCardViewModel>(list.Cards[1]);
+        await row0.WaitForMatchAsync();
+        await row1.WaitForMatchAsync();
+
+        // Card 0 has a GUID missing from library -> MUST NOT fallback-match libCard; shows Chameleon name
+        Assert.False(row0.HasMatch);
+        Assert.True(row0.IsUnknownCard);
+        Assert.Equal("Device Stored Name", row0.Title);
+
+        // Card 1 has libCard's GUID -> matches libCard by ID
+        Assert.True(row1.HasMatch);
+        Assert.Equal("Library Card", row1.Title);
+
+        // Slot header names follow the exact same rule
+        var slotInfo = new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024 };
+        await client.ReadHfProfileSummariesAsync([slotInfo]);
+        var slotItem = new SlotItemViewModel(slotInfo, library);
+        Assert.Equal("Device Stored Name  •  Library Card", slotItem.HfNames);
+
+        // Adding a card whose Id is not a GUID assigns a fresh non-empty GUID
+        bank.Add(invalidIdCard);
+        Assert.True(bank.Cards[2].Meta?.HasGuid == true);
+        Assert.NotEqual(otherGuid, bank.Cards[2].Meta!.CardId);
+        Assert.Equal("Auto Assigned GUID", bank.Cards[2].Meta!.Name);
+        Assert.True(await bank.SavePendingAsync());
+        var reloaded = (await client.GetHfProfilesAsync(1))!;
+        Assert.Equal(3, reloaded.Cards.Length);
+        Assert.Equal(bank.Cards[2].Meta!.CardId, reloaded.Cards[2].Meta?.CardId);
+        Assert.Equal("Auto Assigned GUID", reloaded.Cards[2].Meta?.Name);
+    }
+
     private static DeviceBackup Backup() => new(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
         new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
             ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
@@ -618,10 +700,15 @@ public class StoredProfilesTests
         private bool _hfStored, _lfStored;
         private CardSwitchSettings _hfSwitch = CardSwitchSettings.DefaultHf;
         private CardSwitchSettings _lfSwitch = CardSwitchSettings.DefaultLf;
+        private ProfileMetadata[] _hfMeta = [];
+        private ProfileMetadata[] _lfMeta = [];
+        private List<ProfileMetadata> _pendingHfMeta = [];
+        private List<ProfileMetadata> _pendingLfMeta = [];
         private ushort _nextKey = 16;
         private int _uploadChunks;
         public bool Supported { get; init; } = true;
         public bool SupportsMode { get; init; }
+        public bool SupportsMeta { get; init; }
         public int FailLfPage { get; set; } = -1;
         public int Uploads { get; private set; }
         public int MaxUploadChunks { get; private set; }
@@ -654,6 +741,8 @@ public class StoredProfilesTests
                     Command.HfGetProfilePosition, Command.LfGetProfilePosition, Command.HfGetProfilesSummary] : [];
                 if (Supported && SupportsMode)
                     capabilities = [.. capabilities, Command.HfSetProfileMode, Command.HfGetProfileMode, Command.LfSetProfileMode, Command.LfGetProfileMode];
+                if (Supported && SupportsMeta)
+                    capabilities = [.. capabilities, Command.HfGetProfileMeta, Command.HfSetProfileMeta, Command.LfGetProfileMeta, Command.LfSetProfileMeta];
                 if (NearlyFull) capabilities = [.. capabilities, Command.GetStorageStats];
                 var result = new byte[capabilities.Length * 2];
                 for (var i = 0; i < capabilities.Length; i++) Put16(result, i * 2, (int)capabilities[i]);
@@ -699,6 +788,37 @@ public class StoredProfilesTests
                 for (var slot = 0; slot < 8; slot++) result[slot * 11 + 2] = 2;
                 Put16(result, 0, _hf.Length); Put16(result, 5, _hfSelected);
                 return (Status.Success, result);
+            }
+            if (command is Command.HfGetProfileMeta or Command.LfGetProfileMeta)
+            {
+                var hf = command == Command.HfGetProfileMeta;
+                var total = hf ? _hf.Length : _lf.Length;
+                var storedMeta = hf ? _hfMeta : _lfMeta;
+                var start = U16(data, 1);
+                var count = Math.Min(data[3], total - start);
+                var slice = Enumerable.Range(start, count)
+                    .Select(i => i < storedMeta.Length ? storedMeta[i] : ProfileMetadata.Empty).ToArray();
+                var packed = ProfileMetadata.EncodePage(slice);
+                var result = new byte[9 + packed.Length];
+                BinaryPrimitives.WriteUInt32BigEndian(result, hf ? _hfRevision : _lfRevision);
+                Put16(result, 4, total); Put16(result, 6, start); result[8] = (byte)count;
+                packed.CopyTo(result, 9);
+                return (Status.Success, result);
+            }
+            if (command is Command.HfSetProfileMeta or Command.LfSetProfileMeta)
+            {
+                var hf = command == Command.HfSetProfileMeta;
+                if (U32(data, 1) != (hf ? _hfRevision : _lfRevision)) return (Status.StateConflict, []);
+                var total = U16(data, 5); var start = U16(data, 7); var count = data[9];
+                if (start == 0) { if (hf) _pendingHfMeta = []; else _pendingLfMeta = []; }
+                var entries = ProfileMetadata.DecodePage(data.AsSpan(10), count);
+                if (hf) _pendingHfMeta.AddRange(entries); else _pendingLfMeta.AddRange(entries);
+                if (start + count == total)
+                {
+                    if (hf) { _hfMeta = _pendingHfMeta.ToArray(); _hfRevision++; }
+                    else { _lfMeta = _pendingLfMeta.ToArray(); _lfRevision++; }
+                }
+                return (Status.Success, []);
             }
             if (command == Command.DiscardProfileStaging)
             {

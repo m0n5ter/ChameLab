@@ -107,13 +107,14 @@ Per-slot file IDs remain `0x1100 + slot0`. Key 1 is legacy LF, key 2 is legacy/b
 key 3 is the HF list root, and key 4 is the LF list root. Managed HF records and index
 pages use keys `0x0010..0x3fff`; LF pages use `0x4000..0x7fff`.
 
-All numbers in roots, pages and command payloads are big-endian. A version 2 root is
-(version 1 12-byte roots remain readable as `Each tap` with default timing):
+All numbers in roots, pages and command payloads are big-endian. A version 3 root
+(version 1 12-byte roots remain readable as `Each tap` with default timing; version 2
+16-byte roots remain readable without metadata pages):
 
 | Offset | Bytes | Meaning |
 | --- | --- | --- |
 | 0 | 1 | `0x50` |
-| 1 | 1 | Version 2 |
+| 1 | 1 | Version 3 (or 2 when no metadata pages are attached) |
 | 2 | 1 | Sense: 1 LF, 2 HF |
 | 3 | 1 | Switching mode: 0 Each tap, 1 In the field, 2 Manual |
 | 4 | 2 | Card count |
@@ -121,8 +122,16 @@ All numbers in roots, pages and command payloads are big-endian. A version 2 roo
 | 8 | 4 | Revision |
 | 12 | 1 | Primary timing: HF dwell (`1-100`, x100 ms) or LF bursts (`1-10`) |
 | 13 | 1 | Silence between cards (`0-30`, x100 ms) |
-| 14 | 2 | Reserved zero |
-| 16 | `2 * ceil(count / 32)` | Immutable page record keys |
+| 14 | 1 | Flags (`0x01` = metadata page keys follow data page keys) |
+| 15 | 1 | Reserved zero |
+| 16 | `2 * ceil(count / 32)` | Immutable data page record keys |
+| `16 + 2 * pages` | `2 * pages` (when flag `0x01`) | Immutable metadata page record keys (`0` = none) |
+
+Each metadata page packs up to 32 variable-length records:
+`flags:u8 (bit 0 = has 16-byte GUID), [guid:16], nameLen:u8 (0-32), nameUtf8[nameLen]`.
+When a card has a stored GUID, ChameLab identifies it strictly by `Id == guid` without
+content/UID fallback, showing the name stored on the Chameleon if the card is absent
+from the local library. Cards missing or having an invalid GUID are assigned a new GUID.
 
 Each page contains up to 32 entries. HF entries are two-byte record keys pointing
 to [complete compact records](hf-compact-record.md). LF entries are 22 bytes:
@@ -168,12 +177,16 @@ on success. All payload sizes fit the existing 4096-byte frame limit.
 | HfSelectProfile | 4920 | `slot0:u8, revision:u32, index:u16` | Empty |
 | HfSetProfileMode | 4921 | `slot0:u8, revision:u32, mode:u8, dwell:u8, silence:u8` | Empty |
 | HfGetProfileMode | 4922 | `slot0:u8` | `mode:u8, dwell:u8, silence:u8, revision:u32` |
+| HfGetProfileMeta | 4923 | `slot0:u8, start:u16, max:u8` | `revision:u32, count:u16, start:u16, returned:u8, packed` |
+| HfSetProfileMeta | 4924 | `slot0:u8, revision:u32, total:u16, start:u16, entries:u8, packed` | Empty |
 | LfGetSlotProfiles | 5918 | Same as HF get | List page below |
 | LfSetSlotProfiles | 5919 | List write below | Empty |
 | LfGetProfilePosition | 5920 | `slot0:u8` | Position below |
 | LfSelectProfile | 5921 | Same as HF select | Empty |
 | LfSetProfileMode | 5922 | `slot0:u8, revision:u32, mode:u8, bursts:u8, silence:u8` | Empty |
 | LfGetProfileMode | 5923 | `slot0:u8` | `mode:u8, bursts:u8, silence:u8, revision:u32` |
+| LfGetProfileMeta | 5924 | Same as HF get meta | Same as HF get meta |
+| LfSetProfileMeta | 5925 | Same as HF set meta | Empty |
 
 List read header (12 bytes):
 `revision:u32, count:u16, selected:u16, start:u16, mode:u8, returned:u8`.

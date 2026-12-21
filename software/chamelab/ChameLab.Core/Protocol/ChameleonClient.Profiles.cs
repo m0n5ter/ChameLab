@@ -15,6 +15,8 @@ public sealed partial class ChameleonClient
     public Task<bool> SupportsManualLfProfilesAsync(CancellationToken ct = default) => HasCommandAsync(Command.LfSelectProfile, ct);
     public Task<bool> SupportsProfileModeAsync(bool hf, CancellationToken ct = default) =>
         HasCommandAsync(hf ? Command.HfSetProfileMode : Command.LfSetProfileMode, ct);
+    public Task<bool> SupportsProfileMetaAsync(bool hf, CancellationToken ct = default) =>
+        HasCommandAsync(hf ? Command.HfSetProfileMeta : Command.LfSetProfileMeta, ct);
 
     public Task<CardProfilePosition?> GetHfProfilePositionAsync(int slot, CancellationToken ct = default) =>
         GetProfilePositionAsync(slot, Command.HfGetProfilePosition, ct);
@@ -104,13 +106,14 @@ public sealed partial class ChameleonClient
         return result;
     }
 
-    /// <summary>Populates HF profile counts and compact card headers (without reading full dumps) for every slot.</summary>
+    /// <summary>Populates HF profile counts and compact card headers + metadata (without reading full dumps) for every slot.</summary>
     public async Task ReadHfProfileSummariesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
     {
         IReadOnlyList<HfProfilesSummary>? summaries;
         try { summaries = await GetHfProfilesSummaryAsync(ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException) { return; }
         if (summaries is null) return;
+        var hasMeta = await SupportsProfileMetaAsync(true, ct).ConfigureAwait(false);
         foreach (var slot in slots)
         {
             if (slot.Index is < 1 or > 8) continue;
@@ -124,6 +127,12 @@ public sealed partial class ChameleonClient
             try
             {
                 var page = await ReadProfilePageAsync(slot.Index, true, 0, ct).ConfigureAwait(false);
+                ProfileMetadata[]? meta = null;
+                if (hasMeta && page.Stored && page.Count > 0)
+                {
+                    try { meta = (await ReadProfileMetaPageAsync(slot.Index, true, 0, ct).ConfigureAwait(false)).Entries; }
+                    catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException) { }
+                }
                 var headers = new List<HfProfileHeader>(page.Entries.Length / 22);
                 for (var offset = 0; offset + 22 <= page.Entries.Length; offset += 22)
                 {
@@ -135,7 +144,9 @@ public sealed partial class ChameleonClient
                     var atqa = page.Entries.AsSpan(offset + 15, 2).ToArray();
                     var sak = page.Entries[offset + 17];
                     var flashBytes = BinaryPrimitives.ReadUInt32BigEndian(page.Entries.AsSpan(offset + 18));
-                    headers.Add(new HfProfileHeader(key, type, uid, atqa, sak, flashBytes));
+                    var idx = offset / 22;
+                    var m = meta is not null && idx < meta.Length && !meta[idx].IsEmpty ? meta[idx] : null;
+                    headers.Add(new HfProfileHeader(key, type, uid, atqa, sak, flashBytes, m));
                 }
                 slot.HfProfileHeaders = headers.ToArray();
             }
@@ -143,6 +154,118 @@ public sealed partial class ChameleonClient
             {
                 slot.HfProfileHeaders = [];
             }
+        }
+    }
+
+    /// <summary>Populates native LF profile summaries and metadata for slots backed by paginated LF storage.</summary>
+    public async Task ReadLfProfileSummariesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
+    {
+        if (!await SupportsManualLfProfilesAsync(ct).ConfigureAwait(false)) return;
+        var hasMeta = await SupportsProfileMetaAsync(false, ct).ConfigureAwait(false);
+        foreach (var slot in slots)
+        {
+            if (slot.Index is < 1 or > 8 || slot.LfType == TagSpecificType.Undefined)
+            {
+                slot.LfProfileCount = 0;
+                slot.LfProfileSummaries = [];
+                continue;
+            }
+            try
+            {
+                var page = await ReadProfilePageAsync(slot.Index, false, 0, ct).ConfigureAwait(false);
+                if (!page.Stored || page.Count == 0)
+                {
+                    slot.LfProfileCount = 0;
+                    slot.LfProfileSummaries = [];
+                    continue;
+                }
+                slot.LfProfileCount = page.Count;
+                ProfileMetadata[]? meta = null;
+                if (hasMeta)
+                {
+                    try { meta = (await ReadProfileMetaPageAsync(slot.Index, false, 0, ct).ConfigureAwait(false)).Entries; }
+                    catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException) { }
+                }
+                var entries = new List<LfProfileSummary>(page.Entries.Length / 22);
+                for (var offset = 0; offset + 22 <= page.Entries.Length; offset += 22)
+                {
+                    var type = (TagSpecificType)BinaryPrimitives.ReadUInt16BigEndian(page.Entries.AsSpan(offset));
+                    var idSize = type.LfIdLength();
+                    if (idSize is < 1 or > 16) continue;
+                    var id = page.Entries.AsSpan(offset + 2, idSize).ToArray();
+                    var freq = checked((int)BinaryPrimitives.ReadUInt32BigEndian(page.Entries.AsSpan(offset + 18)));
+                    var idx = offset / 22;
+                    var m = meta is not null && idx < meta.Length && !meta[idx].IsEmpty ? meta[idx] : null;
+                    entries.Add(new LfProfileSummary(type, id, freq, m));
+                }
+                slot.LfProfileSummaries = entries.ToArray();
+            }
+            catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException)
+            {
+                slot.LfProfileCount = 0;
+                slot.LfProfileSummaries = [];
+            }
+        }
+    }
+
+    private sealed record ProfileMetaPage(uint Revision, int Count, ProfileMetadata[] Entries);
+
+    private async Task<ProfileMetaPage> ReadProfileMetaPageAsync(int slot, bool hf, int start, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        byte[] request = [(byte)(slot - 1), (byte)(start >> 8), (byte)start, StoredCardLists.PageCards];
+        var response = await conn.SendExpectAsync(hf ? Command.HfGetProfileMeta : Command.LfGetProfileMeta,
+            Status.Success, request, timeoutMs: 10000, ct: ct);
+        var data = response.Data;
+        if (data.Length < 9) throw new InvalidDataException("Invalid profile metadata response.");
+        var revision = BinaryPrimitives.ReadUInt32BigEndian(data);
+        var count = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(4));
+        var returnedStart = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(6));
+        var returned = data[8];
+        if (returnedStart != start || start > count || returned != Math.Min(StoredCardLists.PageCards, count - start))
+            throw new InvalidDataException("Invalid profile metadata page.");
+        var entries = ProfileMetadata.DecodePage(data.AsSpan(9), returned);
+        return new ProfileMetaPage(revision, count, entries);
+    }
+
+    private async Task<ProfileMetadata[]?> ReadAllProfileMetaAsync(int slot, bool hf, uint expectedRevision, int expectedCount, CancellationToken ct)
+    {
+        if (expectedCount == 0 || !await SupportsProfileMetaAsync(hf, ct)) return null;
+        var all = new List<ProfileMetadata>(expectedCount);
+        for (var start = 0; start < expectedCount; start += StoredCardLists.PageCards)
+        {
+            var page = await ReadProfileMetaPageAsync(slot, hf, start, ct);
+            if (page.Revision != expectedRevision || page.Count != expectedCount)
+                throw new ChameleonException("Profile metadata changed while reading.", Status.StateConflict);
+            all.AddRange(page.Entries);
+        }
+        return all.ToArray();
+    }
+
+    public Task SetHfProfileMetaAsync(int slot, uint revision, IReadOnlyList<ProfileMetadata> metadata, CancellationToken ct = default) =>
+        WriteProfilesExclusiveAsync(slot, true, () => WriteProfileMetaPagesAsync(slot, true, revision, metadata, ct), ct);
+
+    public Task SetLfProfileMetaAsync(int slot, uint revision, IReadOnlyList<ProfileMetadata> metadata, CancellationToken ct = default) =>
+        WriteProfilesExclusiveAsync(slot, false, () => WriteProfileMetaPagesAsync(slot, false, revision, metadata, ct), ct);
+
+    private async Task WriteProfileMetaPagesAsync(int slot, bool hf, uint revision, IReadOnlyList<ProfileMetadata> metadata, CancellationToken ct)
+    {
+        ValidateProfileSlot(slot);
+        var total = metadata.Count;
+        for (var start = 0; start < Math.Max(1, total); start += StoredCardLists.PageCards)
+        {
+            var size = Math.Min(StoredCardLists.PageCards, total - start);
+            var slice = size == 0 ? [] : metadata.Skip(start).Take(size).ToArray();
+            var packed = ProfileMetadata.EncodePage(slice);
+            var request = new byte[10 + packed.Length];
+            request[0] = (byte)(slot - 1);
+            BinaryPrimitives.WriteUInt32BigEndian(request.AsSpan(1), revision);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(5), (ushort)total);
+            BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(7), (ushort)start);
+            request[9] = (byte)size;
+            packed.CopyTo(request, 10);
+            await conn.SendExpectAsync(hf ? Command.HfSetProfileMeta : Command.LfSetProfileMeta, Status.Success,
+                request, timeoutMs: 15000, ct: ct);
         }
     }
 
@@ -218,6 +341,11 @@ public sealed partial class ChameleonClient
                 cards.Add(new StoredHfCard(key, card));
             }
         }
+        if (first.Stored && first.Count > 0 && await ReadAllProfileMetaAsync(slot, true, first.Revision, first.Count, ct) is { } meta)
+        {
+            for (var i = 0; i < Math.Min(cards.Count, meta.Length); i++)
+                if (!meta[i].IsEmpty) cards[i] = cards[i] with { Meta = meta[i] };
+        }
         var sw = await GetProfileModeAsync(slot, true, ct) is { } modeInfo
             ? modeInfo.Settings
             : CardSwitchSettings.DefaultHf with { Mode = first.Mode };
@@ -249,10 +377,14 @@ public sealed partial class ChameleonClient
                 cards.Add(card);
             }
         }
+        ProfileMetadata[]? meta = first.Count > 0
+            ? await ReadAllProfileMetaAsync(slot, false, first.Revision, first.Count, ct)
+            : null;
+        if (meta is not null && meta.All(m => m.IsEmpty)) meta = null;
         var sw = await GetProfileModeAsync(slot, false, ct) is { } modeInfo
             ? modeInfo.Settings
             : CardSwitchSettings.DefaultLf with { Mode = first.Mode };
-        return new LfCardList(cards.ToArray(), first.Selected, first.Revision, sw);
+        return new LfCardList(cards.ToArray(), first.Selected, first.Revision, sw, meta);
     }
 
     private static void CheckProfilePage(ProfilePage first, ProfilePage page)
@@ -329,8 +461,15 @@ public sealed partial class ChameleonClient
             for (var i = 0; i < size; i++) BinaryPrimitives.WriteUInt16BigEndian(page.AsSpan(i * 2), keys[start + i]);
             return page;
         }, ct);
+        var rev = list.Revision + 1;
+        if (list.Cards.Length > 0 && list.Cards.Any(c => c.Meta is { IsEmpty: false }) && await SupportsProfileMetaAsync(true, ct))
+        {
+            var meta = list.Cards.Select(c => c.Meta ?? ProfileMetadata.Empty).ToArray();
+            await WriteProfileMetaPagesAsync(slot, true, rev, meta, ct);
+            rev++;
+        }
         if (list.Switch is { } sw && await SupportsProfileModeAsync(true, ct))
-            await SetProfileModeAsync(slot, true, list.Revision + 1, sw, ct);
+            await SetProfileModeAsync(slot, true, rev, sw, ct);
     }
 
     public Task SetLfProfilesAsync(int slot, LfCardList list, CancellationToken ct = default) =>
@@ -366,8 +505,17 @@ public sealed partial class ChameleonClient
             }
             return page;
         }, ct);
+        var rev = list.Revision + 1;
+        if (list.Cards.Length > 0 && list.Metadata is { Length: > 0 } rawMeta &&
+            rawMeta.Any(m => !m.IsEmpty) && await SupportsProfileMetaAsync(false, ct))
+        {
+            var meta = Enumerable.Range(0, list.Cards.Length)
+                .Select(i => i < rawMeta.Length ? rawMeta[i] : ProfileMetadata.Empty).ToArray();
+            await WriteProfileMetaPagesAsync(slot, false, rev, meta, ct);
+            rev++;
+        }
         if (list.Switch is { } sw && await SupportsProfileModeAsync(false, ct))
-            await SetProfileModeAsync(slot, false, list.Revision + 1, sw, ct);
+            await SetProfileModeAsync(slot, false, rev, sw, ct);
     }
 
     private async Task CheckProfileBudgetAsync(int slot, bool hf, ProfilePage current,

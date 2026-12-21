@@ -73,6 +73,7 @@ public sealed class SlotInfo
     public int HfProfileCount { get; set; }
     public HfProfileHeader[] HfProfileHeaders { get; set; } = [];
     public int LfProfileCount { get; set; }
+    public LfProfileSummary[] LfProfileSummaries { get; set; } = [];
     public bool IsActive { get; set; }
 }
 

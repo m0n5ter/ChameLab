@@ -197,6 +197,43 @@ static data_frame_tx_t *cmd_processor_get_profile_mode(uint16_t cmd, uint16_t st
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(out), out);
 }
 
+static data_frame_tx_t *cmd_processor_get_profile_meta(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 4 || data[0] >= 8 || !data[3] || data[3] > PROFILE_PAGE_CARDS)
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_GET_PROFILE_META ? TAG_SENSE_HF : TAG_SENSE_LF;
+    uint16_t start = profile_u16(data + 1);
+    static uint8_t out[9 + PROFILE_META_PAGE_MAX];
+    profile_list_info_t info = {0};
+    uint16_t body_len = 0;
+    uint8_t returned = 0;
+    if (profile_list_info(slot, sense, &info)) {
+        if (!profile_meta_page_read(slot, sense, start, data[3], out + 9, PROFILE_META_PAGE_MAX, &body_len, &returned, &info))
+            return data_frame_make(cmd, start > info.count ? STATUS_PAR_ERR : STATUS_FLASH_READ_FAIL, 0, NULL);
+    } else {
+        info = profile_info_or_legacy(slot, sense);
+        if (start > info.count) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        returned = (uint8_t)MIN(info.count - start, data[3]);
+        for (unsigned i = 0; i < returned; i++) {
+            out[9 + body_len++] = 0;
+            out[9 + body_len++] = 0;
+        }
+    }
+    num_to_bytes(info.revision, 4, out);
+    num_to_bytes(info.count, 2, out + 4);
+    num_to_bytes(start, 2, out + 6);
+    out[8] = returned;
+    return data_frame_make(cmd, STATUS_SUCCESS, (uint16_t)(9 + body_len), out);
+}
+
+static data_frame_tx_t *cmd_processor_set_profile_meta(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 10 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_SET_PROFILE_META ? TAG_SENSE_HF : TAG_SENSE_LF;
+    ret_code_t result = profile_meta_page_write(data[0], sense, profile_u32(data + 1), profile_u16(data + 5),
+        profile_u16(data + 7), data[9], data + 10, (uint16_t)(length - 10));
+    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+}
+
 static data_frame_tx_t *cmd_processor_profile_pos(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     if (length != 1 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     tag_sense_type_t sense = cmd == DATA_CMD_HF_GET_PROFILE_POS ? TAG_SENSE_HF : TAG_SENSE_LF;
@@ -4942,12 +4979,16 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_HF_SELECT_PROFILE,             before_profile_write,        cmd_processor_select_profile,               after_profile_write    },
     {    DATA_CMD_HF_SET_PROFILE_MODE,           before_profile_write,        cmd_processor_set_profile_mode,             after_profile_write    },
     {    DATA_CMD_HF_GET_PROFILE_MODE,           NULL,                        cmd_processor_get_profile_mode,             NULL                   },
+    {    DATA_CMD_HF_GET_PROFILE_META,           NULL,                        cmd_processor_get_profile_meta,             NULL                   },
+    {    DATA_CMD_HF_SET_PROFILE_META,           before_profile_stage,        cmd_processor_set_profile_meta,             NULL                   },
     {    DATA_CMD_LF_GET_SLOT_PROFILES,          NULL,                        cmd_processor_get_profiles,                 NULL                   },
     {    DATA_CMD_LF_SET_SLOT_PROFILES,          before_profile_write,        cmd_processor_set_profiles,                 after_profile_write    },
     {    DATA_CMD_LF_GET_PROFILE_POS,            NULL,                        cmd_processor_profile_pos,                  NULL                   },
     {    DATA_CMD_LF_SELECT_PROFILE,             before_profile_write,        cmd_processor_select_profile,               after_profile_write    },
     {    DATA_CMD_LF_SET_PROFILE_MODE,           before_profile_write,        cmd_processor_set_profile_mode,             after_profile_write    },
     {    DATA_CMD_LF_GET_PROFILE_MODE,           NULL,                        cmd_processor_get_profile_mode,             NULL                   },
+    {    DATA_CMD_LF_GET_PROFILE_META,           NULL,                        cmd_processor_get_profile_meta,             NULL                   },
+    {    DATA_CMD_LF_SET_PROFILE_META,           before_profile_stage,        cmd_processor_set_profile_meta,             NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO,             NULL,                        cmd_processor_get_battery_info,              NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO_EX,          NULL,                        cmd_processor_get_battery_info_ex,           NULL                   },
     {    DATA_CMD_GET_BUTTON_PRESS_CONFIG,      NULL,                        cmd_processor_get_button_press_config,       NULL                   },
@@ -5202,6 +5243,8 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
         case DATA_CMD_LF_SET_SLOT_FREQ:
         case DATA_CMD_HF_SET_PROFILE_MODE:
         case DATA_CMD_LF_SET_PROFILE_MODE:
+        case DATA_CMD_HF_SET_PROFILE_META:
+        case DATA_CMD_LF_SET_PROFILE_META:
             if (length > 0) device_state_slot_changed(data[0]);
             break;
         case DATA_CMD_MF1_WRITE_EMU_BLOCK_DATA:

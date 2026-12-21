@@ -208,6 +208,7 @@ public sealed class MainViewModel : ViewModelBase
                         var all = await client.GetAllSlotsAsync();
                         await client.ReadLfCyclesAsync(all);
                         await client.ReadHfProfileSummariesAsync(all);
+                        await client.ReadLfProfileSummariesAsync(all);
                         return all;
                     });
                     if (!ReferenceEquals(_device.Client, client)) return;

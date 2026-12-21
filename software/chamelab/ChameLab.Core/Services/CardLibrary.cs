@@ -143,6 +143,21 @@ public sealed class CardLibrary : IFolderLibrary
     public Task<SlotCardMatch> FindSlotMatchAsync(CardSave card, string? preferredNick = null, CancellationToken ct = default) =>
         _store.FindSlotCardMatchAsync(card, preferredNick, ct);
 
+    /// <summary>Matches a slot card strictly by its stored GUID with no content/UID fallback.</summary>
+    public async Task<SlotCardMatch> FindSlotMatchByIdAsync(Guid cardId, CardSave card, CancellationToken ct = default)
+    {
+        if (cardId == Guid.Empty) return new(null, SlotCardMatchKind.Unknown);
+        var saved = await GetCardAsync(cardId.ToString(), ct).ConfigureAwait(false);
+        if (saved is null) return new(null, SlotCardMatchKind.Unknown);
+        if (CardSave.ContentEquals(saved, card)) return new(saved, SlotCardMatchKind.Full);
+        if (saved.IdentityKeysHash() is { } savedHash && card.IdentityKeysHash() is { } cardHash && savedHash == cardHash)
+            return new(saved, SlotCardMatchKind.DataChanged);
+        return new(saved, SlotCardMatchKind.DataAndKeysChanged);
+    }
+
+    public Task<string?> FindNameByIdAsync(string id, CancellationToken ct = default) =>
+        _store.FindCardNameByIdAsync(id, ct);
+
     public Task<string?> FindNameByIdentityAsync(TagSpecificType tag, byte[] uid, string? preferredNick = null, CancellationToken ct = default) =>
         _store.FindCardNameByIdentityAsync(tag, uid, preferredNick, ct);
 
@@ -249,6 +264,12 @@ public sealed class CardLibrary : IFolderLibrary
     {
         TryEnsureReadySync();
         return LoadError is not null ? null : _store.FindCardMatchAsync(card, preferredNick, preferredId, preferredName).GetAwaiter().GetResult();
+    }
+
+    public string? FindNameById(string id)
+    {
+        TryEnsureReadySync();
+        return LoadError is not null ? null : _store.FindCardNameByIdAsync(id).GetAwaiter().GetResult();
     }
 
     public string? FindNameByIdentity(TagSpecificType tag, byte[] uid, string? preferredNick = null)

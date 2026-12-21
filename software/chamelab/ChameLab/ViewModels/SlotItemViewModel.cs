@@ -80,16 +80,55 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         }
     }
 
-    private string HfCardName(HfProfileHeader card, bool fallbackToNick) =>
-        library?.FindNameByIdentity(card.Type, card.Uid, fallbackToNick ? _info.HfNick : null)
-        ?? (fallbackToNick && !string.IsNullOrEmpty(_info.HfNick)
-            ? _info.HfNick
-            : $"{card.Type.DisplayName()} {System.Convert.ToHexString(card.Uid)}");
+    private string HfCardName(HfProfileHeader card, bool fallbackToNick)
+    {
+        if (card.Meta is { HasGuid: true } meta)
+        {
+            if (library?.FindNameById(meta.CardId!.Value.ToString()) is { } byId)
+                return byId;
+            if (!string.IsNullOrWhiteSpace(meta.Name))
+                return meta.Name;
+            return $"{card.Type.DisplayName()} {System.Convert.ToHexString(card.Uid)}";
+        }
+        return library?.FindNameByIdentity(card.Type, card.Uid, fallbackToNick ? _info.HfNick : null)
+            ?? (fallbackToNick && !string.IsNullOrEmpty(_info.HfNick)
+                ? _info.HfNick
+                : $"{card.Type.DisplayName()} {System.Convert.ToHexString(card.Uid)}");
+    }
 
-    /// <summary>Every card of the LF side in the order it cycles through them: its own card, then the extra ones.</summary>
-    public string LfNames => HasLf
-        ? string.Join("  •  ", _info.LfCycleCards.Select(ExtraName).Prepend(LfLabel))
-        : "-";
+    /// <summary>Every card of the LF side in the order it cycles through them.</summary>
+    public string LfNames
+    {
+        get
+        {
+            if (!HasLf) return "-";
+            var summaries = _info.LfProfileSummaries;
+            if (summaries.Length > 0)
+            {
+                var names = summaries.Select((card, i) => LfCardName(card, i == 0 && summaries.Length == 1)).ToList();
+                if (_info.LfProfileCount > summaries.Length)
+                    names.Add($"+{_info.LfProfileCount - summaries.Length}");
+                return string.Join("  •  ", names);
+            }
+            return string.Join("  •  ", _info.LfCycleCards.Select(ExtraName).Prepend(LfLabel));
+        }
+    }
+
+    private string LfCardName(LfProfileSummary card, bool fallbackToNick)
+    {
+        if (card.Meta is { HasGuid: true } meta)
+        {
+            if (library?.FindNameById(meta.CardId!.Value.ToString()) is { } byId)
+                return byId;
+            if (!string.IsNullOrWhiteSpace(meta.Name))
+                return meta.Name;
+            return LfSlotListViewModel.DefaultName(new LfCycleCard(card.Type, card.Id, card.FrequencyHz));
+        }
+        return library?.FindNameByIdentity(card.Type, card.Id, fallbackToNick ? _info.LfNick : null)
+            ?? (fallbackToNick && !string.IsNullOrEmpty(_info.LfNick)
+                ? _info.LfNick
+                : LfSlotListViewModel.DefaultName(new LfCycleCard(card.Type, card.Id, card.FrequencyHz)));
+    }
 
     private string ExtraName(LfCycleCard card) =>
         library?.FindMatch(new CardSave { Tag = card.Type, Uid = card.Id })?.Name

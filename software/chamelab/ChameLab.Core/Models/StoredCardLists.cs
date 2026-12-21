@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 using ChameLab.Protocol;
 
 namespace ChameLab.Models;
@@ -39,8 +41,92 @@ public sealed record CardSwitchSettings(CardSwitchMode Mode, int TimingPrimary, 
         SilenceSteps is >= 0 and <= MaxSilenceSteps;
 }
 
+/// <summary>Per-card identity metadata stored alongside profile pages (GUID + UTF-8 name up to 32 bytes).</summary>
+public sealed record ProfileMetadata(Guid? CardId, string Name)
+{
+    public const int MaxNameUtf8Bytes = 32;
+    public static readonly ProfileMetadata Empty = new(null, string.Empty);
+
+    public bool HasGuid => CardId is { } g && g != Guid.Empty;
+    public bool IsEmpty => !HasGuid && string.IsNullOrEmpty(Name);
+
+    public static ProfileMetadata FromCard(CardSave card)
+    {
+        var id = Guid.TryParse(card.Id, out var parsed) && parsed != Guid.Empty ? parsed : Guid.NewGuid();
+        return new ProfileMetadata(id, ClampName(card.Name));
+    }
+
+    public static ProfileMetadata EnsureGuid(ProfileMetadata? meta, string fallbackName = "")
+    {
+        var id = meta?.CardId is { } g && g != Guid.Empty ? g : Guid.NewGuid();
+        var name = ClampName(string.IsNullOrWhiteSpace(meta?.Name) ? fallbackName : meta!.Name);
+        return new ProfileMetadata(id, name);
+    }
+
+    public static string ClampName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        var trimmed = name.Trim();
+        if (Encoding.UTF8.GetByteCount(trimmed) <= MaxNameUtf8Bytes) return trimmed;
+        var sb = new StringBuilder();
+        var bytes = 0;
+        foreach (var rune in trimmed.EnumerateRunes())
+        {
+            var runeBytes = rune.Utf8SequenceLength;
+            if (bytes + runeBytes > MaxNameUtf8Bytes) break;
+            sb.Append(rune);
+            bytes += runeBytes;
+        }
+        return sb.ToString();
+    }
+
+    public static byte[] EncodePage(IReadOnlyList<ProfileMetadata> entries)
+    {
+        var result = new List<byte>(entries.Count * 28);
+        foreach (var entry in entries)
+        {
+            var hasGuid = entry.HasGuid;
+            result.Add(hasGuid ? (byte)1 : (byte)0);
+            if (hasGuid) result.AddRange(entry.CardId!.Value.ToByteArray());
+            var nameBytes = Encoding.UTF8.GetBytes(ClampName(entry.Name));
+            result.Add((byte)nameBytes.Length);
+            result.AddRange(nameBytes);
+        }
+        return result.ToArray();
+    }
+
+    public static ProfileMetadata[] DecodePage(ReadOnlySpan<byte> packed, int count)
+    {
+        var result = new ProfileMetadata[count];
+        var offset = 0;
+        for (var i = 0; i < count; i++)
+        {
+            if (offset >= packed.Length) throw new InvalidDataException("Truncated profile metadata entry.");
+            var flags = packed[offset++];
+            if (flags > 1) throw new InvalidDataException("Invalid profile metadata flags.");
+            Guid? id = null;
+            if ((flags & 1) != 0)
+            {
+                if (packed.Length - offset < 16) throw new InvalidDataException("Truncated profile metadata GUID.");
+                var parsed = new Guid(packed.Slice(offset, 16));
+                id = parsed == Guid.Empty ? null : parsed;
+                offset += 16;
+            }
+            if (offset >= packed.Length) throw new InvalidDataException("Truncated profile metadata name length.");
+            var nameLen = packed[offset++];
+            if (nameLen > MaxNameUtf8Bytes || packed.Length - offset < nameLen)
+                throw new InvalidDataException("Invalid profile metadata name length.");
+            var name = nameLen == 0 ? string.Empty : Encoding.UTF8.GetString(packed.Slice(offset, nameLen));
+            offset += nameLen;
+            result[i] = new ProfileMetadata(id, name);
+        }
+        if (offset != packed.Length) throw new InvalidDataException("Trailing bytes in profile metadata page.");
+        return result;
+    }
+}
+
 /// <summary>A persistent HF profile. A zero key requests a new immutable record when saving a list.</summary>
-public sealed record StoredHfCard(ushort Key, HfCompactCard Card)
+public sealed record StoredHfCard(ushort Key, HfCompactCard Card, ProfileMetadata? Meta = null)
 {
     public int FlashBytes => HfCompactCodec.EstimateFlashBytes(Card);
     public StoredHfCard AsNewRecord() => this with { Key = 0 };
@@ -55,13 +141,15 @@ public sealed record HfCardList(StoredHfCard[] Cards, int SelectedIndex = 0, uin
 
 /// <summary>Stored LF card list with independent carrier frequencies and switching mode.</summary>
 public sealed record LfCardList(LfCycleCard[] Cards, int SelectedIndex = 0, uint Revision = 0,
-    CardSwitchSettings? Switch = null)
+    CardSwitchSettings? Switch = null, ProfileMetadata[]? Metadata = null)
 {
     public CardSwitchSettings EffectiveSwitch => Switch ?? CardSwitchSettings.DefaultLf;
 }
 
 public sealed record CardProfilePosition(int SelectedIndex, int Count, bool IsEmulating, uint Revision);
-public sealed record HfProfileHeader(ushort Key, TagSpecificType Type, byte[] Uid, byte[] Atqa, byte Sak, uint FlashBytes);
+public sealed record HfProfileHeader(ushort Key, TagSpecificType Type, byte[] Uid, byte[] Atqa, byte Sak, uint FlashBytes,
+    ProfileMetadata? Meta = null);
+public sealed record LfProfileSummary(TagSpecificType Type, byte[] Id, int FrequencyHz, ProfileMetadata? Meta = null);
 public sealed record HfProfilesSummary(int Count, int SelectedIndex, uint FlashBytes, CardSwitchSettings? Switch = null)
 {
     public CardSwitchSettings EffectiveSwitch => Switch ?? CardSwitchSettings.DefaultHf;
@@ -109,13 +197,14 @@ public static class StoredCardLists
         return source with { Cards = cards, Revision = target?.Revision ?? 0, IsStored = true };
     }
 
-    public static CardSave ToCardSave(HfCompactCard card)
+    public static CardSave ToCardSave(HfCompactCard card, ProfileMetadata? meta = null)
     {
         var result = new CardSave
         {
             Tag = card.Type, Uid = card.Uid.ToArray(), Atqa = card.Atqa.ToArray(), Sak = card.Sak, Ats = card.Ats.ToArray(),
-            Name = $"{card.Type.DisplayName()} {Convert.ToHexString(card.Uid)}",
+            Name = !string.IsNullOrWhiteSpace(meta?.Name) ? meta.Name : $"{card.Type.DisplayName()} {Convert.ToHexString(card.Uid)}",
         };
+        if (meta?.CardId is { } guid && guid != Guid.Empty) result.Id = guid.ToString();
         var unit = card.Type.IsMifareClassic() ? 16 : card.Type.IsUltralight() ? 4 : 0;
         var memoryBytes = card.Type.IsUltralight() ? card.Type.UltralightPages() * 4 : card.Payload.Length;
         if (unit != 0)
