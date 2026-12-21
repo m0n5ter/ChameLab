@@ -229,7 +229,14 @@ public sealed class HexBuffer
     public void TemplateChanged()
     {
         if (_parent is { } parent) parent.TemplateChanged();
-        else _changed?.Invoke(this, EventArgs.Empty);
+        else _templateUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private event EventHandler? _templateUpdated;
+    public event EventHandler? TemplateUpdated
+    {
+        add { if (_parent is { } parent) parent.TemplateUpdated += value; else _templateUpdated += value; }
+        remove { if (_parent is { } parent) parent.TemplateUpdated -= value; else _templateUpdated -= value; }
     }
 
     /// <summary>The template byte at an unread position; null when the row is read or has no template.</summary>
@@ -307,6 +314,19 @@ public sealed class HexBuffer
 
     public bool CanUndo => _parent?.CanUndo ?? (_undo.Count > 0);
     public bool CanRedo => _parent?.CanRedo ?? (_redo.Count > 0);
+
+    /// <summary>Establish the externally updated rows as a new editing baseline, retaining the buffer and its slices.</summary>
+    internal void ResetEditBaseline()
+    {
+        _original.Clear();
+        _original.AddRange(_rows.Select(r => (byte[]?)r.Clone()));
+        _touched.Clear();
+        _touched.AddRange(_rows.Select(_ => (bool[]?)null));
+        _undo.Clear();
+        _redo.Clear();
+        _typingOffset = -1;
+        _starts = null;
+    }
 
     /// <summary>
     /// Overwrites bytes starting at <paramref name="offset"/>; unread rows become read (zero-filled).

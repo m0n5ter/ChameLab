@@ -190,8 +190,15 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     public void SetKeySources(IEnumerable<DumpKeySourceViewModel> sources)
     {
         var dictionaries = sources.ToArray();
-        _knownKeySubscription?.Dispose();
         var sharedKnown = dictionaries.FirstOrDefault(s => s.IsKnownCardKeys);
+        if (DumpKeySources.Count > 0 && (sharedKnown is null || ReferenceEquals(sharedKnown, _knownKeySelection))
+            && DumpKeySources.Skip(1).SequenceEqual(dictionaries.Where(s => !s.IsKnownCardKeys)))
+        {
+            UpdateDumpKeyCount();
+            Refresh();
+            return;
+        }
+        _knownKeySubscription?.Dispose();
         if (sharedKnown is not null) _knownKeySelection = sharedKnown;
         DumpKeySources.Clear();
         var known = new DumpKeySourceViewModel(KnownCardKeys.Id, KnownCardKeys.Name,
@@ -251,20 +258,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
                 : extraKeys.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).Count();
             if (ct.IsCancellationRequested) return;
 
-            if (DumpKeySources.FirstOrDefault(s => s.IsKnownCardKeys) is { } knownRow && knownRow.KeyCount != knownCount)
-            {
-                var idx = DumpKeySources.IndexOf(knownRow);
-                var replacement = new DumpKeySourceViewModel(KnownCardKeys.Id, KnownCardKeys.Name,
-                    knownCount, knownRow.IsSelected);
-                replacement.WhenAnyValue(x => x.IsSelected).Skip(1).Subscribe(selected =>
-                {
-                    if (!DumpKeySources.Contains(replacement)) return;
-                    if (_knownKeySelection is { } shared) shared.IsSelected = selected;
-                    else KeySourceSelection.SetSelected(KnownCardKeys.Id, selected);
-                    UpdateDumpKeyCount();
-                });
-                DumpKeySources[idx] = replacement;
-            }
+            DumpKeySources.FirstOrDefault(s => s.IsKnownCardKeys)?.UpdateKeyCount(knownCount);
 
             _dumpKeyCount = total;
             this.RaisePropertyChanged(nameof(DumpKeyCountText));

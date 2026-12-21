@@ -89,6 +89,7 @@ public sealed class CardParserResultItemViewModel
 {
     public CardParserResultItemViewModel(CardParserMatch match)
     {
+        Match = match;
         PluginName = match.PluginName;
         Error = match.Error;
         HasError = !string.IsNullOrWhiteSpace(Error);
@@ -120,6 +121,21 @@ public sealed class CardParserResultItemViewModel
             Subtitle = string.Empty;
             CardNumber = string.Empty;
         }
+    }
+
+    private CardParserMatch Match { get; }
+
+    internal bool SameContent(CardParserResultItemViewModel other)
+    {
+        if (Match.PluginId != other.Match.PluginId || PluginName != other.PluginName || Error != other.Error) return false;
+        var a = Match.Result;
+        var b = other.Match.Result;
+        if (ReferenceEquals(a, b)) return true;
+        return a is not null && b is not null && a.Title == b.Title && a.Subtitle == b.Subtitle
+            && a.CardNumber == b.CardNumber && a.Balances.SequenceEqual(b.Balances) && a.Fields.SequenceEqual(b.Fields)
+            && a.Subscriptions.SequenceEqual(b.Subscriptions) && a.Trips.SequenceEqual(b.Trips) && a.Warnings.SequenceEqual(b.Warnings)
+            && a.Sections.Length == b.Sections.Length && a.Sections.Zip(b.Sections).All(pair =>
+                pair.First.Title == pair.Second.Title && pair.First.Items.SequenceEqual(pair.Second.Items));
     }
 
     public string PluginName { get; }
@@ -311,8 +327,10 @@ public sealed class CardParserResultsViewModel : ViewModelBase
     private void ApplyResults(CardParserResultItemViewModel[] items)
     {
         if (items.Length == 0 && Results.Count == 0 && !IsParsing) return;
-        Results.Clear();
-        foreach (var item in items) Results.Add(item);
+        for (var i = 0; i < Math.Min(Results.Count, items.Length); i++)
+            if (!Results[i].SameContent(items[i])) Results[i] = items[i];
+        while (Results.Count > items.Length) Results.RemoveAt(Results.Count - 1);
+        for (var i = Results.Count; i < items.Length; i++) Results.Add(items[i]);
         IsParsing = false;
         this.RaisePropertyChanged(nameof(HasResults));
         this.RaisePropertyChanged(nameof(ShowParsing));

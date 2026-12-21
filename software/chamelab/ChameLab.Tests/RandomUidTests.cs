@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
@@ -11,6 +12,30 @@ namespace ChameLab.Tests;
 
 public class RandomUidTests
 {
+    [Theory]
+    [InlineData("A", false, "")]
+    [InlineData("01 02 03 G4", false, "")]
+    [InlineData("0x 01:02-03 04", true, "01020304")]
+    [InlineData("0x", true, "")]
+    [InlineData(null, true, "")]
+    public void HexTryParseHandlesIncompleteInputWithoutExceptions(string? text, bool expected, string hex)
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var exceptions = 0;
+        EventHandler<FirstChanceExceptionEventArgs> count = (_, e) =>
+        {
+            if (Environment.CurrentManagedThreadId == thread && e.Exception is FormatException) exceptions++;
+        };
+        AppDomain.CurrentDomain.FirstChanceException += count;
+        try
+        {
+            Assert.Equal(expected, Hex.TryParse(text, out var bytes));
+            Assert.Equal(hex, Convert.ToHexString(bytes));
+        }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= count; }
+        Assert.Equal(0, exceptions);
+    }
+
     [Theory]
     [InlineData(TagSpecificType.Mifare1024, 0, 4)]
     [InlineData(TagSpecificType.Mifare1024, 7, 7)]

@@ -67,6 +67,8 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
     private readonly Action<byte[], byte[]?> _write;
     // Set while this editor writes the memory, so the change it causes doesn't reload the list.
     private bool _writing;
+    private TagSpecificType _lastTag;
+    private Type2NdefArea? _lastArea;
 
     /// <param name="memory">The card's pages and type as they are now.</param>
     /// <param name="write">Writes a new data area (from page 4) and, when not null, the capability container (page 3).</param>
@@ -142,7 +144,7 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
     public ICommand RemoveCommand { get; }
 
     /// <summary>Reads the message again from the memory, unless this editor just wrote it.</summary>
-    public void Refresh()
+    public void Refresh(bool preserveUnchanged = false)
     {
         var (pages, tag) = _memory();
         if (!tag.IsUltralight() || pages.Count == 0 || pages.All(p => p.Length == 0))
@@ -150,7 +152,9 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
             // Nothing read yet (a scan without a dump, a card typed in): no message to show, but
             // records added here start a new one.
             if (_writing) return;
-            Records.Clear();
+            if (Records.Count > 0) Records.Clear();
+            _lastTag = tag;
+            _lastArea = null;
             CanEdit = tag.IsUltralight() && pages.Count > 0;
             Summary = CanEdit ? Strings.Ndef_NotReadYet : string.Empty;
             Usage = string.Empty;
@@ -161,24 +165,51 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
         var area = Type2Ndef.Read(pages, tag);
         CanEdit = true;
         Error = area.Error;
+        var previous = _lastTag == tag ? _lastArea : null;
+        _lastTag = tag;
+        _lastArea = area;
         if (_writing) return;
-        Records.Clear();
-        foreach (var r in area.Records ?? [])
-            Records.Add(NdefRecordEditorViewModel.From(r, RecordsEdited));
+
+        var current = area.Records ?? [];
+        if (preserveUnchanged && previous is not null)
+        {
+            var old = previous.Records ?? [];
+            if (old.Count == current.Count && old.Zip(current).All(pair => SameRecord(pair.First, pair.Second))
+                && previous.IsFormatted == area.IsFormatted && previous.Capacity == area.Capacity
+                && previous.PrefixLength == area.PrefixLength && previous.MessageLength == area.MessageLength
+                && (previous.Records is null) == (area.Records is null) && previous.Error == area.Error) return;
+
+            if (Records.Count == old.Count)
+            {
+                for (var i = 0; i < Math.Min(old.Count, current.Count); i++)
+                    if (!SameRecord(old[i], current[i])) Records[i] = NdefRecordEditorViewModel.From(current[i], RecordsEdited);
+                while (Records.Count > current.Count) Records.RemoveAt(Records.Count - 1);
+                for (var i = Records.Count; i < current.Count; i++)
+                    Records.Add(NdefRecordEditorViewModel.From(current[i], RecordsEdited));
+                EditError = null;
+                Count(area.Records is null ? null : area.MessageLength, area, tag);
+                return;
+            }
+        }
+
+        if (Records.Count > 0) Records.Clear();
+        foreach (var r in current) Records.Add(NdefRecordEditorViewModel.From(r, RecordsEdited));
         EditError = null;
-        Count(area.Records is null ? null : area.MessageLength);
+        Count(area.Records is null ? null : area.MessageLength, area, tag);
     }
 
+    private static bool SameRecord(NdefRecord a, NdefRecord b) => a.Tnf == b.Tnf
+        && a.Type.AsSpan().SequenceEqual(b.Type) && a.Id.AsSpan().SequenceEqual(b.Id)
+        && a.Payload.AsSpan().SequenceEqual(b.Payload);
+
     /// <summary>Updates the record count and the bytes taken for a message of <paramref name="messageLength"/> bytes (null: none to count).</summary>
-    private void Count(int? messageLength)
+    private void Count(int? messageLength, Type2NdefArea area, TagSpecificType tag)
     {
         Summary = Records.Count switch
         {
             0 => Strings.Ndef_NoRecords,
             var n => Loc.Plural(Strings.Plural_Records, n),
         };
-        var (pages, tag) = _memory();
-        var area = Type2Ndef.Read(pages, tag);
         var prefix = area.IsFormatted ? area.PrefixLength : 0;
         var capacity = area.IsFormatted ? area.Capacity : Type2Ndef.DefaultCapacity(tag);
         if (messageLength is not { } length)
@@ -216,7 +247,7 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
             EditError = Strings.Ndef_TypeTooLong;
             return;
         }
-        Count(message.Length);
+        Count(message.Length, Type2Ndef.Read(pages, tag), tag);
         if (!valid || IsOverCapacity)
         {
             EditError = null;

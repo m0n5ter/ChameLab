@@ -109,7 +109,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private string? _autoRecoveryNotice;
 
     public bool ShowDarkside => _classicDump is not null && _darksideAvailable && HasUnknownKeys;
-    public bool ShowAutoRecovery => _classicDump is not null && !IsUltralightDump;
+    public bool ShowAutoRecovery => CanDump && !IsUltralightDump;
+    public bool CanStartClassicRecovery => _classicDump is not null;
     public bool ShowNested => _cardPrng == MifareClassicPrngType.Weak && HasKnownKeys && HasUnknownKeys;
     public bool ShowStaticNested => _cardPrng == MifareClassicPrngType.Static && HasKnownKeys && HasUnknownKeys;
     public bool ShowStaticEncryptedNested => _classicDump is not null && _cardPrng is not null && HasUnknownKeys;
@@ -122,6 +123,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private void UpdateRecoveryMethods()
     {
         this.RaisePropertyChanged(nameof(ShowAutoRecovery));
+        this.RaisePropertyChanged(nameof(CanStartClassicRecovery));
         this.RaisePropertyChanged(nameof(ShowMfkey32));
         this.RaisePropertyChanged(nameof(ShowDarkside));
         this.RaisePropertyChanged(nameof(ShowNested));
@@ -236,7 +238,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var recoveryIdle = this.WhenAnyValue(x => x.CanDump, x => x.IsConnected, x => x.IsBusy,
             (can, online, busy) => can && online && !busy);
         AutoRecoveryCommand = ReactiveCommand.CreateFromTask(() => RecoverKeysAsync(null),
-            recoveryIdle.CombineLatest(this.WhenAnyValue(x => x.ShowAutoRecovery), (idle, show) => idle && show));
+            recoveryIdle.CombineLatest(this.WhenAnyValue(x => x.CanStartClassicRecovery), (idle, valid) => idle && valid));
         DarksideCommand = ReactiveCommand.CreateFromTask(() => RecoverKeysAsync(MifareRecoveryMethod.Darkside),
             recoveryIdle.CombineLatest(this.WhenAnyValue(x => x.ShowDarkside), (idle, show) => idle && show));
         NestedCommand = ReactiveCommand.CreateFromTask(() => RecoverKeysAsync(MifareRecoveryMethod.Nested),
@@ -860,8 +862,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void OnFormPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (!_applyingDump && e.PropertyName is nameof(CardEditorViewModel.Tag) or nameof(CardEditorViewModel.Uid)
-            or nameof(CardEditorViewModel.Sak) or nameof(CardEditorViewModel.Atqa) or nameof(CardEditorViewModel.Ats))
+        var identityEdit = e.PropertyName is nameof(CardEditorViewModel.Uid) or nameof(CardEditorViewModel.Sak)
+            or nameof(CardEditorViewModel.Atqa) or nameof(CardEditorViewModel.Ats);
+        if (!_applyingDump && (identityEdit || e.PropertyName == nameof(CardEditorViewModel.Tag)))
             ClearCardInspection();
         if (e.PropertyName == nameof(CardEditorViewModel.SelectedSector))
             this.RaisePropertyChanged(nameof(RecoverySelectedSector));
@@ -870,31 +873,36 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (e.PropertyName is nameof(CardEditorViewModel.Name) or nameof(CardEditorViewModel.Tag)
             or nameof(CardEditorViewModel.Uid) or nameof(CardEditorViewModel.Sak)
             or nameof(CardEditorViewModel.Atqa) or nameof(CardEditorViewModel.Ats))
-            RaiseMfkey32Availability();
+            RaiseMfkey32Availability(refreshSessions: false);
         // The card actions follow its type and memory as they are edited.
-        if (e.PropertyName is nameof(CardEditorViewModel.Tag) or nameof(CardEditorViewModel.HasData))
+        if (e.PropertyName == nameof(CardEditorViewModel.Tag))
         {
             RaiseCardInfo();
-            if (e.PropertyName == nameof(CardEditorViewModel.Tag))
-            {
-                RebuildTargets();
-                InitializeDumpFromForm();
-                RaiseMemoryView();
-            }
+            RebuildTargets();
+            InitializeDumpFromForm();
+            RaiseMemoryView();
+        }
+        else if (e.PropertyName == nameof(CardEditorViewModel.HasData))
+        {
+            this.RaisePropertyChanged(nameof(CanExportDump));
+            this.RaisePropertyChanged(nameof(CanSaveKeys));
+            this.RaisePropertyChanged(nameof(CanSaveMetrodroidKeys));
         }
         // HasData is raised on every memory edit. MIFARE Classic picks up typed trailer keys from it;
         // for Ultralight only a change of it restarts the dump section, which would otherwise
         // rebuild (and scroll to) the page strip on each edit, e.g. of the password settings.
         if (!_applyingDump && ((e.PropertyName == nameof(CardEditorViewModel.HasData)
                 && (!IsUltralightDump || _form?.HasData != _hasDump))
-            || e.PropertyName is nameof(CardEditorViewModel.Uid) or nameof(CardEditorViewModel.Sak)
-                or nameof(CardEditorViewModel.Atqa) or nameof(CardEditorViewModel.Ats)))
-            InitializeDumpFromForm();
+            || identityEdit))
+            InitializeDumpFromForm(editing: true);
+        else if (!_applyingDump && _classicDump is null && _form?.IsMifareClassic == true
+            && e.PropertyName == nameof(CardEditorViewModel.Name))
+            InitializeDumpFromForm(editing: true);
         // A new card checked against the library is checked again as its UID or memory changes,
         // e.g. a scanned card given a random UID is no longer the saved one.
         if (_scanMatchesChecked && !_applyingDump && IsEditingNew && _form is { } edited
             && e.PropertyName is nameof(CardEditorViewModel.Uid) or nameof(CardEditorViewModel.HasData))
-            SetScanMatches(edited.Draft());
+            RunAsyncOrSyncInTests(() => SetScanMatchesAsync(edited.Draft(), debounce: true));
         if (e.PropertyName != nameof(CardEditorViewModel.IsDirty)) return;
         this.RaisePropertyChanged(nameof(IsCardDirty));
         // Editing again supersedes the question about the previous save.
@@ -1087,7 +1095,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>Builds empty (unknown) sectors for a card of <paramref name="blockCount"/> blocks.</summary>
     private void ResetDumpSectors(int blockCount)
     {
-        DumpSectors.Clear();
+        if (DumpSectors.Count > 0) DumpSectors.Clear();
         for (var s = 0; MifareClassic.SectorFirstBlock(s) < blockCount; s++)
             DumpSectors.Add(new DumpSectorRow(s));
         this.RaisePropertyChanged(nameof(HasDumpSectors));
@@ -1145,6 +1153,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get => _dumpBlockStates;
         private set
         {
+            if (_dumpBlockStates.SequenceEqual(value)) return;
             this.RaiseAndSetIfChanged(ref _dumpBlockStates, value);
             this.RaisePropertyChanged(nameof(HasDumpBlocks));
         }
@@ -1559,6 +1568,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void ClearCardInspection()
     {
+        if (_cardInspection is null) return;
         _cardInspection = null;
         CardInspectionSummary = null;
         RaiseCardInspection();
@@ -1592,7 +1602,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get => _canDump;
         private set
         {
+            if (_canDump == value) return;
             this.RaiseAndSetIfChanged(ref _canDump, value);
+            this.RaisePropertyChanged(nameof(ShowAutoRecovery));
             this.RaisePropertyChanged(nameof(ShowMemoryEditor));
             RaiseSaveLabel();
             RaiseDumpToolbar();
@@ -1608,7 +1620,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get => _isUltralightDump;
         private set
         {
+            if (_isUltralightDump == value) return;
             this.RaiseAndSetIfChanged(ref _isUltralightDump, value);
+            this.RaisePropertyChanged(nameof(ShowAutoRecovery));
             this.RaisePropertyChanged(nameof(DumpHint));
             this.RaisePropertyChanged(nameof(DumpUnit));
             this.RaisePropertyChanged(nameof(TryKeysLabel));
@@ -1655,6 +1669,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get;
         private set
         {
+            if (field == value) return;
             this.RaiseAndSetIfChanged(ref field, value);
             RaiseDumpToolbar();
         }
@@ -1766,7 +1781,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         () => { if (!ReferenceEquals(_discardedDump, cts)) apply(); };
 
     /// <summary>Stops a running dump (dropping its result) and empties the grid, strip and summary.</summary>
-    private void ClearDump()
+    private void ClearDump(bool keepSectors = false, bool keepBlocks = false)
     {
         if (_dumpCts is { } cts)
         {
@@ -1779,37 +1794,43 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         IsDumpComplete = false;
         _cardPrng = null;
         _darksideAvailable = false;
-        ResetDumpBlocks(0);
-        DumpSectors.Clear();
+        if (!keepBlocks) ResetDumpBlocks(0);
+        if (!keepSectors && DumpSectors.Count > 0) DumpSectors.Clear();
         UpdateRecoveryMethods();
         this.RaisePropertyChanged(nameof(HasDumpSectors));
-        DumpStats.Clear();
+        if (DumpStats.Count > 0) DumpStats.Clear();
         HasDumpStats = false;
         DumpProgressText = null;
     }
 
     /// <summary>Resume from the editor's memory regardless of how the card was added.</summary>
-    private void InitializeDumpFromForm()
+    private void InitializeDumpFromForm(bool editing = false)
     {
         if (_applyingDump) return;
-        ClearDump();
         var tag = Form?.Tag ?? TagSpecificType.Undefined;
+        // Editing identity or memory leaves the sector layout intact. Refresh the read
+        // state and discard prior authentication results in the existing rows.
+        var keepSectors = editing && tag.IsMifareClassic()
+            && DumpSectors.Count == MifareClassic.SectorOfBlock(tag.MifareClassicBlocks() - 1) + 1;
+        if (keepSectors && Form is { HasData: false, MifareInfo: null } uidOnly && TryRefreshUidOnlyDump(uidOnly)) return;
+        using var notifications = this.DelayChangeNotifications();
+        ClearDump(keepSectors, keepBlocks: editing && tag.IsUltralight());
         IsUltralightDump = tag.IsUltralight();
         CanDump = tag.IsMifareClassic() || IsUltralightDump;
         _hasDump = Form?.HasData == true;
-        if (tag.IsMifareClassic()) ResetDumpSectors(tag.MifareClassicBlocks());
+        if (!keepSectors && tag.IsMifareClassic()) ResetDumpSectors(tag.MifareClassicBlocks());
+        IReadOnlyList<MifareBlockState> blockStates = [];
         try
         {
-            if (CanDump && Form is { } form)
+            if (CanDump && Form is { } form
+                && (_isManual ? form.Draft() : form.BuildIfValid()) is { } card)
             {
                 // A card entered by hand shows its memory while its identity is still being typed.
-                var card = _isManual ? form.Draft() : form.Build();
                 _scannedAts = card.Ats;
                 if (tag.IsMifareClassic())
                 {
                     // Saved trailer keys are candidates until authenticated on the physical card.
                     _classicDump = card.ToMifareDump();
-                    RefreshDumpReadState();
                     if (_isManual) ApplyTrailerKeys(_classicDump);
                     IsDumpComplete = _classicDump.RecoveredBlocks == _classicDump.BlockCount;
                 }
@@ -1819,13 +1840,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                     IsDumpComplete = count > 0 && card.Data.Count >= count
                         && card.Data.Take(count).All(b => b.Length == 4);
                     // Every page shows from the scan on: those in the editor as read, the rest not tried.
-                    DumpBlockStates = Enumerable.Range(0, count)
+                    blockStates = Enumerable.Range(0, count)
                         .Select(p => p < card.Data.Count && card.Data[p].Length == 4 ? MifareBlockState.Read : MifareBlockState.Pending)
                         .ToArray();
                 }
             }
         }
         catch (FormatException) { /* The manual identity is still being entered. */ }
+        DumpBlockStates = blockStates;
+        foreach (var sector in DumpSectors) sector.ResetRecovery(_classicDump);
         if (_preloadedKeySources is { } preloaded)
         {
             _preloadedKeySources = null;
@@ -1833,11 +1856,35 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         else
         {
-            RebuildKeySources();
+            RunAsyncOrSyncInTests(() => RebuildKeySourcesAsync(debounce: editing));
         }
         if ((_cardInspection ?? Form?.MifareInfo) is { } info) ApplyCardInspection(info);
         UpdateRecoveryMethods();
         RaiseSaveLabel();
+    }
+
+    /// <summary>Updating an unread Classic card usually changes only the identity and its known keys.</summary>
+    private bool TryRefreshUidOnlyDump(CardEditorViewModel form)
+    {
+        if (_isManual || _hasDump || !CanDump || IsUltralightDump || IsDumpComplete || IsDumpRunning
+            || _dumpCts is not null || HasDumpStats || _autoRecoveryNotice is not null
+            || _cardInspection is not null || _cardPrng is not null || _darksideAvailable || Prng is not null)
+            return false;
+
+        var wasValid = CanStartClassicRecovery;
+        _classicDump = null;
+        if (form.ValidateFields(out var identity) is null)
+        {
+            var (uid, sak, atqa, ats) = identity;
+            _scannedAts = ats;
+            _classicDump = new MifareDump(MifareClassic.FromSlotTagType(form.Tag), uid, atqa, sak);
+        }
+        foreach (var sector in DumpSectors) sector.ResetRecovery(_classicDump);
+        if (wasValid != CanStartClassicRecovery)
+            this.RaisePropertyChanged(nameof(CanStartClassicRecovery));
+
+        RunAsyncOrSyncInTests(() => RebuildKeySourcesAsync(debounce: true));
+        return true;
     }
 
     /// <summary>A card entered by hand has no physical card to authenticate against: its trailer keys are its keys.</summary>
@@ -1848,8 +1895,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (dump.GetBlock(MifareClassic.SectorTrailerBlock(sector)) is not { Length: 16 } trailer) continue;
             dump.KeyA[sector] = trailer[..6];
             dump.KeyB[sector] = trailer[10..];
-            DumpSectors[sector].ApplyKey(new MifareKeyProgress(sector, MfKeyType.A, MifareKeyPhase.Found, 0, 0, dump.KeyA[sector]));
-            DumpSectors[sector].ApplyKey(new MifareKeyProgress(sector, MfKeyType.B, MifareKeyPhase.Found, 0, 0, dump.KeyB[sector]));
         }
     }
 
@@ -1890,7 +1935,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         _scanMatchesCts?.Dispose();
         _scanMatchesCts = null;
 
-        ScanMatches.Clear();
+        if (ScanMatches.Count > 0) ScanMatches.Clear();
         _scanMatchesChecked = scanned is not null;
         _scanMatchesByDump = byDump;
         if (match is not null)
@@ -1901,22 +1946,26 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(ScanMatchText));
     }
 
-    private async Task SetScanMatchesAsync(CardSave? scanned)
+    private async Task SetScanMatchesAsync(CardSave? scanned, bool debounce = false)
     {
         var form = Form;
         _scanMatchesCts?.Cancel();
         _scanMatchesCts?.Dispose();
         _scanMatchesCts = null;
 
-        ScanMatches.Clear();
+        if (ScanMatches.Count > 0) ScanMatches.Clear();
         _scanMatchesChecked = scanned is not null;
         _scanMatchesByDump = scanned is not null && scanned.Data.Any(d => d.Length > 0);
+        this.RaisePropertyChanged(nameof(HasScanMatches));
+        this.RaisePropertyChanged(nameof(IsNewCardUnsaved));
+        this.RaisePropertyChanged(nameof(ScanMatchText));
         if (scanned is not null && _library.IsReady)
         {
             var cts = _scanMatchesCts = new CancellationTokenSource();
             var ct = cts.Token;
             try
             {
+                if (debounce && !IsHeadlessTest) await Task.Delay(250, ct);
                 var (match, byDump) = await ResolveScanMatchAsync(scanned, ct);
                 if (!ct.IsCancellationRequested && ReferenceEquals(Form, form))
                     ApplyScanMatch(scanned, match, byDump);
@@ -1924,9 +1973,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             }
             catch (OperationCanceledException) { }
         }
-        this.RaisePropertyChanged(nameof(HasScanMatches));
-        this.RaisePropertyChanged(nameof(IsNewCardUnsaved));
-        this.RaisePropertyChanged(nameof(ScanMatchText));
     }
 
     private static bool SameMemory(IReadOnlyList<byte[]> a, IReadOnlyList<byte[]> b)
@@ -2544,6 +2590,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get;
         private set
         {
+            if (field == value) return;
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(DumpKeyCountText));
         }
@@ -2598,10 +2645,30 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         _keySourcesCts?.Dispose();
         _keySourcesCts = null;
 
+        ApplyKeySources(preloaded.KnownKeys, preloaded.Summaries);
+        DumpKeyCount = preloaded.UniqueKeyCount;
+        WriteRecovery.Refresh();
+    }
+
+    private void ApplyKeySources(IReadOnlyList<byte[]> knownKeys, IReadOnlyList<DictionarySummary> summaries, bool editing = false)
+    {
+        // The known keys follow the UID. The built-in row and dictionary metadata normally
+        // stay the same while a card is edited, so retain their controls and selection.
+        if (editing && DumpKeySources.Count == summaries.Count + 2 && DumpKeySources[0].IsKnownCardKeys
+            && DumpKeySources[1].Name == Strings.Common_BuiltInKeys
+            && summaries.Zip(DumpKeySources.Skip(2)).All(pair =>
+                pair.First.Id == pair.Second.Id && pair.First.Folder == pair.Second.Folder
+                && pair.First.Color == pair.Second.Color && pair.First.KeyCount == pair.Second.KeyCount
+                && (string.IsNullOrWhiteSpace(pair.First.Name) ? Strings.Common_Untitled : pair.First.Name) == pair.Second.Name))
+        {
+            DumpKeySources[0].UpdateKeys(knownKeys);
+            return;
+        }
+
         DumpKeySources.Clear();
-        DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, preloaded.KnownKeys));
+        DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, knownKeys));
         DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
-        foreach (var d in preloaded.Summaries)
+        foreach (var d in summaries)
         {
             DumpKeySources.Add(NewKeySource(
                 d.Id,
@@ -2611,22 +2678,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 folder: d.Folder));
         }
         WriteRecovery.SetKeySources(DumpKeySources);
-        DumpKeyCount = preloaded.UniqueKeyCount;
-        WriteRecovery.Refresh();
     }
 
     /// <summary>Rebuilds the source list from the dictionary library, keeping earlier unchecks.</summary>
-    private void RebuildKeySources() => RunAsyncOrSyncInTests(RebuildKeySourcesAsync);
+    private void RebuildKeySources() => RunAsyncOrSyncInTests(() => RebuildKeySourcesAsync());
 
-    private async Task RebuildKeySourcesAsync()
+    private async Task RebuildKeySourcesAsync(bool debounce = false)
     {
         if (!_dictionaries.IsReady)
         {
             _pendingKeyRebuild = true;
-            DumpKeySources.Clear();
-            DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, 0));
-            DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
-            WriteRecovery.SetKeySources(DumpKeySources);
+            ApplyKeySources([], [], editing: debounce);
             await UpdateDumpKeyCountAsync();
             return;
         }
@@ -2639,27 +2701,15 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
         try
         {
+            if (debounce && !IsHeadlessTest) await Task.Delay(250, ct);
             var knownKeys = _classicDump is { } dump
                 ? await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct)
                 : [];
             var summaries = await _dictionaries.GetAllSummariesAsync(requiredKeyLength: 6, ct);
             if (ct.IsCancellationRequested) return;
 
-            DumpKeySources.Clear();
-            DumpKeySources.Add(NewKeySource(KnownCardKeys.Id, KnownCardKeys.Name, knownKeys));
-            DumpKeySources.Add(NewKeySource(DumpKeySourceViewModel.BuiltInId, Strings.Common_BuiltInKeys, MifareClassic.DefaultKeys, separatorAfter: true));
-            // MIFARE Classic keys are 6 bytes: summary metadata only, no dictionary_keys materialized.
-            foreach (var d in summaries)
-            {
-                DumpKeySources.Add(NewKeySource(
-                    d.Id,
-                    string.IsNullOrWhiteSpace(d.Name) ? Strings.Common_Untitled : d.Name,
-                    d.KeyCount,
-                    d.Color,
-                    folder: d.Folder));
-            }
-            WriteRecovery.SetKeySources(DumpKeySources);
-            await UpdateDumpKeyCountAsync();
+            ApplyKeySources(knownKeys, summaries, editing: debounce);
+            await UpdateDumpKeyCountAsync(ct, refreshWriteRecovery: !debounce);
         }
         catch (OperationCanceledException) { }
     }
@@ -2690,19 +2740,20 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         });
     }
 
-    private void UpdateDumpKeyCount() => RunAsyncOrSyncInTests(UpdateDumpKeyCountAsync);
+    private void UpdateDumpKeyCount() => RunAsyncOrSyncInTests(() => UpdateDumpKeyCountAsync());
 
-    private async Task UpdateDumpKeyCountAsync()
+    private async Task UpdateDumpKeyCountAsync(CancellationToken ct = default, bool refreshWriteRecovery = true)
     {
         var extraKeys = new List<byte[]>();
         var dictIds = new List<string>();
-        foreach (var source in DumpKeySources)
+        var dump = _classicDump;
+        foreach (var source in DumpKeySources.ToArray())
         {
             if (!source.IsSelected) continue;
             if (source.IsKnownCardKeys)
             {
-                if (_classicDump is { } dump && _dictionaries.IsReady)
-                    extraKeys.AddRange(await _dictionaries.KnownKeys.ForUidAsync(dump.Uid));
+                if (dump is not null && _dictionaries.IsReady)
+                    extraKeys.AddRange(await _dictionaries.KnownKeys.ForUidAsync(dump.Uid, ct));
             }
             else if (source.Keys.Count > 0)
             {
@@ -2713,14 +2764,16 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 dictIds.Add(source.Id);
             }
         }
-        if (_classicDump is { } saved)
-            for (var sector = 0; sector < saved.SectorCount; sector++)
-                extraKeys.AddRange(saved.TrailerKeys(sector));
+        if (dump is not null)
+            for (var sector = 0; sector < dump.SectorCount; sector++)
+                extraKeys.AddRange(dump.TrailerKeys(sector));
 
-        DumpKeyCount = _dictionaries.IsReady && dictIds.Count > 0
-            ? await _dictionaries.CountUniqueKeysAsync(dictIds, 6, extraKeys)
+        var count = _dictionaries.IsReady && dictIds.Count > 0
+            ? await _dictionaries.CountUniqueKeysAsync(dictIds, 6, extraKeys, ct)
             : extraKeys.Where(k => k.Length == 6).DistinctBy(Convert.ToHexString).Count();
-        WriteRecovery.Refresh();
+        if (ct.IsCancellationRequested || !ReferenceEquals(dump, _classicDump)) return;
+        DumpKeyCount = count;
+        if (refreshWriteRecovery) WriteRecovery.Refresh();
     }
 
     /// <summary>Sync compatibility wrapper for unit tests inspecting BuildKeyDictionary via reflection.</summary>

@@ -154,4 +154,16 @@ public class NdefEditorTests
         Assert.Equal("typed", editor.Records[0].Text);
         Assert.Equal(NdefRecordKind.Text, editor.Records[0].Kind);
     }
+
+    [Fact]
+    public void UnrelatedPageEditKeepsNdefRecordEditors()
+    {
+        var (pages, editor, _) = Ntag213();
+        editor.AddCommand.Execute(NdefRecordKind.Text);
+        editor.Records[0].Text = "typed";
+        var record = Assert.Single(editor.Records);
+        pages[0][1] = 0xAB;
+        editor.Refresh(preserveUnchanged: true);
+        Assert.Same(record, Assert.Single(editor.Records));
+    }
 }

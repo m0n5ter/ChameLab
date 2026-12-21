@@ -245,6 +245,65 @@ public class CardDumpContinuationTests
         Assert.Empty(editor.Build().Data);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void EditingUidOnlyCardKeepsUnreadSectorGridAndUpdatesOnlyMemoryTemplate(bool fromScan)
+    {
+        var store = new MemoryKeyValueStore();
+        var library = new CardLibrary(store);
+        var vm = new CardsViewModel(new DeviceService([]), library, new DictionaryLibrary(store));
+        var card = Card();
+        if (fromScan)
+        {
+            vm.AddCommand.Execute(null);
+            typeof(CardsViewModel).GetProperty(nameof(CardsViewModel.Form))!.SetValue(vm, new CardEditorViewModel(card, sameFrequency: true));
+        }
+        else
+        {
+            library.Add(card);
+            vm.OpenCard(card.Id);
+        }
+        var editor = vm.Form!;
+        var sectors = vm.DumpSectors.ToArray();
+        var sources = vm.DumpKeySources.ToArray();
+        var memory = editor.SelectedMemory!;
+        var changes = 0;
+        var templateUpdates = 0;
+        memory.Changed += (_, _) => changes++;
+        memory.TemplateUpdated += (_, _) => templateUpdates++;
+
+        editor.Uid = "0";
+        Assert.True(vm.ShowAutoRecovery);
+        Assert.False(vm.CanStartClassicRecovery);
+        Assert.All(Enumerable.Range(0, (int)editor.Memory!.Length), offset =>
+            Assert.False(editor.Memory.IsTemplateKnown(offset)));
+        editor.Uid = "0A 0B 0C 0D";
+
+        Assert.True(vm.CanStartClassicRecovery);
+        Assert.Equal(0, changes);
+        Assert.Equal(2, templateUpdates);
+        Assert.Equal(sectors, vm.DumpSectors.ToArray());
+        Assert.Equal(sources, vm.DumpKeySources.ToArray());
+        Assert.Equal((byte)0x0A, memory.TemplateAt(0));
+        Assert.Empty(editor.Build().Data);
+        Assert.Equal(new byte[] { 0x0A, 0x0B, 0x0C, 0x0D }, Dump(vm).Uid);
+    }
+
+    [Fact]
+    public void EditingMemoryKeepsSectorRowsAndRefreshesTheirReadState()
+    {
+        var vm = Open(Card());
+        var sectors = vm.DumpSectors.ToArray();
+        vm.Form!.Memory!.WriteRows(4, Enumerable.Range(0, 4).Select(_ => new byte[16]).ToArray());
+        Assert.Equal(sectors, vm.DumpSectors.ToArray());
+        Assert.True(sectors[1].IsRead);
+        Assert.False(sectors[0].IsRead);
+        vm.Form.Memory.Undo();
+        Assert.Equal(sectors, vm.DumpSectors.ToArray());
+        Assert.False(sectors[1].IsRead);
+    }
+
     [Fact]
     public void DumpThatReadNothingSavesAsUnread()
     {
@@ -406,8 +465,10 @@ public class CardDumpContinuationTests
     public void ManualCardIdentityFollowsIntoUntouchedBlankRowsOnly()
     {
         var vm = AddManual();
+        var memory = vm.Form!.SelectedMemory;
         vm.Form!.Uid = "01020304";
         vm.Form.Uid = "0A0B0C0D";
+        Assert.Same(memory, vm.Form.SelectedMemory);
         Assert.Equal(new byte[] { 0x0A, 0x0B, 0x0C, 0x0D, 0x0A ^ 0x0B ^ 0x0C ^ 0x0D }, vm.Form.Build().Data[0][..5]);
 
         vm.Form.Memory!.Write(15, [0xAB]);

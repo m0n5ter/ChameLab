@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: fix input lag when editing scanned or saved UID-only HF cards by avoiding repeated hex parsing and exceptions for incomplete UIDs during rendering; retain the sector grid, dictionary rows, and memory editor during card edits, and avoid rebuilding unchanged NDEF and parser results.
  - Firmware: fix USB command timeouts after idle or slot/field activity by reference-counting HFXO through `nrf_drv_clock` across HF/LF emulation, enabling the nRF52840 USBD Anomaly 211 workaround with SOF wake on suspend, and handling CDC RX/TX arming, USB reset, and frame parser resets.
  - ChameLab: assign persistent GUIDs to existing library cards with missing or invalid IDs when upgrading the database.
  - Firmware: store optional per-card metadata pages (16-byte GUID and up to 32-byte UTF-8 name) in v3 profile roots (`4923-4924` / `5924-5925`) for exact card identification across devices.

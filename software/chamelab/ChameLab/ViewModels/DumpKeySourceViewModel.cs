@@ -34,12 +34,27 @@ public sealed class DumpKeySourceViewModel(string id, string name, int keyCount,
 
     /// <summary>Draw a divider after this row, separating the special sources from the user's dictionaries.</summary>
     public bool SeparatorAfter { get; } = separatorAfter;
-    public IReadOnlyList<byte[]> Keys { get; } = keys;
-    public int KeyCount { get; } = keyCount;
+    public IReadOnlyList<byte[]> Keys { get; private set; } = keys;
+    public int KeyCount { get; private set; } = keyCount;
     public string CountText => Loc.Plural(Strings.Plural_Keys, KeyCount);
+
+    internal void UpdateKeys(IReadOnlyList<byte[]> value)
+    {
+        Keys = value;
+        UpdateKeyCount(value.Count);
+    }
+
+    internal void UpdateKeyCount(int count)
+    {
+        if (KeyCount == count) return;
+        KeyCount = count;
+        this.RaisePropertyChanged(nameof(KeyCount));
+        this.RaisePropertyChanged(nameof(CountText));
+    }
 
     /// <summary>The dictionary's color; null for the built-in and the known card keys.</summary>
     public IBrush? ColorBrush { get; } = HexBrushConverter.Brush(color);
+    internal string? Color { get; } = color;
 
     public bool IsSelected
     {
