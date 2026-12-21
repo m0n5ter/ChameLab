@@ -386,6 +386,31 @@ public class T55xxPasswordRecoveryTests
         Assert.Equal(Command.VikingScan, transport.Requests[^2].Command);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task HidProxWriteVerifiesWithWrittenFormatHint(bool keepPassword, bool clearPassword)
+    {
+        // P10004 (0x1C) packs to a 37-bit frame whose parity also satisfies H10302 (0x1A);
+        // without the format hint, auto-detect decodes it as H10302 and rejects the write.
+        var desired = Hex.Parse("1C000002170000008A6E000000");
+        var transport = new PasswordTransport { Protected = false };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+
+        var result = await T55xxPasswordRecovery.WriteAsync(new(connection), TagSpecificType.HidProx, desired,
+            [], keepPassword: keepPassword, clearPassword: clearPassword);
+
+        Assert.NotNull(result);
+        Assert.Equal(TagSpecificType.HidProx, transport.CurrentType);
+        Assert.Equal(desired, transport.ReadId());
+        Assert.Equal(!keepPassword && !clearPassword, transport.Protected);
+        var scans = transport.Requests.Where(r => r.Command == Command.HidProxScan).ToArray();
+        Assert.NotEmpty(scans);
+        Assert.All(scans, r => Assert.Equal(new byte[] { 0x1C }, r.Data));
+    }
+
     [Fact]
     public async Task UnprotectedTagIsRecognizedWithoutInventingAMatchingKey()
     {
@@ -601,6 +626,7 @@ public class T55xxPasswordRecoveryTests
         private int _protectedWrites;
         private int _scans;
         private byte[] _vikingId = Hex.Parse("10203040");
+        private byte[] _hidProxId = Hex.Parse("01000000010000000001000000");
         public TagSpecificType CurrentType { get; private set; } = TagSpecificType.Em410x64;
         public TagSpecificType InitialType { init => CurrentType = value; }
         public static byte[] OriginalId => Hex.Parse("0102030405");
@@ -647,6 +673,19 @@ public class T55xxPasswordRecoveryTests
                         }
                         break;
                     case Command.HidProxScan:
+                        status = !Missing && CurrentType == TagSpecificType.HidProx ? Status.LfTagOk : Status.LfTagNoFound;
+                        if (status == Status.LfTagOk)
+                        {
+                            var hint = r.Data.Length > 0 ? r.Data[0] : (byte)0;
+                            // Mimic firmware wiegand.c: format 0x1C (P10004) auto-detects as 0x1A (H10302) when hint is 0.
+                            if (hint == 0 && _hidProxId[0] == 0x1C)
+                                payload = Hex.Parse("1A000000000085C8A6E0000000000000");
+                            else if (hint == 0 || hint == _hidProxId[0])
+                                payload = [.. _hidProxId, 0, 0, 0];
+                            else
+                                status = Status.LfTagNoFound;
+                        }
+                        break;
                     case Command.IoProxScan:
                     case Command.PacScan:
                     case Command.JablotronScan:
@@ -670,15 +709,25 @@ public class T55xxPasswordRecoveryTests
                             if (r.Data[0] == 0)
                             {
                                 Protected = (_blocks[0] & 0x10) != 0;
-                                CurrentType = (_blocks[0] & ~0x10u) == 0x00088040u
-                                    ? TagSpecificType.Viking : TagSpecificType.Em410x64;
+                                CurrentType = (_blocks[0] & ~0x10u) switch
+                                {
+                                    0x00088040u => TagSpecificType.Viking,
+                                    0x00107060u => TagSpecificType.HidProx,
+                                    _ => TagSpecificType.Em410x64,
+                                };
                             }
                         }
                         break;
                     case Command.Em410xWriteToT55xx:
                     case Command.VikingWriteToT55xx:
+                    case Command.HidProxWriteToT55xx:
                         // Matches app_cmd.c: one old-key slot is mandatory even on blank tags.
-                        var idLength = r.Command == Command.VikingWriteToT55xx ? 4 : 5;
+                        var idLength = r.Command switch
+                        {
+                            Command.VikingWriteToT55xx => 4,
+                            Command.HidProxWriteToT55xx => 13,
+                            _ => 5,
+                        };
                         Assert.True(r.Data.Length >= idLength + 8 && (r.Data.Length - idLength - 4) % 4 == 0);
                         status = Status.LfTagOk;
                         var newKey = r.Data[idLength..(idLength + 4)];
@@ -692,6 +741,11 @@ public class T55xxPasswordRecoveryTests
                             {
                                 _vikingId = r.Data[..4];
                                 CurrentType = TagSpecificType.Viking;
+                            }
+                            else if (r.Command == Command.HidProxWriteToT55xx)
+                            {
+                                _hidProxId = r.Data[..13];
+                                CurrentType = TagSpecificType.HidProx;
                             }
                             else
                             {
@@ -717,6 +771,7 @@ public class T55xxPasswordRecoveryTests
         public byte[]? ReadId()
         {
             if (CurrentType == TagSpecificType.Viking) return (byte[])_vikingId.Clone();
+            if (CurrentType == TagSpecificType.HidProx) return (byte[])_hidProxId.Clone();
             var raw = ((ulong)_blocks[1] << 32) | _blocks[2];
             if ((raw >> 55) != 0x1FF || (raw & 1) != 0) return null;
             byte[] id = new byte[5];

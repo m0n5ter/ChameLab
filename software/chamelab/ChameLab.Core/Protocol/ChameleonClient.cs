@@ -1161,11 +1161,20 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// is the raw emulator-ID buffer the firmware reports, so it can be written
     /// straight back with <see cref="SetLfEmulatorIdAsync"/>.
     /// </summary>
-    public async Task<LfScanResult> LfScanAsync(TagSpecificType type, CancellationToken ct = default)
+    public Task<LfScanResult> LfScanAsync(TagSpecificType type, CancellationToken ct = default) =>
+        LfScanAsync(type, 0, ct);
+
+    /// <summary>
+    /// Scans one of the non-EM LF protocols, passing a protocol-specific format hint when applicable
+    /// (for HID Prox, a Wiegand format ID; 0 = auto-detect). The returned <see cref="LfScanResult.Id"/>
+    /// is the raw emulator-ID buffer the firmware reports, so it can be written
+    /// straight back with <see cref="SetLfEmulatorIdAsync"/>.
+    /// </summary>
+    public async Task<LfScanResult> LfScanAsync(TagSpecificType type, byte formatHint, CancellationToken ct = default)
     {
         var (cmd, data) = type switch
         {
-            TagSpecificType.HidProx => (Command.HidProxScan, [0]), // format 0 = auto-detect
+            TagSpecificType.HidProx => (Command.HidProxScan, [formatHint]),
             TagSpecificType.IoProx => (Command.IoProxScan, []),
             TagSpecificType.Viking => (Command.VikingScan, []),
             TagSpecificType.Pac => (Command.PacScan, []),
@@ -1333,7 +1342,13 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         byte[] readBack;
         try
         {
-            readBack = type.IsEm410x() ? (await Em410xScanAsync(ct)).Id : (await LfScanAsync(type, ct)).Id;
+            // Pass the written HID Prox Wiegand format ID as the scan hint: multiple formats
+            // share the same bit length (for example 37-bit H10302 and P10004), so auto-detect
+            // can decode the exact same transmitted frame under an earlier format in the table.
+            var formatHint = type == TagSpecificType.HidProx && id.Length > 0 ? id[0] : (byte)0;
+            readBack = type.IsEm410x()
+                ? (await Em410xScanAsync(ct)).Id
+                : (await LfScanAsync(type, formatHint, ct)).Id;
         }
         catch (ChameleonException e)
         {

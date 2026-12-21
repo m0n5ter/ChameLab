@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: pass the card's HID Prox Wiegand format ID as the scan format hint when verifying T55xx writes, fixing false read-back mismatches on formats that share a bit length with an earlier auto-detect format (such as 37-bit P10004 vs H10302).
  - Firmware: compute FDS storage statistics directly from valid data pages when undefined flash pages or corrupt record tails are present (healing corrupt headers via GC when idle), and erase undefined FDS pages during factory reset so full flash capacity is recovered.
  - ChameLab: allow saving card profiles and importing device backups to proceed when storage statistics are unavailable instead of aborting on preflight errors.
 

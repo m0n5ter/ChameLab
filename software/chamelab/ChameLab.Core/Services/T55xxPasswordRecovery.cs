@@ -200,7 +200,7 @@ public static class T55xxPasswordRecovery
                         // Never advance to another key without observing the original ID.
                         for (var retry = 0; retry < 3; retry++)
                         {
-                            var current = await ReadAsync(client, original!.Type);
+                            var current = await ReadAsync(client, original!.Type, FormatHint(original));
                             if (current is not null && current.Id.AsSpan().SequenceEqual(original.Id)) return true;
                         }
                         return false;
@@ -233,7 +233,7 @@ public static class T55xxPasswordRecovery
                     _ => throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName())),
                 };
                 await client.WriteT55xxBlockAsync(0, config, password);
-                var readBack = await ReadAsync(client, card.Type);
+                var readBack = await ReadAsync(client, card.Type, FormatHint(card));
                 if (readBack is null || !readBack.Id.AsSpan().SequenceEqual(card.Id))
                     throw new InvalidOperationException(Strings.Device_T55xxDifferentId);
             }
@@ -260,11 +260,14 @@ public static class T55xxPasswordRecovery
             throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName()));
     }
 
-    private static async Task<LfScanResult?> ReadAsync(ChameleonClient client, TagSpecificType type)
+    private static byte FormatHint(LfScanResult card) =>
+        card.Type == TagSpecificType.HidProx && card.Id.Length > 0 ? card.Id[0] : (byte)0;
+
+    private static async Task<LfScanResult?> ReadAsync(ChameleonClient client, TagSpecificType type, byte formatHint = 0)
     {
         try
         {
-            if (!type.IsEm410x()) return await client.LfScanAsync(type);
+            if (!type.IsEm410x()) return await client.LfScanAsync(type, formatHint);
             var tag = await client.Em410xScanAsync();
             return new(tag.Type, tag.Id);
         }
