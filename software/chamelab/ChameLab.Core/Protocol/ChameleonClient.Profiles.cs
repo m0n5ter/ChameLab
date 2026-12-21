@@ -537,6 +537,10 @@ public sealed partial class ChameleonClient
         IReadOnlyList<byte[]> pending, IReadOnlyList<int> newCardSizes, CancellationToken ct)
     {
         if (!await HasCommandAsync(Command.GetStorageStats, ct)) return;
+        DeviceStorageStats? stats;
+        try { stats = await GetStorageStatsAsync(ct); }
+        catch (Exception ex) when (ex is ChameleonException or InvalidDataException) { return; }
+        if (stats is null) return;
         var previous = new List<byte[]>(current.Count);
         for (var start = 0; start < current.Count; start += StoredCardLists.PageCards)
         {
@@ -545,7 +549,6 @@ public sealed partial class ChameleonClient
             for (var offset = 0; offset < page.Entries.Length; offset += 22)
                 previous.Add(page.Entries.AsSpan(offset, hf ? 2 : 22).ToArray());
         }
-        if (await GetStorageStatsAsync(ct) is not { } stats) return;
         var pages = StorageBudgetCalculator.ProfilePages(previous, pending, current.Stored);
         var budget = StorageBudgetCalculator.Calculate(stats, [.. pages.PayloadSizes, .. newCardSizes], 0);
         if (budget.Fit == StorageFit.Insufficient)

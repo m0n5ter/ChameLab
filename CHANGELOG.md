@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: compute FDS storage statistics directly from valid data pages when undefined flash pages or corrupt record tails are present (healing corrupt headers via GC when idle), and erase undefined FDS pages during factory reset so full flash capacity is recovered.
+ - ChameLab: allow saving card profiles and importing device backups to proceed when storage statistics are unavailable instead of aborting on preflight errors.
+
  - Firmware: add an optional button wake lock (settings v8, commands `1906-1907`) that ignores accidental single button presses or held buttons from deep sleep without lighting LEDs or starting BLE, unlocking on a quick double press of any button or immediately on HF/LF reader fields and USB.
  - ChameLab: add the Button wake lock toggle in device settings, device backup support, and the `hw settings btnlock` CLI command.
 

@@ -446,35 +446,18 @@ static data_frame_tx_t *cmd_processor_device_state(uint16_t cmd, uint16_t status
 static data_frame_tx_t *cmd_processor_get_storage_stats(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     if (length != 0) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
 
-    fds_stat_t stat;
-    if (fds_stat(&stat) != NRF_SUCCESS || stat.pages_available != FDS_VIRTUAL_PAGES || stat.corruption) {
-        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
-    }
-
-    // Nordic FDS uses one swap page and two tag words per data page. words_used
-    // includes those tag words, dirty records and outstanding reservations.
-    const uint32_t data_pages = FDS_VIRTUAL_PAGES - 1;
-    const uint32_t page_tag_bytes = 8;
-    const uint32_t page_usable = FDS_VIRTUAL_PAGE_SIZE * 4 - page_tag_bytes;
-    const uint32_t total = data_pages * page_usable;
-    const uint32_t raw_used = (uint32_t)stat.words_used * 4;
-    if (raw_used < data_pages * page_tag_bytes) {
-        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
-    }
-    const uint32_t used = raw_used - data_pages * page_tag_bytes;
-    const uint32_t dirty = (uint32_t)stat.freeable_words * 4;
-    const uint32_t reserved = (uint32_t)stat.words_reserved * 4;
-    if (used > total || dirty > used || reserved > used - dirty) {
+    fds_storage_summary_t summary;
+    if (!fds_get_storage_summary(!g_is_tag_emulating, &summary)) {
         return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
     }
 
     uint8_t response[4 * (7 + 2 * TAG_MAX_SLOT_NUM)];
-    num_to_bytes(total, 4, response);
-    num_to_bytes(page_usable, 4, response + 4);
-    num_to_bytes(used, 4, response + 8);
-    num_to_bytes(dirty, 4, response + 12);
-    num_to_bytes(total - used + dirty, 4, response + 16);
-    num_to_bytes((uint32_t)stat.largest_contig * 4, 4, response + 20);
+    num_to_bytes(summary.total_bytes, 4, response);
+    num_to_bytes(summary.page_usable_bytes, 4, response + 4);
+    num_to_bytes(summary.used_bytes, 4, response + 8);
+    num_to_bytes(summary.dirty_bytes, 4, response + 12);
+    num_to_bytes(summary.free_after_gc_bytes, 4, response + 16);
+    num_to_bytes(summary.largest_contig_bytes, 4, response + 20);
     for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
         uint32_t hf_bytes, lf_bytes;
         if (!profile_storage_bytes(slot, TAG_SENSE_HF, &hf_bytes) ||
@@ -485,7 +468,7 @@ static data_frame_tx_t *cmd_processor_get_storage_stats(uint16_t cmd, uint16_t s
         num_to_bytes(lf_bytes, 4, response + 24 + (TAG_MAX_SLOT_NUM + slot) * 4);
     }
     // Appended to the six aggregate fields and both slot arrays.
-    num_to_bytes(reserved, 4, response + sizeof(response) - 4);
+    num_to_bytes(summary.reserved_bytes, 4, response + sizeof(response) - 4);
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
 }
 

@@ -369,6 +369,31 @@ public class StoredProfilesTests
     }
 
     [Fact]
+    public async Task StorageStatsFailureDoesNotBlockProfileSavesOrBackupImport()
+    {
+        var transport = new ProfileTransport { FailStorageStats = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        await DeviceBackupService.ImportToDeviceAsync(client, Backup());
+        Assert.Single((await client.GetHfProfilesAsync(1))!.Cards);
+        Assert.Equal(300, (await client.GetLfProfilesAsync(1))!.Cards.Length);
+
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, true, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+        Assert.True(bank.Supported);
+        Assert.Single(bank.Cards);
+        bank.Add(StoredCardLists.ToCardSave(Hf(1).Card));
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Null(bank.LastSaveError);
+        Assert.Equal(2, (await client.GetHfProfilesAsync(1))!.Cards.Length);
+        Assert.Contains(Command.GetStorageStats, transport.Requests);
+    }
+
+    [Fact]
     public async Task LargeLfListUsesPagesAndPersistsExplicitSelection()
     {
         var device = new ProfileTransport();
@@ -894,9 +919,13 @@ public class StoredProfilesTests
         private static uint U32(byte[] data, int offset) => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset));
         private static void Put16(byte[] data, int offset, int value) => BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(offset), (ushort)value);
         public bool NearlyFull { get; init; }
+        public bool FailStorageStats { get; init; }
         private (Status, byte[]) Process(Command command, byte[] data)
         {
-            if (command is Command.SetSlotEnable or Command.SlotDataConfigSave or Command.SetSlotTagNick or Command.DeleteSlotTagNick) return (Status.Success, []);
+            if (command is Command.SetSlotEnable or Command.SlotDataConfigSave or Command.SetSlotTagNick or Command.DeleteSlotTagNick
+                or Command.DeleteSlotSenseType or Command.SetActiveSlot or Command.SetAnimationMode or Command.SetSleepTimeout
+                or Command.SetButtonPressConfig or Command.SetLongButtonPressConfig or Command.SaveSettings or Command.ChangeDeviceMode)
+                return (Status.Success, []);
             if (command == Command.GetActiveSlot) return (Status.Success, [0]);
             if (command == Command.GetDeviceCapabilities)
             {
@@ -906,7 +935,7 @@ public class StoredProfilesTests
                     capabilities = [.. capabilities, Command.HfSetProfileMode, Command.HfGetProfileMode, Command.LfSetProfileMode, Command.LfGetProfileMode];
                 if (Supported && SupportsMeta)
                     capabilities = [.. capabilities, Command.HfGetProfileMeta, Command.HfSetProfileMeta, Command.LfGetProfileMeta, Command.LfSetProfileMeta];
-                if (NearlyFull) capabilities = [.. capabilities, Command.GetStorageStats];
+                if (NearlyFull || FailStorageStats) capabilities = [.. capabilities, Command.GetStorageStats];
                 var result = new byte[capabilities.Length * 2];
                 for (var i = 0; i < capabilities.Length; i++) Put16(result, i * 2, (int)capabilities[i]);
                 return (Status.Success, result);
@@ -932,6 +961,7 @@ public class StoredProfilesTests
             }
             if (command == Command.GetStorageStats)
             {
+                if (FailStorageStats) return (Status.FlashReadFail, []);
                 var result = new byte[DeviceStorageStats.WireSize];
                 uint[] values = [171864, 8184, 171840, 0, 24, 24];
                 for (var i = 0; i < values.Length; i++) BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(i * 4), values[i]);

@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Buffers.Binary;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -520,9 +521,19 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         }
         // Switch the editor only after its rows are ready, including legacy fallback data.
         Supported = true;
-        _stats = await _device.RefreshStorageStatsAsync(client);
+        _stats = await TryRefreshStorageStatsAsync(client);
         RaiseState();
         ActiveCardChanged?.Invoke();
+    }
+
+    private async Task<DeviceStorageStats?> TryRefreshStorageStatsAsync(ChameleonClient client)
+    {
+        try { return await _device.RefreshStorageStatsAsync(client); }
+        catch (Exception ex) when (ex is ChameleonException or InvalidDataException)
+        {
+            DiagnosticLog.Record("Storage statistics unavailable", ex);
+            return null;
+        }
     }
 
     internal bool CanRefreshRuntimePosition =>
@@ -647,7 +658,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                     else _savedLf = await client.GetLfProfilesAsync(_slot);
                     var currentRevision = _hf ? _savedHf?.Revision ?? 0 : _savedLf?.Revision ?? 0;
                     if (currentRevision != _revision) throw new ChameleonException(Strings.Profiles_Changed, Status.StateConflict);
-                    _stats = await _device.RefreshStorageStatsAsync(client);
+                    _stats = await TryRefreshStorageStatsAsync(client);
                     RaiseState();
                     if (Budget?.Fit == StorageFit.Insufficient) throw new InvalidOperationException(Strings.Profiles_Insufficient);
                     var switchToWrite = SupportsSwitchMode ? desiredSwitch : null;
