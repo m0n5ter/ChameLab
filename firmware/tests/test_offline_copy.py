@@ -19,6 +19,7 @@ def main():
     handlers = function(modes, "void tag_mode_enter(") + "\n\n"
     handlers += function(slots, "ret_code_t tag_emulation_change_slot(") + "\n\n"
     handlers += "\n\n".join(function(source, signature) for signature in [
+        "static uint8_t read_button_mask(",
         "static void cycle_slot(",
         "static void timer_button_event_handle(",
         "static void offline_copy_set_nick(", "static bool btn_fn_copy_lf(",
@@ -31,8 +32,9 @@ def main():
         generated.write_text(handlers, encoding="utf-8")
         binary = temp / "test-offline-copy"
         build = ["gcc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2",
-                 f"-I{temp}", f"-I{src}", f"-I{src / 'rfid/nfctag'}",
-                 str(firmware / "tests/test_offline_copy.c"), "-o", str(binary)]
+                 f"-I{temp}", f"-I{src}", f"-I{src / 'rfid/nfctag'}", f"-I{src / 'utils'}",
+                 str(firmware / "tests/test_offline_copy.c"), str(src / "utils/wake_lock.c"),
+                 "-o", str(binary)]
         subprocess.run(build, check=True)
         if "--build-only" in sys.argv: return
         subprocess.run([str(binary)], check=True)

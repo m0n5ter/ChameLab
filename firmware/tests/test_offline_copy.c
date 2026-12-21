@@ -5,6 +5,7 @@
 #include <string.h>
 #include "app_status.h"
 #include "tag_base_type.h"
+#include "wake_lock.h"
 
 #define ALIGN_U32
 #define NRF_LOG_INFO(...) ((void)0);
@@ -37,6 +38,7 @@ typedef uint32_t nrf_drv_gpiote_pin_t;
 
 static bool m_system_off_processing, m_is_a_btn_press, m_is_b_btn_press;
 static bool m_is_a_btn_release, m_is_b_btn_release, m_is_btn_long_press;
+static wake_lock_t m_wake_lock;
 static uint32_t m_last_btn_press, button_clock;
 static uint8_t button_level, short_binding, long_binding;
 static uint8_t settings_get_button_press_config(char button) {
