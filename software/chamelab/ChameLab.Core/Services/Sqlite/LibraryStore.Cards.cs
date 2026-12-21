@@ -624,29 +624,53 @@ public sealed partial class LibraryStore
             return new(full, SlotCardMatchKind.Full);
         if (card.Uid.Length == 0) return new(null, SlotCardMatchKind.Unknown);
 
-        if (card.IdentityKeysHash() is { } hash
-            && await FindTierAsync("c.identity_keys_hash = @hash", [SqliteParam.Text("@hash", hash)]) is { } keys)
-            return new(keys, SlotCardMatchKind.DataChanged);
-        var identity = await FindTierAsync("c.slot_tag = @stag AND c.uid = @uid",
-            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(card.Tag)), SqliteParam.Blob("@uid", card.Uid)]);
-        return identity is null ? new(null, SlotCardMatchKind.Unknown) : new(identity, SlotCardMatchKind.DataAndKeysChanged);
+        var rows = await _conn.QueryAsync(
+            "SELECT p.payload_json FROM cards c JOIN card_payloads p ON p.card_id = c.id WHERE c.slot_tag = @stag AND c.uid = @uid ORDER BY c.position, c.id;",
+            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(card.Tag)), SqliteParam.Blob("@uid", card.Uid)],
+            ct).ConfigureAwait(false);
+        if (rows.Count == 0) return new(null, SlotCardMatchKind.Unknown);
 
-        async Task<CardSave?> FindTierAsync(string where, IReadOnlyList<SqliteParam> parameters)
+        var normalizedSlot = HfCompactCodec.NormalizeForSlotComparison(card);
+        var slotKeysHash = normalizedSlot.IdentityKeysHash();
+        var hasNick = !string.IsNullOrEmpty(preferredNick);
+
+        CardSave? fullFirst = null, fullNick = null;
+        CardSave? keysFirst = null, keysNick = null;
+        CardSave? idFirst = null, idNick = null;
+
+        foreach (var row in rows)
         {
-            var rows = await _conn.QueryAsync(
-                $"SELECT p.payload_json FROM cards c JOIN card_payloads p ON p.card_id = c.id WHERE {where} ORDER BY c.position, c.id;",
-                parameters, ct).ConfigureAwait(false);
-            CardSave? first = null;
-            foreach (var row in rows)
+            Interlocked.Increment(ref _payloadReadsCount);
+            var candidate = CardSave.FromJson(row.GetString(0));
+            var kind = SlotCardMatch.CompareNormalizedSlot(candidate, normalizedSlot, slotKeysHash);
+            var nickMatch = !hasNick || ChameleonClient.SlotNickFor(candidate) == preferredNick;
+
+            switch (kind)
             {
-                Interlocked.Increment(ref _payloadReadsCount);
-                var candidate = CardSave.FromJson(row.GetString(0));
-                first ??= candidate;
-                if (string.IsNullOrEmpty(preferredNick) || ChameleonClient.SlotNickFor(candidate) == preferredNick)
-                    return candidate;
+                case SlotCardMatchKind.Full:
+                    fullFirst ??= candidate;
+                    if (nickMatch)
+                    {
+                        fullNick ??= candidate;
+                        return new(fullNick, SlotCardMatchKind.Full);
+                    }
+                    break;
+                case SlotCardMatchKind.DataChanged:
+                    keysFirst ??= candidate;
+                    if (nickMatch) keysNick ??= candidate;
+                    break;
+                default:
+                    idFirst ??= candidate;
+                    if (nickMatch) idNick ??= candidate;
+                    break;
             }
-            return first;
         }
+
+        if ((fullNick ?? fullFirst) is { } normalizedFull)
+            return new(normalizedFull, SlotCardMatchKind.Full);
+        if ((keysNick ?? keysFirst) is { } keysMatch)
+            return new(keysMatch, SlotCardMatchKind.DataChanged);
+        return new(idNick ?? idFirst, SlotCardMatchKind.DataAndKeysChanged);
     }
 
     public async Task<string?> FindCardNameByIdAsync(string id, CancellationToken ct = default)

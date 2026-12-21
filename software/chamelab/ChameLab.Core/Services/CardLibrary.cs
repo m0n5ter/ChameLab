@@ -149,10 +149,7 @@ public sealed class CardLibrary : IFolderLibrary
         if (cardId == Guid.Empty) return new(null, SlotCardMatchKind.Unknown);
         var saved = await GetCardAsync(cardId.ToString(), ct).ConfigureAwait(false);
         if (saved is null) return new(null, SlotCardMatchKind.Unknown);
-        if (CardSave.ContentEquals(saved, card)) return new(saved, SlotCardMatchKind.Full);
-        if (saved.IdentityKeysHash() is { } savedHash && card.IdentityKeysHash() is { } cardHash && savedHash == cardHash)
-            return new(saved, SlotCardMatchKind.DataChanged);
-        return new(saved, SlotCardMatchKind.DataAndKeysChanged);
+        return new(saved, SlotCardMatch.Compare(saved, card));
     }
 
     public Task<string?> FindNameByIdAsync(string id, CancellationToken ct = default) =>

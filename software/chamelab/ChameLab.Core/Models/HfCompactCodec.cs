@@ -78,6 +78,86 @@ public static class HfCompactCodec
     public static HfCompactCard FromCardSave(CardSave card)
     {
         ArgumentNullException.ThrowIfNull(card);
+        var result = BuildCompactCard(card);
+        _ = Encode(result);
+        return result;
+    }
+
+    /// <summary>
+    /// Returns a copy of <paramref name="card"/> padded with emulator factory defaults for missing
+    /// memory blocks, ATQA, and Ultralight metadata, strictly for comparing against a slot image.
+    /// The input card is never mutated and is returned directly when already slot-complete.
+    /// </summary>
+    public static CardSave NormalizeForSlotComparison(CardSave card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (card.Tag.SenseType() != TagSenseType.Hf) return card;
+        var type = ChameleonClient.SlotTypeFor(card.Tag);
+        var memorySize = MemorySize(type);
+        if (memorySize == 0)
+        {
+            if (type is TagSpecificType.Hf14a4 or TagSpecificType.Seos && card.Atqa.Length != 2)
+            {
+                return new CardSave
+                {
+                    Id = card.Id,
+                    Name = card.Name,
+                    Tag = type,
+                    Uid = card.Uid.ToArray(),
+                    Sak = card.Sak,
+                    Atqa = [4, 0],
+                    Ats = card.Ats.ToArray(),
+                    Data = card.Data.Select(b => b.ToArray()).ToList(),
+                };
+            }
+            return card;
+        }
+        if (IsAlreadySlotNormalized(card, type, memorySize)) return card;
+        var unit = Classic(type) ? 16 : 4;
+        var maxUnits = memorySize / unit;
+        for (var i = 0; i < card.Data.Count && i < maxUnits; i++)
+            if (card.Data[i].Length != 0 && card.Data[i].Length != unit)
+                return card;
+        if (Ntag(type) && (ushort)type is not (1103 or 1104))
+        {
+            var counters = (ushort)type is 1105 or 1106 ? 3 : 1;
+            for (var i = 0; i < Math.Min(counters, card.Extra.UltralightCounters.Count); i++)
+                if (card.Extra.UltralightCounters[i] is < 0 or > 0xFFFFFF)
+                    return card;
+        }
+        return StoredCardLists.ToCardSave(BuildCompactCard(card));
+    }
+
+    private static bool IsAlreadySlotNormalized(CardSave card, TagSpecificType type, int memorySize)
+    {
+        if (card.Atqa.Length != 2) return false;
+        if (Classic(type))
+        {
+            if (card.Data.Count != memorySize / 16) return false;
+            if (card.Extra.UnknownKeyA.Count != 0 || card.Extra.UnknownKeyB.Count != 0) return false;
+            if (card.Extra.UltralightVersion.Length != 0 || card.Extra.UltralightSignature.Length != 0
+                || card.Extra.UltralightCounters.Count != 0) return false;
+            foreach (var block in card.Data)
+                if (block.Length != 16) return false;
+            return true;
+        }
+        if (card.Data.Count != type.UltralightPages()) return false;
+        foreach (var page in card.Data)
+            if (page.Length != 4) return false;
+        if (type.HasUltralightCounters())
+        {
+            var counters = type is TagSpecificType.Mf0Ul11 or TagSpecificType.Mf0Ul21 ? 3 : 1;
+            return card.Extra.UltralightVersion.Length == 8
+                && card.Extra.UltralightSignature.Length == 32
+                && card.Extra.UltralightCounters.Count == counters;
+        }
+        return card.Extra.UltralightVersion.Length == 0
+            && card.Extra.UltralightSignature.Length == 0
+            && card.Extra.UltralightCounters.Count == 0;
+    }
+
+    private static HfCompactCard BuildCompactCard(CardSave card)
+    {
         var type = ChameleonClient.SlotTypeFor(card.Tag);
         byte[] configuration = [0, 0, 0, 0];
         byte[] nonce = [1, 2, 3, 4];
@@ -127,10 +207,8 @@ public static class HfCompactCodec
             payload = fields.ToArray();
         }
         else throw new NotSupportedException("Unsupported HF profile type.");
-        var result = new HfCompactCard(type, card.Uid.ToArray(), card.Atqa.Length == 2 ? card.Atqa.ToArray() : [4, 0],
+        return new HfCompactCard(type, card.Uid.ToArray(), card.Atqa.Length == 2 ? card.Atqa.ToArray() : [4, 0],
             card.Sak, card.Ats.ToArray(), configuration, nonce, payload);
-        _ = Encode(result);
-        return result;
     }
 
     public static byte[] Encode(HfCompactCard card)
