@@ -1,6 +1,7 @@
 #include "tag_emulation.h"
 
 #include "app_timer.h"
+#include "app_util_platform.h"
 #include "crc_utils.h"
 #include "device_state.h"
 #include "fds_ids.h"
@@ -76,10 +77,17 @@ static tag_specific_type_t m_slot_cache_hf_type = TAG_TYPE_UNDEFINED;
 APP_TIMER_DEF(m_hf_cycle_timer);
 static bool m_hf_cycle_timer_created = false;
 
+// Minimum field-off pause before a per-field (Each tap) switch commits.
+// Bridges short RF restarts inside multi-step reader exchanges (e.g. Proxmark3
+// `hf mf info` / `hf 14a info`, phone NFC polls) while still switching cleanly
+// between distinct physical taps.
+#define HF_CYCLE_TAP_DEBOUNCE_MS 250u
+
 typedef enum {
     HF_CYCLE_IDLE = 0,
     HF_CYCLE_DWELLING,
     HF_CYCLE_SILENCE,
+    HF_CYCLE_TAP_DEBOUNCE,
 } hf_cycle_phase_t;
 
 static struct {
@@ -95,9 +103,9 @@ static struct {
     volatile bool field_present;
     volatile bool field_saw_activity;
     volatile hf_cycle_phase_t phase;
-    volatile bool switch_pending;
-    volatile uint16_t pending_index;
+    volatile bool loading;
     volatile bool start_dwell_pending;
+    volatile bool start_tap_debounce_pending;
     volatile bool stop_timer_pending;
     volatile bool timer_expired;
 } m_hf_cycle;
@@ -111,14 +119,17 @@ static void hf_cycle_stop_runtime(void) {
     if (m_hf_cycle_timer_created) {
         app_timer_stop(m_hf_cycle_timer);
     }
+    CRITICAL_REGION_ENTER();
     m_hf_cycle.field_present = false;
     m_hf_cycle.field_saw_activity = false;
     m_hf_cycle.phase = HF_CYCLE_IDLE;
-    m_hf_cycle.switch_pending = false;
+    m_hf_cycle.loading = false;
     m_hf_cycle.start_dwell_pending = false;
+    m_hf_cycle.start_tap_debounce_pending = false;
     m_hf_cycle.stop_timer_pending = false;
     m_hf_cycle.timer_expired = false;
     nfc_tag_14a_set_silent(false);
+    CRITICAL_REGION_EXIT();
 }
 
 /**
@@ -581,35 +592,53 @@ static void hf_cycle_load_card(uint16_t target_index, bool keep_silent) {
         if (!keep_silent) nfc_tag_14a_set_silent(false);
         return;
     }
+    CRITICAL_REGION_ENTER();
+    m_hf_cycle.loading = true;
+    nfc_tag_14a_set_silent(true);
+    CRITICAL_REGION_EXIT();
+
     if (m_hf_cycle.loaded_type != TAG_TYPE_UNDEFINED) {
         save_data_by_tag_type(m_hf_cycle.slot, m_hf_cycle.loaded_type);
     }
     uint16_t next_key = 0;
     tag_specific_type_t next_type = profile_resolve_index(m_hf_cycle.slot, TAG_SENSE_HF, target_index, TAG_TYPE_UNDEFINED, &next_key);
-    if (next_type == TAG_TYPE_UNDEFINED) {
-        if (!keep_silent) nfc_tag_14a_set_silent(false);
-        return;
-    }
-    nfc_tag_14a_set_silent(true);
-    memset(m_tag_data_hf.buffer, 0, m_tag_data_hf.length);
-    fds_slot_record_map_t map_info;
-    get_fds_map_by_slot_sense_type_for_dump(m_hf_cycle.slot, TAG_SENSE_HF, &map_info);
-    map_info.key = next_key;
-    uint16_t length = m_tag_data_hf.length;
-    if (hf_storage_read(map_info.id, map_info.key, next_type, &length, m_tag_data_hf.buffer)) {
-        if (tag_emulation_load_by_buffer(next_type, true)) {
-            m_hf_cycle.index = target_index;
-            m_hf_cycle.loaded_key = next_key;
-            m_hf_cycle.loaded_type = next_type;
+    if (next_type != TAG_TYPE_UNDEFINED) {
+        memset(m_tag_data_hf.buffer, 0, m_tag_data_hf.length);
+        fds_slot_record_map_t map_info;
+        get_fds_map_by_slot_sense_type_for_dump(m_hf_cycle.slot, TAG_SENSE_HF, &map_info);
+        map_info.key = next_key;
+        uint16_t length = m_tag_data_hf.length;
+        if (hf_storage_read(map_info.id, map_info.key, next_type, &length, m_tag_data_hf.buffer)) {
+            if (tag_emulation_load_by_buffer(next_type, true)) {
+                m_hf_cycle.index = target_index;
+                m_hf_cycle.loaded_key = next_key;
+                m_hf_cycle.loaded_type = next_type;
+            }
         }
     }
-    if (!keep_silent) {
+
+    CRITICAL_REGION_ENTER();
+    m_hf_cycle.loading = false;
+    if (!keep_silent || !m_hf_cycle.field_present) {
         nfc_tag_14a_set_silent(false);
     }
+    CRITICAL_REGION_EXIT();
 }
 
 void tag_emulation_on_hf_field_detected(void) {
     m_hf_cycle.field_present = true;
+    if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_PER_FIELD) {
+        if (m_hf_cycle.phase == HF_CYCLE_TAP_DEBOUNCE) {
+            // Field returned within the debounce window: treat as the same tap.
+            m_hf_cycle.phase = HF_CYCLE_IDLE;
+            m_hf_cycle.start_tap_debounce_pending = false;
+            m_hf_cycle.timer_expired = false;
+            m_hf_cycle.stop_timer_pending = true;
+        } else {
+            m_hf_cycle.field_saw_activity = false;
+        }
+        return;
+    }
     m_hf_cycle.field_saw_activity = false;
     if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_WHILE_PRESENT) {
         m_hf_cycle.phase = HF_CYCLE_DWELLING;
@@ -627,15 +656,17 @@ void tag_emulation_on_hf_field_lost(void) {
     m_hf_cycle.field_present = false;
     m_hf_cycle.start_dwell_pending = false;
     m_hf_cycle.timer_expired = false;
-    m_hf_cycle.phase = HF_CYCLE_IDLE;
-    m_hf_cycle.stop_timer_pending = true;
-    nfc_tag_14a_set_silent(false);
+    if (!m_hf_cycle.loading) {
+        nfc_tag_14a_set_silent(false);
+    }
     if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_PER_FIELD && m_hf_cycle.field_saw_activity) {
-        m_hf_cycle.field_saw_activity = false;
-        uint16_t next = (uint16_t)((m_hf_cycle.index + 1) % m_hf_cycle.count);
-        m_hf_cycle.pending_index = next;
-        m_hf_cycle.switch_pending = true;
-        profile_runtime_pos_set(TAG_SENSE_HF, m_hf_cycle.slot, next);
+        m_hf_cycle.phase = HF_CYCLE_TAP_DEBOUNCE;
+        m_hf_cycle.stop_timer_pending = false;
+        m_hf_cycle.start_tap_debounce_pending = true;
+    } else {
+        m_hf_cycle.phase = HF_CYCLE_IDLE;
+        m_hf_cycle.start_tap_debounce_pending = false;
+        m_hf_cycle.stop_timer_pending = true;
     }
 }
 
@@ -659,14 +690,33 @@ void tag_emulation_cycle_process(void) {
             }
         }
     }
-    if (m_hf_cycle.switch_pending) {
-        uint16_t next = m_hf_cycle.pending_index;
-        m_hf_cycle.switch_pending = false;
-        hf_cycle_load_card(next, false);
+    if (m_hf_cycle.start_tap_debounce_pending) {
+        m_hf_cycle.start_tap_debounce_pending = false;
+        if (!m_hf_cycle.field_present && m_hf_cycle.active &&
+            m_hf_cycle.mode == PROFILE_MODE_PER_FIELD && m_hf_cycle.phase == HF_CYCLE_TAP_DEBOUNCE) {
+            if (m_hf_cycle_timer_created) {
+                app_timer_stop(m_hf_cycle_timer);
+                app_timer_start(m_hf_cycle_timer, APP_TIMER_TICKS(HF_CYCLE_TAP_DEBOUNCE_MS), NULL);
+            }
+        }
     }
     if (m_hf_cycle.timer_expired) {
         m_hf_cycle.timer_expired = false;
-        if (m_hf_cycle.field_present && m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_WHILE_PRESENT) {
+        bool do_tap_switch = false;
+        uint16_t tap_next = 0;
+        CRITICAL_REGION_ENTER();
+        if (!m_hf_cycle.field_present && m_hf_cycle.active &&
+            m_hf_cycle.mode == PROFILE_MODE_PER_FIELD && m_hf_cycle.phase == HF_CYCLE_TAP_DEBOUNCE) {
+            m_hf_cycle.phase = HF_CYCLE_IDLE;
+            m_hf_cycle.field_saw_activity = false;
+            tap_next = (uint16_t)((m_hf_cycle.index + 1) % m_hf_cycle.count);
+            profile_runtime_pos_set(TAG_SENSE_HF, m_hf_cycle.slot, tap_next);
+            do_tap_switch = true;
+        }
+        CRITICAL_REGION_EXIT();
+        if (do_tap_switch) {
+            hf_cycle_load_card(tap_next, false);
+        } else if (m_hf_cycle.field_present && m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_WHILE_PRESENT) {
             if (m_hf_cycle.phase == HF_CYCLE_DWELLING) {
                 uint16_t next = (uint16_t)((m_hf_cycle.index + 1) % m_hf_cycle.count);
                 bool has_silence = m_hf_cycle.silence_steps > 0;
@@ -715,7 +765,7 @@ void tag_emulation_get_hf_profile_pos(uint8_t slot, uint16_t count, uint8_t mode
         return;
     }
     if (is_active && m_hf_cycle.active && m_hf_cycle.slot == slot) {
-        uint16_t idx = m_hf_cycle.switch_pending ? m_hf_cycle.pending_index : m_hf_cycle.index;
+        uint16_t idx = m_hf_cycle.index;
         *index_out = idx < count ? idx : 0;
         return;
     }
