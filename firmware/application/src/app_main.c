@@ -12,8 +12,10 @@
 #include "app_usbd.h"
 #include "app_util_platform.h"
 #include "nrf_delay.h"
+#include "nrf_drv_clock.h"
 #include "nrf_drv_gpiote.h"
 #include "nrf_drv_rng.h"
+#include "nfc_14a.h"
 #include "nfc_mf1.h"         // for nfc_tag_mf1_prng_seed
 #include "nrf_power.h"
 #include "nrf_pwr_mgmt.h"
@@ -1221,6 +1223,9 @@ int main(void) {
     gpio_te_init();           // Initialize GPIO matrix library
     app_timers_init();        // Initialize soft timer
     power_management_init();  // Power management initialization
+    if (!nrf_drv_clock_init_check()) {
+        APP_ERROR_CHECK(nrf_drv_clock_init());
+    }
     usb_cdc_init();           // USB cdc emulation initialization
     ble_slave_init();         // Bluetooth protocol stack initialization
 
@@ -1250,6 +1255,8 @@ int main(void) {
     // Enter main loop.
     NRF_LOG_INFO("Chameleon working");
     while (1) {
+        // Apply HF field HFXO demand promptly on wakeup before other loop work
+        nfc_tag_14a_process();
         // process lesc event
         lesc_event_process();
         battery_status_display_process();
@@ -1275,12 +1282,15 @@ int main(void) {
             profile_store_cleanup();
         }
         tag_emulation_cycle_process();
+        // USB event process before data_frame_process so newly received USB frames execute immediately
+        while (app_usbd_event_queue_process());
+        usb_cdc_process();
         data_frame_process();
         device_state_process();
         // Log print process
         while (NRF_LOG_PROCESS());
-        // USB event process
-        while (app_usbd_event_queue_process());
+        // Release HF HFXO before entering sleep if FIELD_LOST fired during this iteration
+        nfc_tag_14a_process();
         // WDT refresh
         bsp_wdt_feed();
         // No task to process, system sleep enter.
@@ -1289,7 +1299,7 @@ int main(void) {
         // Stay awake while a tag field is active: entering System ON low-power sleep
         // (sd_app_evt_wait) between ISO14443-A frames adds wake/clock latency that misses
         // the 86.4 us FDT window (e.g. ANTICOLL 93 20).
-        if (!g_is_tag_emulating) {
+        if (!g_is_tag_emulating && !usb_cdc_has_pending_rx()) {
             sleep_system_run(system_off_enter, nrf_pwr_mgmt_run);
         }
     }

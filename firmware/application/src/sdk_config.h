@@ -6170,7 +6170,7 @@
 // <i> bus activity (sending SOF packets) without a RESUME condition.
 
 #ifndef NRFX_USBD_USE_WORKAROUND_FOR_ANOMALY_211
-#define NRFX_USBD_USE_WORKAROUND_FOR_ANOMALY_211 0
+#define NRFX_USBD_USE_WORKAROUND_FOR_ANOMALY_211 1
 #endif
 
 // </e>

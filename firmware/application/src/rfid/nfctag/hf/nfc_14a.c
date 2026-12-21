@@ -4,6 +4,8 @@
 #include <nrf_soc.h>
 #include <nrfx_timer.h>
 #include <nrfx_ppi.h>
+#include "app_util_platform.h"
+#include "nrf_drv_clock.h"
 
 #define NRF_LOG_MODULE_NAME nfc
 #include "nrf_log.h"
@@ -64,20 +66,34 @@ static volatile bool m_is_responded = false;
 static volatile bool m_tx_pending = false;
 static volatile bool m_tx_framestart_seen = true;
 static volatile bool m_needs_nfct_reset = false;
-// Track HFXO request balanced across FIELD_DETECTED / FIELD_LOST / sense_switch(false)
-static volatile bool m_hf_hfclk_requested = false;
+// Track HFXO demand from NFCT IRQ and apply refcounted nrf_drv_clock calls in main-loop context
+// so sd_clock_hfclk_release() never kills HFXO underneath active USB and nrf_drv_clock is never
+// preempted by NFCT_IRQHandler.
+static volatile bool m_hf_hfclk_wanted = false;
+static bool m_hf_hfclk_held = false;
+static volatile bool m_hf_hfclk_started = false;
 
-static inline void nfc_14a_hfclk_request(void) {
-    if (!m_hf_hfclk_requested) {
-        m_hf_hfclk_requested = true;
-        sd_clock_hfclk_request();
+static void nfc_14a_hfclk_started_cb(nrf_drv_clock_evt_type_t event) {
+    if (event == NRF_DRV_CLOCK_EVT_HFCLK_STARTED) {
+        m_hf_hfclk_started = true;
     }
 }
 
-static inline void nfc_14a_hfclk_release(void) {
-    if (m_hf_hfclk_requested) {
-        m_hf_hfclk_requested = false;
-        sd_clock_hfclk_release();
+void nfc_tag_14a_process(void) {
+    if (m_hf_hfclk_wanted && !m_hf_hfclk_held) {
+        static nrf_drv_clock_handler_item_t clock_handler_item = {
+            .event_handler = nfc_14a_hfclk_started_cb,
+        };
+        m_hf_hfclk_held = true;
+        m_hf_hfclk_started = false;
+        CRITICAL_REGION_ENTER();
+        nrf_drv_clock_hfclk_request(&clock_handler_item);
+        CRITICAL_REGION_EXIT();
+        while (!m_hf_hfclk_started) {
+        }
+    } else if (!m_hf_hfclk_wanted && m_hf_hfclk_held) {
+        m_hf_hfclk_held = false;
+        nrf_drv_clock_hfclk_release();
     }
 }
 // Receiving buffer
@@ -799,8 +815,8 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             sleep_timer_stop();
 
             // Hold 64 MHz HFXO while an HF field is present so NFCT FDT timing stays accurate
-            // even on HF-only slots (nrfx_nfct delays ACTIVATE by 1 ms, ample time for HFXO lock).
-            nfc_14a_hfclk_request();
+            // even on HF-only slots (applied immediately on main-loop wakeup via nfc_tag_14a_process).
+            m_hf_hfclk_wanted = true;
 
             m_is_responded = false;
             m_tx_pending = false;
@@ -838,7 +854,7 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             // call sleep_timer_start *after* unsetting g_is_tag_emulating
             sleep_timer_start(settings_get_sleep_timeout());
 
-            nfc_14a_hfclk_release();
+            m_hf_hfclk_wanted = false;
 
             TAG_FIELD_LED_OFF()
             m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
@@ -1022,7 +1038,8 @@ void nfc_tag_14a_sense_switch(bool enable) {
             m_tx_pending = false;
             m_tx_framestart_seen = true;
             m_needs_nfct_reset = false;
-            nfc_14a_hfclk_release();
+            m_hf_hfclk_wanted = false;
+            nfc_tag_14a_process();
         }
     }
 }

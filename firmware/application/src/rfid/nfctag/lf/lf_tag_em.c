@@ -8,6 +8,7 @@
 #include "bsp_delay.h"
 #include "fds_util.h"
 #include "profile_store.h"
+#include "nrf_drv_clock.h"
 #include "nrf_gpio.h"
 #include "nrf_soc.h"
 #include "nrfx_lpcomp.h"
@@ -459,31 +460,61 @@ static void pwm_init(void) {
     APP_ERROR_CHECK(err_code);
 }
 
+static bool m_lf_hfclk_requested = false;
+static volatile bool m_lf_hfclk_started = false;
+
+static void lf_hfclk_started_cb(nrf_drv_clock_evt_type_t event) {
+    if (event == NRF_DRV_CLOCK_EVT_HFCLK_STARTED) {
+        m_lf_hfclk_started = true;
+    }
+}
+
+static void lf_hfclk_request_sync(void) {
+    if (m_lf_hfclk_requested) {
+        return;
+    }
+    static nrf_drv_clock_handler_item_t clock_handler_item = {
+        .event_handler = lf_hfclk_started_cb,
+    };
+    m_lf_hfclk_requested = true;
+    m_lf_hfclk_started = false;
+    CRITICAL_REGION_ENTER();
+    nrf_drv_clock_hfclk_request(&clock_handler_item);
+    CRITICAL_REGION_EXIT();
+    while (!m_lf_hfclk_started) {
+    }
+}
+
+static void lf_hfclk_release(void) {
+    if (!m_lf_hfclk_requested) {
+        return;
+    }
+    m_lf_hfclk_requested = false;
+    nrf_drv_clock_hfclk_release();
+}
+
 static void lf_sense_enable(void) {
     if (!m_gap_timer_created) {
         APP_ERROR_CHECK(app_timer_create(&m_cycle_gap_timer, APP_TIMER_MODE_SINGLE_SHOT, cycle_gap_tick));
         m_gap_timer_created = true;
     }
     // PWM bit timing divides HFCLK by a fixed ratio. On HFINT (64 MHz RC,
-    // ±1.5% at 25°C after factory trim, wider over temperature) this gives a
+    // +-1.5% at 25C after factory trim, wider over temperature) this gives a
     // chip-to-chip spread that NRZ readers - which see cumulative error across
     // runs of same-polarity bits with no intra-run resync - reject even when
     // Manchester/FSK readers don't. Holding HFXO brings the PWM clock to
-    // ±40 ppm, which is also tight enough for differential PSK encodings
+    // +-40 ppm, which is also tight enough for differential PSK encodings
     // (e.g. IDTECK) where what the reader decodes are bit-to-bit phase
     // transitions, so absolute phase lock to the reader's carrier is not
     // required. The tag-mode antenna taps on this board are envelope-only,
     // which rules out coherent demodulation or phase-lock-based approaches,
     // but does not preclude the differential-phase encodings supported here.
     //
-    // Paired release in lf_sense_disable(). SD reference-counts HFXO requests,
-    // so this coexists with BLE. Both functions run from thread context
-    // (tag_mode_enter/tag_emulation_sense_end) where SVCs are safe.
-    sd_clock_hfclk_request();
-    uint32_t hfclk_running = 0;
-    while (!hfclk_running) {
-        sd_clock_hfclk_is_running(&hfclk_running);
-    }
+    // Request HFXO through nrf_drv_clock rather than calling sd_clock_hfclk_*
+    // directly: sd_clock_hfclk_release() stops HFXO immediately with no
+    // refcount, which would kill the 64 MHz clock underneath an active USB
+    // session. Paired release in lf_sense_disable(). Both run in thread context.
+    lf_hfclk_request_sync();
 
     lpcomp_init();
     pwm_init();  // use precise hardware pwm to broadcast card id
@@ -502,7 +533,7 @@ static void lf_sense_disable(void) {
     m_lpcomp_enabled = false;
     m_pwm_seq = NULL;
     m_is_lf_emulating = false;
-    sd_clock_hfclk_release();
+    lf_hfclk_release();
 }
 
 static enum {

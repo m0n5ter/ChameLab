@@ -84,6 +84,7 @@ data_frame_tx_t *data_frame_make(uint16_t cmd, uint16_t status, uint16_t data_le
  */
 void data_frame_reset(void) {
     m_data_rx_position = 0;
+    m_data_completed = false;
 }
 
 /**
