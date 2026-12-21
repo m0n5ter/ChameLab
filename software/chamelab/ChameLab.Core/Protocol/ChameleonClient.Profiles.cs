@@ -119,6 +119,7 @@ public sealed partial class ChameleonClient
             if (slot.Index is < 1 or > 8) continue;
             var summary = summaries[slot.Index - 1];
             slot.HfProfileCount = summary.Count;
+            slot.HfProfileSelectedIndex = summary.SelectedIndex;
             if (summary.Count == 0)
             {
                 slot.HfProfileHeaders = [];
@@ -167,6 +168,7 @@ public sealed partial class ChameleonClient
             if (slot.Index is < 1 or > 8 || slot.LfType == TagSpecificType.Undefined)
             {
                 slot.LfProfileCount = 0;
+                slot.LfProfileSelectedIndex = 0;
                 slot.LfProfileSummaries = [];
                 continue;
             }
@@ -176,10 +178,22 @@ public sealed partial class ChameleonClient
                 if (!page.Stored || page.Count == 0)
                 {
                     slot.LfProfileCount = 0;
+                    slot.LfProfileSelectedIndex = 0;
                     slot.LfProfileSummaries = [];
                     continue;
                 }
                 slot.LfProfileCount = page.Count;
+                var selected = page.Selected;
+                if (page.Count > 1 && page.Mode != CardSwitchMode.Manual)
+                {
+                    try
+                    {
+                        if (await GetLfProfilePositionAsync(slot.Index, ct).ConfigureAwait(false) is { } pos && pos.Count == page.Count)
+                            selected = pos.SelectedIndex;
+                    }
+                    catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException) { }
+                }
+                slot.LfProfileSelectedIndex = selected;
                 ProfileMetadata[]? meta = null;
                 if (hasMeta)
                 {
@@ -203,6 +217,7 @@ public sealed partial class ChameleonClient
             catch (Exception ex) when (ex is ChameleonException or InvalidDataException or NotSupportedException)
             {
                 slot.LfProfileCount = 0;
+                slot.LfProfileSelectedIndex = 0;
                 slot.LfProfileSummaries = [];
             }
         }

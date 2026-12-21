@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using ChameLab.Models;
 using ChameLab.Protocol;
@@ -6,6 +8,9 @@ using ReactiveUI;
 using ChameLab.Localization;
 
 namespace ChameLab.ViewModels;
+
+/// <summary>One entry rendered in a slot card's HF or LF card name strip.</summary>
+public sealed record SlotCardNameItem(string Name, bool IsActive, bool ShowSeparator);
 
 /// <summary>Row for one of the eight emulation slots.</summary>
 public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null) : ViewModelBase
@@ -16,7 +21,9 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
     public void OnLibraryChanged()
     {
         this.RaisePropertyChanged(nameof(HfNames));
+        this.RaisePropertyChanged(nameof(HfCardItems));
         this.RaisePropertyChanged(nameof(LfNames));
+        this.RaisePropertyChanged(nameof(LfCardItems));
     }
 
     /// <summary>Takes the slot as read back from the device, keeping this row (and the list selection).</summary>
@@ -28,9 +35,33 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
                  {
                      nameof(Info), nameof(HfNick), nameof(LfNick), nameof(HfType), nameof(LfType),
                      nameof(HasHf), nameof(HasLf), nameof(IsEmpty), nameof(IsEnabled), nameof(HfLed), nameof(LfLed), nameof(LedLeft), nameof(LedRight),
-                     nameof(HfLabel), nameof(HfNames), nameof(LfLabel), nameof(LfNames), nameof(HfTypeLabel), nameof(LfTypeLabel), nameof(Summary),
+                     nameof(HfLabel), nameof(HfNames), nameof(HfCardItems), nameof(LfLabel), nameof(LfNames), nameof(LfCardItems), nameof(HfTypeLabel), nameof(LfTypeLabel), nameof(Summary),
                  })
             this.RaisePropertyChanged(name);
+    }
+
+    internal void SetActiveCardIndex(bool hf, int? index)
+    {
+        if (hf)
+        {
+            var value = index ?? 0;
+            if (_info.HfProfileSelectedIndex == value) return;
+            _info.HfProfileSelectedIndex = value;
+            this.RaisePropertyChanged(nameof(HfCardItems));
+        }
+        else if (_info.LfProfileSummaries.Length > 0)
+        {
+            var value = index ?? 0;
+            if (_info.LfProfileSelectedIndex == value) return;
+            _info.LfProfileSelectedIndex = value;
+            this.RaisePropertyChanged(nameof(LfCardItems));
+        }
+        else
+        {
+            if (_info.LfCyclePosition == index) return;
+            _info.LfCyclePosition = index;
+            this.RaisePropertyChanged(nameof(LfCardItems));
+        }
     }
 
     public int Index => _info.Index;
@@ -80,6 +111,27 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         }
     }
 
+    /// <summary>Structured HF card entries with active-card state for slot card rendering.</summary>
+    public IReadOnlyList<SlotCardNameItem> HfCardItems
+    {
+        get
+        {
+            if (!HasHf) return [new SlotCardNameItem("-", false, false)];
+            var headers = _info.HfProfileHeaders;
+            if (headers.Length == 0) return [new SlotCardNameItem(HfLabel, false, false)];
+            var totalCount = Math.Max(_info.HfProfileCount, headers.Length);
+            var activeIndex = totalCount > 1 && _info.HfProfileSelectedIndex >= 0 && _info.HfProfileSelectedIndex < headers.Length
+                ? _info.HfProfileSelectedIndex
+                : -1;
+            var items = new List<SlotCardNameItem>(headers.Length + (_info.HfProfileCount > headers.Length ? 1 : 0));
+            for (var i = 0; i < headers.Length; i++)
+                items.Add(new SlotCardNameItem(HfCardName(headers[i], i == 0 && headers.Length == 1), i == activeIndex, i > 0));
+            if (_info.HfProfileCount > headers.Length)
+                items.Add(new SlotCardNameItem($"+{_info.HfProfileCount - headers.Length}", false, items.Count > 0));
+            return items;
+        }
+    }
+
     private string HfCardName(HfProfileHeader card, bool fallbackToNick)
     {
         if (card.Meta is { HasGuid: true } meta)
@@ -111,6 +163,40 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
                 return string.Join("  •  ", names);
             }
             return string.Join("  •  ", _info.LfCycleCards.Select(ExtraName).Prepend(LfLabel));
+        }
+    }
+
+    /// <summary>Structured LF card entries with active-card state for slot card rendering.</summary>
+    public IReadOnlyList<SlotCardNameItem> LfCardItems
+    {
+        get
+        {
+            if (!HasLf) return [new SlotCardNameItem("-", false, false)];
+            var summaries = _info.LfProfileSummaries;
+            if (summaries.Length > 0)
+            {
+                var totalCount = Math.Max(_info.LfProfileCount, summaries.Length);
+                var activeIndex = totalCount > 1 && _info.LfProfileSelectedIndex >= 0 && _info.LfProfileSelectedIndex < summaries.Length
+                    ? _info.LfProfileSelectedIndex
+                    : -1;
+                var items = new List<SlotCardNameItem>(summaries.Length + (_info.LfProfileCount > summaries.Length ? 1 : 0));
+                for (var i = 0; i < summaries.Length; i++)
+                    items.Add(new SlotCardNameItem(LfCardName(summaries[i], i == 0 && summaries.Length == 1), i == activeIndex, i > 0));
+                if (_info.LfProfileCount > summaries.Length)
+                    items.Add(new SlotCardNameItem($"+{_info.LfProfileCount - summaries.Length}", false, items.Count > 0));
+                return items;
+            }
+            var extras = _info.LfCycleCards;
+            if (extras.Length == 0) return [new SlotCardNameItem(LfLabel, false, false)];
+            var totalLegacy = extras.Length + 1;
+            var legacyActive = _info.LfCyclePosition is { } pos && pos >= 0 && pos < totalLegacy ? pos : -1;
+            var legacyItems = new List<SlotCardNameItem>(totalLegacy)
+            {
+                new(LfLabel, legacyActive == 0, false),
+            };
+            for (var i = 0; i < extras.Length; i++)
+                legacyItems.Add(new SlotCardNameItem(ExtraName(extras[i]), legacyActive == i + 1, true));
+            return legacyItems;
         }
     }
 

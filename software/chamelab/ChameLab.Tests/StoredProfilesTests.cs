@@ -667,6 +667,15 @@ public class StoredProfilesTests
         await client.ReadHfProfileSummariesAsync([slotInfo]);
         var slotItem = new SlotItemViewModel(slotInfo, library);
         Assert.Equal("Device Stored Name  •  Library Card", slotItem.HfNames);
+        Assert.Equal([
+            new SlotCardNameItem("Device Stored Name", true, false),
+            new SlotCardNameItem("Library Card", false, true),
+        ], slotItem.HfCardItems);
+        slotItem.SetActiveCardIndex(true, 1);
+        Assert.Equal([
+            new SlotCardNameItem("Device Stored Name", false, false),
+            new SlotCardNameItem("Library Card", true, true),
+        ], slotItem.HfCardItems);
 
         // Adding a card whose Id is not a GUID assigns a fresh non-empty GUID
         bank.Add(invalidIdCard);

@@ -166,6 +166,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     public ObservableCollection<StoredProfileRow> Cards { get; } = [];
     internal event Action<StoredProfileRow>? CardAdded;
     internal event Action? ActiveCardChanged;
+    internal event Action<int>? RuntimePositionChanged;
     public string Header => $"{(_hf ? "HF" : "LF")} · {Strings.Profiles_Title}";
     public bool IsHf => _hf;
     public bool IsLf => !_hf;
@@ -549,6 +550,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         if (row is null || ReferenceEquals(_active, row)) return;
         _active = row;
         RaiseState();
+        RuntimePositionChanged?.Invoke(pos.SelectedIndex);
     }
 
     private void MarkListDirty() { _listGen++; _listDirty = true; this.RaisePropertyChanged(nameof(IsDirty)); RaiseState(); }

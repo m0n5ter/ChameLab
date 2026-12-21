@@ -539,11 +539,19 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         private set
         {
             if (!ReferenceEquals(_editor, value)) _capturePoll?.Cancel();
-            if (_editor is not null) _editor.PropertyChanged -= OnEditorPropertyChanged;
+            if (_editor is not null)
+            {
+                _editor.PropertyChanged -= OnEditorPropertyChanged;
+                _editor.ActiveCardPositionChanged -= OnEditorActiveCardPositionChanged;
+            }
             this.RaiseAndSetIfChanged(ref _editor, value);
             if (_editor is null) _captureTimer?.Stop();
             else ScheduleCaptureRefresh();
-            if (_editor is not null) _editor.PropertyChanged += OnEditorPropertyChanged;
+            if (_editor is not null)
+            {
+                _editor.PropertyChanged += OnEditorPropertyChanged;
+                _editor.ActiveCardPositionChanged += OnEditorActiveCardPositionChanged;
+            }
             RaiseEditorVisibility();
         }
     }
@@ -555,6 +563,12 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         this.RaisePropertyChanged(nameof(HasPane));
         this.RaisePropertyChanged(nameof(HasActivity));
         this.RaisePropertyChanged(nameof(IsAsking));
+    }
+
+    private void OnEditorActiveCardPositionChanged(bool hf, int? index)
+    {
+        if (_editor is { } editor)
+            Slots.FirstOrDefault(s => s.Index == editor.SlotIndex)?.SetActiveCardIndex(hf, index);
     }
 
     private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

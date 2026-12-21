@@ -208,6 +208,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _lfProfileCards = new ProfileSlotListViewModel(LfProfiles, Lf, library, openCard, RaiseDirty, saveFolder, compareCards);
         HfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Hf, HfProfiles);
         LfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Lf, LfProfiles);
+        HfProfiles.RuntimePositionChanged += index => ActiveCardPositionChanged?.Invoke(true, index);
+        LfProfiles.RuntimePositionChanged += index => ActiveCardPositionChanged?.Invoke(false, index);
         foreach (var profiles in new[] { HfProfiles, LfProfiles })
             profiles.PropertyChanged += (_, args) =>
             {
@@ -249,6 +251,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     }
 
     public int SlotIndex => _slot;
+    internal event Action<bool, int?>? ActiveCardPositionChanged;
 
     private async Task RefreshStorageStatsAsync(ChameleonClient client)
     {
@@ -717,8 +720,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private void SetCurrentCyclePosition(int? cyclePos)
     {
-        _shownCycleIndex = _supportsLfCycle && _shownCycle is { Extras.Length: > 0 } ? cyclePos : null;
+        var next = _supportsLfCycle && _shownCycle is { Extras.Length: > 0 } ? cyclePos : null;
+        var changed = _shownCycleIndex != next;
+        _shownCycleIndex = next;
         LfCards.SetCurrentCycleIndex(_shownCycleIndex);
+        if (changed) ActiveCardPositionChanged?.Invoke(false, _shownCycleIndex);
     }
 
     internal bool CanRefreshCyclePosition =>

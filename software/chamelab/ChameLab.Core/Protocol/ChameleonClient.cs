@@ -326,6 +326,17 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             {
                 slot.LfCycle = all[slot.Index - 1];
                 slot.LfFrequencyHz = slot.LfCycle?.EffectivePrimaryFrequencyHz ?? LfFrequencies.DefaultHz;
+                slot.LfCyclePosition = null;
+            }
+            if (caps.Contains((ushort)Command.LfGetCyclePos) &&
+                lf.FirstOrDefault(s => s.IsActive && s.LfCycle is { Extras.Length: > 0 }) is { } active)
+            {
+                try
+                {
+                    var pos = await GetLfCyclePositionAsync(ct);
+                    if (pos.Count > 1) active.LfCyclePosition = pos.Index;
+                }
+                catch (ChameleonException) { }
             }
             return;
         }

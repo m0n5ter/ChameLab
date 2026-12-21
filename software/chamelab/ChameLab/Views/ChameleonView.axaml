@@ -198,13 +198,12 @@
                     </Border>
                     <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasHf}"
                              Fill="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                    <!-- Name and type as runs of one line, so they share a baseline. -->
                     <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasHf}">
-                      <TextBlock>
-                        <Run Text="{Binding HfNames}" FontWeight="Bold" />
-                        <Run Text="{Binding HfTypeLabel}" FontSize="12"
-                             Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-                      </TextBlock>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:SlotCardNames Items="{Binding HfCardItems}" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding HfTypeLabel}" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+                      </StackPanel>
                     </c:Marquee>
                     <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
                                IsVisible="{Binding !HasHf}" />
@@ -216,11 +215,11 @@
                     <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasLf}"
                              Fill="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
                     <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasLf}">
-                      <TextBlock>
-                        <Run Text="{Binding LfNames}" FontWeight="Bold" />
-                        <Run Text="{Binding LfTypeLabel}" FontSize="12"
-                             Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-                      </TextBlock>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:SlotCardNames Items="{Binding LfCardItems}" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding LfTypeLabel}" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+                      </StackPanel>
                     </c:Marquee>
                     <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
                                IsVisible="{Binding !HasLf}" />
