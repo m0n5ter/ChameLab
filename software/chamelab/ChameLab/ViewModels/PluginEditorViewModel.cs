@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using ChameLab.Localization;
@@ -19,6 +20,8 @@ public sealed class PluginEditorViewModel : ViewModelBase
     private bool _isNew;
     private bool _syncingName;
     private string _toolName = "";
+    private CancellationTokenSource? _manifestNameCts;
+    private string? _invalidManifestText;
 
     public PluginEditorViewModel(Action<PluginPackage, string?> save)
     {
@@ -83,14 +86,17 @@ public sealed class PluginEditorViewModel : ViewModelBase
             if (_toolName == value) return;
             this.RaiseAndSetIfChanged(ref _toolName, value);
             if (_syncingName || Files.FirstOrDefault(file => file.Path == "manifest.json") is not { } manifest) return;
+            CancelManifestNameRefresh();
+            if (manifest.Text == _invalidManifestText) return;
             try
             {
                 if (JsonNode.Parse(manifest.Text) is not JsonObject json) return;
                 json["name"] = value;
                 _syncingName = true;
                 manifest.Text = json.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+                _invalidManifestText = null;
             }
-            catch (JsonException) { /* Keep invalid manifest text intact for correction in the source editor. */ }
+            catch (JsonException) { _invalidManifestText = manifest.Text; /* Keep invalid text intact for correction. */ }
             finally { _syncingName = false; }
         }
     }
@@ -114,6 +120,8 @@ public sealed class PluginEditorViewModel : ViewModelBase
         }
         _original = package;
         _isNew = isNew;
+        CancelManifestNameRefresh();
+        _invalidManifestText = null;
         Files.Clear();
         foreach (var path in package.SourceFiles) Files.Add(new(path, package.ReadText(path), OnSourceChanged));
         SelectedFile = Files.First(file => file.Path == package.Manifest.EntryPoint);
@@ -132,6 +140,8 @@ public sealed class PluginEditorViewModel : ViewModelBase
         IsOpen = false;
         IsConfirmingDiscard = false;
         _original = null;
+        CancelManifestNameRefresh();
+        _invalidManifestText = null;
         SelectedFile = null;
         Files.Clear();
         UpdateDraftStatus();
@@ -149,13 +159,52 @@ public sealed class PluginEditorViewModel : ViewModelBase
         IsConfirmingDiscard = false;
         UpdateDraftStatus();
         if (_syncingName || file.Path != "manifest.json") return;
+        RunAsyncOrSyncInTests(() => RefreshManifestNameAsync(file));
+    }
+
+    private void CancelManifestNameRefresh()
+    {
+        _manifestNameCts?.Cancel();
+        _manifestNameCts?.Dispose();
+        _manifestNameCts = null;
+    }
+
+    private async Task RefreshManifestNameAsync(PluginSourceFileViewModel file)
+    {
+        CancelManifestNameRefresh();
+        var text = file.Text;
+        if (text == _invalidManifestText) return;
+        var cts = _manifestNameCts = new CancellationTokenSource();
+        var ct = cts.Token;
         try
         {
-            using var json = JsonDocument.Parse(file.Text);
-            if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String)
-                this.RaiseAndSetIfChanged(ref _toolName, name.GetString() ?? "", nameof(ToolName));
+            if (!IsHeadlessTest) await Task.Delay(250, ct);
+            var (valid, name) = await Task.Run(() => ReadManifestName(text), ct);
+            if (ct.IsCancellationRequested || !Files.Contains(file) || file.Text != text) return;
+            _invalidManifestText = valid ? null : text;
+            if (name is not null) this.RaiseAndSetIfChanged(ref _toolName, name, nameof(ToolName));
         }
-        catch (JsonException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(_manifestNameCts, cts))
+            {
+                _manifestNameCts = null;
+                cts.Dispose();
+            }
+        }
+    }
+
+    private static (bool Valid, string? Name) ReadManifestName(string text)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(text);
+            return (true, json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
+                    ? name.GetString() ?? "" : null);
+        }
+        catch (JsonException) { return (false, null); }
     }
 
     private void UpdateDraftStatus()

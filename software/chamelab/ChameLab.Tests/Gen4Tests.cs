@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -254,6 +255,35 @@ public sealed class Gen4Tests
         Assert.False(vm.Gen4ShowShadowWarning);
         vm.Gen4ShadowOption = vm.Gen4ShadowOptions.Single(o => o.Value == 1);
         Assert.True(vm.Gen4ShowShadowWarning);
+    }
+
+    [Fact]
+    public void LiveHexValidationDoesNotThrowForIncompleteFields()
+    {
+        var vm = new ToolsViewModel(new DeviceService([]));
+        var thread = Environment.CurrentManagedThreadId;
+        var exceptions = 0;
+        EventHandler<FirstChanceExceptionEventArgs> count = (_, e) =>
+        {
+            if (Environment.CurrentManagedThreadId == thread && e.Exception is FormatException) exceptions++;
+        };
+        AppDomain.CurrentDomain.FirstChanceException += count;
+        try
+        {
+            vm.Gen4Password = "12 3";
+            Assert.NotNull(vm.Gen4PasswordError);
+            vm.Gen4Password = "00 00 00 00";
+            Assert.Null(vm.Gen4PasswordError);
+            vm.Pcf7931Password = "A";
+            Assert.NotNull(vm.Pcf7931PasswordError);
+            vm.Pcf7931WriteWholeBlock = false;
+            vm.Pcf7931ByteData = "Z";
+            Assert.NotNull(vm.Pcf7931ByteDataError);
+            vm.Pcf7931ByteData = "AB";
+            Assert.Null(vm.Pcf7931ByteDataError);
+        }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= count; }
+        Assert.Equal(0, exceptions);
     }
 
     private sealed class Gen4Transport : ITransport

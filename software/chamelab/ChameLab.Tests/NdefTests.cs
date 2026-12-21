@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Text;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using Xunit;
@@ -78,6 +80,32 @@ public class NdefTests
     public void Parse_RejectsTruncatedRecord()
     {
         Assert.Throws<FormatException>(() => Ndef.Parse([0xD1, 0x01, 0x10, (byte)'U', 0x01]));
+    }
+
+    [Fact]
+    public void ReadingMalformedNdefAndBinaryPayloadDoesNotThrow()
+    {
+        var pages = WithArea(BlankNtag213(), [0x03, 0x04, 0xD1, 0x01, 0x10, (byte)'U', 0xFE]);
+        var thread = Environment.CurrentManagedThreadId;
+        var exceptions = 0;
+        EventHandler<FirstChanceExceptionEventArgs> count = (_, e) =>
+        {
+            if (Environment.CurrentManagedThreadId == thread && e.Exception is FormatException or DecoderFallbackException) exceptions++;
+        };
+        AppDomain.CurrentDomain.FirstChanceException += count;
+        try
+        {
+            var area = Type2Ndef.Read(pages, TagSpecificType.Ntag213);
+            Assert.Null(area.Records);
+            Assert.NotNull(area.Error);
+            Assert.False(Ndef.TryParse([0xD1], out var records, out var error));
+            Assert.Empty(records);
+            Assert.NotNull(error);
+            Assert.Null(Ndef.PayloadText([0xFF]));
+            Assert.False(NdefVCard.TryParse(NdefVCard.MimeType, [0xFF], out _));
+        }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= count; }
+        Assert.Equal(0, exceptions);
     }
 
     [Fact]

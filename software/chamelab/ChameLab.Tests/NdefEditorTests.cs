@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.ViewModels;
@@ -56,6 +57,34 @@ public class NdefEditorTests
         // The editor's own write doesn't rebuild the list under the record being typed in.
         Assert.Same(link, Assert.Single(editor.Records));
         Assert.Equal(NdefRecordKind.Link, link.Kind);
+    }
+
+    [Fact]
+    public void IncompleteNdefFieldsAreValidatedWithoutExceptions()
+    {
+        var (_, editor, writes) = Ntag213();
+        var thread = Environment.CurrentManagedThreadId;
+        var exceptions = 0;
+        EventHandler<FirstChanceExceptionEventArgs> count = (_, e) =>
+        {
+            if (Environment.CurrentManagedThreadId == thread && e.Exception is FormatException or OverflowException) exceptions++;
+        };
+        AppDomain.CurrentDomain.FirstChanceException += count;
+        try
+        {
+            editor.AddCommand.Execute(NdefRecordKind.Raw);
+            var record = Assert.Single(editor.Records);
+            record.RawTnf = NdefTnf.Unknown;
+            var before = writes();
+            record.RawPayload = "A";
+            Assert.NotNull(record.Error);
+            Assert.Equal(before, writes());
+            record.RawPayload = "AB";
+            Assert.Null(record.Error);
+            Assert.True(writes() > before);
+        }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= count; }
+        Assert.Equal(0, exceptions);
     }
 
     [Fact]

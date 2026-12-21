@@ -655,15 +655,8 @@ public sealed partial class ToolsViewModel
 
     private static string? ValidateHex(string? text, int? length = null, int? maxLength = null)
     {
-        try
-        {
-            Gen4Client.ParseHex(text, length, maxLength);
-            return null;
-        }
-        catch (FormatException ex)
-        {
-            return ex.Message;
-        }
+        Gen4Client.TryParseHex(text, out _, out var error, length, maxLength);
+        return error;
     }
 
     private IReadOnlyList<Gen4MemorySetting> CurrentGen4MemorySettings()

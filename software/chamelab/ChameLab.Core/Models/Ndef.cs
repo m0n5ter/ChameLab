@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Unicode;
 using ChameLab.Protocol;
 using ChameLab.Localization;
 
@@ -62,7 +63,16 @@ public static class Ndef
     /// <summary>Parses an NDEF message; chunked records are joined. Throws <see cref="FormatException"/> when malformed.</summary>
     public static List<NdefRecord> Parse(ReadOnlySpan<byte> message)
     {
-        var records = new List<NdefRecord>();
+        if (TryParse(message, out var records, out var error)) return records;
+        throw new FormatException(error);
+    }
+
+    /// <summary>Parses NDEF data that may be incomplete while the card's memory is being edited.</summary>
+    public static bool TryParse(ReadOnlySpan<byte> message, out List<NdefRecord> records, out string? error)
+    {
+        records = [];
+        error = null;
+        var parsed = new List<NdefRecord>();
         var pos = 0;
         NdefRecord? chunked = null;
         var chunks = new List<byte>();
@@ -73,12 +83,20 @@ public static class Ndef
             var il = (header & 0x08) != 0;
             var cf = (header & 0x20) != 0;
             var tnf = (NdefTnf)(header & 0x07);
-            int typeLength = Next(message, ref pos);
-            var payloadLength = sr ? Next(message, ref pos)
-                : (Next(message, ref pos) << 24) | (Next(message, ref pos) << 16) | (Next(message, ref pos) << 8) | Next(message, ref pos);
-            var idLength = il ? Next(message, ref pos) : 0;
-            if (payloadLength < 0 || pos + typeLength + idLength + (long)payloadLength > message.Length)
-                throw new FormatException(Strings.Ndef_RecordPastEnd);
+            if (message.Length - pos < (sr ? 2 : 5) + (il ? 1 : 0))
+            {
+                error = Strings.Ndef_RecordPastEnd;
+                return false;
+            }
+            int typeLength = message[pos++];
+            var payloadLength = sr ? message[pos++]
+                : (message[pos++] << 24) | (message[pos++] << 16) | (message[pos++] << 8) | message[pos++];
+            var idLength = il ? message[pos++] : 0;
+            if (payloadLength < 0 || (long)pos + typeLength + idLength + payloadLength > message.Length)
+            {
+                error = Strings.Ndef_RecordPastEnd;
+                return false;
+            }
             var type = message.Slice(pos, typeLength).ToArray();
             pos += typeLength;
             var id = message.Slice(pos, idLength).ToArray();
@@ -88,10 +106,14 @@ public static class Ndef
 
             if (chunked is not null)
             {
-                if (tnf != NdefTnf.Unchanged) throw new FormatException(Strings.Ndef_ChunkCut);
+                if (tnf != NdefTnf.Unchanged)
+                {
+                    error = Strings.Ndef_ChunkCut;
+                    return false;
+                }
                 chunks.AddRange(payload.ToArray());
                 if (cf) continue;
-                records.Add(chunked with { Payload = chunks.ToArray() });
+                parsed.Add(chunked with { Payload = chunks.ToArray() });
                 chunked = null;
                 chunks.Clear();
             }
@@ -103,17 +125,23 @@ public static class Ndef
             }
             else
             {
-                if (tnf == NdefTnf.Unchanged) throw new FormatException(Strings.Ndef_UnchangedOutside);
-                records.Add(new NdefRecord(tnf, type, id, payload.ToArray()));
+                if (tnf == NdefTnf.Unchanged)
+                {
+                    error = Strings.Ndef_UnchangedOutside;
+                    return false;
+                }
+                parsed.Add(new NdefRecord(tnf, type, id, payload.ToArray()));
             }
             if ((header & 0x40) != 0) break; // ME
         }
-        if (chunked is not null) throw new FormatException(Strings.Ndef_ChunkCut);
-        return records;
+        if (chunked is not null)
+        {
+            error = Strings.Ndef_ChunkCut;
+            return false;
+        }
+        records = parsed;
+        return true;
     }
-
-    private static byte Next(ReadOnlySpan<byte> data, ref int pos) =>
-        pos < data.Length ? data[pos++] : throw new FormatException(Strings.Ndef_RecordPastEnd);
 
     /// <summary>Builds an NDEF message; short records wherever the payload fits in 255 bytes.</summary>
     public static byte[] Encode(IReadOnlyList<NdefRecord> records)
@@ -154,10 +182,14 @@ public static class Ndef
     }
 
     /// <summary>Text record in UTF-8.</summary>
-    public static NdefRecord Text(string text, string language)
+    public static NdefRecord Text(string text, string language) =>
+        TryCreateText(text, language) ?? throw new FormatException(Strings.Ndef_LangTooLong);
+
+    /// <summary>Creates a text record, or returns null when the language is too long.</summary>
+    public static NdefRecord? TryCreateText(string text, string language)
     {
         var lang = Encoding.ASCII.GetBytes(string.IsNullOrWhiteSpace(language) ? "en" : language.Trim());
-        if (lang.Length > 63) throw new FormatException(Strings.Ndef_LangTooLong);
+        if (lang.Length > 63) return null;
         byte[] payload = [(byte)lang.Length, .. lang, .. Encoding.UTF8.GetBytes(text)];
         return new NdefRecord(NdefTnf.WellKnown, "T"u8.ToArray(), [], payload);
     }
@@ -279,12 +311,9 @@ public static class Ndef
     /// <summary>Payload as text when it is printable UTF-8; null for binary data.</summary>
     public static string? PayloadText(byte[] payload)
     {
-        try
-        {
-            var text = new UTF8Encoding(false, true).GetString(payload);
-            return text.All(c => !char.IsControl(c) || c is '\r' or '\n' or '\t') ? text : null;
-        }
-        catch (ArgumentException) { return null; }
+        if (!Utf8.IsValid(payload)) return null;
+        var text = Encoding.UTF8.GetString(payload);
+        return text.All(c => !char.IsControl(c) || c is '\r' or '\n' or '\t') ? text : null;
     }
 
     public static string WifiAuthLabel(this NdefWifiAuth auth) => auth switch
@@ -306,12 +335,9 @@ public static class Ndef
         if (TryAndroidApp(r, out var package)) return (Strings.Cards_AndroidApp, package);
         if (IsWellKnown(r, "Sp"))
         {
-            try
-            {
-                var parts = Parse(r.Payload).Select(Describe).Select(d => d.Value).Where(v => v.Length > 0);
-                return (Strings.Ndef_SmartPoster, string.Join(" · ", parts));
-            }
-            catch (FormatException) { return (Strings.Ndef_SmartPoster, Hex.Spaced(r.Payload)); }
+            if (!TryParse(r.Payload, out var records, out _)) return (Strings.Ndef_SmartPoster, Hex.Spaced(r.Payload));
+            var parts = records.Select(Describe).Select(d => d.Value).Where(v => v.Length > 0);
+            return (Strings.Ndef_SmartPoster, string.Join(" · ", parts));
         }
         var value = PayloadText(r.Payload) ?? Hex.Spaced(r.Payload);
         return r.Tnf switch
@@ -382,17 +408,11 @@ public static class Type2Ndef
             {
                 if (pos + length > area.Length)
                     return new(true, capacity, start, null, 0, Strings.Ndef_PastArea + unread, firstUnread);
-                try
-                {
-                    var records = Ndef.Parse(area.AsSpan(pos, length));
-                    var cut = firstUnread >= 0 && firstUnread <= FirstPage + (pos + length - 1) / 4;
-                    return new(true, capacity, start, records, length,
-                        cut ? Strings.Ndef_PartUnread : null, firstUnread);
-                }
-                catch (FormatException ex)
-                {
-                    return new(true, capacity, start, null, length, string.Format(Strings.Ndef_Malformed, ex.Message, unread), firstUnread);
-                }
+                if (!Ndef.TryParse(area.AsSpan(pos, length), out var records, out var error))
+                    return new(true, capacity, start, null, length, string.Format(Strings.Ndef_Malformed, error, unread), firstUnread);
+                var cut = firstUnread >= 0 && firstUnread <= FirstPage + (pos + length - 1) / 4;
+                return new(true, capacity, start, records, length,
+                    cut ? Strings.Ndef_PartUnread : null, firstUnread);
             }
             if (t is not (0x01 or 0x02 or 0xFD))
                 return new(true, capacity, start, null, 0, string.Format(Strings.Ndef_UnknownTlv, t) + unread, firstUnread);
@@ -410,6 +430,16 @@ public static class Type2Ndef
     /// </summary>
     public static (byte[] Area, byte[]? CapabilityContainer) Build(IReadOnlyList<byte[]> pages, TagSpecificType tag, byte[] message)
     {
+        if (TryBuild(pages, tag, message, out var result, out var error)) return result;
+        throw new FormatException(error);
+    }
+
+    /// <summary>Builds the edited area or reports why the current card cannot hold it.</summary>
+    public static bool TryBuild(IReadOnlyList<byte[]> pages, TagSpecificType tag, byte[] message,
+        out (byte[] Area, byte[]? CapabilityContainer) result, out string? error)
+    {
+        result = ([], null);
+        error = null;
         var current = Read(pages, tag);
         var cc = Page(pages, 3);
         byte[]? newCc = null;
@@ -417,14 +447,20 @@ public static class Type2Ndef
         if (!current.IsFormatted)
         {
             if (cc is not null && cc.Any(b => b != 0))
-                throw new FormatException(Strings.Ndef_Page3Otp);
+            {
+                error = Strings.Ndef_Page3Otp;
+                return false;
+            }
             newCc = [CcMagic, 0x10, (byte)(DefaultCapacity(tag) / 8), 0x00];
             prefix = 0;
         }
         var capacity = current.IsFormatted ? current.Capacity : DefaultCapacity(tag);
         var used = UsedBytes(prefix, message.Length);
         if (used > capacity)
-            throw new FormatException(string.Format(Strings.Ndef_TooBig, used, capacity));
+        {
+            error = string.Format(Strings.Ndef_TooBig, used, capacity);
+            return false;
+        }
 
         var (old, _) = Area(pages, capacity);
         var area = new byte[capacity];
@@ -436,7 +472,8 @@ public static class Type2Ndef
         message.CopyTo(area, pos);
         pos += message.Length;
         if (pos < capacity) area[pos] = 0xFE;
-        return (area, newCc);
+        result = (area, newCc);
+        return true;
     }
 
     /// <summary>Bytes of the data area a message takes: control TLVs in front, TLV header, message, terminator.</summary>
