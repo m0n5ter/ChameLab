@@ -776,6 +776,11 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             }
             finally { _rebuilding = false; }
 
+            if (_selected?.Id != selectedId)
+            {
+                RaiseListStateProperties();
+                return;
+            }
             var reselect = selectedId is null ? null : Dictionaries.FirstOrDefault(d => d.Id == selectedId);
             if (reselect is not null && _form is not null && _pane == DictionariesPane.Dictionary)
             {
@@ -783,13 +788,17 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
                 _selected = reselect;
                 this.RaisePropertyChanged(nameof(Selected));
             }
-            else if (selectedId is not null && _form is not null && _pane == DictionariesPane.Dictionary
-                && await _library.GetSummaryAsync(selectedId, ct) is { } filteredSummary)
+            else if (selectedId is not null && _form is not null && _pane == DictionariesPane.Dictionary)
             {
-                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+                var filteredSummary = await _library.GetSummaryAsync(selectedId, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration || _selected?.Id != selectedId) return;
                 // Filtering the list must not discard the open editor or its unsaved keys.
-                _selected = new DictionaryItemViewModel(filteredSummary);
-                this.RaisePropertyChanged(nameof(Selected));
+                if (filteredSummary is not null)
+                {
+                    _selected = new DictionaryItemViewModel(filteredSummary);
+                    this.RaisePropertyChanged(nameof(Selected));
+                }
+                else SetSelected(null);
             }
             else if (!ReferenceEquals(reselect, _selected))
             {
@@ -824,6 +833,31 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
     /// <summary>Shows the dictionaries of a folder, or those in no folder for null.</summary>
     public void ShowFolder(FolderViewModel? folder) => FolderTree.Show(folder?.Path);
+
+    /// <summary>Menu navigation leaves the editor and opens a folder list.</summary>
+    internal Task ShowFolderFromNavigationAsync(string? path, Action folderShown)
+    {
+        var navigation = Task.CompletedTask;
+        LeaveThen(() => navigation = ShowFolderListAsync(path, folderShown));
+        return navigation;
+    }
+
+    private async Task ShowFolderListAsync(string? path, Action folderShown)
+    {
+        try
+        {
+            SetSelected(null);
+            Form = null;
+            Pane = DictionariesPane.None;
+            await FolderTree.ShowAsync(path);
+            folderShown();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening dictionary folder failed", ex);
+            ReportError(ex.Message);
+        }
+    }
 
     /// <summary>The open dictionary's folder; picking another moves it, and the list follows it there.</summary>
     public FolderOption? SelectedDictionaryFolder

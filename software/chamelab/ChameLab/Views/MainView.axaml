@@ -286,8 +286,9 @@
               <Border Grid.Row="2" Classes="navseparator" />
 
               <!-- Scrolls only up and down: long folder names are trimmed, never scrolled to. -->
-              <ListBox Grid.Row="3" Classes="nav" Margin="10,0" ItemsSource="{Binding NavLibraryItems}" IsEnabled="{Binding !IsNavigationLocked}"
-                       SelectedItem="{Binding SelectedNavLibraryItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+              <c:NavigationListBox Grid.Row="3" Classes="nav" Margin="10,0" ItemsSource="{Binding NavLibraryItems}" IsEnabled="{Binding !IsNavigationLocked}"
+                                   SelectedItem="{Binding SelectedNavLibraryItem}" InvokeCommand="{Binding OpenLibraryFolderCommand}"
+                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
 
               <Border Grid.Row="4" Classes="navseparator" />
 
@@ -427,7 +428,8 @@
     <Panel Grid.Row="2" Classes="tabbar compact-only" IsEnabled="{Binding !IsLibraryDialogOpen}">
       <Border Padding="4,4,4,6" Background="{actipro:ThemeResource Container1BackgroundBrush}"
               BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="0,1,0,0">
-        <ListBox Classes="tabbar" ItemsSource="{Binding NavPages}" SelectedItem="{Binding SelectedNavPage}" IsEnabled="{Binding !IsNavigationLocked}"
+        <c:NavigationListBox Classes="tabbar" ItemsSource="{Binding NavPages}" SelectedItem="{Binding SelectedNavPage}" IsEnabled="{Binding !IsNavigationLocked}"
+                 InvokeCommand="{Binding OpenTabCommand}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
           <ListBox.ItemsPanel>
             <ItemsPanelTemplate>
@@ -446,7 +448,7 @@
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
-        </ListBox>
+        </c:NavigationListBox>
       </Border>
     </Panel>
 

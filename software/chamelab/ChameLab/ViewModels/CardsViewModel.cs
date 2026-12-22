@@ -690,7 +690,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private async Task SetSelectedAsync(CardItemViewModel? value)
     {
-        if (ReferenceEquals(value, _selected) && (value is null || (_form is not null && _pane == CardsPane.Card && !_isLoadingCard)))
+        if (ReferenceEquals(value, _selected) && !_isLoadingCard && (value is null || (_form is not null && _pane == CardsPane.Card)))
             return;
         CancelPendingCardOpen();
 
@@ -1308,18 +1308,14 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private async Task RestoreSelectionAfterRebuildAsync(string? selectedId, CancellationToken ct)
     {
-        if (selectedId is null)
-        {
-            if (_selected is not null) SetSelected(null);
-            return;
-        }
+        if (selectedId is null || _selected?.Id != selectedId) return;
 
         var inList = Cards.FirstOrDefault(c => c.Id == selectedId);
         CardItemViewModel? reselect = inList;
         if (reselect is null)
         {
             var stillExists = await _library.GetSummaryAsync(selectedId, ct);
-            if (ct.IsCancellationRequested) return;
+            if (ct.IsCancellationRequested || _selected?.Id != selectedId) return;
             reselect = stillExists is not null ? _selected : null;
         }
 
@@ -1327,7 +1323,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             && _library.IsApplyingSync && !_form.IsDirty)
         {
             var latest = await _library.GetCardAsync(selectedId, ct);
-            if (ct.IsCancellationRequested) return;
+            if (ct.IsCancellationRequested || _selected?.Id != selectedId) return;
             if (latest is not null && (_openedCard is null || latest.ToJson().ToJsonString() != _openedCard.ToJson().ToJsonString()))
             {
                 _openedCard = latest;
@@ -1404,6 +1400,34 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     /// <summary>Shows the cards of a folder, or those in no folder for null.</summary>
     public void ShowFolder(FolderViewModel? folder) => FolderTree.Show(folder?.Path);
+
+    /// <summary>Menu navigation leaves the editor and opens a folder list.</summary>
+    internal Task ShowFolderFromNavigationAsync(string? path, Action folderShown)
+    {
+        var navigation = Task.CompletedTask;
+        LeaveThen(() => navigation = ShowFolderListAsync(path, folderShown));
+        return navigation;
+    }
+
+    private async Task ShowFolderListAsync(string? path, Action folderShown)
+    {
+        try
+        {
+            if (Pane == CardsPane.Scan) await ContinuousScan.StopAsync();
+            _pendingOpenCardId = null;
+            await SetSelectedAsync(null);
+            if (Pane == CardsPane.Add) CancelAdd();
+            Form = null;
+            Pane = CardsPane.None;
+            await FolderTree.ShowAsync(path);
+            folderShown();
+        }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Opening card folder failed", ex);
+            ReportError(ex.Message);
+        }
+    }
 
     /// <summary>
     /// Moves a card to a folder (empty for none). Taking the open card out of the folder shown

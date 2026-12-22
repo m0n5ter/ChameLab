@@ -99,6 +99,8 @@ public sealed class MainViewModel : ViewModelBase
         DiagnosticLog.Record("Page: connect");
 
         NavigateCommand = ReactiveCommand.CreateFromTask<PageViewModelBase>(NavigateAsync);
+        OpenTabCommand = AsyncCommand<PageViewModelBase>(OpenTabAsync);
+        OpenLibraryFolderCommand = AsyncCommand<object>(OpenLibraryFolderAsync);
         DisconnectCommand = ReactiveCommand.CreateFromTask(DisconnectAsync,
             this.WhenAnyValue(x => x.IsNavigationLocked, locked => !locked));
         TogglePaneCommand = ReactiveCommand.Create(() => { IsPaneOpen = !IsPaneOpen; });
@@ -331,7 +333,8 @@ public sealed class MainViewModel : ViewModelBase
         get => _clearingNavSelection ? null : NavPages.Contains(_currentPage) ? _currentPage : null;
         set
         {
-            if (value is not null) SelectedNavItem = value;
+            if (!_clearingNavSelection && !_swappingNavPages && value is not null && !ReferenceEquals(value, _currentPage)
+                && OpenTabCommand.CanExecute(value)) OpenTabCommand.Execute(value);
         }
     }
 
@@ -423,8 +426,7 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Two-way selection for the navigation list: the page shown, or the folder shown. Selecting a page
-    /// navigates to it (Cards shows the cards in no folder), a folder shows what is in it.
+    /// Two-way selection for the navigation list: the page shown, or the folder shown.
     /// </summary>
     public object? SelectedNavItem
     {
@@ -433,14 +435,14 @@ public sealed class MainViewModel : ViewModelBase
             : NavPages.Contains(_currentPage) ? _currentPage : null;
         set
         {
+            if (_clearingNavSelection || _swappingNavPages || ReferenceEquals(value, SelectedNavItem)) return;
             switch (value)
             {
+                case CardsViewModel or DictionariesViewModel or FolderViewModel:
+                    if (OpenLibraryFolderCommand.CanExecute(value)) OpenLibraryFolderCommand.Execute(value);
+                    break;
                 case PageViewModelBase page:
                     if (!ReferenceEquals(page, _currentPage)) _ = NavigateAsync(page);
-                    else if (ShownFolder is { } shown) ShowFolder(shown.Owner, null);
-                    break;
-                case FolderViewModel folder when !ReferenceEquals(folder, SelectedNavItem):
-                    _ = OpenFolderAsync(folder);
                     break;
             }
         }
@@ -465,23 +467,48 @@ public sealed class MainViewModel : ViewModelBase
         }, DispatcherPriority.Background);
     }
 
-    private async Task OpenFolderAsync(FolderViewModel folder)
+    private Task OpenTabAsync(PageViewModelBase page)
     {
-        try
+        if (page is CardsViewModel cards)
         {
-            await NavigateAsync(PageOf(folder.Owner));
-            ShowFolder(folder.Owner, folder.Path);
+            var path = ReferenceEquals(page, CurrentPage) && !cards.HasPane && cards.Selected is null
+                ? FolderPath.Parent(cards.FolderTree.Location) : cards.FolderTree.Location;
+            return NavigateLibraryAsync(page, path);
         }
-        catch (Exception ex)
+        if (page is DictionariesViewModel dictionaries)
         {
-            DiagnosticLog.Record("Opening folder failed", ex);
-            CurrentPage.ReportError(ex.Message);
+            var path = ReferenceEquals(page, CurrentPage) && !dictionaries.HasPane && dictionaries.Selected is null
+                ? FolderPath.Parent(dictionaries.FolderTree.Location) : dictionaries.FolderTree.Location;
+            return NavigateLibraryAsync(page, path);
         }
+        return ReferenceEquals(page, CurrentPage) ? Task.CompletedTask : NavigateAsync(page);
     }
 
-    private void ShowFolder(FolderBrowser tree, string? path)
+    private Task OpenLibraryFolderAsync(object item) => item switch
     {
-        tree.Show(path);
+        FolderViewModel folder => NavigateLibraryAsync(PageOf(folder.Owner), folder.Path),
+        CardsViewModel or DictionariesViewModel => NavigateLibraryAsync((PageViewModelBase)item, null),
+        _ => Task.CompletedTask,
+    };
+
+    private async Task NavigateLibraryAsync(PageViewModelBase page, string? path)
+    {
+        if (IsNavigationLocked) return;
+        if (!ReferenceEquals(CurrentPage, page)) await NavigateAsync(page);
+        if (!ReferenceEquals(CurrentPage, page)) return;
+        if (IsCompact) IsPaneOpen = false;
+
+        void FolderShown()
+        {
+            if (!ReferenceEquals(CurrentPage, page)) return;
+            _returnOnContentClose = false;
+            UpdateContentBackTarget();
+            RaiseNavSelection();
+        }
+
+        if (page is CardsViewModel cards) await cards.ShowFolderFromNavigationAsync(path, FolderShown);
+        else if (page is DictionariesViewModel dictionaries) await dictionaries.ShowFolderFromNavigationAsync(path, FolderShown);
+        // Restore the highlight while waiting for an unsaved-changes decision, too.
         RaiseNavSelection();
     }
 
@@ -610,6 +637,8 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     public ICommand NavigateCommand { get; }
+    public ICommand OpenTabCommand { get; }
+    public ICommand OpenLibraryFolderCommand { get; }
     public ICommand DisconnectCommand { get; }
     public ICommand TogglePaneCommand { get; }
     /// <summary>The navigation pane's Add card: opens Cards (from any page) and starts a new card there.</summary>

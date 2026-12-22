@@ -209,6 +209,72 @@ public class NestedFolderTests
         Assert.True(hotel.IsCurrent);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LibraryMenusReturnFromEditorAndNavigateFolders(bool dictionaries)
+    {
+        var store = new MemoryKeyValueStore();
+        var cards = new CardLibrary(store);
+        var dicts = new DictionaryLibrary(store);
+        cards.Add(new CardSave { Name = "Card", Folder = "Work/Doors" });
+        dicts.Add(new KeyDictionary { Name = "Dictionary", Folder = "Work/Doors", Keys = [[1, 2, 3, 4, 5, 6]] });
+        var device = new DeviceService([]);
+        var main = new MainViewModel(device, cards, dicts, new FirmwareUpdateService(device, [], new WakeLockService()));
+        PageViewModelBase page = dictionaries ? main.Dictionaries : main.Cards;
+        var tree = dictionaries ? main.Dictionaries.FolderTree : main.Cards.FolderTree;
+        var doors = tree.Folders.Single(f => f.Path == "Work/Doors");
+
+        main.OpenLibraryFolderCommand.Execute(doors);
+        Assert.Same(page, main.CurrentPage);
+        Assert.Same(doors, main.SelectedNavLibraryItem);
+
+        if (dictionaries)
+        {
+            main.Dictionaries.Selected = Assert.Single(main.Dictionaries.Dictionaries);
+            var form = main.Dictionaries.Form!;
+            form.Name = "Edited dictionary";
+            main.OpenTabCommand.Execute(page);
+            Assert.True(main.Dictionaries.IsConfirmingLeave);
+            main.Dictionaries.StayCommand.Execute(null);
+            Assert.Same(form, main.Dictionaries.Form);
+            form.Name = "Dictionary";
+        }
+        else
+        {
+            main.Cards.Selected = Assert.Single(main.Cards.Cards);
+            var form = main.Cards.Form!;
+            form.Name = "Edited card";
+            main.OpenTabCommand.Execute(page);
+            Assert.True(main.Cards.IsConfirmingLeave);
+            main.Cards.StayCommand.Execute(null);
+            Assert.Same(form, main.Cards.Form);
+            form.Name = "Card";
+        }
+
+        main.OpenTabCommand.Execute(page);
+        Assert.False(dictionaries ? main.Dictionaries.HasPane : main.Cards.HasPane);
+        Assert.Equal("Work/Doors", tree.Location);
+        main.OpenTabCommand.Execute(page);
+        Assert.Equal("Work", tree.Location);
+        main.OpenTabCommand.Execute(page);
+        Assert.Equal(string.Empty, tree.Location);
+        main.OpenTabCommand.Execute(page);
+        Assert.Equal(string.Empty, tree.Location);
+
+        main.OpenLibraryFolderCommand.Execute(doors);
+        if (dictionaries) main.Dictionaries.Selected = Assert.Single(main.Dictionaries.Dictionaries);
+        else main.Cards.Selected = Assert.Single(main.Cards.Cards);
+        main.OpenLibraryFolderCommand.Execute(doors);
+        Assert.False(dictionaries ? main.Dictionaries.HasPane : main.Cards.HasPane);
+        Assert.Equal("Work/Doors", tree.Location);
+
+        main.NavigateCommand.Execute(main.Connect);
+        main.OpenLibraryFolderCommand.Execute(page);
+        Assert.Same(page, main.CurrentPage);
+        Assert.Equal(string.Empty, tree.Location);
+    }
+
     [Fact]
     public void ImportingCardsSavesIntoCurrentFolder()
     {
