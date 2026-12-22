@@ -234,7 +234,7 @@ public static class T55xxPasswordRecovery
                 };
                 await client.WriteT55xxBlockAsync(0, config, password);
                 var readBack = await ReadAsync(client, card.Type, FormatHint(card));
-                if (readBack is null || !readBack.Id.AsSpan().SequenceEqual(card.Id))
+                if (readBack is null || !await client.LfWriteReadBackMatchesAsync(card.Type, card.Id, readBack.Id))
                     throw new InvalidOperationException(Strings.Device_T55xxDifferentId);
             }
         }

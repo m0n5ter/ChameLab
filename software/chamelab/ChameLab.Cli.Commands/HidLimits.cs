@@ -34,7 +34,7 @@ internal static class HidLimits
             "H10320" => [0L, 99999999L, 0L, 0L],
             "H10302" => [0L, 34359738367L, 0L, 0L],
             "H10304" => [65535L, 524287L, 0L, 0L],
-            "P10004" => [8191L, 262143L, 0L, 0L],
+            "P10004" => [8191L, 262143L, 0L, 64L], // 64 preserves captured zero bits; 0 uses the default frame.
             "HGEN37" => [0L, 4294967295L, 0L, 0L],
             "MDI37" => [15L, 536870911L, 0L, 0L],
             _ => [uint.MaxValue, 0xFFFFFFFFFFL, byte.MaxValue, ushort.MaxValue]

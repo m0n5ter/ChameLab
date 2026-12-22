@@ -5863,7 +5863,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "HIDProx tag OEM",
+        "help": "HIDProx tag OEM (P10004: captured frame bits, 0 = default, 64 = captured zero)",
         "const": null
       }
     ],
@@ -6000,7 +6000,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "HIDProx tag OEM",
+        "help": "HIDProx tag OEM (P10004: captured frame bits, 0 = default, 64 = captured zero)",
         "const": null
       }
     ],
@@ -6928,7 +6928,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "OEM code (HID, optional)",
+        "help": "OEM code (HID, optional; P10004: captured frame bits, 0 = default, 64 = captured zero)",
         "const": null
       },
       {

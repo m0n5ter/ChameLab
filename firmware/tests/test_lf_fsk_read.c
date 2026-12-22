@@ -93,6 +93,47 @@ int main(void) {
     uint8_t hid_expected[11] = {H10301, 0, 0, 0, 123, 0, 0, 0, 0xB2, 0x6E, 0};
     check("HID Prox", &hidprox, hid_bits, 96, 50, hid_expected, sizeof(hid_expected));
 
+    // P10004, FC 535, CN 35438. Preserve all six bits outside the decoded FC/CN.
+    const uint64_t p10004_id = 0x10b914dc0ULL;
+    for (uint8_t extra = 0; extra < 64; extra++) {
+        uint64_t raw = p10004_id | ((uint64_t)(extra & 0x20) << 31) | (extra & 0x1f);
+        wiegand_card_t *decoded = unpack(P10004, 37, 0, raw);
+        assert(decoded != NULL);
+        assert(decoded->facility_code == 535 && decoded->card_number == 35438);
+        uint32_t stored = extra == 1 ? 0 : (extra == 0 ? 0x40 : extra);
+        assert(decoded->oem == stored && pack(decoded) == raw);
+        free(decoded);
+    }
+    // The old JSON has zero OEM bits. Its reconstructed frame must now
+    // auto-detect as P10004 and still serialize to the original 13-byte ID.
+    wiegand_card_t p10004_legacy = {.format = P10004, .facility_code = 535, .card_number = 35438};
+    assert(pack(&p10004_legacy) == (p10004_id | 1));
+    wiegand_card_t *legacy_decoded = unpack(0, 37, 0, pack(&p10004_legacy));
+    assert(legacy_decoded != NULL && legacy_decoded->format == P10004);
+    assert(legacy_decoded->facility_code == 535 && legacy_decoded->card_number == 35438 && legacy_decoded->oem == 0);
+    free(legacy_decoded);
+    const uint32_t legacy_blocks[] = {0x1d555556, 0x559a9656, 0x65a6a556};
+    const uint8_t legacy_expected[13] = {P10004, 0, 0, 2, 0x17, 0, 0, 0, 0x8a, 0x6e, 0, 0, 0};
+    assert(hidprox_t55xx_writer(&p10004_legacy, blocks) == 4);
+    assert(memcmp(blocks + 1, legacy_blocks, sizeof(legacy_blocks)) == 0);
+    for (unsigned i = 0; i < 96; i++) hid_bits[i] = (legacy_blocks[i / 32] >> (31 - i % 32)) & 1;
+    synthesize(hid_bits, 96, 50, 6, 600, 0);
+    assert(read_from(&hidprox, 0, legacy_expected, sizeof(legacy_expected)));
+
+    // A concrete P10004 frame with nonzero extra bits must also survive the
+    // automatic HID decoder, the 13-byte ID serialization and T55xx encoding.
+    const uint32_t p10004_blocks[] = {0x1d555656, 0x559a9656, 0x65a6a666};
+    for (unsigned i = 0; i < 96; i++) hid_bits[i] = (p10004_blocks[i / 32] >> (31 - i % 32)) & 1;
+    const uint8_t p10004_expected[13] = {P10004, 0, 0, 2, 0x17, 0, 0, 0, 0x8a, 0x6e, 0, 0, 0x35};
+    synthesize(hid_bits, 96, 50, 6, 600, 0);
+    assert(read_from(&hidprox, 0, p10004_expected, sizeof(p10004_expected)));
+    wiegand_card_t p10004 = {.format = P10004, .facility_code = 535, .card_number = 35438, .oem = 0x35};
+    assert(hidprox_t55xx_writer(&p10004, blocks) == 4);
+    assert(memcmp(blocks + 1, p10004_blocks, sizeof(p10004_blocks)) == 0);
+    wiegand_card_t p10004_zero = {.format = P10004};
+    assert(hidprox_t55xx_writer(&p10004_zero, blocks) == 4);
+    assert(blocks[1] == 0x1d555555 && blocks[2] == 0x55555555 && blocks[3] == 0x55555555);
+
     // ioProx version 1, FC 2, CN 3456: FSK2a RF/64, 64-bit frame.
     uint8_t io_expected[16];
     assert(ioprox_encode_params_to_data(1, 2, 3456, io_expected));

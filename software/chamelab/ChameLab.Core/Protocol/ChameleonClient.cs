@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -1356,10 +1357,34 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 Strings.Device_T55xxNoReadBack,
                 e.Status);
         }
-        if (!readBack.AsSpan().SequenceEqual(id))
+        if (!await LfWriteReadBackMatchesAsync(type, id, readBack, ct))
             throw new ChameleonException(
                 Strings.Device_T55xxDifferentId,
                 Status.LfTagOk);
+    }
+
+    internal async Task<bool> LfWriteReadBackMatchesAsync(TagSpecificType type, byte[] expected, byte[] readBack,
+        CancellationToken ct = default)
+    {
+        if (readBack.AsSpan().SequenceEqual(expected)) return true;
+
+        // A P10004 frame captured by dev.1 may explicitly store bit 0 as 1.
+        // Newer firmware represents that same unambiguous default frame with OEM 0.
+        if (type != TagSpecificType.HidProx || expected.Length != 13 || readBack.Length != 13 ||
+            expected[0] != 0x1C || !expected.AsSpan(0, 12).SequenceEqual(readBack.AsSpan(0, 12)) ||
+            expected[11] != 0 || expected[12] != 1 || readBack[12] != 0)
+            return false;
+
+        var fc = BinaryPrimitives.ReadUInt32BigEndian(expected.AsSpan(1));
+        var cn = BinaryPrimitives.ReadUInt32BigEndian(expected.AsSpan(6));
+        var data = ((ulong)(fc & 0x1FFF) << 23) | ((ulong)(cn & 0x3FFFF) << 5);
+        if (BitOperations.PopCount((data >> 18) & 0x3FFFF) % 2 != 0 ||
+            BitOperations.PopCount((data >> 1) & 0x3FFFF) % 2 == 0)
+            return false;
+
+        // Old firmware that discarded bit 0 would still read as H10302 in auto mode.
+        try { return (await LfScanAsync(type, ct)).Id.AsSpan().SequenceEqual(readBack); }
+        catch (ChameleonException) { return false; }
     }
 
     /// <summary>

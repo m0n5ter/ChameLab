@@ -380,7 +380,11 @@ public sealed partial class CliSession
     {
         Print($"{type.DisplayName()}: {Convert.ToHexString(id)}");
         if (type == TagSpecificType.HidProx && id.Length >= 13)
-            Print($"Format: {id[0]}; FC: {BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(1))}; CN: {((ulong)id[5] << 32) | BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(6))}; IL: {id[10]}; OEM: {BinaryPrimitives.ReadUInt16BigEndian(id.AsSpan(11))}");
+        {
+            var oem = BinaryPrimitives.ReadUInt16BigEndian(id.AsSpan(11));
+            var oemLabel = id[0] == 0x1C ? "Frame bits (--oem)" : "OEM";
+            Print($"Format: {id[0]}; FC: {BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(1))}; CN: {((ulong)id[5] << 32) | BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(6))}; IL: {id[10]}; {oemLabel}: {oem}");
+        }
         if (type == TagSpecificType.IoProx && id.Length >= 12)
             Print($"Version: {id[0]}; FC: {id[1]}; CN: {BinaryPrimitives.ReadUInt16BigEndian(id.AsSpan(2))}; Raw: {Convert.ToHexString(id.AsSpan(4, 8))}");
         if (type == TagSpecificType.Pac) Print("CN: " + Encoding.ASCII.GetString(id));

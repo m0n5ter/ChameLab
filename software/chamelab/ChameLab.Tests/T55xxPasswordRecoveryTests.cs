@@ -411,6 +411,26 @@ public class T55xxPasswordRecoveryTests
         Assert.All(scans, r => Assert.Equal(new byte[] { 0x1C }, r.Data));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task P10004DefaultFrameAliasRequiresUnambiguousReadBack(bool autoDetectsP10004)
+    {
+        // dev.1 stored the same unambiguous bit-0 frame as OEM 1.
+        var desired = Hex.Parse("1C000002170000008A6E000001");
+        var transport = new PasswordTransport { Protected = false, NormalizeP10004Default = true, AutoDetectP10004 = autoDetectsP10004 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        if (autoDetectsP10004)
+            await client.WriteLfToT55xxAsync(TagSpecificType.HidProx, desired);
+        else
+            await Assert.ThrowsAsync<ChameleonException>(() => client.WriteLfToT55xxAsync(TagSpecificType.HidProx, desired));
+
+        Assert.Contains(transport.Requests, r => r.Command == Command.HidProxScan && r.Data is [0]);
+    }
+
     [Fact]
     public async Task UnprotectedTagIsRecognizedWithoutInventingAMatchingKey()
     {
@@ -629,6 +649,8 @@ public class T55xxPasswordRecoveryTests
         private byte[] _hidProxId = Hex.Parse("01000000010000000001000000");
         public TagSpecificType CurrentType { get; private set; } = TagSpecificType.Em410x64;
         public TagSpecificType InitialType { init => CurrentType = value; }
+        public bool NormalizeP10004Default { get; init; }
+        public bool AutoDetectP10004 { get; init; }
         public static byte[] OriginalId => Hex.Parse("0102030405");
         public PasswordTransport() => SetId(OriginalId);
         public List<ChameleonFrame> Requests { get; } = [];
@@ -678,7 +700,7 @@ public class T55xxPasswordRecoveryTests
                         {
                             var hint = r.Data.Length > 0 ? r.Data[0] : (byte)0;
                             // Mimic firmware wiegand.c: format 0x1C (P10004) auto-detects as 0x1A (H10302) when hint is 0.
-                            if (hint == 0 && _hidProxId[0] == 0x1C)
+                            if (hint == 0 && _hidProxId[0] == 0x1C && !AutoDetectP10004)
                                 payload = Hex.Parse("1A000000000085C8A6E0000000000000");
                             else if (hint == 0 || hint == _hidProxId[0])
                                 payload = [.. _hidProxId, 0, 0, 0];
@@ -745,6 +767,8 @@ public class T55xxPasswordRecoveryTests
                             else if (r.Command == Command.HidProxWriteToT55xx)
                             {
                                 _hidProxId = r.Data[..13];
+                                if (NormalizeP10004Default && _hidProxId[0] == 0x1C && _hidProxId[12] == 1)
+                                    _hidProxId[12] = 0;
                                 CurrentType = TagSpecificType.HidProx;
                             }
                             else
