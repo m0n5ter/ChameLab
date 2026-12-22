@@ -15,7 +15,8 @@
   </UserControl.IsVisible>
   <Panel>
     <!-- Switching card, closing or adding with unsaved work: save, drop it, or stay. -->
-    <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog" IsVisible="{Binding IsConfirmingLeave}">
+    <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center"
+            IsVisible="{Binding IsConfirmingLeave}">
       <StackPanel Spacing="14">
         <c:DialogHeader Title="{x:Static loc:Strings.Common_Save}" Icon="{StaticResource Icon.save}" />
         <TextBlock Text="{Binding LeaveText}" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -51,7 +52,7 @@
       </StackPanel>
     </Border>
     <!-- Saved a card that is loaded in slots: optionally push the new version to the device. -->
-    <Border Grid.Row="0" Grid.RowSpan="3" Classes="savebar dialog">
+    <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center">
       <Border.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
           <Binding Path="IsAskingSlotUpdate" />

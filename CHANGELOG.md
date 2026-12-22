@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: use themed popup shadows for dialogs and center card and dictionary dialogs over the entire dimmed window.
  - ChameLab: enable mouse, keyboard, and touch selection in hex input fields, with a context menu for copying, cutting, pasting, deleting, and selecting all.
  - ChameLab: prevent adding the same card GUID to a slot more than once and hide existing cards from the slot card picker.
  - Firmware: preserve all 37 transmitted bits when reading, emulating, and writing HID Prox P10004 cards to T55xx. For older saved P10004 IDs without the six additional frame bits, construct a frame that auto-detects as P10004.

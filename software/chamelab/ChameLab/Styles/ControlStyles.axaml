@@ -1075,7 +1075,6 @@
     <Setter Property="MaxWidth" Value="440" />
     <Setter Property="Margin" Value="16" />
     <Setter Property="Padding" Value="18,14" />
-    <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
   </Style>
   <Style Selector="Border.lightbox">
     <Setter Property="Background" Value="#73000000" />
@@ -1575,7 +1574,8 @@
   <Style Selector="Border.dialog">
     <Setter Property="Padding" Value="20" />
     <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
+    <Setter Property="b:DialogShadow.Color" Value="{actipro:ThemeResource ShadowColor}" />
+    <Setter Property="b:DialogShadow.Opacity" Value="{actipro:ThemeResource ShadowOpacity}" />
   </Style>
   <Style Selector="Border.dialog c|ActionRow">
     <Setter Property="Wrap" Value="False" />
