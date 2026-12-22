@@ -235,6 +235,7 @@
     "HIDProx": 200,
     "ioProx": 201,
     "Pyramid": 202,
+    "Paradox": 204,
     "Indala": 300,
     "IDTECK": 310,
     "TAG_TYPES_LF_END": 999,

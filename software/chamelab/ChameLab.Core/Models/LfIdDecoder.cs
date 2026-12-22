@@ -25,6 +25,8 @@ public static class LfIdDecoder
             TagSpecificType.IoProx => DecodeIoProx(id),
             TagSpecificType.Pac => new[] { (Strings.Lf_CardIdText, System.Text.Encoding.ASCII.GetString(id)) },
             TagSpecificType.FarpointePyramid => DecodePyramid(id),
+            TagSpecificType.Paradox when ParadoxFrame.TryDecode(id, out var facility, out var card) =>
+                [(Strings.Lf_CardNumber, card.ToString()), (Strings.Lf_FacilityCode, facility.ToString())],
             _ => Array.Empty<(string, string)>(),
         };
     }

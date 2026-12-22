@@ -11,6 +11,7 @@
 #include "protocols/hidprox.h"
 #include "protocols/ioprox.h"
 #include "protocols/pyramid.h"
+#include "protocols/paradox.h"
 #include "protocols/idteck.h"
 #include "protocols/indala.h"
 #include "protocols/pac.h"
@@ -127,6 +128,18 @@ int main(int argc, char **argv) {
     synthesize(bits, 128, 50);
     bool read = pyramid_read(actual, 500);
     check("Pyramid", read, actual, pyramid_frame, sizeof(pyramid_frame));
+
+    const uint8_t paradox_frame[12] = {0x0F, 0x55, 0x55, 0x56, 0x95, 0x59, 0x6A, 0x6A, 0x99, 0x99, 0xA5, 0x9A};
+    for (unsigned i = 0; i < 96; i++) bits[i] = (paradox_frame[i / 8] >> (7 - i % 8)) & 1;
+    synthesize(bits, 96, 50);
+    read = paradox_read(actual, 500);
+    check("Paradox", read, actual, paradox_frame, sizeof(paradox_frame));
+    // Flip a Manchester pair in the checksum without breaking framing.
+    bits[76] ^= 1;
+    bits[77] ^= 1;
+    synthesize(bits, 96, 50);
+    assert(!paradox_read(actual, 500));
+
 
     wiegand_card_t card = {.format = H10301, .facility_code = 123, .card_number = 45678};
     uint32_t blocks[4];

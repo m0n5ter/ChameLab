@@ -582,6 +582,7 @@
           "HIDProx",
           "ioProx",
           "Pyramid",
+          "Paradox",
           "Indala",
           "IDTECK",
           "MIFARE_Mini",
@@ -600,7 +601,7 @@
           "HF14A_4",
           "SEOS"
         ],
-        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
+        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Paradox, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
         "const": null
       }
     ],
@@ -730,6 +731,7 @@
           "HIDProx",
           "ioProx",
           "Pyramid",
+          "Paradox",
           "Indala",
           "IDTECK",
           "MIFARE_Mini",
@@ -748,7 +750,7 @@
           "HF14A_4",
           "SEOS"
         ],
-        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
+        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Paradox, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
         "const": null
       }
     ],
@@ -6786,8 +6788,145 @@
     "scopedSlot": false
   },
   {
+    "name": "lf paradox econfig",
+    "description": "Set or get the emulated Paradox card",
+    "options": [
+      {
+        "names": [
+          "-s",
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "help": "Slot Index: [1, 2, 3, 4, 5, 6, 7, 8] Default: active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--raw"
+        ],
+        "dest": "raw",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Raw 96-bit frame (12 bytes hex)",
+        "const": null
+      },
+      {
+        "names": [
+          "--fc"
+        ],
+        "dest": "fc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Facility code (0-255)",
+        "const": null
+      },
+      {
+        "names": [
+          "--cn"
+        ],
+        "dest": "cn",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Card number (0-65535)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": true
+  },
+  {
+    "name": "lf paradox read",
+    "description": "Scan a Paradox tag and print card number and raw frame",
+    "options": [],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf paradox write",
+    "description": "Write a Paradox frame to T55xx and verify by reading it back",
+    "options": [
+      {
+        "names": [
+          "--raw"
+        ],
+        "dest": "raw",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Raw 96-bit frame (12 bytes hex)",
+        "const": null
+      },
+      {
+        "names": [
+          "--fc"
+        ],
+        "dest": "fc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Facility code (0-255)",
+        "const": null
+      },
+      {
+        "names": [
+          "--cn"
+        ],
+        "dest": "cn",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Card number (0-65535)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "lf clone",
-    "description": "Clone a LF card ID onto a blank T55xx tag.\nSupported types: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid.\nOnly supported on Chameleon Ultra (Lite has no LF writer).",
+    "description": "Clone a LF card ID onto a blank T55xx tag.\nSupported types: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid, paradox.\nOnly supported on Chameleon Ultra (Lite has no LF writer).",
     "options": [
       {
         "names": [
@@ -6809,9 +6948,10 @@
           "viking",
           "idteck",
           "indala",
-          "pyramid"
+          "pyramid",
+          "paradox"
         ],
-        "help": "Card type: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid",
+        "help": "Card type: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid, paradox",
         "const": null
       },
       {
@@ -6825,7 +6965,7 @@
         "type": "str",
         "default": null,
         "choices": null,
-        "help": "Card ID in hex: 10 for em410x, 26 for electra, 8 for viking, 8 or 16 for idteck/indala, 32 for pyramid; 8 ASCII chars for pac",
+        "help": "Card ID in hex: 10 for em410x, 26 for electra, 8 for viking, 8 or 16 for idteck/indala, 32 for pyramid, 24 for paradox; 8 ASCII chars for pac",
         "const": null
       },
       {
@@ -6886,7 +7026,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "Facility code (HID / ioProx / Pyramid)",
+        "help": "Facility code (HID / ioProx / Pyramid / Paradox)",
         "const": null
       },
       {
@@ -6900,7 +7040,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "Card number (HID / ioProx / Pyramid)",
+        "help": "Card number (HID / ioProx / Pyramid / Paradox)",
         "const": null
       },
       {

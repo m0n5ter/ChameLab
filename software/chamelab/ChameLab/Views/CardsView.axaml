@@ -901,16 +901,16 @@
                 </StackPanel>
               </c:FlowGrid>
 
-              <!-- Pyramid: build the 128-bit frame from a 26-bit facility code and card number. -->
+              <!-- Build a Pyramid or Paradox frame from facility code and card number. -->
               <c:FlowGrid MinItemWidth="140" ColumnSpacing="10" RowSpacing="10"
-                          IsVisible="{Binding Form?.IsPyramid, TargetNullValue=False}">
+                          IsVisible="{Binding Form?.HasLfFacilityFields, TargetNullValue=False}">
                 <StackPanel Spacing="4">
                   <TextBlock Text="{x:Static loc:Strings.Cards_FacilityCode0255}" Classes="caption" />
-                  <TextBox Text="{Binding Form?.PyramidFacility}" PlaceholderText="{x:Static loc:Strings.Cards_26BitFormat}" />
+                  <TextBox Text="{Binding Form?.LfFacility}" PlaceholderText="{Binding Form?.LfFacilityFormatHint}" />
                 </StackPanel>
                 <StackPanel Spacing="4">
                   <TextBlock Text="{x:Static loc:Strings.Cards_CardNumber065535}" Classes="caption" />
-                  <TextBox Text="{Binding Form?.PyramidCard}" PlaceholderText="{x:Static loc:Strings.Cards_26BitFormat}" />
+                  <TextBox Text="{Binding Form?.LfCardNumber}" PlaceholderText="{Binding Form?.LfFacilityFormatHint}" />
                 </StackPanel>
               </c:FlowGrid>
 

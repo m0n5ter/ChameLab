@@ -13,13 +13,14 @@ uint16_t lf_tag_id_size(tag_specific_type_t type) {
         case TAG_TYPE_IDTECK: return 8;
         case TAG_TYPE_INDALA: return 8;
         case TAG_TYPE_FARPOINTE_PYRAMID: return 16;
+        case TAG_TYPE_PARADOX: return 12;
         default: return 0;
     }
 }
 
 static void make_record(uint8_t *record, uint8_t version, uint8_t count) {
     static const tag_specific_type_t types[] = {
-        TAG_TYPE_EM410X, TAG_TYPE_HID_PROX, TAG_TYPE_IDTECK, TAG_TYPE_FARPOINTE_PYRAMID
+        TAG_TYPE_EM410X, TAG_TYPE_HID_PROX, TAG_TYPE_IDTECK, TAG_TYPE_FARPOINTE_PYRAMID, TAG_TYPE_PARADOX
     };
     memset(record, 0, LF_CYCLE_SIZE);
     memcpy(record, "\x01\x23\x45\x67\x89", 5);
@@ -30,7 +31,7 @@ static void make_record(uint8_t *record, uint8_t version, uint8_t count) {
     record[20] = 30;  // old silence
     for (uint8_t i = 1; i < count; i++) {
         uint8_t *entry = record + 24 + (i - 1) * 18;
-        tag_specific_type_t type = types[(i - 1) % 4];
+        tag_specific_type_t type = types[(i - 1) % (sizeof(types) / sizeof(types[0]))];
         entry[0] = (uint8_t)(type >> 8);
         entry[1] = (uint8_t)type;
         for (uint8_t j = 0; j < 16; j++) entry[2 + j] = (uint8_t)(16 * i + j);

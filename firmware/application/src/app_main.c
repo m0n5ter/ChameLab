@@ -1188,6 +1188,9 @@ static bool btn_fn_copy_lf(uint8_t slot, tag_specific_type_t type) {
         case TAG_TYPE_IDTECK:
             status = scan_idteck(id_buffer);
             break;
+        case TAG_TYPE_PARADOX:
+            status = scan_paradox(id_buffer);
+            break;
         case TAG_TYPE_FARPOINTE_PYRAMID:
             status = scan_pyramid(id_buffer);
             break;

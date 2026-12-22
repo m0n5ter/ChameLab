@@ -1451,7 +1451,19 @@ static data_frame_tx_t *cmd_processor_idteck_scan(uint16_t cmd, uint16_t status,
 static data_frame_tx_t *cmd_processor_lf_auto_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     uint8_t result[2 + 16] = {0};  // tag type, then the protocol's scan data
     uint16_t result_len = 0;
-    status = scan_lf_auto(result, &result_len);
+    // A one-byte type probes support without scanning or changing a tag.
+    if (length == 1 && data[0] == TAG_TYPE_PARADOX) {
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+    if (length == 0) {
+        status = scan_lf_auto(result, &result_len);
+    } else if (length == 2 && data[0] == 0 && data[1] == TAG_TYPE_PARADOX) {
+        status = scan_paradox(result + 2);
+        result[1] = TAG_TYPE_PARADOX;
+        result_len = 2 + LF_PARADOX_TAG_ID_SIZE;
+    } else {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
     if (status != STATUS_LF_TAG_OK) {
         return data_frame_make(cmd, status, 0, NULL);
     }

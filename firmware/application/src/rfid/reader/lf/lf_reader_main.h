@@ -21,6 +21,7 @@ uint8_t scan_pac(uint8_t *card_id);
 uint8_t scan_viking(uint8_t *uid);
 uint8_t scan_jablotron(uint8_t *uid);
 uint8_t scan_pyramid(uint8_t *data);
+uint8_t scan_paradox(uint8_t *data);
 uint8_t scan_idteck(uint8_t *data);
 uint8_t scan_indala(uint8_t *data);
 uint8_t scan_lf_auto(uint8_t *out, uint16_t *out_len);

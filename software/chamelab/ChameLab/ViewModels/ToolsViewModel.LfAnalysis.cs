@@ -326,7 +326,7 @@ public sealed partial class ToolsViewModel
             "EM410x" => _clockDivisor switch { 16 => TagSpecificType.Em410x16, 32 => TagSpecificType.Em410x32, 64 => TagSpecificType.Em410x64, _ => TagSpecificType.Undefined },
             "EM410x Electra" => TagSpecificType.Em410xElectra, "Viking" => TagSpecificType.Viking,
             "Jablotron" => TagSpecificType.Jablotron, "PAC / Stanley" => TagSpecificType.Pac,
-            "Pyramid" => TagSpecificType.FarpointePyramid, "IDTECK" => TagSpecificType.Idteck,
+            "Pyramid" => TagSpecificType.FarpointePyramid, "Paradox" => TagSpecificType.Paradox, "IDTECK" => TagSpecificType.Idteck,
             "ioProx" => TagSpecificType.IoProx,
             "HID Prox" when match.Summary.StartsWith("H10301", StringComparison.Ordinal) => TagSpecificType.HidProx,
             _ => TagSpecificType.Undefined,

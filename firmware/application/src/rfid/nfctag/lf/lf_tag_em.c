@@ -21,6 +21,7 @@
 #include "protocols/jablotron.h"
 #include "protocols/pac.h"
 #include "protocols/pyramid.h"
+#include "protocols/paradox.h"
 #include "protocols/viking.h"
 #include "syssleep.h"
 #include "settings.h"
@@ -81,6 +82,7 @@ static const lf_tag_protocol_t m_lf_protocols[] = {
     {TAG_TYPE_IDTECK,            &idteck,         LF_IDTECK_TAG_ID_SIZE},
     {TAG_TYPE_INDALA,            &indala,         LF_INDALA_TAG_ID_SIZE},
     {TAG_TYPE_FARPOINTE_PYRAMID, &pyramid,        LF_PYRAMID_TAG_ID_SIZE},
+    {TAG_TYPE_PARADOX,           &paradox,        LF_PARADOX_TAG_ID_SIZE},
 };
 
 static const lf_tag_protocol_t *lf_protocol(tag_specific_type_t type) {
@@ -822,6 +824,13 @@ bool lf_tag_pyramid_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     uint8_t tag_id[LF_PYRAMID_TAG_ID_SIZE] ALIGN_U32 = {
         0x00, 0x01, 0x01, 0x4A, 0x3E, 0x01, 0x01, 0x01,
         0x01, 0x01, 0x01, 0x4A, 0xE3, 0x5E, 0x7F, 0x4F,
+    };
+    return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
+}
+
+bool lf_tag_paradox_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    uint8_t tag_id[LF_PARADOX_TAG_ID_SIZE] ALIGN_U32 = {
+        0x0F, 0x55, 0x55, 0x56, 0x95, 0x59, 0x6A, 0x6A, 0x99, 0x99, 0xA5, 0x9A,
     };
     return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
 }

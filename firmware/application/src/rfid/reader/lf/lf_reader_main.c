@@ -18,6 +18,7 @@
 #include "protocols/pac.h"
 #include "protocols/viking.h"
 #include "protocols/pyramid.h"
+#include "protocols/paradox.h"
 
 #define NRF_LOG_MODULE_NAME lf_main
 #include "nrf_log.h"
@@ -128,6 +129,10 @@ uint8_t scan_pyramid(uint8_t *data) {
     return STATUS_LF_TAG_NO_FOUND;
 }
 
+uint8_t scan_paradox(uint8_t *data) {
+    return paradox_read(data, g_timeout_readem_ms) ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND;
+}
+
 uint8_t scan_idteck(uint8_t *data) {
     return idteck_read(data, g_timeout_readem_ms) ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND;
 }
@@ -158,6 +163,7 @@ static const lf_auto_reader_t lf_auto_readers[] = {
     { TAG_TYPE_JABLOTRON,          5,      120, jablotron_read   },
     { TAG_TYPE_HID_PROX,           16,     200, read_hidprox_any },
     { TAG_TYPE_IOPROX,             16,     200, read_ioprox_any  },  // + 60 ms power cycle in the reader
+    { TAG_TYPE_PARADOX,            PARADOX_DATA_SIZE, 200, paradox_read },
     { TAG_TYPE_FARPOINTE_PYRAMID,  16,     200, pyramid_read     },  // + 60 ms power cycle in the reader
     { TAG_TYPE_PAC,                8,      500, pac_read         },  // contiguous capture + coherent decoding, + 60 ms power cycle
     { TAG_TYPE_IDTECK,             8,      160, idteck_read      },  // two matching RF/32 PSK1 frames

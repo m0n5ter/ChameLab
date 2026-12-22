@@ -16,6 +16,7 @@
 #define LF_IDTECK_TAG_ID_SIZE 8
 #define LF_INDALA_TAG_ID_SIZE 8
 #define LF_PYRAMID_TAG_ID_SIZE 16
+#define LF_PARADOX_TAG_ID_SIZE 12
 // Card cycle record. The slot's own card stays first for the legacy commands
 // (zero-padded to 16 bytes), then marker, version, total card count, five
 // reserved bytes (word alignment; once held bursts and silence) and up to seven
@@ -37,6 +38,7 @@ bool lf_tag_jablotron_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_idteck_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_indala_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool lf_tag_pyramid_data_factory(uint8_t slot, tag_specific_type_t tag_type);
+bool lf_tag_paradox_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 bool is_lf_field_exists(void);
 void lf_tag_get_cycle_pos(uint8_t slot, uint8_t count, uint8_t *index_out, bool *emulating_out);
 bool lf_tag_load_profile_list(uint8_t slot, uint16_t count, uint16_t start_index, uint8_t mode, uint8_t bursts, uint8_t silence);

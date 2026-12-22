@@ -23,7 +23,7 @@ public static class T55xxPasswordRecovery
     private static readonly TagSpecificType[] ReadableTypes =
         [TagSpecificType.Em410x, TagSpecificType.HidProx, TagSpecificType.IoProx,
          TagSpecificType.Viking, TagSpecificType.Pac, TagSpecificType.Jablotron, TagSpecificType.FarpointePyramid,
-         TagSpecificType.Idteck, TagSpecificType.Indala];
+         TagSpecificType.Idteck, TagSpecificType.Indala, TagSpecificType.Paradox];
 
     public static Task<T55xxPasswordResult?> RecoverAsync(ChameleonClient client, IEnumerable<byte[]> passwords,
         byte[]? newKey = null, Action<int, int>? progress = null, Action<LfScanResult>? originalRead = null,
@@ -67,6 +67,7 @@ public static class T55xxPasswordRecovery
         {
             ct.ThrowIfCancellationRequested();
             if (mode != DeviceMode.Reader) await client.SetDeviceModeAsync(DeviceMode.Reader);
+            if (requested?.Type == TagSpecificType.Paradox) await client.RequireParadoxReaderAsync(ct);
             LfScanResult? original = null;
             foreach (var type in ReadableTypes)
             {
@@ -228,6 +229,7 @@ public static class T55xxPasswordRecovery
                     TagSpecificType.Pac => 0x00080080u,
                     TagSpecificType.Jablotron => 0x00158040u,
                     TagSpecificType.FarpointePyramid => 0x00107080u,
+                    TagSpecificType.Paradox => ParadoxFrame.T55xxConfig,
                     TagSpecificType.Idteck => 0x00081040u,
                     TagSpecificType.Indala => 0x00081040u,
                     _ => throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName())),
@@ -256,7 +258,8 @@ public static class T55xxPasswordRecovery
 
     private static void ValidateCard(LfScanResult card)
     {
-        if ((!card.Type.IsEm410x() && !ReadableTypes.Contains(card.Type)) || card.Id.Length != card.Type.LfIdLength())
+        if ((!card.Type.IsEm410x() && !ReadableTypes.Contains(card.Type)) || card.Id.Length != card.Type.LfIdLength()
+            || (card.Type == TagSpecificType.Paradox && !ParadoxFrame.TryDecode(card.Id, out _, out _)))
             throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName()));
     }
 

@@ -148,8 +148,9 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(HasPasswordConfig));
         this.RaisePropertyChanged(nameof(LfFields));
         this.RaisePropertyChanged(nameof(HasLfFields));
-        this.RaisePropertyChanged(nameof(IsPyramid));
-        RaisePyramidFields();
+        this.RaisePropertyChanged(nameof(HasLfFacilityFields));
+        this.RaisePropertyChanged(nameof(LfFacilityFormatHint));
+        RaiseLfFacilityFields();
         RebuildRows();
         Touch();
     }
@@ -318,7 +319,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             {
                 this.RaisePropertyChanged(nameof(LfFields));
                 this.RaisePropertyChanged(nameof(HasLfFields));
-                if (IsPyramid) RaisePyramidFields();
+                if (HasLfFacilityFields) RaiseLfFacilityFields();
             }
             Touch();
         }
@@ -363,40 +364,46 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         memory.Write(0, source);
     }
 
-    /// <summary>Farpointe / Pyramid: the ID can be built from a facility code and card number.</summary>
-    public bool IsPyramid => _tag == TagSpecificType.FarpointePyramid;
+    /// <summary>Whether the ID can be built from a facility code and card number.</summary>
+    public bool HasLfFacilityFields => _tag is TagSpecificType.FarpointePyramid or TagSpecificType.Paradox;
+    public string? LfFacilityFormatHint => _tag == TagSpecificType.FarpointePyramid ? Strings.Cards_26BitFormat : null;
 
-    /// <summary>Facility code of a 26-bit Pyramid ID; typing it rebuilds the ID.</summary>
-    public string PyramidFacility
+    /// <summary>Facility code of a Pyramid or Paradox ID; typing it rebuilds the ID.</summary>
+    public string LfFacility
     {
-        get => Pyramid26()?.Facility.ToString() ?? string.Empty;
+        get => LfFacilityAndCard()?.Facility.ToString() ?? string.Empty;
         set
         {
-            if (byte.TryParse(value, out var fc)) Uid = Hex.Spaced(PyramidFrame.Encode26(fc, Pyramid26()?.Card ?? 0));
+            if (byte.TryParse(value, out var fc)) Uid = Hex.Spaced(EncodeLfFacilityAndCard(fc, LfFacilityAndCard()?.Card ?? 0));
         }
     }
 
-    /// <summary>Card number of a 26-bit Pyramid ID; typing it rebuilds the ID.</summary>
-    public string PyramidCard
+    /// <summary>Card number of a Pyramid or Paradox ID; typing it rebuilds the ID.</summary>
+    public string LfCardNumber
     {
-        get => Pyramid26()?.Card.ToString() ?? string.Empty;
+        get => LfFacilityAndCard()?.Card.ToString() ?? string.Empty;
         set
         {
-            if (ushort.TryParse(value, out var cn)) Uid = Hex.Spaced(PyramidFrame.Encode26(Pyramid26()?.Facility ?? 0, cn));
+            if (ushort.TryParse(value, out var cn)) Uid = Hex.Spaced(EncodeLfFacilityAndCard(LfFacilityAndCard()?.Facility ?? 0, cn));
         }
     }
 
-    private (byte Facility, ushort Card)? Pyramid26()
+    private (byte Facility, ushort Card)? LfFacilityAndCard()
     {
-        if (!IsPyramid || !Hex.TryParse(_uid, out var id) || id.Length != PyramidFrame.Length) return null;
+        if (!HasLfFacilityFields || !Hex.TryParse(_uid, out var id) || id.Length != _tag.LfIdLength()) return null;
+        if (_tag == TagSpecificType.Paradox)
+            return ParadoxFrame.TryDecode(id, out var paradoxFacility, out var paradoxCard) ? (paradoxFacility, paradoxCard) : null;
         var (format, fc, cn) = PyramidFrame.Decode(id);
         return format == 26 && fc is { } facility ? ((byte)facility, (ushort)cn) : null;
     }
 
-    private void RaisePyramidFields()
+    private byte[] EncodeLfFacilityAndCard(byte facility, ushort card) =>
+        _tag == TagSpecificType.Paradox ? ParadoxFrame.Encode(facility, card) : PyramidFrame.Encode26(facility, card);
+
+    private void RaiseLfFacilityFields()
     {
-        this.RaisePropertyChanged(nameof(PyramidFacility));
-        this.RaisePropertyChanged(nameof(PyramidCard));
+        this.RaisePropertyChanged(nameof(LfFacility));
+        this.RaisePropertyChanged(nameof(LfCardNumber));
     }
 
     /// <summary>What an LF ID encodes (card number, facility code…); empty for HF or an incomplete ID.</summary>
@@ -1096,7 +1103,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         _atqa = Hex.Spaced(SwapAtqa(card.Atqa));
         _ats = Hex.Spaced(card.Ats);
         this.RaisePropertyChanged(nameof(Uid));
-        RaisePyramidFields();
+        RaiseLfFacilityFields();
         this.RaisePropertyChanged(nameof(Sak));
         this.RaisePropertyChanged(nameof(Atqa));
         this.RaisePropertyChanged(nameof(Ats));

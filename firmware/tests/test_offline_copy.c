@@ -145,6 +145,7 @@ static uint8_t scan_jablotron(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_pac(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_idteck(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_pyramid(uint8_t *out) { return scan_lf(out, false); }
+static uint8_t scan_paradox(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_hidprox(uint8_t *out, uint8_t format) {
     assert(format == 0);
     return scan_lf(out, false);

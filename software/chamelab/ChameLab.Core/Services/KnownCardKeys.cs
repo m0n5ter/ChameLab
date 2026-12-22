@@ -66,6 +66,7 @@ public static class KnownCardFamilies
         TagSpecificType.HidProx => "HID",
         TagSpecificType.IoProx => "ioProx",
         TagSpecificType.FarpointePyramid => "Pyramid",
+        TagSpecificType.Paradox => "Paradox",
         TagSpecificType.Pac => "PAC",
         TagSpecificType.Viking => "Viking",
         TagSpecificType.Jablotron => "Jablotron",

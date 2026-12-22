@@ -712,6 +712,7 @@ public class T55xxPasswordRecoveryTests
                     case Command.PacScan:
                     case Command.JablotronScan:
                     case Command.PyramidScan:
+                    case Command.LfAutoScan:
                     case Command.IdteckScan:
                     case Command.Indala when r.Data is [0]:
                         status = Status.LfTagNoFound; break;
