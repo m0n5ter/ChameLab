@@ -36,7 +36,7 @@ public class AppBarGridTests
                 presenter = new ContentPresenter
                 {
                     Name = "PART_ContentPresenter",
-                    [!ContentPresenter.ContentProperty] = control[!ContentProperty]
+                    Content = control.Content
                 };
                 scope.Register(presenter.Name, presenter);
                 return presenter;

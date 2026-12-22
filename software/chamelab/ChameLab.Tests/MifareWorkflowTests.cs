@@ -404,7 +404,7 @@ public partial class MifareWorkflowTests
         Assert.Empty(failed);
         Assert.Equal(0, confirmed);
         var write = Assert.Single(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock);
-        Assert.Equal(1, write.Data[0]);
+        Assert.Equal(1, write.Data[1]);
     }
 
     [Fact]
@@ -434,7 +434,7 @@ public partial class MifareWorkflowTests
 
         Assert.Empty(failed);
         Assert.True(session.Started);
-        Assert.Single(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock && r.Data[0] == 0);
+        Assert.Single(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock && r.Data[1] == 0);
     }
 
     [Fact]
