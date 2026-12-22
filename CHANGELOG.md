@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: enable mouse, keyboard, and touch selection in hex input fields, with a context menu for copying, cutting, pasting, deleting, and selecting all.
  - ChameLab: prevent adding the same card GUID to a slot more than once and hide existing cards from the slot card picker.
  - Firmware: preserve all 37 transmitted bits when reading, emulating, and writing HID Prox P10004 cards to T55xx. For older saved P10004 IDs without the six additional frame bits, construct a frame that auto-detects as P10004.
  - ChameLab: play sound and vibration feedback when tag writing finishes (on success or failure, silent on cancel) across MIFARE Classic, Ultralight/NTAG, T55xx, EM4305, Gen4, PCF7931, and plugin write dialogs.

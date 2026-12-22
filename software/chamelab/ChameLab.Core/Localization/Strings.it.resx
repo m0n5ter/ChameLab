@@ -1884,6 +1884,9 @@
   <data name="Hex_Copy" xml:space="preserve">
     <value>Copia</value>
   </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>Taglia</value>
+  </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>Elimina righe</value>
   </data>

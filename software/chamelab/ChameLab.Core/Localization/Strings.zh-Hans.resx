@@ -1884,6 +1884,9 @@
   <data name="Hex_Copy" xml:space="preserve">
     <value>复制</value>
   </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>剪切</value>
+  </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>删除行</value>
   </data>

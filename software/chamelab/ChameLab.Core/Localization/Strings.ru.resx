@@ -2517,6 +2517,9 @@
   <data name="Hex_Copy" xml:space="preserve">
     <value>Копировать</value>
   </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>Вырезать</value>
+  </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>Удалить строки</value>
   </data>
