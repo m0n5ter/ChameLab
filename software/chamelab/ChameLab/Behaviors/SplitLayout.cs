@@ -21,6 +21,9 @@ public static class SplitLayout
     public static readonly AttachedProperty<double> ListMinWidthProperty =
         AvaloniaProperty.RegisterAttached<Grid, double>("ListMinWidth", typeof(SplitLayout), 280);
 
+    public static readonly AttachedProperty<bool> IsSinglePaneProperty =
+        AvaloniaProperty.RegisterAttached<Grid, bool>("IsSinglePane", typeof(SplitLayout), true);
+
     static SplitLayout()
     {
         DetailWidthProperty.Changed.AddClassHandler<Grid>((grid, _) =>
@@ -37,6 +40,8 @@ public static class SplitLayout
 
     public static double GetListMinWidth(Grid element) => element.GetValue(ListMinWidthProperty);
     public static void SetListMinWidth(Grid element, double value) => element.SetValue(ListMinWidthProperty, value);
+    public static bool GetIsSinglePane(Grid element) => element.GetValue(IsSinglePaneProperty);
+    public static void SetIsSinglePane(Grid element, bool value) => element.SetValue(IsSinglePaneProperty, value);
 
     private static void OnSizeChanged(object? sender, SizeChangedEventArgs e)
     {
@@ -51,6 +56,7 @@ public static class SplitLayout
 
         var single = forDetail < min;
         grid.Classes.Set("single", single);
+        grid.SetCurrentValue(IsSinglePaneProperty, single);
         grid.ColumnDefinitions[1].Width = single
             ? GridLength.Auto
             : new GridLength(Math.Min(forDetail, max) + Gap);

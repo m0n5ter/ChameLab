@@ -48,7 +48,7 @@
 
   <!-- Laid out like the Cards page; the shared styles are under "Library pages" in ControlStyles. -->
   <Grid Classes="page cardsplit" ColumnDefinitions="*,Auto" Classes.open="{Binding HasPane}"
-        b:SplitLayout.DetailWidth="380,420">
+        b:SplitLayout.DetailWidth="380,420" b:SplitLayout.IsSinglePane="{Binding IsSinglePane, Mode=OneWayToSource}">
 
     <!-- ==================== Dictionary list ==================== -->
     <!-- Always usable: leaving a new or edited dictionary asks to save or discard it first. -->

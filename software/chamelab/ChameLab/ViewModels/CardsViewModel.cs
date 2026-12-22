@@ -154,6 +154,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // Page margins 56 + card list 280 + gap 18 + card editor 600 (see CardsView).
     public override double MinContentWidth => 954;
 
+    /// <summary>Whether the view has room for only one library pane at a time.</summary>
+    public bool IsSinglePane { get; set; } = true;
+
     public CardsViewModel(DeviceService device, CardLibrary library, DictionaryLibrary dictionaries)
         : base(() => Strings.Nav_Cards, "cards")
     {

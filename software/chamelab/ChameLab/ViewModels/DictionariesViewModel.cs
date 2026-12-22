@@ -518,6 +518,9 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     // Page margins 56 + list 280 + gap 18 + details 420 (see DictionariesView).
     public override double MinContentWidth => 774;
 
+    /// <summary>Whether the view has room for only one library pane at a time.</summary>
+    public bool IsSinglePane { get; set; } = true;
+
     public DictionariesViewModel(DictionaryLibrary library, CardLibrary? cards = null) : base(() => Strings.Nav_Dictionaries, "key")
     {
         _library = library;

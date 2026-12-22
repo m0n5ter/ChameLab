@@ -275,6 +275,47 @@ public class NestedFolderTests
         Assert.Equal(string.Empty, tree.Location);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LibraryMenusKeepEditedItemInSplitLayout(bool dictionaries)
+    {
+        var store = new MemoryKeyValueStore();
+        var cards = new CardLibrary(store);
+        var dicts = new DictionaryLibrary(store);
+        cards.Add(new CardSave { Name = "Card", Folder = "Work/Doors" });
+        dicts.Add(new KeyDictionary { Name = "Dictionary", Folder = "Work/Doors", Keys = [[1, 2, 3, 4, 5, 6]] });
+        var device = new DeviceService([]);
+        var main = new MainViewModel(device, cards, dicts, new FirmwareUpdateService(device, [], new WakeLockService()));
+        main.Cards.IsSinglePane = main.Dictionaries.IsSinglePane = false;
+        PageViewModelBase page = dictionaries ? main.Dictionaries : main.Cards;
+        var tree = dictionaries ? main.Dictionaries.FolderTree : main.Cards.FolderTree;
+        var doors = tree.Folders.Single(f => f.Path == "Work/Doors");
+        main.OpenLibraryFolderCommand.Execute(doors);
+
+        if (dictionaries)
+        {
+            main.Dictionaries.Selected = Assert.Single(main.Dictionaries.Dictionaries);
+            main.Dictionaries.Form!.Name = "Edited dictionary";
+        }
+        else
+        {
+            main.Cards.Selected = Assert.Single(main.Cards.Cards);
+            main.Cards.Form!.Name = "Edited card";
+        }
+        object? form = dictionaries ? main.Dictionaries.Form : main.Cards.Form;
+
+        main.OpenLibraryFolderCommand.Execute(page);
+        Assert.Equal(string.Empty, tree.Location);
+        main.OpenLibraryFolderCommand.Execute(doors);
+        Assert.Equal("Work/Doors", tree.Location);
+        main.OpenTabCommand.Execute(page);
+        Assert.Equal("Work", tree.Location);
+        Assert.Same(form, dictionaries ? (object?)main.Dictionaries.Form : main.Cards.Form);
+        Assert.True(dictionaries ? main.Dictionaries.IsDirty : main.Cards.Form!.IsDirty);
+        Assert.False(dictionaries ? main.Dictionaries.IsConfirmingLeave : main.Cards.IsConfirmingLeave);
+    }
+
     [Fact]
     public void ImportingCardsSavesIntoCurrentFolder()
     {

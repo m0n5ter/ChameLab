@@ -179,7 +179,8 @@
   <!-- 600 is what the memory editor needs for 16 bytes per line plus the ASCII column.
        The list needs 400 so the card type filter keeps room beside the band toggle and sort. -->
   <Grid Classes="page cardsplit" ColumnDefinitions="*,Auto" Classes.open="{Binding HasPane}"
-        b:SplitLayout.DetailWidth="460,600" b:SplitLayout.ListMinWidth="400">
+        b:SplitLayout.DetailWidth="460,600" b:SplitLayout.ListMinWidth="400"
+        b:SplitLayout.IsSinglePane="{Binding IsSinglePane, Mode=OneWayToSource}">
 
     <!-- ==================== Card list ==================== -->
     <!-- Always usable (leaving unsaved work asks first), except while a write to a tag runs. -->

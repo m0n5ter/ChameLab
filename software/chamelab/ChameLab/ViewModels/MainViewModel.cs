@@ -471,13 +471,13 @@ public sealed class MainViewModel : ViewModelBase
     {
         if (page is CardsViewModel cards)
         {
-            var path = ReferenceEquals(page, CurrentPage) && !cards.HasPane && cards.Selected is null
+            var path = ReferenceEquals(page, CurrentPage) && (!cards.IsSinglePane || (!cards.HasPane && cards.Selected is null))
                 ? FolderPath.Parent(cards.FolderTree.Location) : cards.FolderTree.Location;
             return NavigateLibraryAsync(page, path);
         }
         if (page is DictionariesViewModel dictionaries)
         {
-            var path = ReferenceEquals(page, CurrentPage) && !dictionaries.HasPane && dictionaries.Selected is null
+            var path = ReferenceEquals(page, CurrentPage) && (!dictionaries.IsSinglePane || (!dictionaries.HasPane && dictionaries.Selected is null))
                 ? FolderPath.Parent(dictionaries.FolderTree.Location) : dictionaries.FolderTree.Location;
             return NavigateLibraryAsync(page, path);
         }
@@ -494,9 +494,32 @@ public sealed class MainViewModel : ViewModelBase
     private async Task NavigateLibraryAsync(PageViewModelBase page, string? path)
     {
         if (IsNavigationLocked) return;
-        if (!ReferenceEquals(CurrentPage, page)) await NavigateAsync(page);
+        if (!ReferenceEquals(CurrentPage, page))
+        {
+            await NavigateAsync(page);
+            // A previously hidden library page may have a different width now.
+            if (!IsHeadlessTest) await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        }
         if (!ReferenceEquals(CurrentPage, page)) return;
         if (IsCompact) IsPaneOpen = false;
+
+        var visibleList = page switch
+        {
+            CardsViewModel { IsSinglePane: false } => Cards.FolderTree,
+            DictionariesViewModel { IsSinglePane: false } => Dictionaries.FolderTree,
+            _ => null,
+        };
+        if (visibleList is not null)
+        {
+            try { await visibleList.ShowAsync(path); }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Record("Opening library folder failed", ex);
+                page.ReportError(ex.Message);
+            }
+            RaiseNavSelection();
+            return;
+        }
 
         void FolderShown()
         {
