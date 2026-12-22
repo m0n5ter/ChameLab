@@ -28,6 +28,54 @@ public class StoredProfilesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task PickerExcludesExistingAndPendingProfilesByGuid(bool hf)
+    {
+        var transport = new ProfileTransport { SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var first = hf ? StoredCardLists.ToCardSave(Hf(0).Card)
+            : new CardSave { Tag = Lf(0).Type, Uid = Lf(0).Id };
+        first.Name = "First";
+        var second = first.Clone();
+        second.Name = "Second";
+        await library.AddAsync(first);
+        await library.AddAsync(second);
+        var meta = ProfileMetadata.FromCard(first);
+        if (hf) await client.SetHfProfilesAsync(1, new HfCardList([new(0, HfCompactCodec.FromCardSave(first), meta)]));
+        else await client.SetLfProfilesAsync(1, new LfCardList([Lf(0)], Metadata: [meta]));
+
+        var editor = new SlotEditorViewModel(device, library, new SlotInfo { Index = 1 }, () => { }, _ => { })
+            { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            var profiles = hf ? editor.HfProfiles : editor.LfProfiles;
+            await profiles.LoadAsync();
+            profiles.AddCommand.Execute(null);
+            Assert.Equal(second.Id, Assert.Single(editor.PickerCards).Id);
+
+            first.Id = Guid.Parse(first.Id).ToString("B").ToUpperInvariant();
+            profiles.Add(first);
+            Assert.Single(profiles.Cards);
+
+            profiles.Add(second);
+            Assert.Equal(2, profiles.Cards.Count);
+            Assert.Empty(editor.PickerCards);
+            profiles.Add(second);
+            Assert.Equal(2, profiles.Cards.Count);
+
+            profiles.Remove(profiles.Cards[1]);
+            Assert.Equal(second.Id, Assert.Single(editor.PickerCards).Id);
+        }
+        finally { editor.Abandon(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task AddingAndRemovingCardsKeepsRowsAndEditorAcrossSavesAndLiveRefresh(bool hf)
     {
         var transport = new ProfileTransport();

@@ -2302,7 +2302,7 @@
     <value>Устройство не подключено</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>Сохранённых карт {0} пока нет.</value>
+    <value>Нет доступных карт {0} для добавления.</value>
   </data>
   <data name="Slots_NotInSaved" xml:space="preserve">
     <value>{0} · нет в «Сохранённых картах»</value>

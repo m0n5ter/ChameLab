@@ -2740,7 +2740,7 @@
     <value>Aucun appareil connecté</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>Aucune carte {0} enregistrée pour l'instant.</value>
+    <value>Aucune carte {0} disponible à ajouter.</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>Aucun emplacement à afficher</value>

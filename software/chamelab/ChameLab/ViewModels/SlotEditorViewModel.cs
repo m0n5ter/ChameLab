@@ -36,6 +36,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private CancellationTokenSource? _debounce;
     private Task _loadTask = Task.CompletedTask;
     private Task _pickerLoad = Task.CompletedTask;
+    private int _pickerRevision;
     private int _autoSaveSuppression = 1;
     private bool _closed, _applying, _refreshingLive, _loadingInitial;
     internal int EditVersion { get; private set; }
@@ -466,6 +467,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
         if (reloadEmulator && !_loadingInitial && _client is { } client && ReferenceEquals(_device.Client, client) && !_closed)
             _ = ReloadEmulatorForProfileAsync(client);
+        if (ReferenceEquals(_profilePicker, profiles)) RebuildPicker();
     }
 
     private async Task ReloadEmulatorForProfileAsync(ChameleonClient client)
@@ -494,6 +496,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         RaiseCycleShown();
         RaiseDirty();
+        if (_pickerSide is not null && _pickerSide == Lf && _profilePicker is null) RebuildPicker();
     }
 
     private void OnHfChanged()
@@ -1333,6 +1336,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     internal void PickSavedCard(SlotSideViewModel side, CardSave card)
     {
         if (side == Lf && LfProfiles.Supported) LfProfiles.Add(card);
+        else if (side == Hf && HfProfiles.Supported) HfProfiles.Add(card);
         else if (side == Lf) LfCards.Add(card);
         else side.Pick(card);
     }
@@ -1379,12 +1383,13 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private async Task RebuildPickerAsync()
     {
+        var revision = ++_pickerRevision;
         PickerCards.Clear();
         if (_pickerSide is not { } side || !_library.IsReady) return;
         var summaries = await _library.GetSummariesBySenseAsync(side.Sense);
-        if (!ReferenceEquals(_pickerSide, side)) return;
-        foreach (var s in summaries)
-            if (_profilePicker is { } profiles ? profiles.CanImport(s) : side != Lf || LfCards.CanChoose(s))
-                PickerCards.Add(new CardItemViewModel(s));
+        if (_closed || revision != _pickerRevision || !ReferenceEquals(_pickerSide, side)) return;
+        var available = _profilePicker is { } profiles ? profiles.ImportableCards(summaries)
+            : summaries.Where(card => side != Lf || LfCards.CanChoose(card));
+        foreach (var card in available) PickerCards.Add(new CardItemViewModel(card));
     }
 }

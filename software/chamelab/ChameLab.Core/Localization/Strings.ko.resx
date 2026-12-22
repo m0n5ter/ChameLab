@@ -2740,7 +2740,7 @@
     <value>연결된 장치 없음</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>아직 저장된 {0} 카드가 없습니다.</value>
+    <value>추가할 수 있는 {0} 카드가 없습니다.</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>표시할 슬롯이 없습니다</value>

@@ -200,13 +200,15 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray(), LfFrequencies.Normalize(freqHz));
 
     public bool CanChoose(CardSave card, int frequencyHz = LfFrequencies.DefaultHz) =>
-        CanChoose(card.Sense, card.Tag, card.Uid, frequencyHz);
+        CanChoose(card.Id, card.Sense, card.Tag, card.Uid, frequencyHz);
 
-    public bool CanChoose(CardSummary card) => CanChoose(card.Sense, card.Tag, card.Uid);
+    public bool CanChoose(CardSummary card) => CanChoose(card.Id, card.Sense, card.Tag, card.Uid);
 
-    private bool CanChoose(TagSenseType sense, TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
+    private bool CanChoose(string id, TagSenseType sense, TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
         CanAdd && sense == TagSenseType.Lf &&
-        (!HasCards || CanCycle(tag, uid, freqHz));
+        (!HasCards || CanCycle(tag, uid, freqHz)) &&
+        (!Guid.TryParse(id, out var guid) || guid == Guid.Empty ||
+         !Cards.OfType<LfSlotCardViewModel>().Any(row => Guid.TryParse(row.Card.Id, out var storedId) && storedId == guid));
 
     public void Add(CardSave card, int frequencyHz = LfFrequencies.DefaultHz)
     {

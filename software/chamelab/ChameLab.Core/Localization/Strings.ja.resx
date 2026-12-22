@@ -2740,7 +2740,7 @@
     <value>デバイスが接続されていません</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>保存済みの {0} カードはまだありません。</value>
+    <value>追加できる {0} カードがありません。</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>表示するスロットがありません</value>

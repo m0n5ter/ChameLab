@@ -2740,7 +2740,7 @@
     <value>未连接设备</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>还没有保存的 {0} 卡。</value>
+    <value>没有可添加的 {0} 卡。</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>没有可显示的卡槽</value>

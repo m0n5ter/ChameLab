@@ -2305,7 +2305,7 @@
     <value>No device connected</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>No {0} cards saved yet.</value>
+    <value>No {0} cards available to add.</value>
   </data>
   <data name="Slots_NotInSaved" xml:space="preserve">
     <value>{0} · not in Saved cards</value>

@@ -2740,7 +2740,7 @@
     <value>Nenhum dispositivo conectado</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>Ainda não há cartões {0} salvos.</value>
+    <value>Não há cartões {0} disponíveis para adicionar.</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>Nenhum slot para mostrar</value>

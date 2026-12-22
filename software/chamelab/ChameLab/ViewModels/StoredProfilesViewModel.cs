@@ -322,11 +322,23 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         }
     }
 
-    public bool CanImport(CardSave card) => _hf ? card.Sense == TagSenseType.Hf &&
-        card.Uid.Length is 4 or 7 or 10 && (HfCompactCodec.MemorySize(card.Tag) > 0 || (ushort)card.Tag is 3000 or 3001) :
-        new LfCycleCard(ChameleonClient.SlotTypeFor(card.Tag), card.Uid).IsValid;
+    public bool CanImport(CardSave card) => CanImport(card.Id, card.Tag, card.Uid);
 
-    public bool CanImport(CardSummary card) => CanImport(new CardSave { Tag = card.Tag, Uid = card.Uid });
+    public bool CanImport(CardSummary card) => CanImport(card.Id, card.Tag, card.Uid);
+
+    private bool CanImport(string id, TagSpecificType tag, byte[] uid) => IsCompatible(tag, uid) &&
+        (!Guid.TryParse(id, out var guid) || guid == Guid.Empty || !Cards.Any(row => row.Meta?.CardId == guid));
+
+    internal IEnumerable<CardSummary> ImportableCards(IEnumerable<CardSummary> cards)
+    {
+        var existingIds = Cards.Where(row => row.Meta is { HasGuid: true }).Select(row => row.Meta!.CardId!.Value).ToHashSet();
+        return cards.Where(card => IsCompatible(card.Tag, card.Uid) &&
+            (!Guid.TryParse(card.Id, out var guid) || !existingIds.Contains(guid)));
+    }
+
+    private bool IsCompatible(TagSpecificType tag, byte[] uid) => _hf ? tag.SenseType() == TagSenseType.Hf &&
+        uid.Length is 4 or 7 or 10 && (HfCompactCodec.MemorySize(tag) > 0 || (ushort)tag is 3000 or 3001) :
+        new LfCycleCard(ChameleonClient.SlotTypeFor(tag), uid).IsValid;
 
     internal void ApplySnapshot(StoredProfilesViewModel snapshot)
     {
