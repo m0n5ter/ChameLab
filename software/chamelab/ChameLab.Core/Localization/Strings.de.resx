@@ -2602,7 +2602,7 @@
     <value>Sicherung gespeichert: {0}.</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Piepton, wenn ein Scan fertig ist, Summton, wenn keine Karte gefunden wird.</value>
+    <value>Piepton, wenn ein Scan oder Schreibvorgang fertig ist, Summton bei Fehlern oder wenn keine Karte gefunden wird.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Schaltflächen, Schalter und Hervorhebungen.</value>
@@ -2641,7 +2641,7 @@
     <value>Release-Seite öffnen</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Scan-Töne</value>
+    <value>Töne</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Einstellungen</value>
@@ -2653,7 +2653,7 @@
     <value>Version {0}</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Vibrieren, wenn ein Kartenscan oder Auslesen fertig ist.</value>
+    <value>Vibrieren, wenn ein Kartenscan, Auslesen oder Schreiben fertig ist.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Vibration</value>

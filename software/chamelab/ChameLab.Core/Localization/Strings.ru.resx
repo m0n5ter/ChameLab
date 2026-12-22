@@ -967,7 +967,7 @@
     <value>Резервная копия</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Сигнал по окончании сканирования и гудок, если карта не найдена.</value>
+    <value>Сигнал по окончании сканирования или записи и гудок при ошибке или если карта не найдена.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Кнопки, переключатели и выделение.</value>
@@ -994,13 +994,13 @@
     <value>Открыть страницу релиза</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Звуки сканирования</value>
+    <value>Звуки</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Настройки</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Вибрация по окончании сканирования или снятия дампа.</value>
+    <value>Вибрация по окончании сканирования, снятия дампа или записи карты.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Вибрация</value>

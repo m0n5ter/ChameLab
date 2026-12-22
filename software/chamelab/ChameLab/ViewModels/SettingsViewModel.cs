@@ -147,7 +147,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
-    /// <summary>Beep when a card scan or dump finishes; remembered as soon as it changes.</summary>
+    /// <summary>Beep when a card scan, dump, or tag write finishes; remembered as soon as it changes.</summary>
     public bool ScanSound
     {
         get => ScanFeedback.SoundEnabled;
@@ -159,7 +159,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
-    /// <summary>Vibrate when a card scan or dump finishes (phones only).</summary>
+    /// <summary>Vibrate when a card scan, dump, or tag write finishes (phones only).</summary>
     public bool ScanVibration
     {
         get => ScanFeedback.VibrationEnabled;

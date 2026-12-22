@@ -2602,7 +2602,7 @@
     <value>Copia de seguridad guardada: {0}.</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Pitido al terminar un escaneo y zumbido si no se encuentra ninguna tarjeta.</value>
+    <value>Pitido al terminar un escaneo o escritura y zumbido si falla o no se encuentra ninguna tarjeta.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Botones, interruptores y resaltados.</value>
@@ -2641,7 +2641,7 @@
     <value>Abrir la página de la versión</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Sonidos de escaneo</value>
+    <value>Sonidos</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Ajustes</value>
@@ -2653,7 +2653,7 @@
     <value>Versión {0}</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Vibrar al terminar un escaneo o volcado de tarjeta.</value>
+    <value>Vibrar al terminar un escaneo, volcado o escritura de tarjeta.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Vibración</value>

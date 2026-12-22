@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: preserve all 37 transmitted bits when reading, emulating, and writing HID Prox P10004 cards to T55xx, preventing loss of the six bits outside the facility code and card number fields.
+ - ChameLab: play sound and vibration feedback when tag writing finishes (on success or failure, silent on cancel) across MIFARE Classic, Ultralight/NTAG, T55xx, EM4305, Gen4, PCF7931, and plugin write dialogs.
  - ChameLab: keep the device awake continuously across the entire firmware update flow (download, pre-update backup export, flashing, reconnect, and post-update restore, including deferred restore on reconnect) as well as manual device backup export and import.
  - Firmware: fix false dirty-CRC detection when saving active slots with 125 kHz Multi-LF profiles, eliminating `LfSetSlotProfiles` / `LfSetProfileMode` revision conflict errors, unnecessary FDS flash writes/GC, and potential card overwrites during cycling; skip redundant slot reloads on intermediate multi-page profile writes.
  - ChameLab: speed up dashboard, slot list, slot opening, and Multi-HF/LF profile saves by skipping redundant legacy LF/HF dump reads and duplicate storage-stats/live-refresh passes, reusing returned revisions/keys after saves and selection, and caching slot card name lookups in memory.

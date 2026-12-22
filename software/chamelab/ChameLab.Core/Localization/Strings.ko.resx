@@ -2602,7 +2602,7 @@
     <value>백업을 저장했습니다: {0}.</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>스캔이 끝나면 비프음을, 카드를 찾지 못하면 버저음을 냅니다.</value>
+    <value>스캔이나 쓰기가 끝나면 비프음을, 실패하거나 카드를 찾지 못하면 버저음을 냅니다.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>버튼, 토글 및 강조 표시.</value>
@@ -2641,7 +2641,7 @@
     <value>릴리스 페이지 열기</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>스캔 소리</value>
+    <value>소리</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>설정</value>
@@ -2653,7 +2653,7 @@
     <value>버전 {0}</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>카드 스캔이나 덤프가 끝나면 진동합니다.</value>
+    <value>카드 스캔, 덤프 또는 쓰기가 끝나면 진동합니다.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>진동</value>

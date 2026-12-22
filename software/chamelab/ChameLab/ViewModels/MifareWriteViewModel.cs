@@ -488,10 +488,16 @@ public sealed class MifareWriteViewModel : ViewModelBase
             succeeded = failed.Count == 0;
             var cardName = string.IsNullOrWhiteSpace(card.Name) ? Strings.Common_Untitled : card.Name;
             if (succeeded)
+            {
+                ScanFeedback.Found();
                 _notify(string.Format(Strings.Cards_WroteCard, cardName));
+            }
             else
+            {
+                ScanFeedback.Missed();
                 _reportError(Loc.Plural(Strings.Plural_WriteFailedBlocks,
                     failed.Count, cardName, string.Join(", ", failed)));
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -499,6 +505,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            if (ex is not OperationCanceledException) ScanFeedback.Missed();
             _reportError(ex.Message);
         }
         finally

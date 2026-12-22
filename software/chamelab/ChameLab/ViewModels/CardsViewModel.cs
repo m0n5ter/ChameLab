@@ -3877,6 +3877,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                         WriteT55xxSetKey = emResult.NewKey is { } final ? Hex.Spaced(final) : Strings.Tools_T55xxUnprotected;
                     });
                     succeeded = true;
+                    ScanFeedback.Found();
                     Notify(string.Format(Strings.Cards_WroteEm4305, card.Name));
                     return;
                 }
@@ -3916,6 +3917,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                         : Strings.Tools_T55xxUnprotected;
                 });
                 succeeded = true;
+                ScanFeedback.Found();
                 Notify(string.Format(Strings.Cards_WroteT55xx, card.Name));
                 return;
             }
@@ -3932,14 +3934,27 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             else return;
 
             succeeded = failed.Count == 0;
-            if (succeeded) Notify(string.Format(Strings.Cards_WroteCard, card.Name));
-            else ReportError(Loc.Plural(card.Tag.IsUltralight() ? Strings.Plural_WriteFailedPages : Strings.Plural_WriteFailedBlocks,
-                failed.Count, card.Name, string.Join(", ", failed)));
+            if (succeeded)
+            {
+                ScanFeedback.Found();
+                Notify(string.Format(Strings.Cards_WroteCard, card.Name));
+            }
+            else
+            {
+                ScanFeedback.Missed();
+                ReportError(Loc.Plural(card.Tag.IsUltralight() ? Strings.Plural_WriteFailedPages : Strings.Plural_WriteFailedBlocks,
+                    failed.Count, card.Name, string.Join(", ", failed)));
+            }
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             Notify(IsT55xxWrite ? Strings.Tools_T55xxCancelled
                 : card.Tag.IsUltralight() ? Strings.Cards_WriteStoppedPages : Strings.Cards_WriteStoppedBlocks);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ScanFeedback.Missed();
+            throw;
         }
         finally
         {

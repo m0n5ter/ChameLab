@@ -970,7 +970,7 @@
     <value>Backup</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Beep when a scan finishes, buzz when no card is found.</value>
+    <value>Beep when a scan or write finishes, buzz on failure or when no card is found.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Buttons, toggles and highlights.</value>
@@ -997,13 +997,13 @@
     <value>Open the release page</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Scan sounds</value>
+    <value>Sounds</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Settings</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Vibrate when a card scan or dump finishes.</value>
+    <value>Vibrate when a card scan, dump, or write finishes.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Vibration</value>
