@@ -42,7 +42,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private string? _pendingImportFileName;
     private bool _reloadQueued;
 
-    public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware) : base(() => Strings.Nav_Chameleon, "dashboard")
+    public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware,
+        WakeLockService? wakeLock = null) : base(() => Strings.Nav_Chameleon, "dashboard", wakeLock)
     {
         _device = device;
         _cards = cards;
@@ -743,6 +744,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         var saved = await StorageService.SaveAsync(Strings.Chameleon_ExportDeviceTitle, suggestedName, "json", async () =>
         {
             var client = _device.Client ?? throw new InvalidOperationException(Strings.Device_Disconnected);
+            await using var awake = await WakeLock.AcquireAsync();
             await FlushPendingAsync();
             var backup = await DeviceBackupService.ExportFromDeviceAsync(client);
             return backup.ToBytes();
@@ -776,7 +778,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         };
     }
 
-    private Task ImportDeviceAsync(DeviceBackup backup) => RunAsync(async () =>
+    private Task ImportDeviceAsync(DeviceBackup backup) => RunAwakeAsync(async () =>
     {
         var client = _device.Client;
         if (client is null) return;

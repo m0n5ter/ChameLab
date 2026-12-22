@@ -133,12 +133,14 @@ public abstract class PageViewModelBase : ViewModelBase
     protected Task RunAsync(Func<Task> work, string? successMessage = null) =>
         RunAsync(work, successMessage, ReportError);
 
+    protected WakeLockService WakeLock => _wakeLock ?? AppServices.WakeLock;
+
     /// <summary>Runs a long operation with sleep inhibited through its cancellation cleanup.</summary>
-    protected Task RunAwakeAsync(Func<Task> work) => RunAsync(async () =>
+    protected Task RunAwakeAsync(Func<Task> work, string? successMessage = null) => RunAsync(async () =>
     {
-        await using var wakeLock = await (_wakeLock ?? AppServices.WakeLock).AcquireAsync();
+        await using var wakeLock = await WakeLock.AcquireAsync();
         await work();
-    });
+    }, successMessage);
 
     /// <summary>Like <see cref="RunAsync(Func{Task}, string?)"/>, for saving edits: a failure shows in the save bar.</summary>
     protected Task RunSaveAsync(Func<Task> work, string? successMessage = null)

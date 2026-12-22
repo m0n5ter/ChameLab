@@ -26,7 +26,7 @@ internal static class AndroidWakeLock
     private static void Apply()
     {
         if (_window is not { } window) return;
-        _wasSet = (window.Attributes!.Flags & WindowManagerFlags.KeepScreenOn) != 0;
+        _wasSet = window.Attributes is { } attrs && (attrs.Flags & WindowManagerFlags.KeepScreenOn) != 0;
         window.AddFlags(WindowManagerFlags.KeepScreenOn);
     }
 

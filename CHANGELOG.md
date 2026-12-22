@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: keep the device awake continuously across the entire firmware update flow (download, pre-update backup export, flashing, reconnect, and post-update restore, including deferred restore on reconnect) as well as manual device backup export and import.
  - Firmware: fix false dirty-CRC detection when saving active slots with 125 kHz Multi-LF profiles, eliminating `LfSetSlotProfiles` / `LfSetProfileMode` revision conflict errors, unnecessary FDS flash writes/GC, and potential card overwrites during cycling; skip redundant slot reloads on intermediate multi-page profile writes.
  - ChameLab: speed up dashboard, slot list, slot opening, and Multi-HF/LF profile saves by skipping redundant legacy LF/HF dump reads and duplicate storage-stats/live-refresh passes, reusing returned revisions/keys after saves and selection, and caching slot card name lookups in memory.
  - ChameLab: pass the card's HID Prox Wiegand format ID as the scan format hint when verifying T55xx writes, fixing false read-back mismatches on formats that share a bit length with an earlier auto-detect format (such as 37-bit P10004 vs H10302).
