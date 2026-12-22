@@ -95,7 +95,14 @@ void lf_125khz_radio_stop_sequence(void);
                             str(src / "rfid/hex_utils.c"), "-lm", "-o", str(binary)], check=True)
             subprocess.run([str(binary), *[str(firmware / "tests/fixtures" / name) for name in (
                 "pac-ble-failed-a1-pcm16.bin", "pac-ble-failed-a2-pcm16.bin", "pac-ble-failed-b-pcm16.bin",
-                "pac-ble-failed-c-pcm16.bin", "pac-ble-failed-a3-pcm16.bin")]], check=True)
+                "pac-ble-failed-c-pcm16.bin", "pac-ble-failed-a3-pcm16.bin",
+                "pac-proxmark3-card0001-pcm16.bin")]], check=True)
+
+            subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
+                            *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_viking_read.c"),
+                            str(src / "rfid/nfctag/lf/protocols/viking.c"),
+                            str(src / "rfid/nfctag/lf/utils/manchester.c"), "-o", str(binary)], check=True)
+            subprocess.run([str(binary), str(firmware / "tests/fixtures/viking-proxmark3-deadbeef-comparator.bin")], check=True)
 
             subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-O2",
                             *[f"-I{p}" for p in includes], str(firmware / "tests/test_lf_idteck_read.c"),

@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: fixed PAC reading with inter-frame gaps or alternating polarity and Viking reading with gaps or missed comparator edges.
+
  - ChameLab: added Paradox LF card reading, automatic detection, emulation, T5577 writing with verification, raw frame and facility/card-number editing in the GUI and CLI.
 
  - ChameLab: tapping Cards or Dictionaries in the bottom navigation opens the current folder from an editor, then moves up one folder per tap. Selecting a library root or folder in the navigation pane opens that folder directly. When the list and editor are visible side by side, folder navigation keeps the editor open.

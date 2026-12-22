@@ -76,13 +76,22 @@ bool pac_read(uint8_t *data, uint32_t timeout_ms) {
         // queue or rearmed buffer that can overwrite samples under the reader.
         lf_125khz_radio_saadc_disable();
         if (!samples_ready) break;
-        for (unsigned n = 0; n < PAC_CAPTURE_SAMPLES && !ok && NO_TIMEOUT_1MS(timer, timeout_ms); n++) {
-            uint16_t sample = (uint16_t)coherent_sample(n);
-            for (unsigned i = 0; i < sizeof(widths); i++) {
-                if (pac.decoder.feed(codecs[i], sample)) {
-                    memcpy(data, pac.get_data(codecs[i]), pac.data_size);
-                    ok = true;
-                    break;
+        // Decode the contiguous RF signal first. Some transmitters insert
+        // guard intervals or alternate polarity, so framing need not repeat
+        // at exactly 4096 samples. Coherent filtering is still useful for
+        // continuously repeating cards with noise confined to one period.
+        for (unsigned pass = 0; pass < 2 && !ok && NO_TIMEOUT_1MS(timer, timeout_ms); pass++) {
+            if (pass != 0) {
+                for (unsigned i = 0; i < sizeof(widths); i++) pac.decoder.start(codecs[i], widths[i]);
+            }
+            for (unsigned n = 0; n < PAC_CAPTURE_SAMPLES && !ok && NO_TIMEOUT_1MS(timer, timeout_ms); n++) {
+                uint16_t sample = (uint16_t)(pass == 0 ? samples[n] : coherent_sample(n));
+                for (unsigned i = 0; i < sizeof(widths); i++) {
+                    if (pac.decoder.feed(codecs[i], sample)) {
+                        memcpy(data, pac.get_data(codecs[i]), pac.data_size);
+                        ok = true;
+                        break;
+                    }
                 }
             }
         }
