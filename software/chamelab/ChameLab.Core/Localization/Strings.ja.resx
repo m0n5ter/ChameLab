@@ -5646,4 +5646,34 @@ B - インポート</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>スリープからの起動にいずれかのボタンの素早い2回押しを要求します。リーダー磁界と USB では即座に起動します。</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>元のカードは {0} バイト UID ですが、書き込み先タグは {1} バイト UID です。ブロック 0 を書き込むと BCC・SAK・ATQA が破損し、タグが読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>ブロック 0 の BCC バイトは {0} です（期待値: {1}）。無効な BCC を書き込むとタグが読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>ブロック 0 の SAK ({0}) にカスケードビットが立っています。4 バイト UID タグでは無効であり、読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>ブロック 0 の ATQA ({0}) は 4 バイト UID タグに対して無効であり、読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>ブロック 0 により SAK / ATQA が {0} / {1} から {2} / {3} に変更されます。書き込み先タグがこれらの値に対応しているか確認してください。</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>ブロック 0 の書き込みをキャンセルしました。</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>ブロック 0 の不一致</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>ブロック 0 の書き込み確認</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>互換性のないブロック 0 を書き込むと、Gen2 (CUID) タグが通常のリーダーで読み取れなくなる場合があります。確信がある場合のみ続行してください。</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>それでも書き込む</value>
+  </data>
 </root>

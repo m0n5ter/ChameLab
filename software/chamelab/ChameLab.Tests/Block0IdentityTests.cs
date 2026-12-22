@@ -164,4 +164,93 @@ public class Block0IdentityTests
         Assert.Throws<ArgumentException>(() => card.ToMifareWriteDump(new byte[3]));
         Assert.Equal(trailer, card.Data[3]);
     }
+
+    [Theory]
+    [InlineData(Block0Uid7, "04A1B2C3D4E5F6", "4D4F4E53", "0400", 0x08)]
+    [InlineData(Block0Uid4, "4D4F4E53", "04A1B2C3D4E5F6", "4400", 0x08)]
+    [InlineData(Block0Uid10, "04112233445566778899", "4D4F4E53", "0400", 0x08)]
+    [InlineData(Block0Uid7, "", "4D4F4E53", "0400", 0x08)]
+    public void Block0ValidationRejectsUidLengthMismatch(
+        string block0Hex, string sourceUidHex, string targetUidHex, string targetAtqaHex, byte targetSak)
+    {
+        var result = MifareBlock0Validation.Validate(
+            Convert.FromHexString(block0Hex),
+            Convert.FromHexString(sourceUidHex),
+            Convert.FromHexString(targetUidHex),
+            Convert.FromHexString(targetAtqaHex),
+            targetSak);
+
+        Assert.True(result.HasIssues);
+        Assert.True(result.HasCritical);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(MifareBlock0IssueKind.UidLengthMismatch, issue.Kind);
+    }
+
+    [Fact]
+    public void Block0ValidationRejectsInvalidBccOnFourByteTarget()
+    {
+        var block0 = Convert.FromHexString("4D4F4E53000804006263646566676869");
+        var result = MifareBlock0Validation.Validate(
+            block0, Convert.FromHexString("4D4F4E53"), Convert.FromHexString("11223344"), [0x04, 0x00], 0x08);
+
+        Assert.True(result.HasCritical);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(MifareBlock0IssueKind.InvalidBcc, issue.Kind);
+    }
+
+    [Fact]
+    public void Block0ValidationRejectsCascadeSakOnFourByteTarget()
+    {
+        var block0 = Convert.FromHexString("4D4F4E531F8C04006263646566676869");
+        var result = MifareBlock0Validation.Validate(
+            block0, Convert.FromHexString("4D4F4E53"), Convert.FromHexString("11223344"), [0x04, 0x00], 0x08);
+
+        Assert.True(result.HasCritical);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(MifareBlock0IssueKind.InvalidSakCascade, issue.Kind);
+    }
+
+    [Theory]
+    [InlineData("4D4F4E531F0800006263646566676869")] // ATQA 00 00
+    [InlineData("4D4F4E531F0800046263646566676869")] // swapped ATQA bytes (no anticollision bit)
+    [InlineData("4D4F4E531F0844006263646566676869")] // 7-byte UID size bits in ATQA
+    public void Block0ValidationRejectsInvalidAtqaOnFourByteTarget(string block0Hex)
+    {
+        var result = MifareBlock0Validation.Validate(
+            Convert.FromHexString(block0Hex), Convert.FromHexString("4D4F4E53"),
+            Convert.FromHexString("11223344"), [0x04, 0x00], 0x08);
+
+        Assert.True(result.HasCritical);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(MifareBlock0IssueKind.InvalidAtqa, issue.Kind);
+    }
+
+    [Fact]
+    public void Block0ValidationWarnsOnSakOrAtqaChangeWithoutCriticalSeverity()
+    {
+        var block0 = Convert.FromHexString("4D4F4E531F1802006263646566676869");
+        var result = MifareBlock0Validation.Validate(
+            block0, Convert.FromHexString("4D4F4E53"), Convert.FromHexString("11223344"), [0x04, 0x00], 0x08);
+
+        Assert.True(result.HasIssues);
+        Assert.False(result.HasCritical);
+        var issue = Assert.Single(result.Issues);
+        Assert.Equal(MifareBlock0IssueKind.SakAtqaChanged, issue.Kind);
+    }
+
+    [Fact]
+    public void Block0ValidationAcceptsMatchingFourByteAndSevenByteBlocks()
+    {
+        var fourByte = MifareBlock0Validation.Validate(
+            Convert.FromHexString(Block0Uid4), Convert.FromHexString("4D4F4E53"),
+            Convert.FromHexString("11223344"), [0x04, 0x00], 0x08);
+        Assert.False(fourByte.HasIssues);
+
+        // 7-byte NXP EV1 / blank card with zero manufacturer bytes after UID must not false-positive.
+        var sevenByte = MifareBlock0Validation.Validate(
+            Convert.FromHexString("04A1B2C3D4E5F6000000000000000000"),
+            Convert.FromHexString("04A1B2C3D4E5F6"),
+            Convert.FromHexString("04112233445566"), [0x44, 0x00], 0x08);
+        Assert.False(sevenByte.HasIssues);
+    }
 }

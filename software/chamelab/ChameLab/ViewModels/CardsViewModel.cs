@@ -826,7 +826,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     /// <summary>A question or a dialog waits for an answer.</summary>
     public bool IsAsking => IsConfirmingLeave || IsConfirmingDelete || IsAskingSlotUpdate || IsSlotsOpen
-        || IsQrOpen || IsSendOpen || IsHistoryOpen;
+        || IsQrOpen || IsSendOpen || IsHistoryOpen || IsConfirmingBlock0;
 
     public string LeaveText => _pane == CardsPane.Add
         ? Strings.Cards_SaveNewBeforeLeaving
@@ -3490,6 +3490,21 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             case nameof(MifareWriteViewModel.WriteKeyHint):
                 RaiseWriteKeyAvailability();
                 break;
+            case nameof(MifareWriteViewModel.Block0Warning):
+            case nameof(MifareWriteViewModel.HasCriticalBlock0Warning):
+                this.RaisePropertyChanged(nameof(Block0Warning));
+                this.RaisePropertyChanged(nameof(HasCriticalBlock0Warning));
+                break;
+            case nameof(MifareWriteViewModel.IsConfirmingBlock0):
+            case nameof(MifareWriteViewModel.IsBlock0ConfirmDanger):
+            case nameof(MifareWriteViewModel.Block0ConfirmTitle):
+            case nameof(MifareWriteViewModel.Block0ConfirmMessage):
+                this.RaisePropertyChanged(nameof(IsConfirmingBlock0));
+                this.RaisePropertyChanged(nameof(IsBlock0ConfirmDanger));
+                this.RaisePropertyChanged(nameof(Block0ConfirmTitle));
+                this.RaisePropertyChanged(nameof(Block0ConfirmMessage));
+                this.RaisePropertyChanged(nameof(IsAsking));
+                break;
         }
     }
 
@@ -3517,6 +3532,19 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         ? MifareWrite.WriteWarning
         : null;
 
+    public string? Block0Warning => IsMifareWrite
+        ? MifareWrite.Block0Warning
+        : null;
+
+    public bool HasCriticalBlock0Warning => IsMifareWrite && MifareWrite.HasCriticalBlock0Warning;
+
+    public bool IsConfirmingBlock0 => MifareWrite.IsConfirmingBlock0;
+    public bool IsBlock0ConfirmDanger => MifareWrite.IsBlock0ConfirmDanger;
+    public string Block0ConfirmTitle => MifareWrite.Block0ConfirmTitle;
+    public string? Block0ConfirmMessage => MifareWrite.Block0ConfirmMessage;
+    public ICommand ConfirmBlock0Command => MifareWrite.ConfirmBlock0Command;
+    public ICommand CancelBlock0Command => MifareWrite.CancelBlock0Command;
+
     private void RaiseCardInfo()
     {
         RaiseWriteKeyAvailability();
@@ -3541,6 +3569,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(WriteKind));
         this.RaisePropertyChanged(nameof(WriteInstructions));
         this.RaisePropertyChanged(nameof(WriteWarning));
+        this.RaisePropertyChanged(nameof(Block0Warning));
+        this.RaisePropertyChanged(nameof(HasCriticalBlock0Warning));
     }
 
     private async Task DuplicateAsync()

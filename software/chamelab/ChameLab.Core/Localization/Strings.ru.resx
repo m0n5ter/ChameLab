@@ -5646,4 +5646,34 @@ B - импортируемый объект</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Требовать быстрое двойное нажатие любой кнопки для выхода из сна. Считыватели и USB будят устройство сразу.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>У исходной карты {0}-байтный UID, а у целевой метки - {1}-байтный UID. Запись блока 0 повредит BCC, SAK и ATQA метки и может сделать её нечитаемой.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>Байт BCC в блоке 0 равен {0}, ожидалось {1}. Запись неверного BCC может сделать метку нечитаемой.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>В байте SAK блока 0 ({0}) установлен бит каскада, что недопустимо для метки с 4-байтным UID и может сделать её нечитаемой.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>Значение ATQA в блоке 0 ({0}) недопустимо для метки с 4-байтным UID и может сделать её нечитаемой.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Блок 0 изменит SAK / ATQA с {0} / {1} на {2} / {3}. Убедитесь, что целевая метка поддерживает эти значения.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Запись блока 0 отменена.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Несовпадение блока 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Подтвердите запись блока 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Запись несовместимого блока 0 может сделать метку Gen2 (CUID) нечитаемой для обычных считывателей. Продолжайте, только если уверены.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Всё равно записать</value>
+  </data>
 </root>

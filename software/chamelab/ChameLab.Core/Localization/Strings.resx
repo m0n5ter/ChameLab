@@ -5649,4 +5649,34 @@ B - imported</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Require a quick double press of any button to wake from sleep. Reader fields and USB wake it immediately.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>Source card has a {0}-byte UID, but the target tag has a {1}-byte UID. Writing block 0 will corrupt the tag's BCC, SAK, and ATQA and may make it unreadable.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>Block 0 BCC byte is {0}, expected {1}. Writing an invalid BCC may make the tag unreadable.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>Block 0 SAK ({0}) has the cascade bit set, which is invalid for a 4-byte UID tag and may make it unreadable.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>Block 0 ATQA ({0}) is invalid for a 4-byte UID tag and may make it unreadable.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Block 0 changes SAK / ATQA from {0} / {1} to {2} / {3}. Make sure the target tag supports these values.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Block 0 write cancelled.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Block 0 mismatch</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Confirm block 0 write</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Writing an incompatible block 0 can make a Gen2 (CUID) tag unreadable by standard readers. Continue only if you are sure.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Write anyway</value>
+  </data>
 </root>

@@ -5646,4 +5646,34 @@ B - importado</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Exige um clique duplo rápido em qualquer botão para sair da suspensão. Leitores e USB acordam o dispositivo imediatamente.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>O cartão de origem tem um UID de {0} bytes, mas a tag de destino tem um UID de {1} bytes. Gravar o bloco 0 corromperá o BCC, SAK e ATQA da tag e pode torná-la ilegível.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>O byte BCC do bloco 0 é {0}, esperado {1}. Gravar um BCC inválido pode tornar a tag ilegível.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>O SAK do bloco 0 ({0}) tem o bit de cascata definido, o que é inválido para uma tag com UID de 4 bytes e pode torná-la ilegível.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>O ATQA do bloco 0 ({0}) é inválido para uma tag com UID de 4 bytes e pode torná-la ilegível.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>O bloco 0 altera SAK / ATQA de {0} / {1} para {2} / {3}. Certifique-se de que a tag de destino oferece suporte a esses valores.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Gravação do bloco 0 cancelada.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Incompatibilidade do bloco 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Confirmar gravação do bloco 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Gravar um bloco 0 incompatível pode tornar uma tag Gen2 (CUID) ilegível por leitores comuns. Continue apenas se tiver certeza.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Gravar mesmo assim</value>
+  </data>
 </root>

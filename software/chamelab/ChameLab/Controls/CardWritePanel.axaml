@@ -103,6 +103,10 @@
             <TextBlock Text="{Binding WriteInstructions}" TextWrapping="Wrap" />
             <TextBlock Classes="warning" Text="{Binding WriteWarning}" TextWrapping="Wrap"
                        IsVisible="{Binding WriteWarning, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{Binding Block0Warning}" TextWrapping="Wrap"
+                       Classes.danger="{Binding HasCriticalBlock0Warning}"
+                       Classes.warning="{Binding !HasCriticalBlock0Warning}"
+                       IsVisible="{Binding Block0Warning, Converter={x:Static ObjectConverters.IsNotNull}}" />
           </StackPanel>
         </Border>
         <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}"

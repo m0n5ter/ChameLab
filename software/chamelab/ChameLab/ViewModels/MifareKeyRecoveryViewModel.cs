@@ -49,7 +49,7 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     private DumpKeySourceViewModel? _knownKeySelection;
     private IDisposable? _knownKeySubscription;
     private CancellationTokenSource? _countCts;
-    public MifareDump? Target { get; private set; }
+    public MifareDump? Target { get; private set => this.RaiseAndSetIfChanged(ref field, value); }
     public Task? RunningTask { get; private set; }
 
     public MifareKeyRecoveryViewModel(Func<ChameleonClient?> client, DictionaryLibrary dictionaries,
@@ -373,6 +373,11 @@ public sealed class MifareKeyRecoveryViewModel : ReactiveObject, IKeyRecoveryCon
     {
         if (session?.TargetKeys is { } target) Target = target;
         _writing = false;
+        if (session is { Started: false })
+        {
+            _hasWriteSession = false;
+            _showWriteProgress = !_usesKeys;
+        }
         _progress = _detail = null;
         _tried = _total = 0;
         foreach (var row in DumpSectors)

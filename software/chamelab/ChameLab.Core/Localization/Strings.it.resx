@@ -5646,4 +5646,34 @@ B - importato</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Richiede una rapida doppia pressione di qualsiasi pulsante per uscire dalla sospensione. Lettori e USB lo risvegliano subito.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>La scheda sorgente ha un UID di {0} byte, ma il tag di destinazione ha un UID di {1} byte. Scrivere il blocco 0 corromperà BCC, SAK e ATQA del tag e potrebbe renderlo illeggibile.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>Il byte BCC del blocco 0 è {0}, atteso {1}. Scrivere un BCC non valido può rendere il tag illeggibile.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>Il SAK del blocco 0 ({0}) ha il bit di cascata impostato, non valido per un tag con UID a 4 byte e potrebbe renderlo illeggibile.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>L'ATQA del blocco 0 ({0}) non è valido per un tag con UID a 4 byte e potrebbe renderlo illeggibile.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Il blocco 0 modifica SAK / ATQA da {0} / {1} a {2} / {3}. Assicurati che il tag di destinazione supporti questi valori.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Scrittura del blocco 0 annullata.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Incompatibilità del blocco 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Conferma scrittura blocco 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Scrivere un blocco 0 incompatibile può rendere un tag Gen2 (CUID) illeggibile dai lettori standard. Continua solo se sei sicuro.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Scrivi comunque</value>
+  </data>
 </root>

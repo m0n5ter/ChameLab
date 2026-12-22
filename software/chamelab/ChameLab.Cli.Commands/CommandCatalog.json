@@ -3243,6 +3243,20 @@
         "choices": null,
         "help": "Your block data, as hex string.",
         "const": null
+      },
+      {
+        "names": [
+          "--force"
+        ],
+        "dest": "force",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Write block 0 even if UID length, BCC, SAK, or ATQA checks fail",
+        "const": true
       }
     ],
     "groups": [
@@ -3488,6 +3502,20 @@
         "choices": null,
         "help": "Read keys (to communicate with tag to write) from .dic format file",
         "const": null
+      },
+      {
+        "names": [
+          "--force"
+        ],
+        "dest": "force",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Write block 0 even if UID length, BCC, SAK, or ATQA checks fail",
+        "const": true
       }
     ],
     "groups": [],

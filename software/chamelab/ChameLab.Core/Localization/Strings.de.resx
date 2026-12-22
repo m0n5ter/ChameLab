@@ -5646,4 +5646,34 @@ B - importiert</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Erfordert ein schnelles doppeltes Drücken einer beliebigen Taste zum Aufwecken. Lesefelder und USB wecken sofort.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>Die Quellkarte hat eine {0}-Byte-UID, das Ziel-Tag jedoch eine {1}-Byte-UID. Das Schreiben von Block 0 beschädigt BCC, SAK und ATQA des Tags und kann es unlesbar machen.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>Das BCC-Byte in Block 0 ist {0}, erwartet wurde {1}. Das Schreiben eines ungültigen BCC kann das Tag unlesbar machen.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>Im SAK-Byte von Block 0 ({0}) ist das Kaskadenbit gesetzt, was für ein 4-Byte-UID-Tag ungültig ist und es unlesbar machen kann.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>ATQA ({0}) in Block 0 ist für ein 4-Byte-UID-Tag ungültig und kann es unlesbar machen.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Block 0 ändert SAK / ATQA von {0} / {1} auf {2} / {3}. Stellen Sie sicher, dass das Ziel-Tag diese Werte unterstützt.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Schreiben von Block 0 abgebrochen.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Block-0-Konflikt</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Block-0-Schreiben bestätigen</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Das Schreiben eines inkompatiblen Blocks 0 kann ein Gen2-(CUID-)Tag für normale Lesegeräte unlesbar machen. Fahren Sie nur fort, wenn Sie sicher sind.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Trotzdem schreiben</value>
+  </data>
 </root>

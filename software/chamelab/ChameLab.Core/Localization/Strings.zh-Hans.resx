@@ -5646,4 +5646,34 @@ B - 导入</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>从休眠唤醒需快速双击任意按键。读卡器磁场和 USB 会立即唤醒设备。</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>源卡片为 {0} 字节 UID，但目标标签为 {1} 字节 UID。写入块 0 会破坏标签的 BCC、SAK 和 ATQA，可能导致标签无法读取。</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>块 0 的 BCC 字节为 {0}，预期为 {1}。写入无效的 BCC 可能导致标签无法读取。</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>块 0 的 SAK ({0}) 设置了级联位，这对于 4 字节 UID 标签无效，可能导致标签无法读取。</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>块 0 的 ATQA ({0}) 对 4 字节 UID 标签无效，可能导致标签无法读取。</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>块 0 会将 SAK / ATQA 从 {0} / {1} 更改为 {2} / {3}。请确保目标标签支持这些值。</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>已取消块 0 写入。</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>块 0 不匹配</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>确认写入块 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>写入不兼容的块 0 可能导致 Gen2 (CUID) 标签无法被普通读卡器识别。请仅在确认无误时继续。</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>仍然写入</value>
+  </data>
 </root>

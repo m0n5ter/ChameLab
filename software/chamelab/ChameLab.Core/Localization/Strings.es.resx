@@ -5646,4 +5646,34 @@ B - importado</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Requiere una doble pulsación rápida de cualquier botón para despertar. Los lectores y el USB lo despiertan al instante.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>La tarjeta de origen tiene un UID de {0} bytes, pero la etiqueta de destino tiene un UID de {1} bytes. Escribir el bloque 0 dañará el BCC, SAK y ATQA de la etiqueta y podría dejarla ilegible.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>El byte BCC del bloque 0 es {0}, se esperaba {1}. Escribir un BCC no válido puede dejar la etiqueta ilegible.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>El SAK del bloque 0 ({0}) tiene activado el bit de cascada, lo cual no es válido para una etiqueta con UID de 4 bytes y puede dejarla ilegible.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>El ATQA del bloque 0 ({0}) no es válido para una etiqueta con UID de 4 bytes y puede dejarla ilegible.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>El bloque 0 cambia SAK / ATQA de {0} / {1} a {2} / {3}. Asegúrate de que la etiqueta de destino admita estos valores.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Escritura del bloque 0 cancelada.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Incompatibilidad del bloque 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Confirmar escritura del bloque 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Escribir un bloque 0 incompatible puede hacer que una etiqueta Gen2 (CUID) sea ilegible para los lectores estándar. Continúa solo si estás seguro.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Escribir de todos modos</value>
+  </data>
 </root>

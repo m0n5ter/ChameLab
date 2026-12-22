@@ -371,6 +371,73 @@ public partial class MifareWorkflowTests
     }
 
     [Fact]
+    public async Task Write_RejectsUidLengthMismatchBeforeWritingAnyBlock()
+    {
+        var source = new MifareDump(MifareClassicType.Mini, Convert.FromHexString("04A1B2C3D4E5F6"), [0x44, 0x00], 0x08);
+        source.SetBlock(0, Convert.FromHexString("04A1B2C3D4E5F60844000000000000AA"));
+        source.SetBlock(1, new byte[16]);
+        var transport = new CardTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new ChameleonClient(connection).WriteMifareDumpToCardAsync(source, [Key], MagicGeneration.Gen2, writeGen2Block0: true));
+
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+    }
+
+    [Fact]
+    public async Task Write_SkipsBlock0ValidationWhenGen2Block0Disabled()
+    {
+        var source = new MifareDump(MifareClassicType.Mini, Convert.FromHexString("04A1B2C3D4E5F6"), [0x44, 0x00], 0x08);
+        source.SetBlock(0, Convert.FromHexString("04A1B2C3D4E5F60844000000000000AA"));
+        source.SetBlock(1, new byte[16]);
+        var confirmed = 0;
+        var transport = new CardTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+
+        var failed = await new ChameleonClient(connection).WriteMifareDumpToCardAsync(
+            source, [Key], MagicGeneration.Gen2, writeGen2Block0: false,
+            confirmBlock0: (_, _) => { confirmed++; return Task.FromResult(false); });
+
+        Assert.Empty(failed);
+        Assert.Equal(0, confirmed);
+        var write = Assert.Single(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+        Assert.Equal(1, write.Data[0]);
+    }
+
+    [Fact]
+    public async Task Write_Block0ConfirmationCanCancelOrProceed()
+    {
+        var source = KnownCard();
+        source.SetBlock(0, Convert.FromHexString("4D4F4E53000804006263646566676869")); // invalid BCC (00 != 1F)
+        var transport = new CardTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        var session = new MifareWriteSession(source, MagicGeneration.Gen2, writeGen2Block0: true);
+        MifareBlock0ValidationResult? seen = null;
+        await Assert.ThrowsAsync<OperationCanceledException>(() => client.WriteMifareDumpToCardAsync(
+            source, [Key], MagicGeneration.Gen2, writeGen2Block0: true, session: session,
+            confirmBlock0: (result, _) => { seen = result; return Task.FromResult(false); }));
+
+        Assert.NotNull(seen);
+        Assert.True(seen.HasCritical);
+        Assert.False(session.Started);
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+
+        var failed = await client.WriteMifareDumpToCardAsync(
+            source, [Key], MagicGeneration.Gen2, writeGen2Block0: true, session: session,
+            confirmBlock0: (_, _) => Task.FromResult(true));
+
+        Assert.Empty(failed);
+        Assert.True(session.Started);
+        Assert.Single(transport.Requests, r => r.Command == Command.Mf1WriteOneBlock && r.Data[0] == 0);
+    }
+
+    [Fact]
     public async Task KeySearch_DoesNotReadOrWriteMemoryAndReusesRecoveredKeys()
     {
         var target = new MifareDump(MifareClassicType.Mini, [1, 2, 3, 4]);

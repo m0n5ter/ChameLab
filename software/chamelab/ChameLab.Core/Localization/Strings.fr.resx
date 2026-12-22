@@ -5646,4 +5646,34 @@ B - importé</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>Exige un double appui rapide sur n'importe quel bouton pour sortir de veille. Les lecteurs et l'USB le réveillent immédiatement.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>La carte source a un UID de {0} octets, mais le tag cible a un UID de {1} octets. Écrire le bloc 0 corrompra le BCC, le SAK et l'ATQA du tag et pourrait le rendre illisible.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>L'octet BCC du bloc 0 est {0}, attendu {1}. Écrire un BCC invalide peut rendre le tag illisible.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>Le SAK du bloc 0 ({0}) a le bit de cascade activé, ce qui est invalide pour un tag à UID de 4 octets et peut le rendre illisible.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>L'ATQA du bloc 0 ({0}) est invalide pour un tag à UID de 4 octets et peut le rendre illisible.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Le bloc 0 modifie SAK / ATQA de {0} / {1} vers {2} / {3}. Assurez-vous que le tag cible prend en charge ces valeurs.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Écriture du bloc 0 annulée.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Incompatibilité du bloc 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Confirmer l'écriture du bloc 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Écrire un bloc 0 incompatible peut rendre un tag Gen2 (CUID) illisible par les lecteurs standard. Ne continuez que si vous êtes sûr.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Écrire quand même</value>
+  </data>
 </root>

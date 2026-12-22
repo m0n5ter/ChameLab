@@ -5646,4 +5646,34 @@ B - 가져온 항목</value>
   <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
     <value>절전에서 깨어나려면 아무 버튼이나 빠르게 두 번 눌러야 합니다. 리더기 필드와 USB는 즉시 깨웁니다.</value>
   </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>원본 카드는 {0}바이트 UID이지만 대상 태그는 {1}바이트 UID입니다. 블록 0을 쓰면 태그의 BCC, SAK, ATQA가 손상되어 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>블록 0의 BCC 바이트가 {0}입니다(예상값: {1}). 잘못된 BCC를 쓰면 태그를 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>블록 0의 SAK({0})에 캐스케이드 비트가 설정되어 있습니다. 4바이트 UID 태그에는 유효하지 않으며 태그를 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>블록 0의 ATQA({0})가 4바이트 UID 태그에 유효하지 않아 태그를 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>블록 0이 SAK / ATQA를 {0} / {1}에서 {2} / {3}(으)로 변경합니다. 대상 태그가 이 값을 지원하는지 확인하세요.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>블록 0 쓰기가 취소되었습니다.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>블록 0 불일치</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>블록 0 쓰기 확인</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>호환되지 않는 블록 0을 쓰면 Gen2 (CUID) 태그를 일반 리더에서 읽지 못할 수 있습니다. 확실한 경우에만 계속하세요.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>그래도 쓰기</value>
+  </data>
 </root>

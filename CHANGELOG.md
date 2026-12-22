@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: validate MIFARE Classic block 0 structure before writing to magic cards (checking UID length mismatch, BCC, SAK cascade bit, ATQA validity, and SAK/ATQA changes), showing an inline warning when the target is known, a confirmation dialog before writing in the GUI, and a `--force` safety guard in `hf mf clone` and `hf mf wrbl --blk 0`.
  - Firmware: fixed PAC reading with inter-frame gaps or alternating polarity and Viking reading with gaps or missed comparator edges.
 
  - ChameLab: added Paradox LF card reading, automatic detection, emulation, T5577 writing with verification, raw frame and facility/card-number editing in the GUI and CLI.

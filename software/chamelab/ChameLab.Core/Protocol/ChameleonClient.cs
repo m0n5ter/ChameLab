@@ -3192,25 +3192,43 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         MifareDump dump, IReadOnlyList<byte[]> keyDict, MagicGeneration gen = MagicGeneration.Gen2,
         IProgress<MifareProgress>? progress = null, CancellationToken ct = default,
         IProgress<MifareBlockProgress>? blocks = null, IProgress<MifareKeyProgress>? keyProgress = null,
-        MifareDump? targetKeys = null, bool writeGen2Block0 = false, MifareWriteSession? session = null)
+        MifareDump? targetKeys = null, bool writeGen2Block0 = false, MifareWriteSession? session = null,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0 = null)
     {
         session ??= new MifareWriteSession(dump, gen, writeGen2Block0, targetKeys);
         session.ValidatePlan(dump, gen, writeGen2Block0);
         return gen switch
         {
-            MagicGeneration.Gen1a => WriteGen1aAsync(session, progress, blocks, ct),
-            MagicGeneration.Gen3 => WriteGen2Or3Async(session, keyDict, backdoorBlock0: true, progress, blocks, keyProgress, ct),
-            _ => WriteGen2Or3Async(session, keyDict, backdoorBlock0: false, progress, blocks, keyProgress, ct),
+            MagicGeneration.Gen1a => WriteGen1aAsync(session, progress, blocks, confirmBlock0, ct),
+            MagicGeneration.Gen3 => WriteGen2Or3Async(session, keyDict, backdoorBlock0: true, progress, blocks, keyProgress, confirmBlock0, ct),
+            _ => WriteGen2Or3Async(session, keyDict, backdoorBlock0: false, progress, blocks, keyProgress, confirmBlock0, ct),
         };
     }
 
     private async Task StartMifareWriteAsync(MifareWriteSession session,
-        IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks, CancellationToken ct)
+        IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0, CancellationToken ct)
     {
         await SetDeviceModeAsync(DeviceMode.Reader, ct);
         var tags = await Hf14aScanAsync(ct);
         if (tags.Count != 1) throw new InvalidOperationException(Strings.Recovery_PlaceExactlyOne);
         session.ValidateTarget(tags[0].Uid, tags[0].Atqa, tags[0].Sak);
+        if (session.NeedsWrite(0) && session.Source.GetBlock(0) is { Length: 16 } block0)
+        {
+            var validation = MifareBlock0Validation.Validate(block0, session.Source.Uid, tags[0].Uid, tags[0].Atqa, tags[0].Sak);
+            if (validation.HasIssues)
+            {
+                if (confirmBlock0 is not null)
+                {
+                    if (!await confirmBlock0(validation, ct))
+                        throw new OperationCanceledException(Strings.Write_Block0Cancelled, ct);
+                }
+                else if (validation.Issues.Any(i => i.Kind == MifareBlock0IssueKind.UidLengthMismatch))
+                {
+                    throw new InvalidOperationException(validation.FormatSummary());
+                }
+            }
+        }
         if (!session.Started) blocks?.Report(new MifareBlockProgress(0, session.Source.BlockCount, MifareBlockState.Pending));
         session.Started = true;
         foreach (var block in session.WrittenBlocks)
@@ -3222,9 +3240,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     private async Task<IReadOnlyList<int>> WriteGen2Or3Async(
         MifareWriteSession session, IReadOnlyList<byte[]> keyDict, bool backdoorBlock0,
         IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks,
-        IProgress<MifareKeyProgress>? keyProgress, CancellationToken ct)
+        IProgress<MifareKeyProgress>? keyProgress,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0, CancellationToken ct)
     {
-        await StartMifareWriteAsync(session, progress, blocks, ct);
+        await StartMifareWriteAsync(session, progress, blocks, confirmBlock0, ct);
         var dump = session.Source;
         var failed = new List<int>();
 
@@ -3335,9 +3354,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
     /// <summary>Gen1a path: write every block raw with no authentication (block 0 included).</summary>
     private async Task<IReadOnlyList<int>> WriteGen1aAsync(
-        MifareWriteSession session, IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks, CancellationToken ct)
+        MifareWriteSession session, IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0, CancellationToken ct)
     {
-        await StartMifareWriteAsync(session, progress, blocks, ct);
+        await StartMifareWriteAsync(session, progress, blocks, confirmBlock0, ct);
         var dump = session.Source;
         var failed = new List<int>();
 

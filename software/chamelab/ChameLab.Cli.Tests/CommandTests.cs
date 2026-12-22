@@ -634,4 +634,74 @@ public class CommandTests
         Assert.Equal(2, await cli.ExecuteAsync("hw settings btnlock --enable --disable"));
     }
 
+    [Fact]
+    public async Task MifareWriteBlock0AndCloneValidateBlock0AndSupportForce()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "chamelab-block0-cli-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var dumpPath = Path.Combine(tempDir, "card7b.bin");
+            var dicPath = Path.Combine(tempDir, "keys.dic");
+            var dump = new byte[320];
+            Convert.FromHexString("04A1B2C3D4E5F60844000000000000AA").CopyTo(dump, 0);
+            for (var s = 0; s < 5; s++)
+                MifareClassic.BlankBlock(MifareClassic.SectorTrailerBlock(s)).CopyTo(dump, MifareClassic.SectorTrailerBlock(s) * 16);
+            await File.WriteAllBytesAsync(dumpPath, dump);
+            await File.WriteAllTextAsync(dicPath, "FFFFFFFFFFFF\n");
+
+            var keyBytes = Convert.FromHexString("FFFFFFFFFFFF");
+            var targetSak = (byte)0x08;
+            byte[] targetAtqa = [0x04, 0x00];
+
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            await using var cli = new CliSession(output, error);
+            var device = new ScriptedTransport(r => r.Command switch
+            {
+                Command.GetDeviceMode => ScriptedTransport.Reply(r, [0]),
+                Command.Hf14aScan => ScriptedTransport.Reply(r, [4, 1, 2, 3, 4, targetAtqa[0], targetAtqa[1], targetSak, 0], Status.HfTagOk),
+                Command.Mf1CheckKeysOnBlock => ScriptedTransport.Reply(r, [1, .. keyBytes], Status.HfTagOk),
+                Command.Mf1WriteOneBlock => ScriptedTransport.Reply(r, [], Status.HfTagOk),
+                _ => ScriptedTransport.Reply(r),
+            });
+            await cli.AttachAsync(device);
+
+            // Invalid BCC on block 0 is rejected without --force.
+            Assert.Equal(1, await cli.ExecuteAsync("hf mf wrbl --blk 0 -k FFFFFFFFFFFF -d 4D4F4E53000804006263646566676869"));
+            Assert.DoesNotContain(device.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+            Assert.Contains("--force", error.ToString());
+
+            // --force overrides the block 0 safety check.
+            error.GetStringBuilder().Clear();
+            Assert.Equal(0, await cli.ExecuteAsync("hf mf wrbl --blk 0 -k FFFFFFFFFFFF -d 4D4F4E53000804006263646566676869 --force"));
+            Assert.Single(device.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+
+            // Recovery case: valid 4-byte block 0 onto a tag with corrupted SAK/ATQA prints a warning and proceeds.
+            device.Requests.Clear();
+            output.GetStringBuilder().Clear();
+            targetSak = 0xE5;
+            targetAtqa = [0xF6, 0x08];
+            Assert.Equal(0, await cli.ExecuteAsync("hf mf wrbl --blk 0 -k FFFFFFFFFFFF -d 4D4F4E531F0804006263646566676869"));
+            Assert.Contains("Warning:", output.ToString());
+            Assert.Single(device.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+
+            // hf mf clone rejects a 7-byte dump on a 4-byte tag before writing any block, and succeeds with --force.
+            device.Requests.Clear();
+            error.GetStringBuilder().Clear();
+            targetSak = 0x08;
+            targetAtqa = [0x04, 0x00];
+            Assert.Equal(1, await cli.ExecuteAsync($"hf mf clone -f \"{dumpPath}\" -d \"{dicPath}\""));
+            Assert.DoesNotContain(device.Requests, r => r.Command == Command.Mf1WriteOneBlock);
+            Assert.Contains("--force", error.ToString());
+
+            Assert.Equal(0, await cli.ExecuteAsync($"hf mf clone -f \"{dumpPath}\" -d \"{dicPath}\" --force"));
+            Assert.Equal(20, device.Requests.Count(r => r.Command == Command.Mf1WriteOneBlock));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
 }
