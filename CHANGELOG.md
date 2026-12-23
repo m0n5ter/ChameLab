@@ -9,6 +9,16 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.0.88][2026-12-23] · firmware v2.5.55-cl
+
+### Summary
+
+ - ChameLab: **Known card keys** - automatically learn keys and passwords from library cards and synchronize them, including sector positions, across devices.
+ - ChameLab: **Slot loading and navigation** - replace or append saved cards in occupied slots, open the active slot and resume the selected tool directly from navigation.
+ - Firmware: **ISO14443-A compatibility** - improve emulation with readers that briefly interrupt the RF field during card selection.
+
+### Details
+
  - ChameLab: selecting Slots from another page opens the active slot, and selecting Slots again returns to the slot list.
  - ChameLab: selecting Tools from another page resumes the open tool. Selecting Tools again returns to the tool list.
  - ChameLab: learn known card keys from existing library cards, imported, QR-shared, synchronized and written cards, and synchronize learned keys, sector positions and passwords across devices.
