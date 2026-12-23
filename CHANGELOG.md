@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: improved ISO14443-A emulation compatibility with readers that use short RF pauses during card selection. In the affected REQA/SELECT sequence, readers may need one additional poll (about 5 ms).
+
 ## [v2.0.87][2026-12-22] · firmware v2.5.54-cl
 
 ### Summary
