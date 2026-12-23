@@ -34,7 +34,6 @@ public sealed partial class LibraryStore : IAsyncDisposable
 {
     private static readonly ConditionalWeakTable<IKeyValueStore, LibraryStore> StoreMap = new();
 
-    private readonly IKeyValueStore _kvStore;
     private readonly ISqliteConnection _conn;
     private readonly IStreamingJsonSource _jsonSource;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
@@ -50,7 +49,7 @@ public sealed partial class LibraryStore : IAsyncDisposable
         ISqliteConnection? connection = null,
         IStreamingJsonSource? jsonSource = null)
     {
-        _kvStore = kvStore;
+        KeyValueStore = kvStore;
         _conn = connection ?? (AppServices.SqliteFactory?.Create(kvStore)
             ?? throw new InvalidOperationException("No SQLite connection factory is registered."));
         _jsonSource = jsonSource ?? new DefaultStreamingJsonSource(kvStore);
@@ -59,7 +58,11 @@ public sealed partial class LibraryStore : IAsyncDisposable
     public static LibraryStore For(IKeyValueStore store) =>
         StoreMap.GetValue(store, static s => new LibraryStore(s));
 
-    public IKeyValueStore KeyValueStore => _kvStore;
+    public IKeyValueStore KeyValueStore
+    {
+        get;
+    }
+
     public LibraryStoreState State => _state;
     public bool IsReady => _state == LibraryStoreState.Ready;
     public string? ErrorMessage { get; private set; }
@@ -173,6 +176,12 @@ public sealed partial class LibraryStore : IAsyncDisposable
                 schemaVersion = "3";
             }
 
+            if (migrationState == LibraryDatabaseSchema.StateReady && schemaVersion == "3")
+            {
+                await BackfillCardGuidsAsync(ct).ConfigureAwait(false);
+                schemaVersion = "4";
+            }
+
             if (migrationState == LibraryDatabaseSchema.StateReady
                 && schemaVersion == LibraryDatabaseSchema.CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture))
             {
@@ -212,6 +221,8 @@ public sealed partial class LibraryStore : IAsyncDisposable
             SetState(LibraryStoreState.Migrating);
             RecordDiagnostic("Library migration started");
             var summary = await LibraryMigration.MigrateAsync(_conn, _jsonSource, ct).ConfigureAwait(false);
+            preservingReadyDatabase = true;
+            await BackfillCardGuidsAsync(ct).ConfigureAwait(false);
             MigrationDurationMs = summary.DurationMs;
             sw.Stop();
             OpenDurationMs = sw.ElapsedMilliseconds;

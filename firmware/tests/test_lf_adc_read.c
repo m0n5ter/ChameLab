@@ -11,6 +11,7 @@
 #include "protocols/hidprox.h"
 #include "protocols/ioprox.h"
 #include "protocols/pyramid.h"
+#include "protocols/paradox.h"
 #include "protocols/idteck.h"
 #include "protocols/indala.h"
 #include "protocols/pac.h"
@@ -128,6 +129,18 @@ int main(int argc, char **argv) {
     bool read = pyramid_read(actual, 500);
     check("Pyramid", read, actual, pyramid_frame, sizeof(pyramid_frame));
 
+    const uint8_t paradox_frame[12] = {0x0F, 0x55, 0x55, 0x56, 0x95, 0x59, 0x6A, 0x6A, 0x99, 0x99, 0xA5, 0x9A};
+    for (unsigned i = 0; i < 96; i++) bits[i] = (paradox_frame[i / 8] >> (7 - i % 8)) & 1;
+    synthesize(bits, 96, 50);
+    read = paradox_read(actual, 500);
+    check("Paradox", read, actual, paradox_frame, sizeof(paradox_frame));
+    // Flip a Manchester pair in the checksum without breaking framing.
+    bits[76] ^= 1;
+    bits[77] ^= 1;
+    synthesize(bits, 96, 50);
+    assert(!paradox_read(actual, 500));
+
+
     wiegand_card_t card = {.format = H10301, .facility_code = 123, .card_number = 45678};
     uint32_t blocks[4];
     assert(hidprox_t55xx_writer(&card, blocks) == 4);
@@ -184,12 +197,26 @@ int main(int argc, char **argv) {
     assert(pac_copy_last_capture(snapshot, 3 * 128 * 32 * sizeof(int16_t), sizeof(snapshot)) == 0);
     assert(!pac_read(actual, 40)); // A partial DMA period must not outlive its timeout.
     assert(pac_copy_last_capture(snapshot, 0, sizeof(snapshot)) == 0);
+
+    // Corrupt a different UART data bit in each of the three physical frames.
+    // None of the individual packets has valid parity, but the coherent
+    // median reconstructs every bit. Raw-first acquisition must still fall
+    // back to that recovery path for continuously repeating tags.
+    for (unsigned frame = 0; frame < 3; frame++) {
+        unsigned start = (frame * 128 + 32 + frame * 10) * 32;
+        for (unsigned i = start; i < start + 32; i++) signal[i] = 8000 - signal[i];
+    }
+    signal_length = 3 * 128 * 32;
+    assert(pac_read(actual, 500));
+    assert(memcmp(actual, pac_id, sizeof(pac_id)) == 0);
+
     for (int fixture = 1; fixture < argc; fixture++) {
         FILE *input = fopen(argv[fixture], "rb");
         assert(input && fread(signal, sizeof(*signal), 12288, input) == 12288);
         fclose(input);
         signal_length = 12288;
-        const char *expected_id = fixture == 3 ? "1234AB01" : fixture == 4 ? "1234AB02" : "1234AB00";
+        const char *expected_id = fixture == 3 ? "1234AB01" : fixture == 4 ? "1234AB02"
+                                  : fixture == 6 ? "CARD0001" : "1234AB00";
         assert(pac_read(actual, 500));
         assert(memcmp(actual, expected_id, 8) == 0);
     }

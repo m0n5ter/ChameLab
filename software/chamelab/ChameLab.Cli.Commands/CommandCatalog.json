@@ -315,6 +315,98 @@
     "scopedSlot": false
   },
   {
+    "name": "plugin parse",
+    "description": "Run enabled card parser plugins against a dump file, library card, or device slot.",
+    "options": [
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Card dump file path",
+        "const": null
+      },
+      {
+        "names": [
+          "--card-id"
+        ],
+        "dest": "card_id",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Saved library card ID",
+        "const": null
+      },
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Device slot number (1-8)",
+        "const": null
+      },
+      {
+        "names": [
+          "--sense"
+        ],
+        "dest": "sense",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": "hf",
+        "choices": [
+          "hf",
+          "lf"
+        ],
+        "help": "Slot side to read (hf or lf, default hf)",
+        "const": null
+      },
+      {
+        "names": [
+          "--id"
+        ],
+        "dest": "id",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": null,
+        "default": null,
+        "choices": null,
+        "help": "Optional parser plugin ID filter",
+        "const": null
+      }
+    ],
+    "groups": [
+      {
+        "required": true,
+        "members": [
+          0,
+          1,
+          2
+        ]
+      }
+    ],
+    "reader": false,
+    "device": false,
+    "scopedSlot": false
+  },
+  {
     "name": "hw slot list",
     "description": "Get information about slots",
     "options": [
@@ -490,6 +582,7 @@
           "HIDProx",
           "ioProx",
           "Pyramid",
+          "Paradox",
           "Indala",
           "IDTECK",
           "MIFARE_Mini",
@@ -508,7 +601,7 @@
           "HF14A_4",
           "SEOS"
         ],
-        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
+        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Paradox, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
         "const": null
       }
     ],
@@ -638,6 +731,7 @@
           "HIDProx",
           "ioProx",
           "Pyramid",
+          "Paradox",
           "Indala",
           "IDTECK",
           "MIFARE_Mini",
@@ -656,7 +750,7 @@
           "HF14A_4",
           "SEOS"
         ],
-        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
+        "help": "Tag Type: EM410X, EM410X_16, EM410X_32, EM410X_64, EM410X_ELECTRA, PAC, Viking, Jablotron, HIDProx, ioProx, Pyramid, Paradox, Indala, IDTECK, MIFARE_Mini, MIFARE_1024, MIFARE_2048, MIFARE_4096, NTAG_213, NTAG_215, NTAG_216, MF0ICU1, MF0ICU2, MF0UL11, MF0UL21, NTAG_210, NTAG_212, HF14A_4, SEOS",
         "const": null
       }
     ],
@@ -1485,6 +1579,54 @@
     "scopedSlot": false
   },
   {
+    "name": "hw settings btnlock",
+    "description": "Show or configure button wake lock (require double-press of any button to wake from sleep)",
+    "options": [
+      {
+        "names": [
+          "-e",
+          "--enable"
+        ],
+        "dest": "enable",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Enable button wake lock",
+        "const": true
+      },
+      {
+        "names": [
+          "-d",
+          "--disable"
+        ],
+        "dest": "disable",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Disable button wake lock",
+        "const": true
+      }
+    ],
+    "groups": [
+      {
+        "required": false,
+        "members": [
+          0,
+          1
+        ]
+      }
+    ],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw connect",
     "description": "Connect to a chameleon locally by serial port, or to a shared one by its code",
     "options": [
@@ -1684,6 +1826,15 @@
     "scopedSlot": false
   },
   {
+    "name": "hw storage",
+    "description": "Read FDS storage usage and per-slot sizes",
+    "options": [],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw battery",
     "description": "Get battery information, voltage and level",
     "options": [],
@@ -1731,6 +1882,7 @@
           "GET_BLE_PAIRING_ENABLE",
           "GET_BLE_PAIRING_KEY",
           "GET_BUTTON_PRESS_CONFIG",
+          "GET_BUTTON_WAKE_LOCK",
           "GET_DEVICE_ADDRESS",
           "GET_DEVICE_CAPABILITIES",
           "GET_DEVICE_CHIP_ID",
@@ -1854,6 +2006,7 @@
           "SET_BLE_PAIRING_ENABLE",
           "SET_BLE_PAIRING_KEY",
           "SET_BUTTON_PRESS_CONFIG",
+          "SET_BUTTON_WAKE_LOCK",
           "SET_LONG_BUTTON_PRESS_CONFIG",
           "SET_LONG_PRESS_THRESHOLD",
           "SET_SLEEP_TIMEOUT",
@@ -1869,7 +2022,7 @@
           "VIKING_WRITE_TO_T55XX",
           "WIPE_FDS"
         ],
-        "help": "Command: ADC_GENERIC_READ, CHANGE_DEVICE_MODE, DELETE_ALL_BLE_BONDS, DELETE_SLOT_SENSE_TYPE, DELETE_SLOT_TAG_NICK, EM410X_ELECTRA_WRITE_TO_T55XX, EM410X_GET_EMU_ID, EM410X_SCAN, EM410X_SET_EMU_ID, EM410X_WRITE_TO_T55XX, EM4X05_SCAN, ENTER_BOOTLOADER, GET_ACTIVE_SLOT, GET_ALL_SLOT_COLORS, GET_ALL_SLOT_NICKS, GET_ANIMATION_MODE, GET_APP_VERSION, GET_BATTERY_INFO, GET_BATTERY_INFO_EX, GET_BLE_PAIRING_ENABLE, GET_BLE_PAIRING_KEY, GET_BUTTON_PRESS_CONFIG, GET_DEVICE_ADDRESS, GET_DEVICE_CAPABILITIES, GET_DEVICE_CHIP_ID, GET_DEVICE_MODE, GET_DEVICE_MODEL, GET_DEVICE_SETTINGS, GET_ENABLED_SLOTS, GET_GIT_VERSION, GET_LONG_BUTTON_PRESS_CONFIG, GET_LONG_PRESS_THRESHOLD, GET_SLEEP_TIMEOUT, GET_SLOT_INFO, GET_SLOT_TAG_NICK, HF14A_4_APDU_RECV, HF14A_4_APDU_SEND, HF14A_4_EMV_SCAN, HF14A_4_READER_APDU, HF14A_4_SET_ANTI_COLL, HF14A_4_STATIC_RESP, HF14A_AUTH_TRACE, HF14A_GET_ANTI_COLL_DATA, HF14A_GET_CONFIG, HF14A_RAW, HF14A_SCAN, HF14A_SCAN_KEEP, HF14A_SET_ANTI_COLL_DATA, HF14A_SET_CONFIG, HF14A_SNIFF, HIDPROX_GET_EMU_ID, HIDPROX_SCAN, HIDPROX_SET_EMU_ID, HIDPROX_WRITE_TO_T55XX, IDTECK_GET_EMU_ID, IDTECK_SET_EMU_ID, IDTECK_SCAN, IDTECK_WRITE_TO_T55XX, INDALA, IOPROX_COMPOSE_ID, IOPROX_DECODE_RAW, IOPROX_GET_EMU_ID, IOPROX_SCAN, IOPROX_SET_EMU_ID, IOPROX_WRITE_TO_T55XX, JABLOTRON_GET_EMU_ID, JABLOTRON_SCAN, JABLOTRON_SET_EMU_ID, JABLOTRON_WRITE_TO_T55XX, LF_SNIFF, LF_SNIFF_CHUNK, LF_T55XX_WRITE, MF0_NTAG_GET_COUNTER_DATA, MF0_NTAG_GET_DETECTION_COUNT, MF0_NTAG_GET_DETECTION_ENABLE, MF0_NTAG_GET_DETECTION_LOG, MF0_NTAG_GET_EMULATOR_CONFIG, MF0_NTAG_GET_PAGE_COUNT, MF0_NTAG_GET_SIGNATURE_DATA, MF0_NTAG_GET_UID_MAGIC_MODE, MF0_NTAG_GET_VERSION_DATA, MF0_NTAG_GET_WRITE_MODE, MF0_NTAG_READ_EMU_PAGE_DATA, MF0_NTAG_RESET_AUTH_CNT, MF0_NTAG_SET_COUNTER_DATA, MF0_NTAG_SET_DETECTION_ENABLE, MF0_NTAG_SET_SIGNATURE_DATA, MF0_NTAG_SET_UID_MAGIC_MODE, MF0_NTAG_SET_VERSION_DATA, MF0_NTAG_SET_WRITE_MODE, MF0_NTAG_WRITE_EMU_PAGE_DATA, MF0_ULC_AUTH, MF0_ULC_READ, MF0_ULC_SET_KEY, MF0_ULC_WRITE, MF1_AUTH_ONE_KEY_BLOCK, MF1_CHECK_KEYS_OF_SECTORS, MF1_CHECK_KEYS_ON_BLOCK, MF1_DARKSIDE_ACQUIRE, MF1_DETECT_NT_DIST, MF1_DETECT_PRNG, MF1_DETECT_SUPPORT, MF1_ENC_NESTED_ACQUIRE, MF1_GET_BLOCK_ANTI_COLL_MODE, MF1_GET_DETECTION_COUNT, MF1_GET_DETECTION_ENABLE, MF1_GET_DETECTION_LOG, MF1_GET_EMULATOR_CONFIG, MF1_GET_FIELD_OFF_DO_RESET, MF1_GET_GEN1A_MODE, MF1_GET_GEN2_MODE, MF1_GET_PRNG_TYPE, MF1_GET_WRITE_MODE, MF1_HARDNESTED_ACQUIRE, MF1_MANIPULATE_VALUE_BLOCK, MF1_NESTED_ACQUIRE, MF1_READ_EMU_BLOCK_DATA, MF1_READ_ONE_BLOCK, MF1_SET_BLOCK_ANTI_COLL_MODE, MF1_SET_DETECTION_ENABLE, MF1_SET_FIELD_OFF_DO_RESET, MF1_SET_GEN1A_MODE, MF1_SET_GEN2_MODE, MF1_SET_PRNG_TYPE, MF1_SET_WRITE_MODE, MF1_STATIC_NESTED_ACQUIRE, MF1_WRITE_EMU_BLOCK_DATA, MF1_WRITE_ONE_BLOCK, PAC_GET_EMU_ID, PAC_SCAN, PAC_SET_EMU_ID, PAC_WRITE_TO_T55XX, PYRAMID_GET_EMU_ID, PYRAMID_SCAN, PYRAMID_SET_EMU_ID, RESET_SETTINGS, SAVE_SETTINGS, SEOS_READ_EMU_DATA, SEOS_WRITE_EMU_DATA, SEOS_WRITE_EMU_KEYS, SET_ACTIVE_SLOT, SET_ANIMATION_MODE, SET_BLE_PAIRING_ENABLE, SET_BLE_PAIRING_KEY, SET_BUTTON_PRESS_CONFIG, SET_LONG_BUTTON_PRESS_CONFIG, SET_LONG_PRESS_THRESHOLD, SET_SLEEP_TIMEOUT, SET_SLOT_COLOR, SET_SLOT_DATA_DEFAULT, SET_SLOT_ENABLE, SET_SLOT_TAG_NICK, SET_SLOT_TAG_TYPE, SLOT_DATA_CONFIG_SAVE, VIKING_GET_EMU_ID, VIKING_SCAN, VIKING_SET_EMU_ID, VIKING_WRITE_TO_T55XX, WIPE_FDS",
+        "help": "Command: ADC_GENERIC_READ, CHANGE_DEVICE_MODE, DELETE_ALL_BLE_BONDS, DELETE_SLOT_SENSE_TYPE, DELETE_SLOT_TAG_NICK, EM410X_ELECTRA_WRITE_TO_T55XX, EM410X_GET_EMU_ID, EM410X_SCAN, EM410X_SET_EMU_ID, EM410X_WRITE_TO_T55XX, EM4X05_SCAN, ENTER_BOOTLOADER, GET_ACTIVE_SLOT, GET_ALL_SLOT_COLORS, GET_ALL_SLOT_NICKS, GET_ANIMATION_MODE, GET_APP_VERSION, GET_BATTERY_INFO, GET_BATTERY_INFO_EX, GET_BLE_PAIRING_ENABLE, GET_BLE_PAIRING_KEY, GET_BUTTON_PRESS_CONFIG, GET_BUTTON_WAKE_LOCK, GET_DEVICE_ADDRESS, GET_DEVICE_CAPABILITIES, GET_DEVICE_CHIP_ID, GET_DEVICE_MODE, GET_DEVICE_MODEL, GET_DEVICE_SETTINGS, GET_ENABLED_SLOTS, GET_GIT_VERSION, GET_LONG_BUTTON_PRESS_CONFIG, GET_LONG_PRESS_THRESHOLD, GET_SLEEP_TIMEOUT, GET_SLOT_INFO, GET_SLOT_TAG_NICK, HF14A_4_APDU_RECV, HF14A_4_APDU_SEND, HF14A_4_EMV_SCAN, HF14A_4_READER_APDU, HF14A_4_SET_ANTI_COLL, HF14A_4_STATIC_RESP, HF14A_AUTH_TRACE, HF14A_GET_ANTI_COLL_DATA, HF14A_GET_CONFIG, HF14A_RAW, HF14A_SCAN, HF14A_SCAN_KEEP, HF14A_SET_ANTI_COLL_DATA, HF14A_SET_CONFIG, HF14A_SNIFF, HIDPROX_GET_EMU_ID, HIDPROX_SCAN, HIDPROX_SET_EMU_ID, HIDPROX_WRITE_TO_T55XX, IDTECK_GET_EMU_ID, IDTECK_SET_EMU_ID, IDTECK_SCAN, IDTECK_WRITE_TO_T55XX, INDALA, IOPROX_COMPOSE_ID, IOPROX_DECODE_RAW, IOPROX_GET_EMU_ID, IOPROX_SCAN, IOPROX_SET_EMU_ID, IOPROX_WRITE_TO_T55XX, JABLOTRON_GET_EMU_ID, JABLOTRON_SCAN, JABLOTRON_SET_EMU_ID, JABLOTRON_WRITE_TO_T55XX, LF_SNIFF, LF_SNIFF_CHUNK, LF_T55XX_WRITE, MF0_NTAG_GET_COUNTER_DATA, MF0_NTAG_GET_DETECTION_COUNT, MF0_NTAG_GET_DETECTION_ENABLE, MF0_NTAG_GET_DETECTION_LOG, MF0_NTAG_GET_EMULATOR_CONFIG, MF0_NTAG_GET_PAGE_COUNT, MF0_NTAG_GET_SIGNATURE_DATA, MF0_NTAG_GET_UID_MAGIC_MODE, MF0_NTAG_GET_VERSION_DATA, MF0_NTAG_GET_WRITE_MODE, MF0_NTAG_READ_EMU_PAGE_DATA, MF0_NTAG_RESET_AUTH_CNT, MF0_NTAG_SET_COUNTER_DATA, MF0_NTAG_SET_DETECTION_ENABLE, MF0_NTAG_SET_SIGNATURE_DATA, MF0_NTAG_SET_UID_MAGIC_MODE, MF0_NTAG_SET_VERSION_DATA, MF0_NTAG_SET_WRITE_MODE, MF0_NTAG_WRITE_EMU_PAGE_DATA, MF0_ULC_AUTH, MF0_ULC_READ, MF0_ULC_SET_KEY, MF0_ULC_WRITE, MF1_AUTH_ONE_KEY_BLOCK, MF1_CHECK_KEYS_OF_SECTORS, MF1_CHECK_KEYS_ON_BLOCK, MF1_DARKSIDE_ACQUIRE, MF1_DETECT_NT_DIST, MF1_DETECT_PRNG, MF1_DETECT_SUPPORT, MF1_ENC_NESTED_ACQUIRE, MF1_GET_BLOCK_ANTI_COLL_MODE, MF1_GET_DETECTION_COUNT, MF1_GET_DETECTION_ENABLE, MF1_GET_DETECTION_LOG, MF1_GET_EMULATOR_CONFIG, MF1_GET_FIELD_OFF_DO_RESET, MF1_GET_GEN1A_MODE, MF1_GET_GEN2_MODE, MF1_GET_PRNG_TYPE, MF1_GET_WRITE_MODE, MF1_HARDNESTED_ACQUIRE, MF1_MANIPULATE_VALUE_BLOCK, MF1_NESTED_ACQUIRE, MF1_READ_EMU_BLOCK_DATA, MF1_READ_ONE_BLOCK, MF1_SET_BLOCK_ANTI_COLL_MODE, MF1_SET_DETECTION_ENABLE, MF1_SET_FIELD_OFF_DO_RESET, MF1_SET_GEN1A_MODE, MF1_SET_GEN2_MODE, MF1_SET_PRNG_TYPE, MF1_SET_WRITE_MODE, MF1_STATIC_NESTED_ACQUIRE, MF1_WRITE_EMU_BLOCK_DATA, MF1_WRITE_ONE_BLOCK, PAC_GET_EMU_ID, PAC_SCAN, PAC_SET_EMU_ID, PAC_WRITE_TO_T55XX, PYRAMID_GET_EMU_ID, PYRAMID_SCAN, PYRAMID_SET_EMU_ID, RESET_SETTINGS, SAVE_SETTINGS, SEOS_READ_EMU_DATA, SEOS_WRITE_EMU_DATA, SEOS_WRITE_EMU_KEYS, SET_ACTIVE_SLOT, SET_ANIMATION_MODE, SET_BLE_PAIRING_ENABLE, SET_BLE_PAIRING_KEY, SET_BUTTON_PRESS_CONFIG, SET_BUTTON_WAKE_LOCK, SET_LONG_BUTTON_PRESS_CONFIG, SET_LONG_PRESS_THRESHOLD, SET_SLEEP_TIMEOUT, SET_SLOT_COLOR, SET_SLOT_DATA_DEFAULT, SET_SLOT_ENABLE, SET_SLOT_TAG_NICK, SET_SLOT_TAG_TYPE, SLOT_DATA_CONFIG_SAVE, VIKING_GET_EMU_ID, VIKING_SCAN, VIKING_SET_EMU_ID, VIKING_WRITE_TO_T55XX, WIPE_FDS",
         "const": null
       },
       {
@@ -3090,6 +3243,20 @@
         "choices": null,
         "help": "Your block data, as hex string.",
         "const": null
+      },
+      {
+        "names": [
+          "--force"
+        ],
+        "dest": "force",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Write block 0 even if UID length, BCC, SAK, or ATQA checks fail",
+        "const": true
       }
     ],
     "groups": [
@@ -3335,6 +3502,20 @@
         "choices": null,
         "help": "Read keys (to communicate with tag to write) from .dic format file",
         "const": null
+      },
+      {
+        "names": [
+          "--force"
+        ],
+        "dest": "force",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Write block 0 even if UID length, BCC, SAK, or ATQA checks fail",
+        "const": true
       }
     ],
     "groups": [],
@@ -5712,7 +5893,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "HIDProx tag OEM",
+        "help": "HIDProx tag OEM (P10004: captured frame bits, 0 = default, 64 = captured zero)",
         "const": null
       }
     ],
@@ -5849,7 +6030,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "HIDProx tag OEM",
+        "help": "HIDProx tag OEM (P10004: captured frame bits, 0 = default, 64 = captured zero)",
         "const": null
       }
     ],
@@ -6635,8 +6816,145 @@
     "scopedSlot": false
   },
   {
+    "name": "lf paradox econfig",
+    "description": "Set or get the emulated Paradox card",
+    "options": [
+      {
+        "names": [
+          "-s",
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "help": "Slot Index: [1, 2, 3, 4, 5, 6, 7, 8] Default: active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--raw"
+        ],
+        "dest": "raw",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Raw 96-bit frame (12 bytes hex)",
+        "const": null
+      },
+      {
+        "names": [
+          "--fc"
+        ],
+        "dest": "fc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Facility code (0-255)",
+        "const": null
+      },
+      {
+        "names": [
+          "--cn"
+        ],
+        "dest": "cn",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Card number (0-65535)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": true
+  },
+  {
+    "name": "lf paradox read",
+    "description": "Scan a Paradox tag and print card number and raw frame",
+    "options": [],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf paradox write",
+    "description": "Write a Paradox frame to T55xx and verify by reading it back",
+    "options": [
+      {
+        "names": [
+          "--raw"
+        ],
+        "dest": "raw",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Raw 96-bit frame (12 bytes hex)",
+        "const": null
+      },
+      {
+        "names": [
+          "--fc"
+        ],
+        "dest": "fc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Facility code (0-255)",
+        "const": null
+      },
+      {
+        "names": [
+          "--cn"
+        ],
+        "dest": "cn",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Card number (0-65535)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "lf clone",
-    "description": "Clone a LF card ID onto a blank T55xx tag.\nSupported types: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid.\nOnly supported on Chameleon Ultra (Lite has no LF writer).",
+    "description": "Clone a LF card ID onto a blank T55xx tag.\nSupported types: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid, paradox.\nOnly supported on Chameleon Ultra (Lite has no LF writer).",
     "options": [
       {
         "names": [
@@ -6658,9 +6976,10 @@
           "viking",
           "idteck",
           "indala",
-          "pyramid"
+          "pyramid",
+          "paradox"
         ],
-        "help": "Card type: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid",
+        "help": "Card type: em410x, electra, hid, ioprox, pac, viking, idteck, indala, pyramid, paradox",
         "const": null
       },
       {
@@ -6674,7 +6993,7 @@
         "type": "str",
         "default": null,
         "choices": null,
-        "help": "Card ID in hex: 10 for em410x, 26 for electra, 8 for viking, 8 or 16 for idteck/indala, 32 for pyramid; 8 ASCII chars for pac",
+        "help": "Card ID in hex: 10 for em410x, 26 for electra, 8 for viking, 8 or 16 for idteck/indala, 32 for pyramid, 24 for paradox; 8 ASCII chars for pac",
         "const": null
       },
       {
@@ -6735,7 +7054,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "Facility code (HID / ioProx / Pyramid)",
+        "help": "Facility code (HID / ioProx / Pyramid / Paradox)",
         "const": null
       },
       {
@@ -6749,7 +7068,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "Card number (HID / ioProx / Pyramid)",
+        "help": "Card number (HID / ioProx / Pyramid / Paradox)",
         "const": null
       },
       {
@@ -6777,7 +7096,7 @@
         "type": "int",
         "default": null,
         "choices": null,
-        "help": "OEM code (HID, optional)",
+        "help": "OEM code (HID, optional; P10004: captured frame bits, 0 = default, 64 = captured zero)",
         "const": null
       },
       {
@@ -7648,6 +7967,834 @@
     ],
     "groups": [],
     "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles get",
+    "description": "get stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--json"
+        ],
+        "dest": "json",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Print JSON",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles add",
+    "description": "add stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      },
+      {
+        "names": [
+          "--compact"
+        ],
+        "dest": "compact",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Read a binary compact HF profile",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles remove",
+    "description": "remove stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles clear",
+    "description": "clear stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles select",
+    "description": "select stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles move",
+    "description": "move stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      },
+      {
+        "names": [
+          "--to"
+        ],
+        "dest": "to",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based destination index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles export",
+    "description": "export stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles import",
+    "description": "import stored HF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles get",
+    "description": "get stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--json"
+        ],
+        "dest": "json",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Print JSON",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles add",
+    "description": "add stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      },
+      {
+        "names": [
+          "--freq"
+        ],
+        "dest": "freq",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Carrier frequency in kHz (100-160)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles remove",
+    "description": "remove stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles clear",
+    "description": "clear stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles select",
+    "description": "select stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles move",
+    "description": "move stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      },
+      {
+        "names": [
+          "--to"
+        ],
+        "dest": "to",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based destination index",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles export",
+    "description": "export stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles import",
+    "description": "import stored LF profiles (manual selection)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--file"
+        ],
+        "dest": "file",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card or profile list file",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles frequency",
+    "description": "Set the carrier frequency of one stored LF profile",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8)",
+        "const": null
+      },
+      {
+        "names": [
+          "--index"
+        ],
+        "dest": "index",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Zero-based profile index",
+        "const": null
+      },
+      {
+        "names": [
+          "--freq"
+        ],
+        "dest": "freq",
+        "required": true,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Carrier frequency in kHz (100-160)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf profiles mode",
+    "description": "Get or set the switching mode of stored HF profiles (tap, field, or manual)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--mode"
+        ],
+        "dest": "mode",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": [
+          "tap",
+          "field",
+          "manual"
+        ],
+        "help": "Switching mode: tap (each tap), field (timed in field), or manual",
+        "const": null
+      },
+      {
+        "names": [
+          "--dwell"
+        ],
+        "dest": "dwell",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Time per card in seconds (0.1-10.0, for field mode)",
+        "const": null
+      },
+      {
+        "names": [
+          "--silence"
+        ],
+        "dest": "silence",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Silence between cards in seconds (0.0-3.0, for field mode)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "lf profiles mode",
+    "description": "Get or set the switching mode of stored LF profiles (tap, field, or manual)",
+    "options": [
+      {
+        "names": [
+          "--slot"
+        ],
+        "dest": "slot",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Slot number (1-8), defaults to the active slot",
+        "const": null
+      },
+      {
+        "names": [
+          "--mode"
+        ],
+        "dest": "mode",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": [
+          "tap",
+          "field",
+          "manual"
+        ],
+        "help": "Switching mode: tap (each tap), field (timed in field), or manual",
+        "const": null
+      },
+      {
+        "names": [
+          "--bursts"
+        ],
+        "dest": "bursts",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "Bursts per card (1-10, for field mode)",
+        "const": null
+      },
+      {
+        "names": [
+          "--silence"
+        ],
+        "dest": "silence",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Silence between cards in seconds (0.0-3.0, for field mode)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
     "device": true,
     "scopedSlot": false
   }

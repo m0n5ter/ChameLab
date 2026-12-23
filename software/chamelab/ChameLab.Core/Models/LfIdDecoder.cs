@@ -25,6 +25,8 @@ public static class LfIdDecoder
             TagSpecificType.IoProx => DecodeIoProx(id),
             TagSpecificType.Pac => new[] { (Strings.Lf_CardIdText, System.Text.Encoding.ASCII.GetString(id)) },
             TagSpecificType.FarpointePyramid => DecodePyramid(id),
+            TagSpecificType.Paradox when ParadoxFrame.TryDecode(id, out var facility, out var card) =>
+                [(Strings.Lf_CardNumber, card.ToString()), (Strings.Lf_FacilityCode, facility.ToString())],
             _ => Array.Empty<(string, string)>(),
         };
     }
@@ -39,7 +41,8 @@ public static class LfIdDecoder
         var oem = BinaryPrimitives.ReadUInt16BigEndian(id[11..]);
         var fields = new List<(string, string)> { (Strings.Lf_CardNumber, cn.ToString()), (Strings.Lf_FacilityCode, fc.ToString()) };
         if (il != 0) fields.Add((Strings.Lf_IssueLevel, il.ToString()));
-        if (oem != 0) fields.Add(("OEM", oem.ToString()));
+        // P10004 stores the six additional frame bits in the otherwise unused OEM field.
+        if (format != 0x1C && oem != 0) fields.Add(("OEM", oem.ToString()));
         fields.Add((Strings.Lf_Format, format.ToString()));
         return fields;
     }

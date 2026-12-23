@@ -223,6 +223,8 @@ public sealed partial class ToolsViewModel
                     }
                     catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
                 }
+                if (result is null) ScanFeedback.Missed();
+                else ScanFeedback.Found();
                 Dispatcher.UIThread.Post(() =>
                 {
                     if (result is null)
@@ -245,6 +247,11 @@ public sealed partial class ToolsViewModel
             catch (OperationCanceledException) when (cts.IsCancellationRequested)
             {
                 T55xxResult = Strings.Tools_T55xxCancelled;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                ScanFeedback.Missed();
+                throw;
             }
             finally
             {

@@ -115,7 +115,7 @@ The ChameLab firmware runs on both ChameleonUltra and ChameleonLite and moves to
 with the app: features are added on both sides and shipped in the same release.
 
 - **Multi-card LF** - an LF slot holds up to eight cards of any emulated LF type
-  (EM410x, Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK, Pyramid), in any mix,
+  (EM410x, Electra, HID Prox, ioProx, Viking, PAC, Jablotron, IDTECK, Pyramid, Paradox), in any mix,
   and emulates the next one each time the reader's field appears - one steady card per tap,
   wrapping back to the first - or, per slot, sends them in turn while the field is present, with
   1-10 bursts per card and 0-3 s of silence between cards. The position is kept across sleep. The list is saved with the

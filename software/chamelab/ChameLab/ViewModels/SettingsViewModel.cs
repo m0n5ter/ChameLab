@@ -83,6 +83,19 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
+    /// <summary>High contrast palette toggle; applied and remembered as soon as it changes.</summary>
+    public bool HighContrast
+    {
+        get;
+        set
+        {
+            if (value == field) return;
+            field = value;
+            this.RaisePropertyChanged();
+            AppearanceService.ApplyHighContrast(value);
+        }
+    } = AppearanceService.LoadHighContrast();
+
     public IReadOnlyList<AccentOption> Accents => AppearanceService.Accents;
 
     /// <summary>App accent color; applied and remembered as soon as it changes.</summary>
@@ -134,7 +147,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
-    /// <summary>Beep when a card scan or dump finishes; remembered as soon as it changes.</summary>
+    /// <summary>Beep when a card scan, dump, or tag write finishes; remembered as soon as it changes.</summary>
     public bool ScanSound
     {
         get => ScanFeedback.SoundEnabled;
@@ -146,7 +159,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         }
     }
 
-    /// <summary>Vibrate when a card scan or dump finishes (phones only).</summary>
+    /// <summary>Vibrate when a card scan, dump, or tag write finishes (phones only).</summary>
     public bool ScanVibration
     {
         get => ScanFeedback.VibrationEnabled;
@@ -161,15 +174,14 @@ public sealed class SettingsViewModel : PageViewModelBase
     public bool CanVibrate => ScanFeedback.CanVibrate;
 
     private BackupImportPlan? _pendingBackupPlan;
-    private bool _isBackupImportDialogOpen;
 
     public bool IsBackupImportDialogOpen
     {
-        get => _isBackupImportDialogOpen;
+        get;
         private set
         {
-            if (_isBackupImportDialogOpen == value) return;
-            _isBackupImportDialogOpen = value;
+            if (field == value) return;
+            field = value;
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(IsDialogOpen));
         }

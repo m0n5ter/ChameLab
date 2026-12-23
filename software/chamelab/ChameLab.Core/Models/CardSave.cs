@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
@@ -283,16 +284,28 @@ public static class Hex
 
     public static byte[] Parse(string text)
     {
-        var clean = new string(text.Where(c => !char.IsWhiteSpace(c) && c != ':' && c != '-').ToArray());
-        if (clean.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) clean = clean[2..];
+        var clean = Clean(text);
         if (clean.Length % 2 != 0) throw new FormatException(Strings.Import_HexOdd);
         return Convert.FromHexString(clean);
     }
 
     public static bool TryParse(string? text, out byte[] bytes)
     {
-        try { bytes = Parse(text ?? string.Empty); return true; }
-        catch (FormatException) { bytes = []; return false; }
+        var clean = Clean(text ?? string.Empty);
+        bytes = [];
+        if (clean.Length == 0) return true;
+        if (clean.Length % 2 != 0) return false;
+
+        var decoded = new byte[clean.Length / 2];
+        if (Convert.FromHexString(clean.AsSpan(), decoded, out _, out _) != OperationStatus.Done) return false;
+        bytes = decoded;
+        return true;
+    }
+
+    private static string Clean(string text)
+    {
+        var clean = new string(text.Where(c => !char.IsWhiteSpace(c) && c != ':' && c != '-').ToArray());
+        return clean.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? clean[2..] : clean;
     }
 
     public static bool IsHex(string s) => s.All(Uri.IsHexDigit);

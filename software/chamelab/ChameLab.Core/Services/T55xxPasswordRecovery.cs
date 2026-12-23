@@ -23,7 +23,7 @@ public static class T55xxPasswordRecovery
     private static readonly TagSpecificType[] ReadableTypes =
         [TagSpecificType.Em410x, TagSpecificType.HidProx, TagSpecificType.IoProx,
          TagSpecificType.Viking, TagSpecificType.Pac, TagSpecificType.Jablotron, TagSpecificType.FarpointePyramid,
-         TagSpecificType.Idteck, TagSpecificType.Indala];
+         TagSpecificType.Idteck, TagSpecificType.Indala, TagSpecificType.Paradox];
 
     public static Task<T55xxPasswordResult?> RecoverAsync(ChameleonClient client, IEnumerable<byte[]> passwords,
         byte[]? newKey = null, Action<int, int>? progress = null, Action<LfScanResult>? originalRead = null,
@@ -67,6 +67,7 @@ public static class T55xxPasswordRecovery
         {
             ct.ThrowIfCancellationRequested();
             if (mode != DeviceMode.Reader) await client.SetDeviceModeAsync(DeviceMode.Reader);
+            if (requested?.Type == TagSpecificType.Paradox) await client.RequireParadoxReaderAsync(ct);
             LfScanResult? original = null;
             foreach (var type in ReadableTypes)
             {
@@ -200,7 +201,7 @@ public static class T55xxPasswordRecovery
                         // Never advance to another key without observing the original ID.
                         for (var retry = 0; retry < 3; retry++)
                         {
-                            var current = await ReadAsync(client, original!.Type);
+                            var current = await ReadAsync(client, original!.Type, FormatHint(original));
                             if (current is not null && current.Id.AsSpan().SequenceEqual(original.Id)) return true;
                         }
                         return false;
@@ -228,13 +229,14 @@ public static class T55xxPasswordRecovery
                     TagSpecificType.Pac => 0x00080080u,
                     TagSpecificType.Jablotron => 0x00158040u,
                     TagSpecificType.FarpointePyramid => 0x00107080u,
+                    TagSpecificType.Paradox => ParadoxFrame.T55xxConfig,
                     TagSpecificType.Idteck => 0x00081040u,
                     TagSpecificType.Indala => 0x00081040u,
                     _ => throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName())),
                 };
                 await client.WriteT55xxBlockAsync(0, config, password);
-                var readBack = await ReadAsync(client, card.Type);
-                if (readBack is null || !readBack.Id.AsSpan().SequenceEqual(card.Id))
+                var readBack = await ReadAsync(client, card.Type, FormatHint(card));
+                if (readBack is null || !await client.LfWriteReadBackMatchesAsync(card.Type, card.Id, readBack.Id))
                     throw new InvalidOperationException(Strings.Device_T55xxDifferentId);
             }
         }
@@ -256,15 +258,19 @@ public static class T55xxPasswordRecovery
 
     private static void ValidateCard(LfScanResult card)
     {
-        if ((!card.Type.IsEm410x() && !ReadableTypes.Contains(card.Type)) || card.Id.Length != card.Type.LfIdLength())
+        if ((!card.Type.IsEm410x() && !ReadableTypes.Contains(card.Type)) || card.Id.Length != card.Type.LfIdLength()
+            || (card.Type == TagSpecificType.Paradox && !ParadoxFrame.TryDecode(card.Id, out _, out _)))
             throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName()));
     }
 
-    private static async Task<LfScanResult?> ReadAsync(ChameleonClient client, TagSpecificType type)
+    private static byte FormatHint(LfScanResult card) =>
+        card.Type == TagSpecificType.HidProx && card.Id.Length > 0 ? card.Id[0] : (byte)0;
+
+    private static async Task<LfScanResult?> ReadAsync(ChameleonClient client, TagSpecificType type, byte formatHint = 0)
     {
         try
         {
-            if (!type.IsEm410x()) return await client.LfScanAsync(type);
+            if (!type.IsEm410x()) return await client.LfScanAsync(type, formatHint);
             var tag = await client.Em410xScanAsync();
             return new(tag.Type, tag.Id);
         }

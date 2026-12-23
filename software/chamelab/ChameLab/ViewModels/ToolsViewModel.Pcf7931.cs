@@ -606,16 +606,18 @@ public sealed partial class ToolsViewModel
                 Pcf7931Progress = 100;
             });
             if (failedOutcome is { } bad)
-            {
-                ScanFeedback.Missed();
                 throw new InvalidOperationException(string.Format(Strings.Tools_Pcf7931WriteFailed, bad.Block, bad.ByteAddress));
-            }
             ScanFeedback.Found();
             Notify(string.Format(Strings.Tools_Pcf7931WriteComplete, written, skipped));
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             Notify(Strings.Tools_Pcf7931Cancelled);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ScanFeedback.Missed();
+            throw;
         }
         finally
         {

@@ -885,7 +885,7 @@ public static class LfProtocolMatcher
                     if (kind is null or LfDemodulatorKind.Diphase) MatchJablotron(stream, inverted, Add);
                     if (kind is null or LfDemodulatorKind.AskNrz) MatchPac(stream, inverted, Add);
                     if (kind is null or LfDemodulatorKind.Fsk2a)
-                    { MatchHidProx(stream, inverted, Add); MatchIoProx(stream, inverted, Add); MatchPyramid(stream, inverted, Add); }
+                    { MatchHidProx(stream, inverted, Add); MatchIoProx(stream, inverted, Add); MatchPyramid(stream, inverted, Add); MatchParadox(stream, inverted, Add); }
                     if (kind is null or LfDemodulatorKind.Psk1)
                     { MatchIdteck(stream, inverted, Add); MatchIndala64(stream, inverted, Add); }
                 }
@@ -895,7 +895,7 @@ public static class LfProtocolMatcher
         var matches = found.GroupBy(m => (m.Protocol, m.Hex, m.Inverted)).Select(group =>
         {
             var first = group.OrderBy(m => m.BitOffset).First();
-            var length = first.Protocol switch { "EM410x Electra" or "PAC / Stanley" or "Pyramid" => 128, "HID Prox" => 96, _ => 64 };
+            var length = first.Protocol switch { "EM410x Electra" or "PAC / Stanley" or "Pyramid" => 128, "HID Prox" or "Paradox" => 96, _ => 64 };
             var offsets = group.Select(m => m.BitOffset).Distinct().Order().Where(i => (i - first.BitOffset) % length == 0).ToList();
             var checksum = first.Protocol is not ("IDTECK" or "Indala 64") &&
                 (first.Protocol != "HID Prox" || first.Summary.StartsWith("H10301", StringComparison.Ordinal));
@@ -1139,6 +1139,18 @@ public static class LfProtocolMatcher
             var (fmt, fc, cn) = PyramidFrame.Decode(frame);
             var summary = fc is { } fac ? $"{fmt}-bit FC={fac}, CN={cn}" : $"{fmt}-bit CN={cn}";
             add(new LfProtocolMatch("Pyramid", summary, Convert.ToHexString(frame), i, inverted));
+        }
+    }
+
+    private static void MatchParadox(byte[] bits, bool inverted, Action<LfProtocolMatch> add)
+    {
+        for (var i = 0; i + 96 <= bits.Length; i++)
+        {
+            if (ReadBits64(bits, i, 8) != 0x0F) continue;
+            var frame = new byte[ParadoxFrame.Length];
+            for (var j = 0; j < frame.Length; j++) frame[j] = (byte)ReadBits64(bits, i + j * 8, 8);
+            if (ParadoxFrame.TryDecode(frame, out var facility, out var card))
+                add(new LfProtocolMatch("Paradox", $"FC={facility}, CN={card}", Convert.ToHexString(frame), i, inverted));
         }
     }
 

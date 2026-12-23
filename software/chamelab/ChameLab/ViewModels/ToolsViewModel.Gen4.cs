@@ -429,14 +429,16 @@ public sealed partial class ToolsViewModel
                 Gen4Status = Strings.Tools_Gen4WrittenReadFailed;
             });
             var actual = await client.ReadConfigurationAsync();
+            var matches = actual.RawBytes.SequenceEqual(edited.RawBytes);
+            if (matches) ScanFeedback.Found();
+            else ScanFeedback.Missed();
             Dispatcher.UIThread.Post(() =>
             {
                 SetGen4Config(actual);
-                var matches = actual.RawBytes.SequenceEqual(edited.RawBytes);
                 Gen4Failed = !matches;
                 Gen4Status = matches ? Strings.Tools_Gen4Verified : Strings.Tools_Gen4VerifyFailed;
             });
-        });
+        }, feedback: true);
         Gen4PendingConfirm = permanent ? Gen4ConfirmKind.PermanentLock : Gen4ConfirmKind.Apply;
     }
 
@@ -463,12 +465,13 @@ public sealed partial class ToolsViewModel
         _gen4PendingAction = () => RunGen4Async(password, async client =>
         {
             await client.WriteUidAsync(config, uid);
+            ScanFeedback.Found();
             Dispatcher.UIThread.Post(() =>
             {
                 Gen4Failed = false;
                 Gen4Status = Strings.Tools_Gen4UidWritten;
             });
-        });
+        }, feedback: true);
         Gen4PendingConfirm = Gen4ConfirmKind.WriteUid;
     }
 
@@ -505,13 +508,15 @@ public sealed partial class ToolsViewModel
         {
             await client.WriteMemoryAsync(setting.Address, data, setting.Stride);
             var actual = await client.ReadMemoryAsync(setting.Address, setting.Length, setting.Stride);
+            var matches = actual.AsSpan().SequenceEqual(data);
+            if (matches) ScanFeedback.Found();
+            else ScanFeedback.Missed();
             Dispatcher.UIThread.Post(() =>
             {
-                var matches = actual.AsSpan().SequenceEqual(data);
                 Gen4Failed = !matches;
                 Gen4Status = matches ? Strings.Tools_Gen4Verified : Strings.Tools_Gen4VerifyFailed;
             });
-        });
+        }, feedback: true);
         Gen4PendingConfirm = Gen4ConfirmKind.WriteMemory;
     }
 
@@ -553,19 +558,21 @@ public sealed partial class ToolsViewModel
         {
             await client.WriteBlockAsync(block, data);
             var actual = await client.ReadBlockAsync(block);
+            var matches = actual.AsSpan().SequenceEqual(data);
+            if (matches) ScanFeedback.Found();
+            else ScanFeedback.Missed();
             Dispatcher.UIThread.Post(() =>
             {
-                var matches = actual.AsSpan().SequenceEqual(data);
                 Gen4Failed = !matches;
                 Gen4Status = matches ? Strings.Tools_Gen4Verified : Strings.Tools_Gen4VerifyFailed;
             });
-        });
+        }, feedback: true);
         Gen4PendingConfirm = Gen4ConfirmKind.WriteBlock;
     }
 
     // ---- Helpers -------------------------------------------------------
 
-    private Task RunGen4Async(byte[] password, Func<Gen4Client, Task> work) => RunAwakeAsync(async () =>
+    private Task RunGen4Async(byte[] password, Func<Gen4Client, Task> work, bool feedback = false) => RunAwakeAsync(async () =>
     {
         Dispatcher.UIThread.Post(() =>
         {
@@ -593,6 +600,7 @@ public sealed partial class ToolsViewModel
         }
         catch (Exception ex)
         {
+            if (feedback && ex is not OperationCanceledException) ScanFeedback.Missed();
             Dispatcher.UIThread.Post(() => SetGen4Error(ex.Message));
         }
     });
@@ -655,15 +663,8 @@ public sealed partial class ToolsViewModel
 
     private static string? ValidateHex(string? text, int? length = null, int? maxLength = null)
     {
-        try
-        {
-            Gen4Client.ParseHex(text, length, maxLength);
-            return null;
-        }
-        catch (FormatException ex)
-        {
-            return ex.Message;
-        }
+        Gen4Client.TryParseHex(text, out _, out var error, length, maxLength);
+        return error;
     }
 
     private IReadOnlyList<Gen4MemorySetting> CurrentGen4MemorySettings()

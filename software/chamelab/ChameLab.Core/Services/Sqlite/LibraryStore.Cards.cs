@@ -7,11 +7,54 @@ using System.Threading.Tasks;
 using ChameLab.Localization;
 using ChameLab.Models;
 using ChameLab.Protocol;
+using ChameLab.Sync;
 
 namespace ChameLab.Services.Sqlite;
 
 public sealed partial class LibraryStore
 {
+    internal const string CardGuidMigrationDetail = "card_guid_migration";
+
+    private async Task BackfillCardGuidsAsync(CancellationToken ct)
+    {
+        var rows = await _conn.QueryAsync("SELECT id FROM cards;", ct: ct).ConfigureAwait(false);
+        var ids = rows.Select(r => r.GetStringOrNull(0)).ToArray();
+        var usedGuids = ids.Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty).ToHashSet();
+        var metadata = await ReadMetadataAsync(ct).ConfigureAwait(false);
+        var hasSyncState = metadata.ContainsKey(LibraryDatabaseSchema.SyncMaterializedVectorKey);
+        var upgrade = new List<SqliteStatement> { new("PRAGMA defer_foreign_keys = ON;") };
+
+        foreach (var oldId in ids)
+        {
+            if (Guid.TryParse(oldId, out var existing) && existing != Guid.Empty) continue;
+
+            var guid = Guid.NewGuid();
+            if (hasSyncState && oldId is not null)
+            {
+                // Derive the same UUID on replicas upgrading the same synced card ID.
+                var bytes = SyncCrypto.Sha256(Encoding.UTF8.GetBytes("ChameLab.CardGuid:" + oldId));
+                bytes[6] = (byte)((bytes[6] & 0x0F) | 0x80); // Version 8
+                bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80); // RFC variant
+                guid = new Guid(bytes.AsSpan(0, 16), bigEndian: true);
+            }
+            while (!usedGuids.Add(guid)) guid = Guid.NewGuid();
+
+            var newId = guid.ToString();
+            var parameters = new[] { SqliteParam.Text("@old", oldId), SqliteParam.Text("@new", newId) };
+            upgrade.Add(new("UPDATE cards SET id = @new WHERE id IS @old;", parameters));
+            upgrade.Add(new("UPDATE card_payloads SET card_id = @new WHERE card_id IS @old;", parameters));
+            if (oldId is not null)
+                AppendRevisionBump(upgrade, 0, oldId, changeKind: 1, source: 0, detail: CardGuidMigrationDetail);
+            AppendRevisionBump(upgrade, 0, newId, changeKind: 0, source: 0);
+        }
+
+        // The payload is also read independently of the card summary and must carry the same ID.
+        upgrade.Add(new("UPDATE card_payloads SET payload_json = json_set(payload_json, '$.id', card_id) WHERE json_extract(payload_json, '$.id') IS NOT card_id;"));
+        upgrade.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, '4');",
+            [SqliteParam.Text("@k", LibraryDatabaseSchema.SchemaVersionKey)]));
+        await _conn.ExecuteBatchAsync(upgrade, transactional: true, ct).ConfigureAwait(false);
+    }
+
     private static CardSummary ReadCardSummary(SqliteRow r) => new(
         Id: r.GetString(0),
         Folder: r.GetString(1),
@@ -624,29 +667,95 @@ public sealed partial class LibraryStore
             return new(full, SlotCardMatchKind.Full);
         if (card.Uid.Length == 0) return new(null, SlotCardMatchKind.Unknown);
 
-        if (card.IdentityKeysHash() is { } hash
-            && await FindTierAsync("c.identity_keys_hash = @hash", [SqliteParam.Text("@hash", hash)]) is { } keys)
-            return new(keys, SlotCardMatchKind.DataChanged);
-        var identity = await FindTierAsync("c.slot_tag = @stag AND c.uid = @uid",
-            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(card.Tag)), SqliteParam.Blob("@uid", card.Uid)]);
-        return identity is null ? new(null, SlotCardMatchKind.Unknown) : new(identity, SlotCardMatchKind.DataAndKeysChanged);
+        var rows = await _conn.QueryAsync(
+            "SELECT p.payload_json FROM cards c JOIN card_payloads p ON p.card_id = c.id WHERE c.slot_tag = @stag AND c.uid = @uid ORDER BY c.position, c.id;",
+            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(card.Tag)), SqliteParam.Blob("@uid", card.Uid)],
+            ct).ConfigureAwait(false);
+        if (rows.Count == 0) return new(null, SlotCardMatchKind.Unknown);
 
-        async Task<CardSave?> FindTierAsync(string where, IReadOnlyList<SqliteParam> parameters)
+        var normalizedSlot = HfCompactCodec.NormalizeForSlotComparison(card);
+        var slotKeysHash = normalizedSlot.IdentityKeysHash();
+        var hasNick = !string.IsNullOrEmpty(preferredNick);
+
+        CardSave? fullFirst = null, fullNick = null;
+        CardSave? keysFirst = null, keysNick = null;
+        CardSave? idFirst = null, idNick = null;
+
+        foreach (var row in rows)
         {
-            var rows = await _conn.QueryAsync(
-                $"SELECT p.payload_json FROM cards c JOIN card_payloads p ON p.card_id = c.id WHERE {where} ORDER BY c.position, c.id;",
-                parameters, ct).ConfigureAwait(false);
-            CardSave? first = null;
-            foreach (var row in rows)
+            Interlocked.Increment(ref _payloadReadsCount);
+            var candidate = CardSave.FromJson(row.GetString(0));
+            var kind = SlotCardMatch.CompareNormalizedSlot(candidate, normalizedSlot, slotKeysHash);
+            var nickMatch = !hasNick || ChameleonClient.SlotNickFor(candidate) == preferredNick;
+
+            switch (kind)
             {
-                Interlocked.Increment(ref _payloadReadsCount);
-                var candidate = CardSave.FromJson(row.GetString(0));
-                first ??= candidate;
-                if (string.IsNullOrEmpty(preferredNick) || ChameleonClient.SlotNickFor(candidate) == preferredNick)
-                    return candidate;
+                case SlotCardMatchKind.Full:
+                    fullFirst ??= candidate;
+                    if (nickMatch)
+                    {
+                        fullNick ??= candidate;
+                        return new(fullNick, SlotCardMatchKind.Full);
+                    }
+                    break;
+                case SlotCardMatchKind.DataChanged:
+                    keysFirst ??= candidate;
+                    if (nickMatch) keysNick ??= candidate;
+                    break;
+                default:
+                    idFirst ??= candidate;
+                    if (nickMatch) idNick ??= candidate;
+                    break;
             }
-            return first;
         }
+
+        if ((fullNick ?? fullFirst) is { } normalizedFull)
+            return new(normalizedFull, SlotCardMatchKind.Full);
+        if ((keysNick ?? keysFirst) is { } keysMatch)
+            return new(keysMatch, SlotCardMatchKind.DataChanged);
+        return new(idNick ?? idFirst, SlotCardMatchKind.DataAndKeysChanged);
+    }
+
+    public async Task<string?> FindCardNameByIdAsync(string id, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var rows = await _conn.QueryAsync(
+            "SELECT name FROM cards WHERE id = @id LIMIT 1;",
+            [SqliteParam.Text("@id", id)],
+            ct).ConfigureAwait(false);
+        return rows.Count > 0 ? rows[0].GetString(0) : null;
+    }
+
+    public async Task<string?> FindCardNameByIdentityAsync(
+        TagSpecificType tag,
+        byte[] uid,
+        string? preferredNick = null,
+        CancellationToken ct = default)
+    {
+        if (uid.Length == 0) return null;
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var rows = await _conn.QueryAsync(
+            "SELECT name, tag, uid FROM cards WHERE slot_tag = @stag AND uid = @uid ORDER BY position ASC, id ASC;",
+            [SqliteParam.Int("@stag", (int)ChameleonClient.SlotTypeFor(tag)), SqliteParam.Blob("@uid", uid)],
+            ct).ConfigureAwait(false);
+        string? first = null;
+        foreach (var row in rows)
+        {
+            var name = row.GetString(0);
+            first ??= name;
+            if (!string.IsNullOrEmpty(preferredNick))
+            {
+                var stub = new CardSave { Name = name, Tag = (TagSpecificType)row.GetInt32(1), Uid = row.GetBlob(2) };
+                if (ChameleonClient.SlotNickFor(stub) == preferredNick)
+                    return name;
+            }
+            else
+            {
+                return name;
+            }
+        }
+        return first;
     }
 
     public async Task<CardSummary?> FindSlotFallbackMatchAsync(

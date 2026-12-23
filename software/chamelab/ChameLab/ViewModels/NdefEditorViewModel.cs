@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using System.Windows.Input;
@@ -67,6 +68,8 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
     private readonly Action<byte[], byte[]?> _write;
     // Set while this editor writes the memory, so the change it causes doesn't reload the list.
     private bool _writing;
+    private TagSpecificType _lastTag;
+    private Type2NdefArea? _lastArea;
 
     /// <param name="memory">The card's pages and type as they are now.</param>
     /// <param name="write">Writes a new data area (from page 4) and, when not null, the capability container (page 3).</param>
@@ -142,7 +145,7 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
     public ICommand RemoveCommand { get; }
 
     /// <summary>Reads the message again from the memory, unless this editor just wrote it.</summary>
-    public void Refresh()
+    public void Refresh(bool preserveUnchanged = false)
     {
         var (pages, tag) = _memory();
         if (!tag.IsUltralight() || pages.Count == 0 || pages.All(p => p.Length == 0))
@@ -150,7 +153,9 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
             // Nothing read yet (a scan without a dump, a card typed in): no message to show, but
             // records added here start a new one.
             if (_writing) return;
-            Records.Clear();
+            if (Records.Count > 0) Records.Clear();
+            _lastTag = tag;
+            _lastArea = null;
             CanEdit = tag.IsUltralight() && pages.Count > 0;
             Summary = CanEdit ? Strings.Ndef_NotReadYet : string.Empty;
             Usage = string.Empty;
@@ -161,24 +166,51 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
         var area = Type2Ndef.Read(pages, tag);
         CanEdit = true;
         Error = area.Error;
+        var previous = _lastTag == tag ? _lastArea : null;
+        _lastTag = tag;
+        _lastArea = area;
         if (_writing) return;
-        Records.Clear();
-        foreach (var r in area.Records ?? [])
-            Records.Add(NdefRecordEditorViewModel.From(r, RecordsEdited));
+
+        var current = area.Records ?? [];
+        if (preserveUnchanged && previous is not null)
+        {
+            var old = previous.Records ?? [];
+            if (old.Count == current.Count && old.Zip(current).All(pair => SameRecord(pair.First, pair.Second))
+                && previous.IsFormatted == area.IsFormatted && previous.Capacity == area.Capacity
+                && previous.PrefixLength == area.PrefixLength && previous.MessageLength == area.MessageLength
+                && (previous.Records is null) == (area.Records is null) && previous.Error == area.Error) return;
+
+            if (Records.Count == old.Count)
+            {
+                for (var i = 0; i < Math.Min(old.Count, current.Count); i++)
+                    if (!SameRecord(old[i], current[i])) Records[i] = NdefRecordEditorViewModel.From(current[i], RecordsEdited);
+                while (Records.Count > current.Count) Records.RemoveAt(Records.Count - 1);
+                for (var i = Records.Count; i < current.Count; i++)
+                    Records.Add(NdefRecordEditorViewModel.From(current[i], RecordsEdited));
+                EditError = null;
+                Count(area.Records is null ? null : area.MessageLength, area, tag);
+                return;
+            }
+        }
+
+        if (Records.Count > 0) Records.Clear();
+        foreach (var r in current) Records.Add(NdefRecordEditorViewModel.From(r, RecordsEdited));
         EditError = null;
-        Count(area.Records is null ? null : area.MessageLength);
+        Count(area.Records is null ? null : area.MessageLength, area, tag);
     }
 
+    private static bool SameRecord(NdefRecord a, NdefRecord b) => a.Tnf == b.Tnf
+        && a.Type.AsSpan().SequenceEqual(b.Type) && a.Id.AsSpan().SequenceEqual(b.Id)
+        && a.Payload.AsSpan().SequenceEqual(b.Payload);
+
     /// <summary>Updates the record count and the bytes taken for a message of <paramref name="messageLength"/> bytes (null: none to count).</summary>
-    private void Count(int? messageLength)
+    private void Count(int? messageLength, Type2NdefArea area, TagSpecificType tag)
     {
         Summary = Records.Count switch
         {
             0 => Strings.Ndef_NoRecords,
             var n => Loc.Plural(Strings.Plural_Records, n),
         };
-        var (pages, tag) = _memory();
-        var area = Type2Ndef.Read(pages, tag);
         var prefix = area.IsFormatted ? area.PrefixLength : 0;
         var capacity = area.IsFormatted ? area.Capacity : Type2Ndef.DefaultCapacity(tag);
         if (messageLength is not { } length)
@@ -206,34 +238,30 @@ public sealed class NdefEditorViewModel : ViewModelBase, IReorderableList
         var valid = true;
         foreach (var record in Records)
         {
-            try { built.Add(record.Build()); }
-            catch (FormatException) { valid = false; }
+            if (record.TryBuild(out var value)) built.Add(value);
+            else valid = false;
         }
-        byte[] message;
-        try { message = Ndef.Encode(built); }
-        catch (OverflowException)
+        if (built.Any(r => r.Type.Length > byte.MaxValue || r.Id.Length > byte.MaxValue))
         {
             EditError = Strings.Ndef_TypeTooLong;
             return;
         }
-        Count(message.Length);
+        var message = Ndef.Encode(built);
+        Count(message.Length, Type2Ndef.Read(pages, tag), tag);
         if (!valid || IsOverCapacity)
         {
             EditError = null;
             return;
         }
-        try
+        if (Type2Ndef.TryBuild(pages, tag, message, out var result, out var error))
         {
-            var (area, cc) = Type2Ndef.Build(pages, tag, message);
             EditError = null;
             _writing = true;
-            try { _write(area, cc); }
+            try { _write(result.Area, result.CapabilityContainer); }
+            catch (FormatException ex) { EditError = ex.Message; }
             finally { _writing = false; }
         }
-        catch (FormatException ex)
-        {
-            EditError = ex.Message;
-        }
+        else EditError = error;
     }
 
     // ---- Dragging records into place (ListReorder) ----
@@ -287,6 +315,7 @@ public sealed class NdefRecordEditorViewModel(NdefRecordKind kind, Action change
         var isSms = NdefUris.TrySms(uri, out var sms);
         var isGeo = NdefUris.TryGeo(uri, out var geo);
         var isContact = NdefVCard.TryParse(r.Tnf == NdefTnf.Media ? r.TypeText : "", r.Payload, out var contact);
+        var payloadText = Ndef.PayloadText(r.Payload);
         var kind = isPhone ? NdefRecordKind.Phone
             : isEmail ? NdefRecordKind.Email
             : isSms ? NdefRecordKind.Sms
@@ -296,7 +325,7 @@ public sealed class NdefRecordEditorViewModel(NdefRecordKind kind, Action change
             : isText ? NdefRecordKind.Text
             : isWifi ? NdefRecordKind.Wifi
             : isApp ? NdefRecordKind.AndroidApp
-            : r.Tnf == NdefTnf.Media && Ndef.PayloadText(r.Payload) is not null ? NdefRecordKind.Mime
+            : r.Tnf == NdefTnf.Media && payloadText is not null ? NdefRecordKind.Mime
             : NdefRecordKind.Raw;
         return new NdefRecordEditorViewModel(kind, changed, r)
         {
@@ -317,7 +346,7 @@ public sealed class NdefRecordEditorViewModel(NdefRecordKind kind, Action change
             _wifiKey = wifi.Key,
             _package = package,
             _mimeType = r.Tnf == NdefTnf.Media ? r.TypeText : "text/plain",
-            _mimeContent = Ndef.PayloadText(r.Payload) ?? string.Empty,
+            _mimeContent = payloadText ?? string.Empty,
             _rawTnf = r.Tnf is NdefTnf.Unchanged ? NdefTnf.Unknown : r.Tnf,
             _rawType = r.TypeText,
             _rawPayload = Hex.Spaced(r.Payload),
@@ -410,81 +439,103 @@ public sealed class NdefRecordEditorViewModel(NdefRecordKind kind, Action change
     /// </summary>
     public NdefRecord Build()
     {
-        try
+        if (TryBuild(out var record)) return record;
+        throw new FormatException(Error);
+    }
+
+    /// <summary>Builds a record for live editing, reporting incomplete fields through <see cref="Error"/>.</summary>
+    public bool TryBuild([NotNullWhen(true)] out NdefRecord? record)
+    {
+        if (!_modified && original is not null)
         {
-            var record = !_modified && original is not null ? original : Create() with { Id = _id };
             Error = null;
-            return record;
+            record = original;
+            return true;
         }
-        catch (FormatException ex)
-        {
-            Error = ex.Message;
-            throw;
-        }
+        Error = Create(out record);
+        if (record is null) return false;
+        record = record with { Id = _id };
+        return true;
     }
 
     /// <summary>The phone number typed: digits, with an optional leading + and spacing for reading.</summary>
-    private string Number()
+    private string? Number()
     {
         var number = _phone.Trim();
         if (number.Length == 0 || !number.Any(char.IsAsciiDigit)
             || number.Any(c => !char.IsAsciiDigit(c) && c is not ('+' or ' ' or '-' or '(' or ')' or '.' or '*' or '#')))
-            throw new FormatException(Strings.Ndef_EnterPhone);
+            return null;
         return number;
     }
 
     private static string Coordinate(double degrees) => degrees.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private NdefRecord Create()
+    private string? Create(out NdefRecord? record)
     {
+        record = null;
         switch (_kind)
         {
             case NdefRecordKind.Link:
                 if (string.IsNullOrWhiteSpace(_uri) || _uri.Trim() is "https://" or "http://")
-                    throw new FormatException(Strings.Ndef_EnterLink);
-                return Ndef.Uri(_uri.Trim());
+                    return Strings.Ndef_EnterLink;
+                record = Ndef.Uri(_uri.Trim());
+                break;
             case NdefRecordKind.Phone:
-                return Ndef.Uri(NdefUris.Phone(Number()));
+                if (Number() is not { } phone) return Strings.Ndef_EnterPhone;
+                record = Ndef.Uri(NdefUris.Phone(phone));
+                break;
             case NdefRecordKind.Email:
-                if (!_email.Contains('@') || _email.Trim().Contains(' ')) throw new FormatException(Strings.Ndef_EnterEmail);
-                return Ndef.Uri(NdefUris.Email(new NdefEmail(_email.Trim(), _subject, _message)));
+                if (!_email.Contains('@') || _email.Trim().Contains(' ')) return Strings.Ndef_EnterEmail;
+                record = Ndef.Uri(NdefUris.Email(new NdefEmail(_email.Trim(), _subject, _message)));
+                break;
             case NdefRecordKind.Sms:
-                return Ndef.Uri(NdefUris.Sms(new NdefSms(Number(), _message)));
+                if (Number() is not { } smsNumber) return Strings.Ndef_EnterPhone;
+                record = Ndef.Uri(NdefUris.Sms(new NdefSms(smsNumber, _message)));
+                break;
             case NdefRecordKind.Geo:
                 if (!NdefUris.TryCoordinate(_latitude, 90, out var lat))
-                    throw new FormatException(Strings.Ndef_EnterLatitude);
+                    return Strings.Ndef_EnterLatitude;
                 if (!NdefUris.TryCoordinate(_longitude, 180, out var lon))
-                    throw new FormatException(Strings.Ndef_EnterLongitude);
-                return Ndef.Uri(NdefUris.Geo(new NdefGeo(lat, lon)));
+                    return Strings.Ndef_EnterLongitude;
+                record = Ndef.Uri(NdefUris.Geo(new NdefGeo(lat, lon)));
+                break;
             case NdefRecordKind.Contact:
-                if (string.IsNullOrWhiteSpace(_name)) throw new FormatException(Strings.Ndef_EnterContactName);
+                if (string.IsNullOrWhiteSpace(_name)) return Strings.Ndef_EnterContactName;
                 if (_email.Trim() is { Length: > 0 } address && !address.Contains('@'))
-                    throw new FormatException(Strings.Ndef_EnterEmailOrEmpty);
-                return Ndef.Mime(NdefVCard.MimeType, new NdefVCard(
+                    return Strings.Ndef_EnterEmailOrEmpty;
+                record = Ndef.Mime(NdefVCard.MimeType, new NdefVCard(
                     _name.Trim(), _phone.Trim(), _email.Trim(), _organization.Trim(), _website.Trim()).ToBytes());
+                break;
             case NdefRecordKind.Text:
-                return Ndef.Text(_text, _language);
+                record = Ndef.TryCreateText(_text, _language);
+                if (record is null) return Strings.Ndef_LangTooLong;
+                break;
             case NdefRecordKind.Wifi:
-                if (_ssid.Length == 0) throw new FormatException(Strings.Ndef_EnterSsid);
-                if (Encoding.UTF8.GetByteCount(_ssid) > 32) throw new FormatException(Strings.Ndef_SsidTooLong);
+                if (_ssid.Length == 0) return Strings.Ndef_EnterSsid;
+                if (Encoding.UTF8.GetByteCount(_ssid) > 32) return Strings.Ndef_SsidTooLong;
                 if (HasWifiKey && _wifiKey.Length is < 8 or > 63)
-                    throw new FormatException(Strings.Ndef_WpaLength);
-                return Ndef.Wifi(new NdefWifi(_ssid, _wifiAuth, HasWifiKey ? _wifiKey : string.Empty));
+                    return Strings.Ndef_WpaLength;
+                record = Ndef.Wifi(new NdefWifi(_ssid, _wifiAuth, HasWifiKey ? _wifiKey : string.Empty));
+                break;
             case NdefRecordKind.AndroidApp:
                 if (string.IsNullOrWhiteSpace(_package) || !_package.Contains('.'))
-                    throw new FormatException(Strings.Ndef_EnterPackage);
-                return Ndef.AndroidApp(_package);
+                    return Strings.Ndef_EnterPackage;
+                record = Ndef.AndroidApp(_package);
+                break;
             case NdefRecordKind.Mime:
                 if (!_mimeType.Contains('/') || _mimeType.Any(c => c > 0x7E || char.IsWhiteSpace(c)))
-                    throw new FormatException(Strings.Ndef_EnterMime);
-                return Ndef.Mime(_mimeType, Encoding.UTF8.GetBytes(_mimeContent));
+                    return Strings.Ndef_EnterMime;
+                record = Ndef.Mime(_mimeType, Encoding.UTF8.GetBytes(_mimeContent));
+                break;
             default:
-                if (!Hex.TryParse(_rawPayload, out var payload)) throw new FormatException(Strings.Ndef_PayloadHex);
+                if (!Hex.TryParse(_rawPayload, out var payload)) return Strings.Ndef_PayloadHex;
                 if (_rawTnf == NdefTnf.Empty && (_rawType.Length > 0 || payload.Length > 0))
-                    throw new FormatException(Strings.Ndef_EmptyRecord);
+                    return Strings.Ndef_EmptyRecord;
                 if (_rawTnf is not (NdefTnf.Empty or NdefTnf.Unknown) && _rawType.Length == 0)
-                    throw new FormatException(Strings.Ndef_EnterType);
-                return new NdefRecord(_rawTnf, Encoding.UTF8.GetBytes(_rawType), [], payload);
+                    return Strings.Ndef_EnterType;
+                record = new NdefRecord(_rawTnf, Encoding.UTF8.GetBytes(_rawType), [], payload);
+                break;
         }
+        return null;
     }
 }

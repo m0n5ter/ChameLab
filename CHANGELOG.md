@@ -9,7 +9,57 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - Firmware: HF emulation passes the OTP 1 check of IronLogic readers with ZERO off: after a REQA right after the SAK, the emulator ignores a SELECT that comes with no anticollision, as a genuine card does after the reader's pause. With ZERO and OTP 1 both off, these readers now poll once more (about 5 ms).
+ - Firmware: improved ISO14443-A emulation compatibility with readers that use short RF pauses during card selection. In the affected REQA/SELECT sequence, readers may need one additional poll (about 5 ms).
+
+## [v2.0.87][2026-12-22] · firmware v2.5.54-cl
+
+### Summary
+
+ - ChameLab: **Multi-HF and unlimited Multi-LF profiles** - paginated HF/LF card lists with 3 switching modes, compact HF storage, FDS meters, and card GUID/name metadata.
+ - ChameLab: **Lua card parsers and Metrodroid** - read-only Lua parser plugins with the Metrodroid parser, Metrodroid JSON key export, and faster MIFARE Classic Auto recovery.
+ - ChameLab: **Hardware, LF protocols, and safety** - button wake lock, Paradox LF support, block 0 write checks, HID Prox P10004 / PAC / Viking fixes, and USB stability.
+
+### Details
+
+ - ChameLab: validate MIFARE Classic block 0 structure before writing to magic cards (checking UID length mismatch, BCC, SAK cascade bit, ATQA validity, and SAK/ATQA changes), showing an inline warning when the target is known, a confirmation dialog before writing in the GUI, and a `--force` safety guard in `hf mf clone` and `hf mf wrbl --blk 0`.
+ - Firmware: fixed PAC reading with inter-frame gaps or alternating polarity and Viking reading with gaps or missed comparator edges.
+ - ChameLab: added Paradox LF card reading, automatic detection, emulation, T5577 writing with verification, raw frame and facility/card-number editing in the GUI and CLI.
+ - ChameLab: tapping Cards or Dictionaries in the bottom navigation opens the current folder from an editor, then moves up one folder per tap. Selecting a library root or folder in the navigation pane opens that folder directly. When the list and editor are visible side by side, folder navigation keeps the editor open.
+ - ChameLab: use themed popup shadows for dialogs and center card and dictionary dialogs over the entire dimmed window.
+ - ChameLab: enable mouse, keyboard, and touch selection in hex input fields, with a context menu for copying, cutting, pasting, deleting, and selecting all.
+ - ChameLab: prevent adding the same card GUID to a slot more than once and hide existing cards from the slot card picker.
+ - Firmware: preserve all 37 transmitted bits when reading, emulating, and writing HID Prox P10004 cards to T55xx. For older saved P10004 IDs without the six additional frame bits, construct a frame that auto-detects as P10004.
+ - ChameLab: play sound and vibration feedback when tag writing finishes (on success or failure, silent on cancel) across MIFARE Classic, Ultralight/NTAG, T55xx, EM4305, Gen4, PCF7931, and plugin write dialogs.
+ - ChameLab: keep the device awake continuously across the entire firmware update flow (download, pre-update backup export, flashing, reconnect, and post-update restore, including deferred restore on reconnect) as well as manual device backup export and import.
+ - Firmware: fix false dirty-CRC detection when saving active slots with 125 kHz Multi-LF profiles, eliminating `LfSetSlotProfiles` / `LfSetProfileMode` revision conflict errors, unnecessary FDS flash writes/GC, and potential card overwrites during cycling; skip redundant slot reloads on intermediate multi-page profile writes.
+ - ChameLab: speed up dashboard, slot list, slot opening, and Multi-HF/LF profile saves by skipping redundant legacy LF/HF dump reads and duplicate storage-stats/live-refresh passes, reusing returned revisions/keys after saves and selection, and caching slot card name lookups in memory.
+ - ChameLab: pass the card's HID Prox Wiegand format ID as the scan format hint when verifying T55xx writes, fixing false read-back mismatches on formats that share a bit length with an earlier auto-detect format (such as 37-bit P10004 vs H10302).
+ - Firmware: compute FDS storage statistics directly from valid data pages when undefined flash pages or corrupt record tails are present (healing corrupt headers via GC when idle), and erase undefined FDS pages during factory reset so full flash capacity is recovered.
+ - ChameLab: allow saving card profiles and importing device backups to proceed when storage statistics are unavailable instead of aborting on preflight errors.
+ - Firmware: add an optional button wake lock (settings v8, commands `1906-1907`) that ignores accidental single button presses or held buttons from deep sleep without lighting LEDs or starting BLE, unlocking on a quick double press of any button or immediately on HF/LF reader fields and USB.
+ - ChameLab: add the Button wake lock toggle in device settings, device backup support, and the `hw settings btnlock` CLI command.
+ - ChameLab: validate incomplete Gen4 and PCF7931 hex fields and NDEF edits without throwing exceptions during normal input; debounce manifest name updates in the Lua editor and parse the JSON in the background.
+ - ChameLab: fix input lag when editing scanned or saved UID-only HF cards by avoiding repeated hex parsing and exceptions for incomplete UIDs during rendering; retain the sector grid, dictionary rows, and memory editor during card edits, and avoid rebuilding unchanged NDEF and parser results.
+ - Firmware: fix USB command timeouts after idle or slot/field activity by reference-counting HFXO through `nrf_drv_clock` across HF/LF emulation, enabling the nRF52840 USBD Anomaly 211 workaround with SOF wake on suspend, and handling CDC RX/TX arming, USB reset, and frame parser resets.
+ - ChameLab: assign persistent GUIDs to existing library cards with missing or invalid IDs when upgrading the database.
+ - Firmware: store optional per-card metadata pages (16-byte GUID and up to 32-byte UTF-8 name) in v3 profile roots (`4923-4924` / `5924-5925`) for exact card identification across devices.
+ - ChameLab: save card GUID and name onto the Chameleon for HF and LF profiles; match cards with a stored GUID strictly by ID without content/UID fallback and show the device-stored name when absent from the local library.
+ - Firmware: add Multi-HF and unlimited Multi-LF runtime switching with three modes (Each tap, timed In the field with dwell/bursts and silence gap, and Manual) and `.noinit` RAM position retention across System OFF; add `4921-4922` / `5922-5923` mode commands, WDT feeding during FDS writes/GC, and compact conversion in shadow mode.
+ - ChameLab: add 3-mode card switching controls (`Each tap`, `In the field`, `Manual`), an `Emulate` active-card button, live cycling indicator, and `hf/lf profiles mode` CLI commands for Multi-HF and unlimited Multi-LF slots; fix slot-tile multi-card counts, live FDS usage bar, slot/emulator state sync, and backup compatibility with older firmware.
+ - ChameLab: use paginated storage for LF list edits without the eight-card limit, retaining the existing card-list interface and migrating legacy cards, order, frequencies and current index on the first edit.
+ - ChameLab: prevent HF card-list flicker after adding or removing cards by retaining rows and the selected editor during autosave and live refresh.
+ - ChameLab: use the existing LF card-list layout for both HF and LF, with drag reorder, Add/Edit/Save/Copy/Delete actions and automatic list saving; remove the separate Stored profiles panels.
+ - ChameLab: serialize desktop USB requests until each response arrives, fixing command timeouts while loading the dashboard after automatic connection.
+ - ChameLab: persistent HF/LF profile lists with explicit card selection, drag reorder, per-card LF frequencies and memory estimates in the slot editor; add `hf profiles` and `lf profiles` CLI commands.
+ - Firmware: save profile lists atomically with paginated storage, revision checks and interrupted-upload cleanup; card count is limited by available flash instead of eight entries.
+ - ChameLab: device backups and slot copying retain complete profile lists, HF emulator data and selected indexes; version 1 backups remain readable.
+ - Firmware: compact HF slot storage for Classic, Ultralight/NTAG, ISO14443-4 and SEOS, retaining support for existing raw records.
+ - Firmware: preserve unsaved slot data on flash write failures and report failed saves to the client.
+ - ChameLab: show available FDS storage next to the battery, with two circular gauges on the device dashboard and stacked horizontal meters in the window header; shorten battery condition labels, and show per-slot storage sizes with `hw storage`.
+ - Firmware: make USB power breathing and USB port running LED animations respect the LED animation setting (disabled in Minimal and None modes, showing the active slot LED instead).
+ - ChameLab: add a High contrast toggle below the theme selector in Settings.
+ - ChameLab: synchronize iOS bundle versions and AltStore / SideStore update sources for both stable and development builds to prevent repeated or missed updates.
+ - ChameLab: add Lua card parser plugins (`cardParser` manifest flag, `can_parse` / `parse` read-only sandbox callbacks) that automatically decode saved, scanned, and slot cards in the editor and CLI (`plugin parse`), plus the Metrodroid card parser plugin (`metrodroid-card-parser.zip`).
  - ChameLab: show concise, wrapping Auto recovery results with elapsed time, methods and recovered key counts.
  - ChameLab: automatic MIFARE Classic key recovery skips unprofitable cross-sector key checks using measured recovery time and key reuse frequency.
  - ChameLab: export MIFARE Classic card keys to Metrodroid JSON files.

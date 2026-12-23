@@ -33,22 +33,17 @@ public sealed partial class CardsViewModel
             if (!IsConnected) return Strings.Common_ConnectFirst;
             if (IsBusy) return Strings.Common_WaitForOperation;
             if (Form is not { IsMifareClassic: true } form) return Strings.Cards_Mfkey32NeedsClassic;
-            try
-            {
-                form.Build();
-                return null;
-            }
-            catch (Exception ex)
-            {
-                return ex.Message;
-            }
+            return form.ValidateFields(out _);
         }
     }
 
-    private void RaiseMfkey32Availability()
+    private void RaiseMfkey32Availability(bool refreshSessions = true)
     {
-        WriteRecovery.Refresh();
-        Mfkey32?.RefreshAvailability();
+        if (refreshSessions)
+        {
+            WriteRecovery.Refresh();
+            Mfkey32?.RefreshAvailability();
+        }
         this.RaisePropertyChanged(nameof(CanRunMfkey32));
         this.RaisePropertyChanged(nameof(Mfkey32Tip));
     }

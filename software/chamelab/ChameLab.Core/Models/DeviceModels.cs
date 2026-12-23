@@ -31,7 +31,7 @@ public sealed record BatteryInfo(int Millivolts, int Percent, BatteryCondition? 
 {
     public double Volts => Millivolts / 1000.0;
 
-    /// <summary>“Good condition”…; null when the firmware does not report it (before v2.3.0).</summary>
+    /// <summary>Short condition label, or null when the firmware does not report it (before v2.3.0).</summary>
     public string? ConditionText => Condition switch
     {
         BatteryCondition.Critical => Strings.Battery_Critical,
@@ -70,6 +70,13 @@ public sealed class SlotInfo
     public LfCardCycle? LfCycle { get; set; }
     public int LfFrequencyHz { get; set; } = LfFrequencies.DefaultHz;
     public LfCycleCard[] LfCycleCards => LfCycle?.Extras ?? [];
+    public int? LfCyclePosition { get; set; }
+    public int HfProfileCount { get; set; }
+    public int HfProfileSelectedIndex { get; set; }
+    public HfProfileHeader[] HfProfileHeaders { get; set; } = [];
+    public int LfProfileCount { get; set; }
+    public int LfProfileSelectedIndex { get; set; }
+    public LfProfileSummary[] LfProfileSummaries { get; set; } = [];
     public bool IsActive { get; set; }
 }
 
@@ -97,7 +104,8 @@ public sealed record SlotEmulatorSettings(Mf1EmulatorSettings? Mf1, Mf0EmulatorS
 public sealed record SlotSide(CardSave Card, string Nick, string? Color, bool Enabled);
 
 /// <summary>Everything a slot holds: its HF and LF cards (null when empty) and the HF emulator settings.</summary>
-public sealed record SlotContent(int Index, SlotSide? Hf, SlotSide? Lf, SlotEmulatorSettings Emulator, LfCardCycle? LfCycle = null)
+public sealed record SlotContent(int Index, SlotSide? Hf, SlotSide? Lf, SlotEmulatorSettings Emulator, LfCardCycle? LfCycle = null,
+    HfCardList? HfProfiles = null, LfCardList? LfProfiles = null)
 {
     public IEnumerable<CardSave> Cards => new[] { Hf?.Card, Lf?.Card }.OfType<CardSave>();
 }

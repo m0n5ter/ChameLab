@@ -1,5 +1,9 @@
 #include "device_state.h"
 #include "fds_util.h"
+#include "sdk_config.h"
+#include "profile_store.h"
+#include "hf_compact_storage.h"
+#include "hf_compact_record.h"
 #include "bsp_time.h"
 #include "bsp_delay.h"
 #include "usb_main.h"
@@ -42,11 +46,272 @@ extern void nfc_tag_14a_set_sniff_passive(bool passive);
 NRF_LOG_MODULE_REGISTER();
 
 
-static void change_slot_auto(uint8_t slot_new) {
+static uint16_t storage_write_status(ret_code_t result) {
+    if (result == NRF_SUCCESS) return STATUS_SUCCESS;
+    if (result == FDS_ERR_NO_SPACE_IN_FLASH) return STATUS_FLASH_FULL;
+    if (result == NRF_ERROR_INVALID_STATE) return STATUS_STATE_CONFLICT;
+    if (result == NRF_ERROR_BUSY) return STATUS_DEVICE_MODE_ERROR;
+    if (result == NRF_ERROR_INVALID_PARAM || result == NRF_ERROR_INVALID_DATA) return STATUS_PAR_ERR;
+    return STATUS_FLASH_WRITE_FAIL;
+}
+
+static uint16_t profile_u16(const uint8_t *data) { return (uint16_t)data[0] << 8 | data[1]; }
+static uint32_t profile_u32(const uint8_t *data) { return (uint32_t)profile_u16(data) << 16 | profile_u16(data + 2); }
+
+static data_frame_tx_t *before_profile_stage(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (g_is_tag_emulating) return data_frame_make(cmd, STATUS_DEVICE_MODE_ERROR, 0, NULL);
+    return NULL;
+}
+
+static data_frame_tx_t *before_profile_write(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (g_is_tag_emulating) return data_frame_make(cmd, STATUS_DEVICE_MODE_ERROR, 0, NULL);
+    if (get_device_mode() != DEVICE_MODE_READER) tag_emulation_sense_end();
+    ret_code_t result = tag_emulation_save();
+    if (result == NRF_SUCCESS) return NULL;
+    if (get_device_mode() != DEVICE_MODE_READER) tag_emulation_sense_run();
+    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+}
+
+static data_frame_tx_t *after_profile_write(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    bool is_intermediate_page = (cmd == DATA_CMD_HF_SET_SLOT_PROFILES || cmd == DATA_CMD_LF_SET_SLOT_PROFILES) &&
+        length >= 12 && (profile_u16(data + 9) + data[11] < profile_u16(data + 5));
+    if (!is_intermediate_page) {
+        if (length && data[0] < 8) tag_emulation_invalidate_slot_hf_cache(data[0]);
+        tag_emulation_load_data();
+    }
+    if (get_device_mode() != DEVICE_MODE_READER) tag_emulation_sense_run();
+    if (!is_intermediate_page && length && data[0] < 8) device_state_slot_changed(data[0]);
+    return NULL;
+}
+
+static uint8_t profile_wire_mode(bool stored, uint8_t mode) {
+    if (!stored) return 0;
+    if (mode == PROFILE_MODE_MANUAL) return PROFILE_MANUAL_MODE;
+    return (uint8_t)(0x10u | (mode & 0x0Fu));
+}
+
+static profile_list_info_t profile_info_or_legacy(uint8_t slot, tag_sense_type_t sense) {
+    profile_list_info_t info = {0};
+    if (profile_list_info(slot, sense, &info)) return info;
+    tag_slot_specific_type_t types;
+    tag_emulation_get_specific_types_by_slot(slot, &types);
+    tag_specific_type_t type = sense == TAG_SENSE_HF ? types.tag_hf : types.tag_lf;
+    info.count = type == TAG_TYPE_UNDEFINED ? 0 : 1;
+    info.mode = PROFILE_MODE_PER_FIELD;
+    profile_default_timing(sense, &info.timing_primary, &info.timing_silence);
+    return info;
+}
+
+static data_frame_tx_t *cmd_processor_get_profiles(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 4 || data[0] >= 8 || !data[3] || data[3] > PROFILE_PAGE_CARDS)
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_GET_SLOT_PROFILES ? TAG_SENSE_HF : TAG_SENSE_LF;
+    if (sense == TAG_SENSE_HF) {
+        ret_code_t flush_res = tag_emulation_flush_slot_hf_cache();
+        if (flush_res != NRF_SUCCESS) return data_frame_make(cmd, storage_write_status(flush_res), 0, NULL);
+        if (slot == tag_emulation_get_slot() && !g_is_tag_emulating) {
+            ret_code_t save_res = tag_emulation_save();
+            if (save_res != NRF_SUCCESS) return data_frame_make(cmd, storage_write_status(save_res), 0, NULL);
+        }
+    }
+    profile_list_info_t info = profile_info_or_legacy(slot, sense);
+    profile_list_info_t stored_info;
+    bool stored = profile_list_info(slot, sense, &stored_info);
+    uint16_t start = profile_u16(data + 1);
+    if (start > info.count) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t count = MIN(info.count - start, data[3]);
+    uint8_t out[12 + PROFILE_PAGE_CARDS * 22] = {0};
+    num_to_bytes(info.revision, 4, out);
+    num_to_bytes(info.count, 2, out + 4);
+    num_to_bytes(info.selected, 2, out + 6);
+    num_to_bytes(start, 2, out + 8);
+    out[10] = profile_wire_mode(stored, info.mode);
+    out[11] = count;
+    for (unsigned i = 0; i < count; i++) {
+        uint8_t *entry = out + 12 + i * 22;
+        if (sense == TAG_SENSE_HF) {
+            uint16_t key = 2;
+            if (stored && !profile_hf_key(slot, start + i, &key)) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+            if (!hf_storage_is_compact(0x1100 + slot, key)) {
+                if (g_is_tag_emulating) return data_frame_make(cmd, STATUS_DEVICE_MODE_ERROR, 0, NULL);
+                ret_code_t conv = tag_emulation_ensure_hf_compact(slot, key);
+                if (conv != NRF_SUCCESS) return data_frame_make(cmd, storage_write_status(conv), 0, NULL);
+            }
+            if (!profile_hf_summary(slot, key, entry)) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        } else if (stored) {
+            if (!profile_lf_entry(slot, start + i, entry)) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        } else {
+            // Legacy lists are exported by the existing LF commands. This fallback exposes their primary card.
+            tag_slot_specific_type_t types;
+            tag_emulation_get_specific_types_by_slot(slot, &types);
+            num_to_bytes(types.tag_lf, 2, entry);
+            uint8_t raw[LF_CYCLE_SIZE] ALIGN_U32 = {0};
+            uint16_t size = sizeof(raw);
+            if (slot == tag_emulation_get_slot()) {
+                tag_data_buffer_t *buffer = get_buffer_by_tag_type(types.tag_lf);
+                if (buffer != NULL && buffer->length <= sizeof(raw)) {
+                    memcpy(raw, buffer->buffer, buffer->length);
+                    size = buffer->length;
+                } else if (!fds_read_sync(0x1100 + slot, 1, &size, raw)) {
+                    return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+                }
+            } else if (!fds_read_sync(0x1100 + slot, 1, &size, raw)) {
+                return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+            }
+            memcpy(entry + 2, raw, lf_tag_id_size(types.tag_lf));
+            num_to_bytes(lf_cycle_freq(raw, size, 0), 4, entry + 18);
+        }
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 12 + count * 22, out);
+}
+
+static data_frame_tx_t *cmd_processor_set_profiles(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_SET_SLOT_PROFILES ? TAG_SENSE_HF : TAG_SENSE_LF;
+    if (length < 12 || data[0] >= 8 || length != 12 + data[11] * (sense == TAG_SENSE_HF ? 2 : 22))
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    ret_code_t result = profile_list_page(data[0], sense, profile_u32(data + 1), profile_u16(data + 5),
+        profile_u16(data + 7), profile_u16(data + 9), data[11], data + 12);
+    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_select_profile(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 7 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_SELECT_PROFILE ? TAG_SENSE_HF : TAG_SENSE_LF;
+    ret_code_t result = profile_list_select(data[0], sense, profile_u32(data + 1), profile_u16(data + 5));
+    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_set_profile_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 8 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_SET_PROFILE_MODE ? TAG_SENSE_HF : TAG_SENSE_LF;
+    ret_code_t result = profile_list_set_mode(data[0], sense, profile_u32(data + 1), data[5], data[6], data[7]);
+    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_profile_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_GET_PROFILE_MODE ? TAG_SENSE_HF : TAG_SENSE_LF;
+    profile_list_info_t info = profile_info_or_legacy(data[0], sense);
+    uint8_t out[7];
+    out[0] = info.mode;
+    out[1] = info.timing_primary;
+    out[2] = info.timing_silence;
+    num_to_bytes(info.revision, 4, out + 3);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(out), out);
+}
+
+static data_frame_tx_t *cmd_processor_get_profile_meta(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 4 || data[0] >= 8 || !data[3] || data[3] > PROFILE_PAGE_CARDS)
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = data[0];
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_GET_PROFILE_META ? TAG_SENSE_HF : TAG_SENSE_LF;
+    uint16_t start = profile_u16(data + 1);
+    static uint8_t out[9 + PROFILE_META_PAGE_MAX];
+    profile_list_info_t info = {0};
+    uint16_t body_len = 0;
+    uint8_t returned = 0;
+    if (profile_list_info(slot, sense, &info)) {
+        if (!profile_meta_page_read(slot, sense, start, data[3], out + 9, PROFILE_META_PAGE_MAX, &body_len, &returned, &info))
+            return data_frame_make(cmd, start > info.count ? STATUS_PAR_ERR : STATUS_FLASH_READ_FAIL, 0, NULL);
+    } else {
+        info = profile_info_or_legacy(slot, sense);
+        if (start > info.count) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        returned = (uint8_t)MIN(info.count - start, data[3]);
+        for (unsigned i = 0; i < returned; i++) {
+            out[9 + body_len++] = 0;
+            out[9 + body_len++] = 0;
+        }
+    }
+    num_to_bytes(info.revision, 4, out);
+    num_to_bytes(info.count, 2, out + 4);
+    num_to_bytes(start, 2, out + 6);
+    out[8] = returned;
+    return data_frame_make(cmd, STATUS_SUCCESS, (uint16_t)(9 + body_len), out);
+}
+
+static data_frame_tx_t *cmd_processor_set_profile_meta(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length < 10 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_SET_PROFILE_META ? TAG_SENSE_HF : TAG_SENSE_LF;
+    ret_code_t result = profile_meta_page_write(data[0], sense, profile_u32(data + 1), profile_u16(data + 5),
+        profile_u16(data + 7), data[9], data + 10, (uint16_t)(length - 10));
+    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_profile_pos(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 1 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    tag_sense_type_t sense = cmd == DATA_CMD_HF_GET_PROFILE_POS ? TAG_SENSE_HF : TAG_SENSE_LF;
+    profile_list_info_t info = profile_info_or_legacy(data[0], sense);
+    uint16_t index = info.selected;
+    bool emulating = data[0] == tag_emulation_get_slot() && g_is_tag_emulating;
+    if (sense == TAG_SENSE_HF) {
+        tag_emulation_get_hf_profile_pos(data[0], info.count, info.mode, info.selected, &index, &emulating);
+    } else {
+        lf_tag_get_profile_pos(data[0], info.count, info.mode, info.selected, &index, &emulating);
+    }
+    uint8_t out[9];
+    num_to_bytes(index, 2, out); num_to_bytes(info.count, 2, out + 2);
+    out[4] = emulating ? 1 : 0;
+    num_to_bytes(info.revision, 4, out + 5);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(out), out);
+}
+
+static data_frame_tx_t *cmd_processor_hf_profile_read(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 7 || data[0] >= 8 || profile_u16(data + 5) > NETDATA_MAX_DATA_LENGTH - 2)
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t out[NETDATA_MAX_DATA_LENGTH];
+    uint16_t total;
+    uint16_t count = profile_u16(data + 5);
+    if (!profile_hf_read_part(data[0], profile_u16(data + 1), profile_u16(data + 3), count, out + 2, &total))
+        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+    num_to_bytes(total, 2, out);
+    return data_frame_make(cmd, STATUS_SUCCESS, count + 2, out);
+}
+
+static data_frame_tx_t *cmd_processor_hf_profile_write(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length <= 7 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint16_t key = profile_u16(data + 1);
+    ret_code_t result = profile_hf_upload(data[0], &key, profile_u16(data + 3), profile_u16(data + 5), length - 7, data + 7);
+    uint8_t out[2];
+    num_to_bytes(key, 2, out);
+    return data_frame_make(cmd, storage_write_status(result), result == NRF_SUCCESS ? 2 : 0, out);
+}
+
+static data_frame_tx_t *cmd_processor_profiles_summary(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t out[8 * 11] = {0};
+    for (unsigned slot = 0; slot < 8; slot++) {
+        profile_list_info_t info = profile_info_or_legacy(slot, TAG_SENSE_HF);
+        uint16_t active_index = info.selected;
+        bool emulating = false;
+        tag_emulation_get_hf_profile_pos(slot, info.count, info.mode, info.selected, &active_index, &emulating);
+        num_to_bytes(info.count, 2, out + slot * 11);
+        out[slot * 11 + 2] = info.mode;
+        out[slot * 11 + 3] = info.timing_primary;
+        out[slot * 11 + 4] = info.timing_silence;
+        num_to_bytes(active_index, 2, out + slot * 11 + 5);
+        uint32_t bytes;
+        if (!profile_storage_bytes(slot, TAG_SENSE_HF, &bytes)) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        num_to_bytes(bytes, 4, out + slot * 11 + 7);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(out), out);
+}
+
+static data_frame_tx_t *cmd_processor_discard_profile_staging(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 2 || data[0] >= 8 || (data[1] != TAG_SENSE_HF && data[1] != TAG_SENSE_LF))
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    if (g_is_tag_emulating) return data_frame_make(cmd, STATUS_DEVICE_MODE_ERROR, 0, NULL);
+    profile_discard_staging(data[0], data[1]);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static ret_code_t change_slot_auto(uint8_t slot_new) {
     uint8_t slot_now = tag_emulation_get_slot();
     device_mode_t mode = get_device_mode();
-    tag_emulation_change_slot(slot_new, mode != DEVICE_MODE_READER);
+    ret_code_t result = tag_emulation_change_slot(slot_new, mode != DEVICE_MODE_READER);
+    if (result != NRF_SUCCESS) return result;
     apply_slot_change(slot_now, slot_new);
+    return NRF_SUCCESS;
 }
 
 static data_frame_tx_t *cmd_processor_get_app_version(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -142,6 +407,7 @@ static data_frame_tx_t *cmd_processor_save_settings(uint16_t cmd, uint16_t statu
 
 static data_frame_tx_t *cmd_processor_reset_settings(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     settings_init_config();
+    rgb_marquee_reset();
     status = settings_save_config();
     return data_frame_make(cmd, status, 0, NULL);
 }
@@ -164,6 +430,7 @@ static data_frame_tx_t *cmd_processor_set_animation_mode(uint16_t cmd, uint16_t 
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
     settings_set_animation_config(data[0]);
+    rgb_marquee_reset();
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
@@ -178,6 +445,35 @@ static data_frame_tx_t *cmd_processor_device_state(uint16_t cmd, uint16_t status
     uint8_t snapshot[DEVICE_STATE_SIZE];
     device_state_snapshot(snapshot);
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(snapshot), snapshot);
+}
+
+static data_frame_tx_t *cmd_processor_get_storage_stats(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    if (length != 0) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+
+    fds_storage_summary_t summary;
+    if (!fds_get_storage_summary(!g_is_tag_emulating, &summary)) {
+        return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+    }
+
+    uint8_t response[4 * (7 + 2 * TAG_MAX_SLOT_NUM)];
+    num_to_bytes(summary.total_bytes, 4, response);
+    num_to_bytes(summary.page_usable_bytes, 4, response + 4);
+    num_to_bytes(summary.used_bytes, 4, response + 8);
+    num_to_bytes(summary.dirty_bytes, 4, response + 12);
+    num_to_bytes(summary.free_after_gc_bytes, 4, response + 16);
+    num_to_bytes(summary.largest_contig_bytes, 4, response + 20);
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+        uint32_t hf_bytes, lf_bytes;
+        if (!profile_storage_bytes(slot, TAG_SENSE_HF, &hf_bytes) ||
+                !profile_storage_bytes(slot, TAG_SENSE_LF, &lf_bytes)) {
+            return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        }
+        num_to_bytes(hf_bytes, 4, response + 24 + slot * 4);
+        num_to_bytes(lf_bytes, 4, response + 24 + (TAG_MAX_SLOT_NUM + slot) * 4);
+    }
+    // Appended to the six aggregate fields and both slot arrays.
+    num_to_bytes(summary.reserved_bytes, 4, response + sizeof(response) - 4);
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
 }
 
 static data_frame_tx_t *cmd_processor_get_battery_info(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -285,6 +581,23 @@ static data_frame_tx_t *cmd_processor_set_long_press_threshold(uint16_t cmd, uin
     // Unpack uint16_t from data (assuming big-endian/network byte order)
     uint16_t duration = ((uint16_t)data[0] << 8) | data[1];
     settings_set_long_press_threshold(duration);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_button_wake_lock(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    (void)length;
+    (void)data;
+    uint8_t enabled = settings_get_button_wake_lock() ? 1 : 0;
+    return data_frame_make(cmd, STATUS_SUCCESS, 1, &enabled);
+}
+
+static data_frame_tx_t *cmd_processor_set_button_wake_lock(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    if (length != 1 || data[0] > 1) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    settings_set_button_wake_lock(data[0] != 0);
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
@@ -1138,7 +1451,19 @@ static data_frame_tx_t *cmd_processor_idteck_scan(uint16_t cmd, uint16_t status,
 static data_frame_tx_t *cmd_processor_lf_auto_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     uint8_t result[2 + 16] = {0};  // tag type, then the protocol's scan data
     uint16_t result_len = 0;
-    status = scan_lf_auto(result, &result_len);
+    // A one-byte type probes support without scanning or changing a tag.
+    if (length == 1 && data[0] == TAG_TYPE_PARADOX) {
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+    if (length == 0) {
+        status = scan_lf_auto(result, &result_len);
+    } else if (length == 2 && data[0] == 0 && data[1] == TAG_TYPE_PARADOX) {
+        status = scan_paradox(result + 2);
+        result[1] = TAG_TYPE_PARADOX;
+        result_len = 2 + LF_PARADOX_TAG_ID_SIZE;
+    } else {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
     if (status != STATUS_LF_TAG_OK) {
         return data_frame_make(cmd, status, 0, NULL);
     }
@@ -1221,8 +1546,8 @@ static data_frame_tx_t *cmd_processor_set_active_slot(uint16_t cmd, uint16_t sta
     if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    change_slot_auto(data[0]);
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    status = storage_write_status(change_slot_auto(data[0]));
+    return data_frame_make(cmd, status, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_set_slot_tag_type(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1294,6 +1619,7 @@ static data_frame_tx_t *cmd_processor_set_slot_enable(uint16_t cmd, uint16_t sta
     }
 
     uint8_t slot_now = payload->slot_index;
+    bool was_enabled = is_slot_enabled(slot_now, payload->sense_type);
     tag_emulation_slot_set_enable(slot_now, payload->sense_type, payload->enabled);
     if (slot_now == tag_emulation_get_slot()) {
         // Reader mode owns the radio peripherals (including PWM0 shared with LF
@@ -1310,7 +1636,14 @@ static data_frame_tx_t *cmd_processor_set_slot_enable(uint16_t cmd, uint16_t sta
             if (slot_prev == slot_now) {
                 set_slot_light_color(RGB_MAGENTA);
             } else {
-                change_slot_auto(slot_prev);
+                ret_code_t result = change_slot_auto(slot_prev);
+                if (result != NRF_SUCCESS) {
+                    tag_emulation_slot_set_enable(slot_now, payload->sense_type, was_enabled);
+                    if (get_device_mode() != DEVICE_MODE_READER) {
+                        tag_emulation_sense_switch(payload->sense_type, was_enabled);
+                    }
+                    return data_frame_make(cmd, storage_write_status(result), 0, NULL);
+                }
             }
         } else {
             light_up_by_slot();
@@ -1320,8 +1653,8 @@ static data_frame_tx_t *cmd_processor_set_slot_enable(uint16_t cmd, uint16_t sta
 }
 
 static data_frame_tx_t *cmd_processor_slot_data_config_save(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
-    tag_emulation_save();
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    status = storage_write_status(tag_emulation_save());
+    return data_frame_make(cmd, status, 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_get_active_slot(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1461,6 +1794,13 @@ static data_frame_tx_t *cmd_processor_lf_get_slot_emu_id(uint16_t cmd, uint16_t 
     uint8_t resp[2 + LF_MAX_TAG_ID_SIZE] = {0};
     resp[0] = tag_type >> 8;
     resp[1] = tag_type;
+    profile_list_info_t profiles;
+    if (profile_list_info(slot, TAG_SENSE_LF, &profiles)) {
+        uint8_t entry[PROFILE_LF_ENTRY_SIZE];
+        if (!profile_lf_entry(slot, profiles.selected, entry)) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
+        memcpy(resp + 2, entry + 2, id_size);
+        return data_frame_make(cmd, STATUS_SUCCESS, 2 + id_size, resp);
+    }
     if (slot == tag_emulation_get_slot()) {
         tag_data_buffer_t *buffer = get_buffer_by_tag_type(tag_type);
         if (buffer == NULL || buffer->length < id_size) return data_frame_make(cmd, STATUS_FLASH_READ_FAIL, 0, NULL);
@@ -1501,7 +1841,7 @@ static data_frame_tx_t *cmd_processor_lf_set_slot_emu_id(uint16_t cmd, uint16_t 
     memcpy(words, data + 3, id_size);
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(slot, TAG_SENSE_LF, &map_info);
-    return data_frame_make(cmd, fds_write_sync(map_info.id, map_info.key, id_size, (uint8_t *)words) ? STATUS_SUCCESS : STATUS_FLASH_WRITE_FAIL, 0, NULL);
+    return data_frame_make(cmd, storage_write_status(fds_write_sync_result(map_info.id, map_info.key, id_size, (uint8_t *)words)), 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_em410x_set_emu_id(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -1625,6 +1965,23 @@ static data_frame_tx_t *cmd_processor_lf_get_all_cycles(uint16_t cmd, uint16_t s
         uint16_t id_size = lf_tag_id_size(tag_types.tag_lf);
         if (id_size == 0) continue;
         uint8_t *entry = response + slot * LF_ALL_CYCLES_ENTRY_SIZE;
+        profile_list_info_t profiles;
+        if (profile_list_info(slot, TAG_SENSE_LF, &profiles)) {
+            uint8_t card_entry[PROFILE_LF_ENTRY_SIZE];
+            if (profiles.count && profile_lf_entry(slot, profiles.selected, card_entry)) {
+                memcpy(entry, card_entry, 18);
+                uint8_t extras = 0;
+                uint8_t *dst = entry + 2 + LF_MAX_TAG_ID_SIZE;
+                for (uint16_t i = 0; i < profiles.count && extras < LF_CYCLE_MAX - 1; i++) {
+                    if (i == profiles.selected) continue;
+                    if (!profile_lf_entry(slot, i, card_entry)) break;
+                    memcpy(dst + 1 + extras * LF_CYCLE_ENTRY_SIZE, card_entry, LF_CYCLE_ENTRY_SIZE);
+                    extras++;
+                }
+                dst[0] = extras;
+            }
+            continue;
+        }
         // Word-aligned: FDS records are read in 4-byte words.
         uint32_t record_words[(LF_CYCLE_SIZE + 3) / 4] = {0};
         const uint8_t *record = (const uint8_t *)record_words;
@@ -1713,6 +2070,18 @@ static data_frame_tx_t *cmd_processor_lf_get_all_cycle_modes(uint16_t cmd, uint1
         uint32_t record_words[(LF_CYCLE_SIZE + 3) / 4] = {0};
         const uint8_t *record = (const uint8_t *)record_words;
         uint16_t record_length = 0;
+        profile_list_info_t profiles;
+        if (profile_list_info(slot, TAG_SENSE_LF, &profiles)) {
+            uint8_t *dst = response + slot * 3;
+            if (profiles.mode <= PROFILE_MODE_WHILE_PRESENT) {
+                dst[0] = profiles.mode;
+                dst[1] = profiles.timing_primary;
+                dst[2] = profiles.timing_silence;
+            } else {
+                lf_cycle_mode_payload(record, record_length, dst);
+            }
+            continue;
+        }
         if (lf_tag_id_size(tag_types.tag_lf) == 0) {
             // No emulated LF card: defaults.
         } else if (slot == active) {
@@ -1824,6 +2193,16 @@ static data_frame_tx_t *cmd_processor_lf_get_all_freqs(uint16_t cmd, uint16_t st
         tag_slot_specific_type_t tag_types;
         tag_emulation_get_specific_types_by_slot(slot, &tag_types);
         if (lf_tag_id_size(tag_types.tag_lf) == 0) continue;
+        profile_list_info_t profiles;
+        if (profile_list_info(slot, TAG_SENSE_LF, &profiles)) {
+            uint8_t selected[PROFILE_LF_ENTRY_SIZE];
+            uint8_t *entry = response + slot * LF_ALL_FREQS_ENTRY_SIZE;
+            if (profiles.count && profile_lf_entry(slot, profiles.selected, selected)) {
+                entry[0] = 1;
+                memcpy(entry + 1, selected + 18, LF_CYCLE_FREQ_SIZE);
+            }
+            continue;
+        }
         uint32_t record_words[(LF_CYCLE_SIZE + 3) / 4] = {0};
         const uint8_t *record = (const uint8_t *)record_words;
         uint16_t record_length = 0;
@@ -1852,11 +2231,24 @@ static data_frame_tx_t *cmd_processor_lf_get_cycle_pos(uint16_t cmd, uint16_t st
     tag_specific_type_t type;
     uint16_t size;
     if (length || !get_active_lf_type(&type, &size)) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    uint8_t slot = tag_emulation_get_slot();
+    profile_list_info_t profiles;
+    if (profile_list_info(slot, TAG_SENSE_LF, &profiles)) {
+        uint16_t p_idx = 0;
+        bool emulating = false;
+        lf_tag_get_profile_pos(slot, profiles.count, profiles.mode, profiles.selected, &p_idx, &emulating);
+        uint8_t response[3] = {
+            (uint8_t)(p_idx > 255 ? 255 : p_idx),
+            (uint8_t)(profiles.count > 255 ? 255 : profiles.count),
+            emulating ? 1 : 0
+        };
+        return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
+    }
     tag_data_buffer_t *buffer = get_buffer_by_tag_type(type);
     uint8_t count = lf_cycle_has_list(buffer->buffer, buffer->length) ? buffer->buffer[LF_CYCLE_COUNT] : 1;
     uint8_t index = 0;
     bool emulating = false;
-    lf_tag_get_cycle_pos(tag_emulation_get_slot(), count, &index, &emulating);
+    lf_tag_get_cycle_pos(slot, count, &index, &emulating);
     uint8_t response[3] = { index, count, emulating ? 1 : 0 };
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(response), response);
 }
@@ -2859,15 +3251,11 @@ static data_frame_tx_t *cmd_processor_set_slot_tag_nick(uint16_t cmd, uint16_t s
     }
     get_fds_map_by_slot_sense_type_for_nick(slot, sense_type, &map_info);
 
-    uint8_t buffer[36];
+    uint8_t buffer[36] ALIGN_U32 = {0};
     buffer[0] = length - 2;
     memcpy(buffer + 1, data + 2, buffer[0]);
 
-    bool ret = fds_write_sync(map_info.id, map_info.key, sizeof(buffer), buffer);
-    if (!ret) {
-        return data_frame_make(cmd, STATUS_FLASH_WRITE_FAIL, 0, NULL);
-    }
-    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    return data_frame_make(cmd, storage_write_status(fds_write_sync_result(map_info.id, map_info.key, sizeof(buffer), buffer)), 0, NULL);
 }
 
 static data_frame_tx_t *cmd_processor_get_slot_tag_nick(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
@@ -4596,6 +4984,27 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_GET_ENABLED_SLOTS,            NULL,                        cmd_processor_get_enabled_slots,             NULL                   },
     {    DATA_CMD_DELETE_SLOT_SENSE_TYPE,       NULL,                        cmd_processor_delete_slot_sense_type,        NULL                   },
     {    DATA_CMD_DEVICE_STATE,                 NULL,                        cmd_processor_device_state,                 NULL                   },
+    {    DATA_CMD_GET_STORAGE_STATS,            NULL,                        cmd_processor_get_storage_stats,            NULL                   },
+    {    DATA_CMD_DISCARD_PROFILE_STAGING,      NULL,                        cmd_processor_discard_profile_staging,      NULL                   },
+    {    DATA_CMD_HF_GET_SLOT_PROFILES,          NULL,                        cmd_processor_get_profiles,                 NULL                   },
+    {    DATA_CMD_HF_SET_SLOT_PROFILES,          before_profile_write,        cmd_processor_set_profiles,                 after_profile_write    },
+    {    DATA_CMD_HF_READ_PROFILE,               NULL,                        cmd_processor_hf_profile_read,              NULL                   },
+    {    DATA_CMD_HF_WRITE_PROFILE,              before_profile_stage,        cmd_processor_hf_profile_write,             NULL                   },
+    {    DATA_CMD_HF_GET_PROFILE_POS,            NULL,                        cmd_processor_profile_pos,                  NULL                   },
+    {    DATA_CMD_HF_GET_PROFILES_SUMMARY,       NULL,                        cmd_processor_profiles_summary,             NULL                   },
+    {    DATA_CMD_HF_SELECT_PROFILE,             before_profile_write,        cmd_processor_select_profile,               after_profile_write    },
+    {    DATA_CMD_HF_SET_PROFILE_MODE,           before_profile_write,        cmd_processor_set_profile_mode,             after_profile_write    },
+    {    DATA_CMD_HF_GET_PROFILE_MODE,           NULL,                        cmd_processor_get_profile_mode,             NULL                   },
+    {    DATA_CMD_HF_GET_PROFILE_META,           NULL,                        cmd_processor_get_profile_meta,             NULL                   },
+    {    DATA_CMD_HF_SET_PROFILE_META,           before_profile_stage,        cmd_processor_set_profile_meta,             NULL                   },
+    {    DATA_CMD_LF_GET_SLOT_PROFILES,          NULL,                        cmd_processor_get_profiles,                 NULL                   },
+    {    DATA_CMD_LF_SET_SLOT_PROFILES,          before_profile_write,        cmd_processor_set_profiles,                 after_profile_write    },
+    {    DATA_CMD_LF_GET_PROFILE_POS,            NULL,                        cmd_processor_profile_pos,                  NULL                   },
+    {    DATA_CMD_LF_SELECT_PROFILE,             before_profile_write,        cmd_processor_select_profile,               after_profile_write    },
+    {    DATA_CMD_LF_SET_PROFILE_MODE,           before_profile_write,        cmd_processor_set_profile_mode,             after_profile_write    },
+    {    DATA_CMD_LF_GET_PROFILE_MODE,           NULL,                        cmd_processor_get_profile_mode,             NULL                   },
+    {    DATA_CMD_LF_GET_PROFILE_META,           NULL,                        cmd_processor_get_profile_meta,             NULL                   },
+    {    DATA_CMD_LF_SET_PROFILE_META,           before_profile_stage,        cmd_processor_set_profile_meta,             NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO,             NULL,                        cmd_processor_get_battery_info,              NULL                   },
     {    DATA_CMD_GET_BATTERY_INFO_EX,          NULL,                        cmd_processor_get_battery_info_ex,           NULL                   },
     {    DATA_CMD_GET_BUTTON_PRESS_CONFIG,      NULL,                        cmd_processor_get_button_press_config,       NULL                   },
@@ -4617,6 +5026,8 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_GET_ALL_SLOT_COLORS,          NULL,                        cmd_processor_get_all_slot_colors,           NULL                   },
     {    DATA_CMD_GET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_get_long_press_threshold,      NULL                   },
     {    DATA_CMD_SET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_set_long_press_threshold,      NULL                   },
+    {    DATA_CMD_GET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_get_button_wake_lock,          NULL                   },
+    {    DATA_CMD_SET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_set_button_wake_lock,          NULL                   },
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
 
@@ -4848,6 +5259,10 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
         case DATA_CMD_LF_SET_SLOT_CYCLE:
         case DATA_CMD_LF_SET_SLOT_CYCLE_MODE:
         case DATA_CMD_LF_SET_SLOT_FREQ:
+        case DATA_CMD_HF_SET_PROFILE_MODE:
+        case DATA_CMD_LF_SET_PROFILE_MODE:
+        case DATA_CMD_HF_SET_PROFILE_META:
+        case DATA_CMD_LF_SET_PROFILE_META:
             if (length > 0) device_state_slot_changed(data[0]);
             break;
         case DATA_CMD_MF1_WRITE_EMU_BLOCK_DATA:
@@ -4890,6 +5305,45 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
 }
 
 void on_data_frame_received(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    // Older clients can still read the selected card. List mutation is revision-checked
+    // through the new commands, so a legacy cycle writer cannot discard a larger list.
+    uint8_t profile_slot = tag_emulation_get_slot();
+    tag_sense_type_t profile_sense = TAG_SENSE_NO;
+    switch (cmd) {
+        case DATA_CMD_EM410X_SET_EMU_ID:
+        case DATA_CMD_HIDPROX_SET_EMU_ID:
+        case DATA_CMD_VIKING_SET_EMU_ID:
+        case DATA_CMD_PAC_SET_EMU_ID:
+        case DATA_CMD_IOPROX_SET_EMU_ID:
+        case DATA_CMD_JABLOTRON_SET_EMU_ID:
+        case DATA_CMD_IDTECK_SET_EMU_ID:
+        case DATA_CMD_PYRAMID_SET_EMU_ID:
+        case DATA_CMD_LF_SET_CYCLE:
+        case DATA_CMD_LF_SET_CYCLE_MODE:
+        case DATA_CMD_LF_SET_FREQ:
+            profile_sense = TAG_SENSE_LF;
+            break;
+        case DATA_CMD_LF_SET_SLOT_EMU_ID:
+        case DATA_CMD_LF_SET_SLOT_CYCLE:
+        case DATA_CMD_LF_SET_SLOT_CYCLE_MODE:
+        case DATA_CMD_LF_SET_SLOT_FREQ:
+            if (length) profile_slot = data[0];
+            profile_sense = TAG_SENSE_LF;
+            break;
+        case DATA_CMD_SET_SLOT_TAG_TYPE:
+        case DATA_CMD_SET_SLOT_DATA_DEFAULT:
+            if (length == 3) {
+                profile_slot = data[0];
+                profile_sense = get_sense_type_from_tag_type(profile_u16(data + 1));
+            }
+            break;
+        default: break;
+    }
+    profile_list_info_t profile_info;
+    if (profile_sense != TAG_SENSE_NO && profile_slot < 8 && profile_list_info(profile_slot, profile_sense, &profile_info)) {
+        auto_response_data(data_frame_make(cmd, STATUS_NOT_IMPLEMENTED, 0, NULL));
+        return;
+    }
     data_frame_tx_t *response = NULL;
     bool is_cmd_support = false;
     for (int i = 0; i < ARRAY_SIZE(m_data_cmd_map); i++) {

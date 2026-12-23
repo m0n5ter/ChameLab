@@ -167,12 +167,25 @@ public sealed class Gen4Client
 
     public static byte[] ParseHex(string? text, int? length = null, int? maxLength = null)
     {
+        if (TryParseHex(text, out var bytes, out var error, length, maxLength)) return bytes;
+        throw new FormatException(error);
+    }
+
+    /// <summary>Parses a Gen4 hex field and reports invalid or incomplete input without throwing.</summary>
+    public static bool TryParseHex(string? text, out byte[] bytes, out string? error, int? length = null, int? maxLength = null)
+    {
+        bytes = [];
+        error = null;
         var source = text ?? string.Empty;
         var sb = new StringBuilder(source.Length);
         foreach (var ch in source)
         {
             if (char.IsWhiteSpace(ch)) continue;
-            if (!Uri.IsHexDigit(ch)) throw new FormatException(Strings.Common_NotHex);
+            if (!Uri.IsHexDigit(ch))
+            {
+                error = Strings.Common_NotHex;
+                return false;
+            }
             sb.Append(ch);
         }
         var clean = sb.ToString();
@@ -181,9 +194,11 @@ public sealed class Gen4Client
             || (maxLength is { } max && clean.Length > max * 2))
         {
             var expected = length?.ToString() ?? $"0-{maxLength}";
-            throw new FormatException(string.Format(Strings.Tools_Gen4HexRequired, expected));
+            error = string.Format(Strings.Tools_Gen4HexRequired, expected);
+            return false;
         }
-        return Convert.FromHexString(clean);
+        bytes = Convert.FromHexString(clean);
+        return true;
     }
 
     /// <summary>

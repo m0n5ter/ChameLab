@@ -47,6 +47,9 @@ internal static partial class AltStoreSourceGenerator
     [GeneratedRegex(@"^chamelab-.*ios\.ipa$", RegexOptions.IgnoreCase)]
     private static partial Regex IpaAssetPattern();
 
+    [GeneratedRegex(@"<!-- ios-bundle-version: (\d+\.\d+\.\d+) -->")]
+    private static partial Regex BundleVersionPattern();
+
     [GeneratedRegex(@"`|\*\*")]
     private static partial Regex MarkdownFormatPattern();
 
@@ -223,6 +226,11 @@ internal static partial class AltStoreSourceGenerator
             : DateTimeOffset.MinValue;
 
         var body = GetString(release, "body") ?? "";
+        // Releases built with the new iOS versioning scheme publish their verified bundle versions.
+        // Older releases retain the legacy version calculation.
+        if (BundleVersionPattern().Matches(body).LastOrDefault() is { } bundleVersion)
+            parsed = parsed with { ShortVersion = bundleVersion.Groups[1].Value, BuildVersion = bundleVersion.Groups[1].Value };
+
         var ipaName = GetString(ipa, "name") ?? "";
         var sha256 = ExtractSha256(ipa, ipaName, body);
         var notes = BuildReleaseNotes(changelogLines, parsed.DisplayTag, isDevEntry, parsed.DevCommits > 0);
@@ -231,6 +239,7 @@ internal static partial class AltStoreSourceGenerator
         {
             ["version"] = parsed.ShortVersion,
             ["buildVersion"] = parsed.BuildVersion,
+            ["marketingVersion"] = parsed.DisplayTag[1..],
             ["date"] = publishedAt != DateTimeOffset.MinValue
                 ? publishedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)
                 : dateText,
@@ -292,8 +301,8 @@ internal static partial class AltStoreSourceGenerator
         value.Length == 64 && value.All(c => Uri.IsHexDigit(c));
 
     /// <summary>
-    /// Mirrors the version and build-code logic in <c>.github/workflows/build_gui.yml</c> so
-    /// <c>version</c> matches <c>CFBundleShortVersionString</c> and <c>buildVersion</c> matches <c>CFBundleVersion</c>.
+    /// Parses release tags and preserves the version calculation for historical release entries
+    /// without explicit iOS bundle versions in their release notes.
     /// </summary>
     internal static bool TryParseVersion(string text, out ParsedReleaseVersion parsed)
     {

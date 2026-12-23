@@ -113,6 +113,27 @@ public sealed class DumpSectorRow : ReactiveObject, ISectorKeys, ISectorWritePro
     public bool HasSavedKeyA => _savedKeyA is not null;
     public bool HasSavedKeyB => _savedKeyB is not null;
 
+    /// <summary>Reset authentication and display the editor's current dump without replacing this row.</summary>
+    internal void ResetRecovery(MifareDump? dump)
+    {
+        var oldA = KeyAText;
+        var oldB = KeyBText;
+        var trailer = dump?.GetBlock(LastBlock);
+        _savedKeyA = trailer is { Length: 16 } && !dump!.KeyAUnknown[Sector] ? Convert.ToHexString(trailer.AsSpan(0, 6)) : null;
+        _savedKeyB = trailer is { Length: 16 } && !dump!.KeyBUnknown[Sector] ? Convert.ToHexString(trailer.AsSpan(10, 6)) : null;
+        _keyA = dump?.KeyA[Sector] is { } a ? Convert.ToHexString(a) : null;
+        _keyB = dump?.KeyB[Sector] is { } b ? Convert.ToHexString(b) : null;
+        _keyAProgress = _keyBProgress = null;
+        this.RaiseAndSetIfChanged(ref _isRead, dump is not null
+            && Enumerable.Range(FirstBlock, LastBlock - FirstBlock + 1).All(b => dump.GetBlock(b) is { Length: 16 }), nameof(IsRead));
+        this.RaiseAndSetIfChanged(ref _keyAState, _keyA is null ? KeyCellState.Unknown : KeyCellState.Found, nameof(KeyAState));
+        this.RaiseAndSetIfChanged(ref _keyBState, _keyB is null ? KeyCellState.Unknown : KeyCellState.Found, nameof(KeyBState));
+        this.RaiseAndSetIfChanged(ref _keyAFraction, -1, nameof(KeyAProgress));
+        this.RaiseAndSetIfChanged(ref _keyBFraction, -1, nameof(KeyBProgress));
+        if (KeyAText != oldA) this.RaisePropertyChanged(nameof(KeyAText));
+        if (KeyBText != oldB) this.RaisePropertyChanged(nameof(KeyBText));
+    }
+
     private KeyCellState _keyAState;
     private string? _keyA;
     private string? _keyAProgress;

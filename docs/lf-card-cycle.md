@@ -5,7 +5,7 @@ See [Authorized use](authorized-use.md).
 
 An LF slot can hold its own card plus up to seven additional cards, in order. Cards of every
 emulated LF type can be mixed freely in one list: EM410x, EM410x Electra, HID Prox, ioProx,
-Viking, PAC, Jablotron, IDTECK and Farpointe Pyramid. This is supported by both Ultra and Lite
+Viking, PAC, Jablotron, IDTECK, Farpointe Pyramid and Paradox. This is supported by both Ultra and Lite
 firmware. The slot's **Switch cards** setting picks how the device moves through the list:
 
 - **Each tap** (the default): on each appearance of a reader's field the device emulates the

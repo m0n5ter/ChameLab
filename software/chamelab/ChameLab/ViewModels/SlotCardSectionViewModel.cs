@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Media;
 using ChameLab.Converters;
@@ -33,6 +34,8 @@ public abstract class SlotCardViewModel : ViewModelBase
     public virtual bool IsKeysChanged => false;
     public virtual bool IsUnknownCard => !HasMatch;
     public virtual bool IsCurrentCycleCard => false;
+    public virtual CardParserResultsViewModel? ParserResults => null;
+    public virtual string SizeLabel => string.Empty;
 
     public abstract string EditLabel { get; }
     public abstract string EditTip { get; }
@@ -44,6 +47,8 @@ public abstract class SlotCardViewModel : ViewModelBase
     public abstract ICommand OpenCommand { get; }
     public abstract ICommand SaveCommand { get; }
     public abstract ICommand RemoveCommand { get; }
+    public virtual bool CanUse => false;
+    public virtual ICommand? UseCommand => null;
     public virtual ICommand? UpdateCommand => null;
     public virtual ICommand? CompareCommand => null;
 
@@ -69,11 +74,17 @@ public abstract class SlotCardSectionViewModel : ViewModelBase
     public abstract ObservableCollection<SlotCardViewModel> Cards { get; }
     public abstract SlotCardViewModel? SelectedCard { get; set; }
     public bool HasSelectedCard => SelectedCard is not null;
+    public virtual CardParserResultsViewModel? ParserResults => null;
     public virtual SlotCardViewModel? RevealCard => null;
     public bool HasCards => Cards.Count > 0;
     public abstract bool CanAdd { get; }
     public virtual bool CanReorder => false;
     public abstract ICommand AddCommand { get; }
+    public virtual bool IsBusy => false;
+    public virtual bool HasPendingChanges => false;
+    public virtual string? Error => null;
+    public virtual ICommand? RetrySaveCommand => null;
+    public virtual bool CanSave => false;
 }
 
 public sealed class HfSlotCardViewModel : SlotCardViewModel
@@ -84,7 +95,10 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
         : base(section)
     {
         _side = side;
+        ParserResults.ScheduleParse(_side.SlotCard);
     }
+
+    public override CardParserResultsViewModel ParserResults { get; } = new();
 
     public override string Title => _side.Match?.Name ?? _side.Name;
 
@@ -116,6 +130,8 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
     public override ICommand? UpdateCommand => _side.UpdateSavedCommand;
     public override ICommand? CompareCommand => _side.CompareCommand;
 
+    internal Task EnsureParsedAsync() => ParserResults.ParseAsync(_side.SlotCard);
+
     internal void Refresh()
     {
         foreach (var name in new[]
@@ -127,6 +143,7 @@ public sealed class HfSlotCardViewModel : SlotCardViewModel
                      nameof(SaveLabel), nameof(SaveTip), nameof(CanAdd),
                  })
             this.RaisePropertyChanged(name);
+        ParserResults.ScheduleParse(_side.SlotCard);
     }
 }
 
@@ -135,7 +152,6 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
 {
     private readonly SlotSideViewModel _side;
     private readonly HfSlotCardViewModel _card;
-    private SlotCardViewModel? _selectedCard;
 
     public HfSlotListViewModel(SlotSideViewModel side)
     {
@@ -150,19 +166,21 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
     public override bool IsLf => false;
     public override string Band => _side.Band;
     public override ObservableCollection<SlotCardViewModel> Cards { get; } = [];
+    public override CardParserResultsViewModel ParserResults => _card.ParserResults;
 
     public override SlotCardViewModel? SelectedCard
     {
-        get => _selectedCard;
+        get;
         set
         {
             if (value is null && HasCards)
             {
-                if (_selectedCard is not null && Cards.Contains(_selectedCard)) return;
+                if (field is not null && Cards.Contains(field)) return;
                 value = Cards[0];
             }
-            if (ReferenceEquals(_selectedCard, value)) return;
-            _selectedCard = value;
+
+            if (ReferenceEquals(field, value)) return;
+            field = value;
             this.RaisePropertyChanged();
             this.RaisePropertyChanged(nameof(HasSelectedCard));
         }
@@ -170,6 +188,8 @@ public sealed class HfSlotListViewModel : SlotCardSectionViewModel
 
     public override bool CanAdd => !_side.HasCard;
     public override ICommand AddCommand { get; }
+
+    internal Task EnsureParsedAsync() => _side.HasCard ? _card.EnsureParsedAsync() : Task.CompletedTask;
 
     internal void Sync()
     {

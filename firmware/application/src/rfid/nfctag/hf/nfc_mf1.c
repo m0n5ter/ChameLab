@@ -1,3 +1,4 @@
+#include "hf_compact_storage.h"
 #include "device_state.h"
 #include <stdlib.h>
 
@@ -1434,7 +1435,7 @@ bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
     int info_size = get_information_size_by_tag_type(tag_type);
     NRF_LOG_INFO("MF1 info size: %d", info_size);
-    bool ret = fds_write_sync(map_info.id, map_info.key, info_size, p_mf1_information);
+    bool ret = hf_storage_write(map_info.id, map_info.key, tag_type, info_size, (const uint8_t *)p_mf1_information) == NRF_SUCCESS;
     if (ret) {
         NRF_LOG_INFO("Factory slot data success.");
     } else {

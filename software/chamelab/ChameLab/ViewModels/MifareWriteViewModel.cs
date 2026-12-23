@@ -40,6 +40,8 @@ public sealed class MifareWriteViewModel : ViewModelBase
     private readonly List<DumpKeySourceViewModel> _managedKeySources = [];
     private CancellationTokenSource? _writeCts;
     private CancellationTokenSource? _keySourcesCts;
+    private TaskCompletionSource<bool>? _block0Confirm;
+    private MifareBlock0ValidationResult? _pendingBlock0Validation;
     private MifareWriteSession? _writeSession;
     private bool _writeTargetHadDefaultKeys;
     private bool _assumeDefaultWriteKeys;
@@ -120,6 +122,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         });
         WriteRecovery.WhenAnyValue(x => x.DumpProgressText).Subscribe(_ =>
             this.RaisePropertyChanged(nameof(ProgressText)));
+        WriteRecovery.WhenAnyValue(x => x.Target).Subscribe(_ => RaiseBlock0WarningChanged());
 
         UseDefaultWriteAccessConditionsCommand = ReactiveCommand.Create(() => { WriteAccessConditions = DefaultAccessConditions; });
         DetectCommand = ReactiveCommand.CreateFromTask(DetectAsync,
@@ -134,6 +137,8 @@ public sealed class MifareWriteViewModel : ViewModelBase
                 (online, writing, succeeded, recovering) => online && !writing && !recovering && !_isHostBusy() && succeeded));
         CancelWriteCommand = ReactiveCommand.Create(CancelWrite,
             this.WhenAnyValue(x => x.IsWriting));
+        ConfirmBlock0Command = ReactiveCommand.Create(() => ResolveBlock0Confirm(true));
+        CancelBlock0Command = ReactiveCommand.Create(() => ResolveBlock0Confirm(false));
 
         _device.StateChanged += _ => DispatchOrRun(RaiseHostStateChanged);
 
@@ -168,6 +173,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
             this.RaisePropertyChanged(nameof(WriteKeyHint));
             this.RaisePropertyChanged(nameof(WriteInstructions));
             this.RaisePropertyChanged(nameof(WriteWarning));
+            RaiseBlock0WarningChanged();
         }
     }
 
@@ -186,6 +192,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
             InvalidateSession();
             this.RaisePropertyChanged(nameof(WriteInstructions));
             this.RaisePropertyChanged(nameof(WriteWarning));
+            RaiseBlock0WarningChanged();
         }
     }
 
@@ -274,6 +281,24 @@ public sealed class MifareWriteViewModel : ViewModelBase
         }
     }
 
+    public string? Block0Warning
+    {
+        get
+        {
+            var result = ValidateCurrentBlock0();
+            return result.HasIssues ? result.FormatSummary() : null;
+        }
+    }
+
+    public bool HasCriticalBlock0Warning => ValidateCurrentBlock0().HasCritical;
+
+    public bool IsConfirmingBlock0 => _block0Confirm is not null;
+    public bool IsBlock0ConfirmDanger => _pendingBlock0Validation?.HasCritical == true;
+    public string Block0ConfirmTitle => IsBlock0ConfirmDanger
+        ? Strings.Cards_Block0ConfirmDangerTitle
+        : Strings.Cards_Block0ConfirmWarningTitle;
+    public string? Block0ConfirmMessage => _pendingBlock0Validation?.FormatSummary();
+
     public IReadOnlyList<MifareBlockState> WriteBlockStates
     {
         get;
@@ -296,6 +321,8 @@ public sealed class MifareWriteViewModel : ViewModelBase
     public ICommand WriteNowCommand { get; }
     public ICommand WriteAnotherCommand { get; }
     public ICommand CancelWriteCommand { get; }
+    public ICommand ConfirmBlock0Command { get; }
+    public ICommand CancelBlock0Command { get; }
 
     /// <summary>Raises change notifications when external host properties (IsConnected, host busy, card warning) change.</summary>
     public void RaiseHostStateChanged()
@@ -306,6 +333,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         this.RaisePropertyChanged(nameof(WriteKeyHint));
         this.RaisePropertyChanged(nameof(WriteInstructions));
         this.RaisePropertyChanged(nameof(WriteWarning));
+        RaiseBlock0WarningChanged();
         this.RaisePropertyChanged(nameof(ShowWriteSectors));
         WriteRecovery.SetAvailability(IsConnected, _isHostBusy());
     }
@@ -364,7 +392,90 @@ public sealed class MifareWriteViewModel : ViewModelBase
             await _runAwake(() => ExecuteWriteAsync(card));
     }
 
-    public void CancelWrite() => _writeCts?.Cancel();
+    public void CancelWrite()
+    {
+        ResolveBlock0Confirm(false);
+        _writeCts?.Cancel();
+    }
+
+    private MifareBlock0ValidationResult ValidateCurrentBlock0()
+    {
+        if (SelectedGeneration == MagicGeneration.Gen2 && !WriteGen2Block0)
+            return MifareBlock0ValidationResult.Valid;
+        if (WriteRecovery.Target is not { } target || target.Uid.Length is not (4 or 7 or 10))
+            return MifareBlock0ValidationResult.Valid;
+        try
+        {
+            if (_getCard() is not { } card || !card.Tag.IsMifareClassic())
+                return MifareBlock0ValidationResult.Valid;
+            var dump = BuildMifareWriteDump(card);
+            if (dump.GetBlock(0) is not { Length: 16 } block0)
+                return MifareBlock0ValidationResult.Valid;
+            return MifareBlock0Validation.Validate(block0, dump.Uid, target.Uid, target.Atqa, target.Sak);
+        }
+        catch (FormatException)
+        {
+            return MifareBlock0ValidationResult.Valid;
+        }
+    }
+
+    private void RaiseBlock0WarningChanged()
+    {
+        this.RaisePropertyChanged(nameof(Block0Warning));
+        this.RaisePropertyChanged(nameof(HasCriticalBlock0Warning));
+    }
+
+    private void RaiseBlock0ConfirmChanged()
+    {
+        this.RaisePropertyChanged(nameof(IsConfirmingBlock0));
+        this.RaisePropertyChanged(nameof(IsBlock0ConfirmDanger));
+        this.RaisePropertyChanged(nameof(Block0ConfirmTitle));
+        this.RaisePropertyChanged(nameof(Block0ConfirmMessage));
+    }
+
+    private async Task<bool> ConfirmBlock0WriteAsync(MifareBlock0ValidationResult validation, CancellationToken ct)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await InvokeOnUiAsync(() =>
+        {
+            if (ct.IsCancellationRequested)
+            {
+                tcs.TrySetCanceled(ct);
+                return;
+            }
+            _block0Confirm?.TrySetResult(false);
+            _block0Confirm = tcs;
+            _pendingBlock0Validation = validation;
+            RaiseBlock0ConfirmChanged();
+        });
+        using var reg = ct.Register(() => DispatchOrRun(() => ResolveBlock0Confirm(false, tcs)));
+        try
+        {
+            return await tcs.Task;
+        }
+        finally
+        {
+            await InvokeOnUiAsync(() =>
+            {
+                if (ReferenceEquals(_block0Confirm, tcs))
+                {
+                    _block0Confirm = null;
+                    _pendingBlock0Validation = null;
+                    RaiseBlock0ConfirmChanged();
+                }
+            });
+        }
+    }
+
+    private void ResolveBlock0Confirm(bool proceed, TaskCompletionSource<bool>? expected = null)
+    {
+        if (_block0Confirm is not { } tcs) return;
+        if (expected is not null && !ReferenceEquals(tcs, expected)) return;
+        _block0Confirm = null;
+        _pendingBlock0Validation = null;
+        RaiseBlock0ConfirmChanged();
+        tcs.TrySetResult(proceed);
+    }
 
     /// <summary>Parses optional 3-byte sector trailer access conditions.</summary>
     public bool TryParseAccessConditions(out byte[] bytes)
@@ -480,18 +591,35 @@ public sealed class MifareWriteViewModel : ViewModelBase
             externalProgressText?.Invoke(initial);
         });
 
+        var block0Declined = false;
         try
         {
             var failed = await client.WriteMifareDumpToCardAsync(
                 session.Source, writeKeys, SelectedGeneration, progress, cts.Token,
-                blockProgress, keyProgress, session.TargetKeys, WriteGen2Block0, session);
+                blockProgress, keyProgress, session.TargetKeys, WriteGen2Block0, session,
+                confirmBlock0: async (validation, token) =>
+                {
+                    var confirmed = await ConfirmBlock0WriteAsync(validation, token);
+                    if (!confirmed) block0Declined = true;
+                    return confirmed;
+                });
             succeeded = failed.Count == 0;
             var cardName = string.IsNullOrWhiteSpace(card.Name) ? Strings.Common_Untitled : card.Name;
             if (succeeded)
+            {
+                ScanFeedback.Found();
                 _notify(string.Format(Strings.Cards_WroteCard, cardName));
+            }
             else
+            {
+                ScanFeedback.Missed();
                 _reportError(Loc.Plural(Strings.Plural_WriteFailedBlocks,
                     failed.Count, cardName, string.Join(", ", failed)));
+            }
+        }
+        catch (OperationCanceledException) when (block0Declined && !cts.IsCancellationRequested)
+        {
+            // User declined the block 0 mismatch warning before any block was written.
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -499,6 +627,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
+            if (ex is not OperationCanceledException) ScanFeedback.Missed();
             _reportError(ex.Message);
         }
         finally
@@ -517,7 +646,7 @@ public sealed class MifareWriteViewModel : ViewModelBase
                 }
             }
 
-            if (succeeded)
+            if (succeeded || (block0Declined && !session.Started))
                 _writeSession = null;
 
             await InvokeOnUiAsync(() =>

@@ -1,0 +1,209 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:ChameLab.Localization"
+             xmlns:vm="using:ChameLab.ViewModels"
+             xmlns:p="using:ChameLab.Plugins"
+             xmlns:b="using:ChameLab.Behaviors"
+             xmlns:c="using:ChameLab.Controls"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
+             x:Class="ChameLab.Controls.CardParserResultsPanel"
+             x:DataType="vm:CardParserResultsViewModel"
+             IsVisible="{Binding ShowPanel, FallbackValue=False}">
+
+  <StackPanel Spacing="10">
+    <!-- Loading state when no results are shown yet -->
+    <Border Classes="card" IsVisible="{Binding ShowParsing}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="{x:Static loc:Strings.Cards_ParsingCard}" Classes="caption" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <ItemsControl ItemsSource="{Binding Results}" IsVisible="{Binding HasResults}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel Spacing="10" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:CardParserResultItemViewModel">
+          <Border Classes="card">
+            <StackPanel Spacing="10">
+              <!-- Header: parsed title/subtitle + plugin badge -->
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Title}" Classes="h2" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Subtitle}" Classes="caption" TextWrapping="Wrap"
+                             IsVisible="{Binding HasSubtitle}" />
+                </StackPanel>
+                <Border Grid.Column="1" Classes="chip" VerticalAlignment="Top"
+                        Background="{actipro:ThemeResource Container3BackgroundBrush}">
+                  <TextBlock Text="{Binding PluginName}" />
+                </Border>
+              </Grid>
+
+              <!-- Parser error -->
+              <TextBlock Text="{Binding Error}" Classes="caption danger" TextWrapping="Wrap"
+                         IsVisible="{Binding HasError}" />
+
+              <!-- Card number (copyable) -->
+              <Button Classes="copycell" HorizontalAlignment="Left"
+                      IsVisible="{Binding HasCardNumber}"
+                      b:CopyToClipboard.Text="{Binding CardNumber}"
+                      ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{x:Static loc:Strings.Cards_ParsedCardNumber}" Classes="caption" />
+                  <TextBlock Text="{Binding CardNumber}" Classes="mono" FontSize="14" TextWrapping="Wrap" />
+                </StackPanel>
+              </Button>
+
+              <!-- Balances -->
+              <ItemsControl ItemsSource="{Binding Balances}" IsVisible="{Binding HasBalances}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <c:FlowGrid MinItemWidth="140" ColumnSpacing="8" RowSpacing="8" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="p:CardParseBalance">
+                    <Border Classes="inset" Padding="10,8">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Label}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Value}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Note}" Classes="caption" TextWrapping="Wrap"
+                                   IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Key-value fields -->
+              <ItemsControl ItemsSource="{Binding Fields}" IsVisible="{Binding HasFields}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <c:FlowGrid MinItemWidth="130" ColumnSpacing="8" RowSpacing="8" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="p:CardParseField">
+                    <Button Classes="copycell" b:CopyToClipboard.Text="{Binding Value}"
+                            ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Label}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Value}" FontSize="13" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Subscriptions -->
+              <StackPanel Spacing="6" IsVisible="{Binding HasSubscriptions}">
+                <TextBlock Text="{x:Static loc:Strings.Cards_ParsedSubscriptions}" Classes="overline" />
+                <ItemsControl ItemsSource="{Binding Subscriptions}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CardParserSubscriptionViewModel">
+                      <Border Classes="inset" Padding="10,8">
+                        <StackPanel Spacing="2">
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                          <TextBlock Text="{Binding Details}" Classes="caption" TextWrapping="Wrap"
+                                     IsVisible="{Binding HasDetails}" />
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- Trips -->
+              <StackPanel Spacing="6" IsVisible="{Binding HasTrips}">
+                <TextBlock Text="{x:Static loc:Strings.Cards_ParsedTrips}" Classes="overline" />
+                <ItemsControl ItemsSource="{Binding Trips}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CardParserTripViewModel">
+                      <Border Classes="inset" Padding="10,8">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                          <Border Grid.Column="0" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Top"
+                                  Background="{actipro:ThemeResource Container3BackgroundBrush}">
+                            <TextBlock Text="{Binding ModeBadge}" FontSize="11" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                       IsVisible="{Binding HasSummary}" />
+                            <TextBlock Text="{Binding Timestamp}" Classes="caption"
+                                       IsVisible="{Binding HasTimestamp}" />
+                            <TextBlock Text="{Binding Note}" Classes="caption" TextWrapping="Wrap"
+                                       IsVisible="{Binding HasNote}" />
+                          </StackPanel>
+                          <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="2">
+                            <TextBlock Text="{Binding Fare}" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                       IsVisible="{Binding HasFare}" />
+                            <TextBlock Text="{Binding BalanceAfter}" Classes="caption" HorizontalAlignment="Right"
+                                       IsVisible="{Binding HasBalanceAfter}" />
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+
+              <!-- Extra sections -->
+              <ItemsControl ItemsSource="{Binding Sections}" IsVisible="{Binding HasSections}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="p:CardParseSection">
+                    <Expander HorizontalAlignment="Stretch">
+                      <Expander.Header>
+                        <TextBlock Text="{Binding Title}" Classes="overline" />
+                      </Expander.Header>
+                      <ItemsControl ItemsSource="{Binding Items}" Margin="8,4,8,8">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <c:FlowGrid MinItemWidth="130" ColumnSpacing="8" RowSpacing="8" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="p:CardParseField">
+                            <Button Classes="copycell" b:CopyToClipboard.Text="{Binding Value}"
+                                    ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Label}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Value}" FontSize="13" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </Expander>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <!-- Warnings -->
+              <ItemsControl ItemsSource="{Binding Warnings}" IsVisible="{Binding HasWarnings}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding}" Classes="caption warning" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

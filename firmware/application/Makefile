@@ -27,7 +27,10 @@ SRC_FILES += \
   $(PROJ_DIR)/rfid/parity.c \
   $(PROJ_DIR)/rfid/nfctag/tag_emulation.c \
   $(PROJ_DIR)/rfid/nfctag/tag_persistence.c \
+  $(PROJ_DIR)/rfid/nfctag/profile_store.c \
   $(PROJ_DIR)/rfid/nfctag/hf/crypto1_helper.c \
+  $(PROJ_DIR)/rfid/nfctag/hf/hf_compact_record.c \
+  $(PROJ_DIR)/rfid/nfctag/hf/hf_compact_storage.c \
   $(PROJ_DIR)/rfid/nfctag/hf/nfc_14a.c \
   $(PROJ_DIR)/rfid/nfctag/hf/nfc_14a_4.c \
   $(PROJ_DIR)/rfid/nfctag/hf/nfc_mf1.c \
@@ -50,6 +53,8 @@ SRC_FILES += \
   $(PROJ_DIR)/rfid/nfctag/lf/protocols/idteck.c \
   $(PROJ_DIR)/rfid/nfctag/lf/protocols/indala.c \
   $(PROJ_DIR)/rfid/nfctag/lf/protocols/pyramid.c \
+  $(PROJ_DIR)/rfid/nfctag/lf/protocols/paradox.c \
+  $(PROJ_DIR)/rfid/nfctag/lf/protocols/fsk_frame.c \
   $(PROJ_DIR)/utils/device_state.c \
   $(PROJ_DIR)/utils/dataframe.c \
   $(PROJ_DIR)/utils/ble_radio_policy.c \
@@ -58,6 +63,7 @@ SRC_FILES += \
   $(PROJ_DIR)/utils/fds_util.c \
   $(PROJ_DIR)/utils/syssleep.c \
   $(PROJ_DIR)/utils/timeslot.c \
+  $(PROJ_DIR)/utils/wake_lock.c \
   $(SDK_ROOT)/modules/nrfx/mdk/gcc_startup_nrf52840.S \
   $(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_rtt.c \
   $(SDK_ROOT)/components/libraries/log/src/nrf_log_backend_serial.c \

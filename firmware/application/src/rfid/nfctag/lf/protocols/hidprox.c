@@ -176,7 +176,8 @@ void hidprox_raw_data(wiegand_card_t *card, uint32_t *hi, uint32_t *mid, uint32_
     *mid = 0;
     *bot = 0;
     uint64_t data = pack(card);
-    if (data == 0) {
+    // P10004 can legitimately transmit a 37-bit word consisting of zeros.
+    if (data == 0 && card->format != P10004) {
         return;
     }
     *hi = HIDPROX_SOF;

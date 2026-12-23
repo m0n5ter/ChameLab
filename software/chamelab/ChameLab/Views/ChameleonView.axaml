@@ -87,36 +87,46 @@
           </Button>
         </Grid>
 
-        <!-- A small circular gauge within a full-width battery row. -->
-        <Border Classes="card" Padding="14,10">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-            <Panel Width="44" Height="44" VerticalAlignment="Center">
-              <Ellipse StrokeThickness="4" Stroke="{actipro:ThemeResource Container3BackgroundBrush}" />
-              <Arc StartAngle="-90" StrokeThickness="4" StrokeLineCap="Round"
-                   SweepAngle="{Binding Battery?.Percent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
-                   Stroke="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                   IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              <PathIcon Data="{StaticResource Icon.bolt}" Width="16" Height="16"
-                        Foreground="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
-            </Panel>
-            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-              <WrapPanel ItemSpacing="8" LineSpacing="2">
-                <TextBlock Text="{x:Static loc:Strings.Chameleon_BatteryHeader}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Battery?.Percent, StringFormat='{}{0}%'}" FontSize="18" FontWeight="SemiBold"
-                           IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <TextBlock Text="{x:Static loc:Strings.Chameleon_NotAvailable}"
-                           IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNull}}"
-                           ToolTip.Tip="{x:Static loc:Strings.Chameleon_ThisModelHasNoBatteryGauge}" />
-              </WrapPanel>
-              <WrapPanel ItemSpacing="10" LineSpacing="2" IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}">
-                <TextBlock Classes="caption" Text="{Binding Battery?.Volts, StringFormat={x:Static loc:Strings.Chameleon_BatteryVolts}}" />
-                <TextBlock Classes="caption" Text="{Binding Battery?.ConditionText}"
-                           Foreground="{Binding Battery?.Condition, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
-                           IsVisible="{Binding Battery?.ConditionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
-              </WrapPanel>
-            </StackPanel>
-          </Grid>
-        </Border>
+        <!-- Device-wide resources, with equal cards wherever both gauges fit. -->
+        <c:FitGrid Columns="2" ColumnSpacing="8" RowSpacing="8" MinColumnWidth="120">
+          <Border Classes="card" Padding="10,10">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Panel Width="44" Height="44" VerticalAlignment="Center">
+                <Ellipse StrokeThickness="4" Stroke="{actipro:ThemeResource Container3BackgroundBrush}" />
+                <Arc StartAngle="-90" StrokeThickness="4" StrokeLineCap="Round"
+                     SweepAngle="{Binding Battery?.Percent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
+                     Stroke="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
+                     IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <PathIcon Data="{StaticResource Icon.bolt}" Width="16" Height="16"
+                          Foreground="{Binding Battery?.Percent, Converter={x:Static conv:BatteryBrushConverter.Instance}}" />
+              </Panel>
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <c:HorizontalFit>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="{x:Static loc:Strings.Chameleon_BatteryHeader}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Battery?.Percent, StringFormat='{}{0}%'}" FontSize="18" FontWeight="SemiBold"
+                               IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="{x:Static loc:Strings.Chameleon_NotAvailable}"
+                               IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNull}}"
+                               ToolTip.Tip="{x:Static loc:Strings.Chameleon_ThisModelHasNoBatteryGauge}" />
+                  </StackPanel>
+                </c:HorizontalFit>
+                <c:HorizontalFit IsVisible="{Binding Battery, Converter={x:Static ObjectConverters.IsNotNull}}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="caption" Text="{Binding Battery?.Volts, StringFormat={x:Static loc:Strings.Chameleon_BatteryVolts}}" />
+                    <TextBlock Classes="caption" Text="{Binding Battery?.ConditionText}"
+                               Foreground="{Binding Battery?.Condition, Converter={x:Static conv:BatteryBrushConverter.Instance}}"
+                               IsVisible="{Binding Battery?.ConditionText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                  </StackPanel>
+                </c:HorizontalFit>
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <Border Classes="card" Padding="10,10" IsVisible="{Binding StorageStats, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <c:FdsStorageUsage DataContext="{Binding StorageStats}" />
+          </Border>
+        </c:FitGrid>
 
         <!-- Active slot: the eight slots with their LED colors; arrows step through the filled ones -->
         <Border Classes="card">
@@ -188,13 +198,12 @@
                     </Border>
                     <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasHf}"
                              Fill="{Binding HfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
-                    <!-- Name and type as runs of one line, so they share a baseline. -->
                     <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasHf}">
-                      <TextBlock>
-                        <Run Text="{Binding HfNick}" FontWeight="Bold" />
-                        <Run Text="{Binding HfTypeLabel}" FontSize="12"
-                             Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-                      </TextBlock>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:SlotCardNames Items="{Binding HfCardItems}" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding HfTypeLabel}" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+                      </StackPanel>
                     </c:Marquee>
                     <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
                                IsVisible="{Binding !HasHf}" />
@@ -206,11 +215,11 @@
                     <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" IsVisible="{Binding HasLf}"
                              Fill="{Binding LfLed, Converter={x:Static conv:HexBrushConverter.Instance}}" />
                     <c:Marquee Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding HasLf}">
-                      <TextBlock>
-                        <Run Text="{Binding LfNames}" FontWeight="Bold" />
-                        <Run Text="{Binding LfTypeLabel}" FontSize="12"
-                             Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
-                      </TextBlock>
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <c:SlotCardNames Items="{Binding LfCardItems}" FontWeight="Bold" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding LfTypeLabel}" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+                      </StackPanel>
                     </c:Marquee>
                     <TextBlock Grid.Column="2" Classes="caption" Text="{x:Static loc:Strings.Common_Empty}" VerticalAlignment="Center"
                                IsVisible="{Binding !HasLf}" />
@@ -531,6 +540,17 @@
                 <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_HoldTimeForALongPress}" />
                 <NumericUpDown Classes="control stepper" Minimum="100" Maximum="2000" Increment="50"
                                FormatString="0" Value="{Binding LongPressThreshold}" />
+              </c:SettingRow>
+
+              <!-- Button wake lock -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsButtonWakeLock}">
+                <Border Classes="iconwell blue">
+                  <PathIcon Data="{StaticResource Icon.lock}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_ButtonWakeLock}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_ButtonWakeLockDescription}" />
+                <ToggleSwitch VerticalAlignment="Center" OnContent="" OffContent=""
+                              IsChecked="{Binding ButtonWakeLock}" />
               </c:SettingRow>
 
               <Separator Opacity="0.6" IsVisible="{Binding SupportsLongPressThreshold}" />

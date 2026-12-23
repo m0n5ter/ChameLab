@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Unicode;
 
 namespace ChameLab.Models;
 
@@ -35,9 +36,8 @@ public sealed record NdefVCard(string Name, string Phone, string Email, string O
         if (!mimeType.Equals(MimeType, StringComparison.OrdinalIgnoreCase)
             && !mimeType.Equals("text/x-vcard", StringComparison.OrdinalIgnoreCase))
             return false;
-        string text;
-        try { text = new UTF8Encoding(false, true).GetString(payload); }
-        catch (DecoderFallbackException) { return false; }
+        if (!Utf8.IsValid(payload)) return false;
+        var text = Encoding.UTF8.GetString(payload);
 
         // Lines folded with a leading space or tab continue the line before.
         var unfolded = text.Replace("\r\n", "\n").Replace("\n ", "").Replace("\n\t", "");

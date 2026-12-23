@@ -33,7 +33,6 @@ public sealed class HexBuffer
     private readonly List<byte[]?> _original;
     // Which offsets were explicitly written by the user (only populated when TrackEditedOffsets is set).
     private readonly List<bool[]?> _touched;
-    private readonly bool _trackEditedOffsets;
     private readonly Stack<Edit> _undo = new();
     private readonly Stack<Edit> _redo = new();
     private long _typingOffset = -1;
@@ -107,8 +106,8 @@ public sealed class HexBuffer
     /// </summary>
     public bool TrackEditedOffsets
     {
-        get => _parent?.TrackEditedOffsets ?? _trackEditedOffsets;
-        init => _trackEditedOffsets = value;
+        get => _parent?.TrackEditedOffsets ?? field;
+        init;
     }
 
     /// <summary>Known nibble mask: bit 1 is high, bit 0 is low; missing data is shown and copied as '?'.</summary>
@@ -230,7 +229,14 @@ public sealed class HexBuffer
     public void TemplateChanged()
     {
         if (_parent is { } parent) parent.TemplateChanged();
-        else _changed?.Invoke(this, EventArgs.Empty);
+        else _templateUpdated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private event EventHandler? _templateUpdated;
+    public event EventHandler? TemplateUpdated
+    {
+        add { if (_parent is { } parent) parent.TemplateUpdated += value; else _templateUpdated += value; }
+        remove { if (_parent is { } parent) parent.TemplateUpdated -= value; else _templateUpdated -= value; }
     }
 
     /// <summary>The template byte at an unread position; null when the row is read or has no template.</summary>
@@ -308,6 +314,19 @@ public sealed class HexBuffer
 
     public bool CanUndo => _parent?.CanUndo ?? (_undo.Count > 0);
     public bool CanRedo => _parent?.CanRedo ?? (_redo.Count > 0);
+
+    /// <summary>Establish the externally updated rows as a new editing baseline, retaining the buffer and its slices.</summary>
+    internal void ResetEditBaseline()
+    {
+        _original.Clear();
+        _original.AddRange(_rows.Select(r => (byte[]?)r.Clone()));
+        _touched.Clear();
+        _touched.AddRange(_rows.Select(_ => (bool[]?)null));
+        _undo.Clear();
+        _redo.Clear();
+        _typingOffset = -1;
+        _starts = null;
+    }
 
     /// <summary>
     /// Overwrites bytes starting at <paramref name="offset"/>; unread rows become read (zero-filled).

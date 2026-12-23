@@ -29,6 +29,7 @@ void pac_invalidate_capture(void);
 bool viking_read(uint8_t *data, uint32_t timeout_ms);
 bool jablotron_read(uint8_t *data, uint32_t timeout_ms);
 bool pyramid_read(uint8_t *data, uint32_t timeout_ms);
+bool paradox_read(uint8_t *data, uint32_t timeout_ms);
 bool idteck_read(uint8_t *data, uint32_t timeout_ms);
 bool indala_read(uint8_t *data, uint32_t timeout_ms);
 

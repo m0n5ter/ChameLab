@@ -26,7 +26,7 @@ public static class RandomUid
         tag.SenseType() == TagSenseType.Hf
         || tag is TagSpecificType.Em410x or TagSpecificType.Em410xElectra or TagSpecificType.Em410x16 or TagSpecificType.Em410x32 or TagSpecificType.Em410x64
             or TagSpecificType.Viking or TagSpecificType.Jablotron or TagSpecificType.Pac
-            or TagSpecificType.HidProx or TagSpecificType.FarpointePyramid;
+            or TagSpecificType.HidProx or TagSpecificType.FarpointePyramid or TagSpecificType.Paradox;
 
     /// <summary>
     /// A random UID / ID for <paramref name="tag"/>. An HF UID keeps <paramref name="currentLength"/>
@@ -43,6 +43,8 @@ public static class RandomUid
 
         switch (tag)
         {
+            case TagSpecificType.Paradox:
+                return ParadoxFrame.Encode((byte)random.Next(256), (ushort)random.Next(65536));
             case TagSpecificType.FarpointePyramid:
                 return PyramidFrame.Encode26((byte)random.Next(256), (ushort)random.Next(65536));
             case TagSpecificType.HidProx:

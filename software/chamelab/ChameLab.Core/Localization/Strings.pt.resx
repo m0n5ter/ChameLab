@@ -31,19 +31,19 @@
     <value>Este não é um backup do ChameLab.</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>Estado crítico</value>
+    <value>Crítico</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>Estado excelente</value>
+    <value>Excelente</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>Estado razoável</value>
+    <value>Razoável</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>Estado bom</value>
+    <value>Bom</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>Estado baixo</value>
+    <value>Baixo</value>
   </data>
   <data name="Ble_LinkClosed" xml:space="preserve">
     <value>Conexão BLE encerrada.</value>
@@ -1105,7 +1105,7 @@
     <value>Animação dos LEDs</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Padrão de luz ao despertar.</value>
+    <value>Efeitos de luz ao despertar, dormir e via USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Limite do toque longo</value>
@@ -1884,6 +1884,9 @@
   <data name="Hex_Copy" xml:space="preserve">
     <value>Copiar</value>
   </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>Recortar</value>
+  </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>Excluir linhas</value>
   </data>
@@ -2602,7 +2605,7 @@
     <value>Backup salvo: {0}.</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Bipar quando uma leitura terminar e zumbir quando nenhum cartão for encontrado.</value>
+    <value>Bipar quando uma leitura ou gravação terminar e zumbir em caso de falha ou quando nenhum cartão for encontrado.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Botões, chaves e destaques.</value>
@@ -2641,7 +2644,7 @@
     <value>Abrir a página da versão</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Sons de leitura</value>
+    <value>Sons</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Configurações</value>
@@ -2653,7 +2656,7 @@
     <value>Versão {0}</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Vibrar quando a leitura ou o dump de um cartão terminar.</value>
+    <value>Vibrar quando a leitura, o dump ou a gravação de um cartão terminar.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Vibração</value>
@@ -2740,7 +2743,7 @@
     <value>Nenhum dispositivo conectado</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>Ainda não há cartões {0} salvos.</value>
+    <value>Não há cartões {0} disponíveis para adicionar.</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>Nenhum slot para mostrar</value>
@@ -4395,6 +4398,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>Escuro</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>Alto contraste</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>Aumenta o contraste da paleta de cores.</value>
+  </data>
   <data name="Ble_ConnectTimeout" xml:space="preserve">
     <value>O Chameleon não respondeu via Bluetooth. Acorde-o e tente novamente.</value>
   </data>
@@ -5561,5 +5570,110 @@ B - importado</value>
   </data>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Bloquear config (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>Analisando cartao...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>Numero do cartao</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>ASSINATURAS</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>VIAGENS</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>Analisador de cartoes</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>Executado automaticamente ao abrir cartoes salvos, lidos ou slots do dispositivo.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>Memória</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
+  </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>Armazenamento FDS</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} KiB livres após GC (estimativa)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Armazenado neste slot: {0} B</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>A memória flash do dispositivo está cheia.</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Perfis guardados</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Usar o cartão selecionado</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>A lista de perfis mudou. Recarregue antes de guardar.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>Este firmware não permite restaurar listas de perfis.</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Espaço insuficiente</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Seleção manual</value>
+  </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>Manual</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>Emula sempre o cartão selecionado. O campo do leitor nunca troca de cartão; escolha o cartão ativo no ChameLab.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>Tempo por cartão, s</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>Emular</value>
+  </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>A carregar…</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Bloqueio de ativação por botão</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Exige um clique duplo rápido em qualquer botão para sair da suspensão. Leitores e USB acordam o dispositivo imediatamente.</value>
+  </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>O cartão de origem tem um UID de {0} bytes, mas a tag de destino tem um UID de {1} bytes. Gravar o bloco 0 corromperá o BCC, SAK e ATQA da tag e pode torná-la ilegível.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>O byte BCC do bloco 0 é {0}, esperado {1}. Gravar um BCC inválido pode tornar a tag ilegível.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>O SAK do bloco 0 ({0}) tem o bit de cascata definido, o que é inválido para uma tag com UID de 4 bytes e pode torná-la ilegível.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>O ATQA do bloco 0 ({0}) é inválido para uma tag com UID de 4 bytes e pode torná-la ilegível.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>O bloco 0 altera SAK / ATQA de {0} / {1} para {2} / {3}. Certifique-se de que a tag de destino oferece suporte a esses valores.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Gravação do bloco 0 cancelada.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Incompatibilidade do bloco 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Confirmar gravação do bloco 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Gravar um bloco 0 incompatível pode tornar uma tag Gen2 (CUID) ilegível por leitores comuns. Continue apenas se tiver certeza.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Gravar mesmo assim</value>
   </data>
 </root>

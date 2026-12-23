@@ -109,8 +109,8 @@ public sealed class ScanSound
 }
 
 /// <summary>
-/// Optional sound and vibration when a card scan or dump finishes. Both are app preferences,
-/// on by default; a failing player never gets in the way of the scan itself.
+/// Optional sound and vibration when a card scan, dump, or tag write finishes. Both are app
+/// preferences, on by default; a failing player never gets in the way of the operation itself.
 /// </summary>
 public static class ScanFeedback
 {

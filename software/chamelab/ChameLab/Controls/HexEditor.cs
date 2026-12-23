@@ -285,9 +285,17 @@ public sealed class HexEditor : Control
         base.OnPropertyChanged(change);
         if (change.Property == BufferProperty)
         {
-            if (_buffer is not null) _buffer.Changed -= OnBufferChanged;
+            if (_buffer is not null)
+            {
+                _buffer.Changed -= OnBufferChanged;
+                _buffer.TemplateUpdated -= OnTemplateUpdated;
+            }
             _buffer = Buffer;
-            if (_buffer is not null) _buffer.Changed += OnBufferChanged;
+            if (_buffer is not null)
+            {
+                _buffer.Changed += OnBufferChanged;
+                _buffer.TemplateUpdated += OnTemplateUpdated;
+            }
             _caret = 0;
             _lowNibble = false;
             _anchor = -1;
@@ -317,6 +325,14 @@ public sealed class HexEditor : Control
         foreach (var chunk in _chunks.Values) chunk.InvalidateVisual();
     }
 
+    private void OnTemplateUpdated(object? sender, EventArgs e)
+    {
+        InvalidateText();
+        UpdateStatus();
+        InvalidateCaret();
+        UpdateTouchUi();
+    }
+
     private void OnBufferChanged(object? sender, EventArgs e)
     {
         InvalidateText();
@@ -326,7 +342,7 @@ public sealed class HexEditor : Control
             if (_anchor >= buf.ViewLength) _anchor = -1;
             // Rows were added or removed, or a row got longer or shorter: lay the lines out again
             // now (the caret is placed by them) and the strips on the next layout if they moved.
-            RelayOutLines(buf);
+            if (buf.VariableRowLength || _lineStart[^1] != buf.ViewLength) RelayOutLines(buf);
         }
         UpdateStatus();
         InvalidateCaret();
@@ -761,7 +777,7 @@ public sealed class HexEditor : Control
             // An unread row shows its template (blank-card defaults) dimmed, or dashes without one.
             var template = read ? null : buf.TemplateAt(offset);
             var b = read ? buf[offset] : template ?? 0;
-            var known = !read && buf.IsTemplateKnown(offset);
+            var known = template is not null && buf.TemplateKnown(buf.RowAt(offset), buf.ColumnAt(offset));
             var brush = !read && !known ? dim
                 : buf.IsByteModified(offset) ? changed
                 : buf.Marked(buf.RowAt(offset), buf.ColumnAt(offset)) ? marked
@@ -923,8 +939,8 @@ public sealed class HexEditor : Control
                 string hex, ascii;
                 if (!rowRead)
                 {
-                    brush = buf.IsTemplateKnown(offset) ? KindBrush(buf.Classify(cellRow, rowCol), fg) : dim;
                     var template = buf.TemplateAt(offset);
+                    brush = template is not null && buf.TemplateKnown(cellRow, rowCol) ? KindBrush(buf.Classify(cellRow, rowCol), fg) : dim;
                     hex = template is { } t ? HexBytes[t] : "--";
                     ascii = template is { } a ? AsciiBytes[a] : "·";
                 }

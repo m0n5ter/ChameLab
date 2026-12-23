@@ -118,7 +118,7 @@ static void expect_probe_passed(void) {
     assert(forwarded == 1);
 }
 
-// IronLogic with ZERO off: REQA as the first frame after the SAK, REQA -> ATQA, pause (with OTP 1 on), SELECT
+// REQA probe: REQA immediately after SAK, REQA -> ATQA, RF pause, SELECT
 static void test_reqa_probe(void) {
     field_on_and_select();
     expect_silent(send_short(REQA));
@@ -134,7 +134,7 @@ static void test_reqa_probe_answers_anticollision(void) {
     poll_with_anticollision();
 }
 
-// IronLogic with ZERO on: 50(7) 40(7), REQA -> ATQA, pause (with OTP 1 on), SELECT
+// HALT probe: 50(7) 40(7), REQA -> ATQA, RF pause, SELECT
 static void test_halt_probe(void) {
     field_on_and_select();
     expect_silent(send_short(HALT));

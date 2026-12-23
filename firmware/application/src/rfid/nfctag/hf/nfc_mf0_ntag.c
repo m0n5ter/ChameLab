@@ -1,3 +1,4 @@
+#include "hf_compact_storage.h"
 #include "device_state.h"
 #include <stdlib.h>
 
@@ -1389,6 +1390,9 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
         *(uint32_t *)p_ntag_information->memory[first_cfg_page + CONF_PWD_PAGE_OFFSET] = 0xFFFFFFFF; // set PWD to FFFFFFFF
 
         switch (tag_type) {
+            case TAG_TYPE_NTAG_210:
+            case TAG_TYPE_NTAG_212:
+                break;
             case TAG_TYPE_MF0UL11:
             case TAG_TYPE_MF0UL21:
                 p_ntag_information->memory[first_cfg_page + 1][1] = 0x05; // set VCTID to 0x05
@@ -1492,7 +1496,7 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
     int info_size = get_information_size_by_tag_type(tag_type);
     NRF_LOG_INFO("MF0/NTAG info size: %d", info_size);
-    bool ret = fds_write_sync(map_info.id, map_info.key, info_size, p_ntag_information);
+    bool ret = hf_storage_write(map_info.id, map_info.key, tag_type, info_size, (const uint8_t *)p_ntag_information) == NRF_SUCCESS;
     if (ret) {
         NRF_LOG_INFO("Factory slot data success.");
     } else {

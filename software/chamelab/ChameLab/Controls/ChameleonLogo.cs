@@ -75,8 +75,7 @@ public sealed class ChameleonLogo : Control
             "M-65 80 L65 80 L65 0 C21.67 -4 -21.67 -4 -65 0 Z");
     }
 
-    private static LogoGeometries? _geometries;
-    private static LogoGeometries Geometries => _geometries ??= new LogoGeometries();
+    private static LogoGeometries Geometries => field ??= new LogoGeometries();
 
     private static readonly (double At, double Value)[] PopScaleKeys =
         [(0.00, 1.00), (0.16, 1.13), (0.44, 1.14), (0.68, 0.985), (0.82, 1.00), (1.00, 1.00)];

@@ -79,7 +79,6 @@ public partial class CardPicker : UserControl
 
     private INotifyCollectionChanged? _watched;
     private string? _filter;
-    private string? _emptyMessage;
     private bool _syncing;
 
     public CardPicker()
@@ -133,8 +132,8 @@ public partial class CardPicker : UserControl
     /// <summary>Why the list is empty, if it is.</summary>
     public string? EmptyMessage
     {
-        get => _emptyMessage;
-        private set => SetAndRaise(EmptyMessageProperty, ref _emptyMessage, value);
+        get;
+        private set => SetAndRaise(EmptyMessageProperty, ref field, value);
     }
 
     /// <summary>What the list shows: the cards, with a heading for each folder.</summary>

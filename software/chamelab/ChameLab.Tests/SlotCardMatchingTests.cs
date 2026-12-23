@@ -625,6 +625,86 @@ public sealed class SlotCardMatchingTests
         Assert.Empty(library.Cards);
     }
 
+    [Fact]
+    public async Task IncompleteClassicCardNormalizesOnlyForSlotComparison()
+    {
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var partial = ClassicCard(name: "Transit");
+        // Clear sector 2 blocks (unread mid-card sector), mark sector 1 key B unknown, and truncate trailing sectors.
+        for (var b = 8; b < 12; b++) partial.Data[b] = [];
+        Array.Clear(partial.Data[7], 10, 6);
+        partial.Extra.UnknownKeyB.Add(1);
+        partial.Data.RemoveRange(32, 32);
+        library.Add(partial);
+
+        var loaded = StoredCardLists.ToCardSave(HfCompactCodec.FromCardSave(partial), ProfileMetadata.FromCard(partial));
+        var cardId = Guid.Parse(partial.Id);
+
+        var byId = await library.FindSlotMatchByIdAsync(cardId, loaded);
+        Assert.Equal(SlotCardMatchKind.Full, byId.Kind);
+        Assert.Equal(partial.Id, byId.Card?.Id);
+
+        var byContent = await library.FindSlotMatchAsync(loaded, partial.Name);
+        Assert.Equal(SlotCardMatchKind.Full, byContent.Kind);
+        Assert.Equal(partial.Id, byContent.Card?.Id);
+
+        // Library copy must stay untouched (not padded or stripped of unknown-key metadata).
+        var stored = await library.GetCardAsync(partial.Id);
+        Assert.NotNull(stored);
+        Assert.Equal(32, stored.Data.Count);
+        Assert.Empty(stored.Data[8]);
+        Assert.Equal([1], stored.Extra.UnknownKeyB);
+
+        // Modifying a data block reports DataChanged rather than DataAndKeysChanged.
+        var dataEdited = loaded.Clone();
+        dataEdited.Data[1][0] ^= 0xFF;
+        Assert.Equal(SlotCardMatchKind.DataChanged, (await library.FindSlotMatchByIdAsync(cardId, dataEdited)).Kind);
+        Assert.Equal(SlotCardMatchKind.DataChanged, (await library.FindSlotMatchAsync(dataEdited, partial.Name)).Kind);
+
+        // Modifying a sector key (in either a saved sector or a default-filled missing sector) reports DataAndKeysChanged.
+        var keyEditedSaved = loaded.Clone();
+        keyEditedSaved.Data[3][0] ^= 0xFF;
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, (await library.FindSlotMatchByIdAsync(cardId, keyEditedSaved)).Kind);
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, (await library.FindSlotMatchAsync(keyEditedSaved, partial.Name)).Kind);
+
+        var keyEditedMissing = loaded.Clone();
+        keyEditedMissing.Data[63][0] ^= 0xFF;
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, (await library.FindSlotMatchByIdAsync(cardId, keyEditedMissing)).Kind);
+        Assert.Equal(SlotCardMatchKind.DataAndKeysChanged, (await library.FindSlotMatchAsync(keyEditedMissing, partial.Name)).Kind);
+    }
+
+    [Fact]
+    public async Task IncompleteUltralightCardNormalizesOnlyForSlotComparison()
+    {
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var partial = new CardSave
+        {
+            Name = "Partial NTAG",
+            Tag = TagSpecificType.Ntag213,
+            Uid = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66],
+            Sak = 0x00,
+            Atqa = [0x44, 0x00],
+            Data = Enumerable.Range(0, 10).Select(p => new byte[] { (byte)p, 0xAA, 0xBB, 0xCC }).ToList(),
+        };
+        library.Add(partial);
+
+        var loaded = StoredCardLists.ToCardSave(HfCompactCodec.FromCardSave(partial), ProfileMetadata.FromCard(partial));
+        var cardId = Guid.Parse(partial.Id);
+
+        Assert.Equal(SlotCardMatchKind.Full, (await library.FindSlotMatchByIdAsync(cardId, loaded)).Kind);
+        Assert.Equal(SlotCardMatchKind.Full, (await library.FindSlotMatchAsync(loaded, partial.Name)).Kind);
+
+        var stored = await library.GetCardAsync(partial.Id);
+        Assert.NotNull(stored);
+        Assert.Equal(10, stored.Data.Count);
+        Assert.Empty(stored.Extra.UltralightVersion);
+
+        var pageEdited = loaded.Clone();
+        pageEdited.Data[5][1] ^= 0xFF;
+        Assert.Equal(SlotCardMatchKind.DataChanged, (await library.FindSlotMatchByIdAsync(cardId, pageEdited)).Kind);
+        Assert.Equal(SlotCardMatchKind.DataChanged, (await library.FindSlotMatchAsync(pageEdited, partial.Name)).Kind);
+    }
+
     private sealed class SlotCardTransport(CardSave slotCard) : ITransport
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();

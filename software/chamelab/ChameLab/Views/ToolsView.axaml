@@ -1857,7 +1857,7 @@
                   </ItemsControl>
                 </Border>
               </StackPanel>
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="40">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14" MinHeight="40" IsVisible="{Binding HasPluginActions}">
                 <c:ActionRow HorizontalAlignment="Left" KeepPrimaryLabel="True">
                 <Button Classes="accent" Command="{Binding RunPluginCommand}" IsVisible="{Binding !IsPluginRunning}"
                         c:ActionRow.Priority="2" ToolTip.Tip="{x:Static loc:Strings.Plugins_Run}" AutomationProperties.Name="{x:Static loc:Strings.Plugins_Run}">
@@ -1879,6 +1879,13 @@
                            Classes.warning="{Binding PluginNeedsReview}" Classes.danger="{Binding PluginRunFailed}"
                            Classes.success="{Binding PluginRunSucceeded}" />
               </Grid>
+              <StackPanel Spacing="6" IsVisible="{Binding IsCardParserPlugin}">
+                <Border Classes="chip" HorizontalAlignment="Left"
+                        Background="{actipro:ThemeResource Container3BackgroundBrush}">
+                  <TextBlock Text="{x:Static loc:Strings.Plugins_CardParserBadge}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Plugins_CardParserHint}" Classes="caption" TextWrapping="Wrap" />
+              </StackPanel>
             </StackPanel>
           </Border>
           <Border Classes="card" IsVisible="{Binding HasPluginOutput}">

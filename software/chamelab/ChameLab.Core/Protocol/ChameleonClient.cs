@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,6 +27,14 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var frame = await conn.SendExpectAsync(Command.DeviceState, Status.Success,
             subscribe is { } enabled ? [(byte)(enabled ? 1 : 0)] : null, ct: ct);
         return DeviceState.Decode(frame.Data);
+    }
+
+    /// <summary>Reads device storage statistics, or returns null when firmware lacks the command.</summary>
+    public async Task<DeviceStorageStats?> GetStorageStatsAsync(CancellationToken ct = default)
+    {
+        if (!await HasCommandAsync(Command.GetStorageStats, ct)) return null;
+        var frame = await conn.SendExpectAsync(Command.GetStorageStats, Status.Success, ct: ct);
+        return DeviceStorageStats.Decode(frame.Data);
     }
 
     public async Task<int[]> GetLfFrequenciesAsync(CancellationToken ct = default)
@@ -308,7 +317,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// </summary>
     public async Task ReadLfCyclesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
     {
-        var lf = slots.Where(s => LfCycleCard.CanCycle(s.LfType)).ToList();
+        var lf = slots.Where(s => s.LfProfileCount == 0 && LfCycleCard.CanCycle(s.LfType)).ToList();
         if (lf.Count == 0) return;
         var caps = await GetCapabilitiesAsync(ct);
         if (caps.Contains((ushort)Command.LfGetAllCycles))
@@ -318,6 +327,17 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             {
                 slot.LfCycle = all[slot.Index - 1];
                 slot.LfFrequencyHz = slot.LfCycle?.EffectivePrimaryFrequencyHz ?? LfFrequencies.DefaultHz;
+                slot.LfCyclePosition = null;
+            }
+            if (caps.Contains((ushort)Command.LfGetCyclePos) &&
+                lf.FirstOrDefault(s => s.IsActive && s.LfCycle is { Extras.Length: > 0 }) is { } active)
+            {
+                try
+                {
+                    var pos = await GetLfCyclePositionAsync(ct);
+                    if (pos.Count > 1) active.LfCyclePosition = pos.Index;
+                }
+                catch (ChameleonException) { }
             }
             return;
         }
@@ -1142,16 +1162,26 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// is the raw emulator-ID buffer the firmware reports, so it can be written
     /// straight back with <see cref="SetLfEmulatorIdAsync"/>.
     /// </summary>
-    public async Task<LfScanResult> LfScanAsync(TagSpecificType type, CancellationToken ct = default)
+    public Task<LfScanResult> LfScanAsync(TagSpecificType type, CancellationToken ct = default) =>
+        LfScanAsync(type, 0, ct);
+
+    /// <summary>
+    /// Scans one of the non-EM LF protocols, passing a protocol-specific format hint when applicable
+    /// (for HID Prox, a Wiegand format ID; 0 = auto-detect). The returned <see cref="LfScanResult.Id"/>
+    /// is the raw emulator-ID buffer the firmware reports, so it can be written
+    /// straight back with <see cref="SetLfEmulatorIdAsync"/>.
+    /// </summary>
+    public async Task<LfScanResult> LfScanAsync(TagSpecificType type, byte formatHint, CancellationToken ct = default)
     {
         var (cmd, data) = type switch
         {
-            TagSpecificType.HidProx => (Command.HidProxScan, [0]), // format 0 = auto-detect
+            TagSpecificType.HidProx => (Command.HidProxScan, [formatHint]),
             TagSpecificType.IoProx => (Command.IoProxScan, []),
             TagSpecificType.Viking => (Command.VikingScan, []),
             TagSpecificType.Pac => (Command.PacScan, []),
             TagSpecificType.Jablotron => (Command.JablotronScan, []),
             TagSpecificType.FarpointePyramid => (Command.PyramidScan, Array.Empty<byte>()),
+            TagSpecificType.Paradox => (Command.LfAutoScan, new byte[] { 0, (byte)TagSpecificType.Paradox }),
             TagSpecificType.Idteck => (Command.IdteckScan, Array.Empty<byte>()),
             TagSpecificType.Indala => (Command.Indala, [0]),
             _ => throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, type.DisplayName())),
@@ -1162,14 +1192,27 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, type.DisplayName(), f.Status.Describe()), f.Status);
 
         var len = type.LfIdLength();
+        if (type == TagSpecificType.Paradox)
+        {
+            if (f.Data.Length != len + 2 || BinaryPrimitives.ReadUInt16BigEndian(f.Data) != (ushort)type)
+                throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, type.DisplayName(), Status.LfTagNoFound.Describe()), Status.LfTagNoFound);
+            return new LfScanResult(type, f.Data[2..]);
+        }
         return new LfScanResult(type, f.Data[..Math.Min(len, f.Data.Length)]);
+    }
+
+    internal async Task RequireParadoxReaderAsync(CancellationToken ct = default)
+    {
+        var response = await conn.SendAsync(Command.LfAutoScan, [(byte)TagSpecificType.Paradox], timeoutMs: 5000, ct: ct);
+        if (response.Status != Status.Success)
+            throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, TagSpecificType.Paradox.DisplayName()));
     }
 
     /// <summary>The LF protocols <see cref="LfAutoScanAsync"/> tries, in the firmware's order.</summary>
     public static readonly TagSpecificType[] LfAutoScanProtocols =
     [
         TagSpecificType.Em410x, TagSpecificType.Viking, TagSpecificType.Jablotron, TagSpecificType.HidProx,
-        TagSpecificType.IoProx, TagSpecificType.FarpointePyramid, TagSpecificType.Pac, TagSpecificType.Idteck,
+        TagSpecificType.IoProx, TagSpecificType.Paradox, TagSpecificType.FarpointePyramid, TagSpecificType.Pac, TagSpecificType.Idteck,
         TagSpecificType.Indala,
     ];
 
@@ -1201,7 +1244,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 return new LfScanResult(tag.Type, tag.Id);
             }
             catch (ChameleonException e) when (e.Status == Status.LfTagNoFound ||
-                (type is TagSpecificType.Idteck or TagSpecificType.Indala && e.Status is Status.InvalidCmd or Status.NotImplemented)) { }
+                (type is TagSpecificType.Idteck or TagSpecificType.Indala or TagSpecificType.Paradox && e.Status is Status.InvalidCmd or Status.NotImplemented)) { }
         }
         throw new ChameleonException(string.Format(Strings.Device_NoLfTag, Status.LfTagNoFound.Describe()), Status.LfTagNoFound);
     }
@@ -1266,7 +1309,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             TagSpecificType.Jablotron => Command.JablotronWriteToT55xx,
             TagSpecificType.Idteck => Command.IdteckWriteToT55xx,
             TagSpecificType.Indala => Command.Indala,
-            TagSpecificType.FarpointePyramid => Command.LfT55xxWrite,
+            TagSpecificType.FarpointePyramid or TagSpecificType.Paradox => Command.LfT55xxWrite,
             _ => throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, type.DisplayName())),
         };
 
@@ -1274,8 +1317,14 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         if (expected > 0 && id.Length != expected)
             throw new ArgumentException(string.Format(Strings.Device_IdLengthGot, type.DisplayName(), expected, id.Length));
 
-        if (type == TagSpecificType.FarpointePyramid)
+        if (type is TagSpecificType.FarpointePyramid or TagSpecificType.Paradox)
         {
+            if (type == TagSpecificType.Paradox)
+            {
+                if (!ParadoxFrame.TryDecode(id, out _, out _))
+                    throw new ArgumentException(string.Format(Strings.Device_CannotWriteT55xx, type.DisplayName()));
+                await RequireParadoxReaderAsync(ct);
+            }
             if (oldKeys.Any(k => k.Length != 4)) throw new ArgumentException(Strings.Device_T55xxKeyLength);
             // Use the existing raw-block command, so Pyramid writing also works on
             // firmware that can scan Pyramid but has no dedicated clone command.
@@ -1285,16 +1334,16 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 await WriteT55xxBlockAsync(7, password, key, ct);
             await WriteT55xxBlockAsync(7, password, newKey, ct);
             await WriteT55xxBlockAsync(7, password, null, ct);
-            for (byte block = 1; block <= 4; block++)
+            for (byte block = 1; block <= id.Length / 4; block++)
             {
                 var word = BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan((block - 1) * 4, 4));
                 await WriteT55xxBlockAsync(block, word, null, ct);
                 await WriteT55xxBlockAsync(block, word, newKey, ct);
             }
-            // RF/50, FSK2a, four data blocks, password enabled. Configuration
-            // comes last, after the complete 128-bit frame has been stored.
-            await WriteT55xxBlockAsync(0, 0x00107090, null, ct);
-            await WriteT55xxBlockAsync(0, 0x00107090, newKey, ct);
+            // RF/50, FSK2a, password enabled. Write configuration after the complete frame.
+            var config = type == TagSpecificType.Paradox ? ParadoxFrame.T55xxConfig | 0x10u : 0x00107090u;
+            await WriteT55xxBlockAsync(0, config, null, ct);
+            await WriteT55xxBlockAsync(0, config, newKey, ct);
         }
         else
         {
@@ -1314,7 +1363,13 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         byte[] readBack;
         try
         {
-            readBack = type.IsEm410x() ? (await Em410xScanAsync(ct)).Id : (await LfScanAsync(type, ct)).Id;
+            // Pass the written HID Prox Wiegand format ID as the scan hint: multiple formats
+            // share the same bit length (for example 37-bit H10302 and P10004), so auto-detect
+            // can decode the exact same transmitted frame under an earlier format in the table.
+            var formatHint = type == TagSpecificType.HidProx && id.Length > 0 ? id[0] : (byte)0;
+            readBack = type.IsEm410x()
+                ? (await Em410xScanAsync(ct)).Id
+                : (await LfScanAsync(type, formatHint, ct)).Id;
         }
         catch (ChameleonException e)
         {
@@ -1322,10 +1377,34 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 Strings.Device_T55xxNoReadBack,
                 e.Status);
         }
-        if (!readBack.AsSpan().SequenceEqual(id))
+        if (!await LfWriteReadBackMatchesAsync(type, id, readBack, ct))
             throw new ChameleonException(
                 Strings.Device_T55xxDifferentId,
                 Status.LfTagOk);
+    }
+
+    internal async Task<bool> LfWriteReadBackMatchesAsync(TagSpecificType type, byte[] expected, byte[] readBack,
+        CancellationToken ct = default)
+    {
+        if (readBack.AsSpan().SequenceEqual(expected)) return true;
+
+        // A P10004 frame captured by dev.1 may explicitly store bit 0 as 1.
+        // Newer firmware represents that same unambiguous default frame with OEM 0.
+        if (type != TagSpecificType.HidProx || expected.Length != 13 || readBack.Length != 13 ||
+            expected[0] != 0x1C || !expected.AsSpan(0, 12).SequenceEqual(readBack.AsSpan(0, 12)) ||
+            expected[11] != 0 || expected[12] != 1 || readBack[12] != 0)
+            return false;
+
+        var fc = BinaryPrimitives.ReadUInt32BigEndian(expected.AsSpan(1));
+        var cn = BinaryPrimitives.ReadUInt32BigEndian(expected.AsSpan(6));
+        var data = ((ulong)(fc & 0x1FFF) << 23) | ((ulong)(cn & 0x3FFFF) << 5);
+        if (BitOperations.PopCount((data >> 18) & 0x3FFFF) % 2 != 0 ||
+            BitOperations.PopCount((data >> 1) & 0x3FFFF) % 2 == 0)
+            return false;
+
+        // Old firmware that discarded bit 0 would still read as H10302 in auto mode.
+        try { return (await LfScanAsync(type, ct)).Id.AsSpan().SequenceEqual(readBack); }
+        catch (ChameleonException) { return false; }
     }
 
     /// <summary>
@@ -1813,7 +1892,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// <summary>Sets the ID emulated by the active LF slot for the given LF tag type.</summary>
     public async Task SetLfEmulatorIdAsync(TagSpecificType type, byte[] id, CancellationToken ct = default)
     {
-        if (type == TagSpecificType.Indala)
+        if (type is TagSpecificType.Indala or TagSpecificType.Paradox)
         {
             if (!await HasCommandAsync(Command.LfSetSlotEmuId, ct))
                 throw new NotSupportedException(string.Format(Strings.Device_CannotEmulate, type.DisplayName()));
@@ -2340,7 +2419,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         {
             cycle = (await GetAllLfCyclesAsync(ct))[slot.Index - 1];
         }
-        return new SlotContent(slot.Index, hf, lf, emulator, cycle);
+        var hfProfiles = await GetHfProfilesAsync(slot.Index, ct);
+        var lfProfiles = await GetLfProfilesAsync(slot.Index, ct);
+        return new SlotContent(slot.Index, hf, lf, emulator, cycle, hfProfiles, lfProfiles);
     }
 
     /// <summary>
@@ -2352,6 +2433,15 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public async Task WriteSlotContentAsync(
         int slot1Based, SlotContent content, IProgress<MifareProgress>? progress = null, CancellationToken ct = default)
     {
+        var capabilities = await GetCapabilitiesAsync(ct);
+        if (content.HfProfiles is not null || content.LfProfiles is not null || capabilities.Contains((ushort)Command.HfSelectProfile))
+        {
+            if (content.HfProfiles is { Cards.Length: > 0 } && !capabilities.Contains((ushort)Command.HfSelectProfile) ||
+                content.LfProfiles is { Cards.Length: > 0 } && !capabilities.Contains((ushort)Command.LfSelectProfile))
+                throw new NotSupportedException(Strings.Profiles_Unsupported);
+            await DeviceBackupService.WriteSlotForImportAsync(this, capabilities, slot1Based, content, ct);
+            return;
+        }
         foreach (var (sense, side) in new[] { (TagSenseType.Hf, content.Hf), (TagSenseType.Lf, content.Lf) })
         {
             if (side is null)
@@ -2382,7 +2472,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// <summary>Reads the ID emulated by the active LF slot.</summary>
     public async Task<byte[]> GetLfEmulatorIdAsync(TagSpecificType type, CancellationToken ct = default)
     {
-        if (type == TagSpecificType.Indala)
+        if (type is TagSpecificType.Indala or TagSpecificType.Paradox)
         {
             if (!await HasCommandAsync(Command.LfGetSlotEmuId, ct))
                 throw new NotSupportedException(string.Format(Strings.Device_CannotReadFromSlot, type.DisplayName()));
@@ -3102,25 +3192,43 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         MifareDump dump, IReadOnlyList<byte[]> keyDict, MagicGeneration gen = MagicGeneration.Gen2,
         IProgress<MifareProgress>? progress = null, CancellationToken ct = default,
         IProgress<MifareBlockProgress>? blocks = null, IProgress<MifareKeyProgress>? keyProgress = null,
-        MifareDump? targetKeys = null, bool writeGen2Block0 = false, MifareWriteSession? session = null)
+        MifareDump? targetKeys = null, bool writeGen2Block0 = false, MifareWriteSession? session = null,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0 = null)
     {
         session ??= new MifareWriteSession(dump, gen, writeGen2Block0, targetKeys);
         session.ValidatePlan(dump, gen, writeGen2Block0);
         return gen switch
         {
-            MagicGeneration.Gen1a => WriteGen1aAsync(session, progress, blocks, ct),
-            MagicGeneration.Gen3 => WriteGen2Or3Async(session, keyDict, backdoorBlock0: true, progress, blocks, keyProgress, ct),
-            _ => WriteGen2Or3Async(session, keyDict, backdoorBlock0: false, progress, blocks, keyProgress, ct),
+            MagicGeneration.Gen1a => WriteGen1aAsync(session, progress, blocks, confirmBlock0, ct),
+            MagicGeneration.Gen3 => WriteGen2Or3Async(session, keyDict, backdoorBlock0: true, progress, blocks, keyProgress, confirmBlock0, ct),
+            _ => WriteGen2Or3Async(session, keyDict, backdoorBlock0: false, progress, blocks, keyProgress, confirmBlock0, ct),
         };
     }
 
     private async Task StartMifareWriteAsync(MifareWriteSession session,
-        IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks, CancellationToken ct)
+        IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0, CancellationToken ct)
     {
         await SetDeviceModeAsync(DeviceMode.Reader, ct);
         var tags = await Hf14aScanAsync(ct);
         if (tags.Count != 1) throw new InvalidOperationException(Strings.Recovery_PlaceExactlyOne);
         session.ValidateTarget(tags[0].Uid, tags[0].Atqa, tags[0].Sak);
+        if (session.NeedsWrite(0) && session.Source.GetBlock(0) is { Length: 16 } block0)
+        {
+            var validation = MifareBlock0Validation.Validate(block0, session.Source.Uid, tags[0].Uid, tags[0].Atqa, tags[0].Sak);
+            if (validation.HasIssues)
+            {
+                if (confirmBlock0 is not null)
+                {
+                    if (!await confirmBlock0(validation, ct))
+                        throw new OperationCanceledException(Strings.Write_Block0Cancelled, ct);
+                }
+                else if (validation.Issues.Any(i => i.Kind == MifareBlock0IssueKind.UidLengthMismatch))
+                {
+                    throw new InvalidOperationException(validation.FormatSummary());
+                }
+            }
+        }
         if (!session.Started) blocks?.Report(new MifareBlockProgress(0, session.Source.BlockCount, MifareBlockState.Pending));
         session.Started = true;
         foreach (var block in session.WrittenBlocks)
@@ -3132,9 +3240,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     private async Task<IReadOnlyList<int>> WriteGen2Or3Async(
         MifareWriteSession session, IReadOnlyList<byte[]> keyDict, bool backdoorBlock0,
         IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks,
-        IProgress<MifareKeyProgress>? keyProgress, CancellationToken ct)
+        IProgress<MifareKeyProgress>? keyProgress,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0, CancellationToken ct)
     {
-        await StartMifareWriteAsync(session, progress, blocks, ct);
+        await StartMifareWriteAsync(session, progress, blocks, confirmBlock0, ct);
         var dump = session.Source;
         var failed = new List<int>();
 
@@ -3245,9 +3354,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
     /// <summary>Gen1a path: write every block raw with no authentication (block 0 included).</summary>
     private async Task<IReadOnlyList<int>> WriteGen1aAsync(
-        MifareWriteSession session, IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks, CancellationToken ct)
+        MifareWriteSession session, IProgress<MifareProgress>? progress, IProgress<MifareBlockProgress>? blocks,
+        Func<MifareBlock0ValidationResult, CancellationToken, Task<bool>>? confirmBlock0, CancellationToken ct)
     {
-        await StartMifareWriteAsync(session, progress, blocks, ct);
+        await StartMifareWriteAsync(session, progress, blocks, confirmBlock0, ct);
         var dump = session.Source;
         var failed = new List<int>();
 
@@ -3358,6 +3468,15 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         BinaryPrimitives.WriteUInt16BigEndian(data, (ushort)ms);
         return conn.SendExpectAsync(Command.SetLongPressThreshold, Status.Success, data, ct: ct);
     }
+
+    public async Task<bool> GetButtonWakeLockAsync(CancellationToken ct = default)
+    {
+        var f = await conn.SendExpectAsync(Command.GetButtonWakeLock, Status.Success, ct: ct);
+        return f.Data.Length > 0 && f.Data[0] != 0;
+    }
+
+    public Task SetButtonWakeLockAsync(bool enabled, CancellationToken ct = default) =>
+        conn.SendExpectAsync(Command.SetButtonWakeLock, Status.Success, [(byte)(enabled ? 1 : 0)], ct: ct);
 
     // ---- BLE -----------------------------------------------------------
 

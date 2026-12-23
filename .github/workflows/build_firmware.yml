@@ -44,6 +44,16 @@ jobs:
           "$RUNNER_TEMP/test-lf-cycle-record"
       - name: Test LF acquisition, T5577 and EM4305 writes
         run: python3 firmware/tests/test_lf_em410x_read.py
+      - name: Test compact HF records and legacy storage compatibility
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -fsanitize=address,undefined \
+            -I firmware/application/src/rfid/nfctag/hf \
+            firmware/tests/test_hf_compact_record.c firmware/application/src/rfid/nfctag/hf/hf_compact_record.c \
+            -o "$RUNNER_TEMP/test-hf-compact-record"
+          "$RUNNER_TEMP/test-hf-compact-record" firmware/tests/fixtures/hf_compact_v1.txt
+          python3 firmware/tests/test_hf_compact_storage.py
+      - name: Test atomic manual profile storage and flash capacity failures
+        run: python3 firmware/tests/test_profile_store.py
       - name: Test offline copying radio ownership
         run: python3 firmware/tests/test_offline_copy.py --check-regression
       - name: Test HF emulation against reader anti-clone probes
@@ -55,6 +65,13 @@ jobs:
             firmware/tests/test_ble_radio_policy.c firmware/application/src/utils/ble_radio_policy.c \
             -o "$RUNNER_TEMP/test-ble-radio-policy"
           "$RUNNER_TEMP/test-ble-radio-policy"
+      - name: Test button wake lock state machine
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror \
+            -I firmware/application/src/utils \
+            firmware/tests/test_wake_lock.c firmware/application/src/utils/wake_lock.c \
+            -o "$RUNNER_TEMP/test-wake-lock"
+          "$RUNNER_TEMP/test-wake-lock"
       - name: Work out the firmware version
         id: version
         # firmware/VERSION is bumped only when the firmware changes; commits to firmware/ after

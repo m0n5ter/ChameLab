@@ -30,12 +30,30 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
     public ChameleonClient? Client { get; private set; }
     public DeviceInfo? DeviceInfo { get; private set; }
+    public DeviceStorageStats? StorageStats { get; private set; }
+    public event Action? StorageStatsChanged;
     /// <summary>What the current (or last) connection was made to.</summary>
     public TransportCandidate? Candidate { get; private set; }
 
     public IReadOnlyList<ITransportScanner> Scanners => _scanners;
 
     public event Action<ConnectionState>? StateChanged;
+
+    public async Task<DeviceStorageStats?> RefreshStorageStatsAsync(ChameleonClient client, CancellationToken ct = default)
+    {
+        if (!ReferenceEquals(Client, client)) return null;
+        var stats = await client.GetStorageStatsAsync(ct);
+        lock (_liveSync)
+        {
+            if (!ReferenceEquals(Client, client)) return null;
+            if (!ReferenceEquals(StorageStats, stats))
+            {
+                StorageStats = stats;
+                StorageStatsChanged?.Invoke();
+            }
+            return stats;
+        }
+    }
 
     private void SetState(ConnectionState s)
     {
@@ -183,6 +201,11 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
         lock (_liveSync)
         {
             LiveState = null;
+            if (StorageStats is not null)
+            {
+                StorageStats = null;
+                StorageStatsChanged?.Invoke();
+            }
             _slotRevisions = null;
         }
         if (conn is not null)

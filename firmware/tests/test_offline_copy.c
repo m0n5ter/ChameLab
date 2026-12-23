@@ -5,6 +5,7 @@
 #include <string.h>
 #include "app_status.h"
 #include "tag_base_type.h"
+#include "wake_lock.h"
 
 #define ALIGN_U32
 #define NRF_LOG_INFO(...) ((void)0);
@@ -28,13 +29,16 @@
 #define LF_VIKING_TAG_ID_SIZE 4
 #define LF_JABLOTRON_TAG_ID_SIZE 5
 #define RGB_LIST_NUM 8
+#define NRF_SUCCESS 0
 
+typedef uint32_t ret_code_t;
 typedef struct { uint8_t *buffer; uint16_t length; } tag_data_buffer_t;
 typedef struct { uint16_t id, key; } fds_slot_record_map_t;
 typedef uint32_t nrf_drv_gpiote_pin_t;
 
 static bool m_system_off_processing, m_is_a_btn_press, m_is_b_btn_press;
 static bool m_is_a_btn_release, m_is_b_btn_release, m_is_btn_long_press;
+static wake_lock_t m_wake_lock;
 static uint32_t m_last_btn_press, button_clock;
 static uint8_t button_level, short_binding, long_binding;
 static uint8_t settings_get_button_press_config(char button) {
@@ -98,8 +102,8 @@ static uint32_t *hw_get_led_array(void) { return led_pins; }
 static void rgb_marquee_stop(void) { }
 static uint8_t tag_emulation_slot_find_prev(uint8_t slot) { assert(slot == 0); return 7; }
 static uint8_t tag_emulation_slot_find_next(uint8_t slot) { assert(slot == 0); return 1; }
-static void tag_emulation_save_data(void) { saves++; }
-static bool tag_emulation_flush_slot_hf_cache(void) { return true; }
+static ret_code_t tag_emulation_save_data(void) { saves++; return NRF_SUCCESS; }
+static ret_code_t tag_emulation_flush_slot_hf_cache(void) { return NRF_SUCCESS; }
 static void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) { assert(slot < 8); }
 static void tag_emulation_set_slot(uint8_t slot) { selected_slot = slot; }
 static void tag_emulation_load_data(void) { sequence_ready = true; }
@@ -141,6 +145,7 @@ static uint8_t scan_jablotron(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_pac(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_idteck(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_pyramid(uint8_t *out) { return scan_lf(out, false); }
+static uint8_t scan_paradox(uint8_t *out) { return scan_lf(out, false); }
 static uint8_t scan_hidprox(uint8_t *out, uint8_t format) {
     assert(format == 0);
     return scan_lf(out, false);
@@ -171,7 +176,7 @@ static void tag_emulation_load_by_buffer(tag_specific_type_t type, bool crc) {
     assert(type == types.tag_lf && !crc && !sensing);
     sequence_ready = true;
 }
-static void tag_emulation_save(void) { saves++; }
+static ret_code_t tag_emulation_save(void) { saves++; return NRF_SUCCESS; }
 static void get_fds_map_by_slot_sense_type_for_nick(uint8_t slot, tag_sense_type_t sense,
                                                   fds_slot_record_map_t *map) {
     assert(slot == 0 && sense == TAG_SENSE_LF);

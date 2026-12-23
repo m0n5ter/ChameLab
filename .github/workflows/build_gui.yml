@@ -10,6 +10,9 @@ on:
       version:
         description: The app version, e.g. 1.0.7, or 1.0.7-dev.N with N commits after the release
         value: ${{ jobs.version.outputs.version }}
+      ios-version:
+        description: The shared iOS bundle version
+        value: ${{ jobs.version.outputs.ios-version }}
 
 jobs:
   version:
@@ -19,7 +22,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
-      code: ${{ steps.version.outputs.code }}
+      ios-version: ${{ steps.version.outputs.ios-version }}
       android-code: ${{ steps.version.outputs.android-code }}
     steps:
       - name: Check out the repo
@@ -33,7 +36,6 @@ jobs:
         run: |
           # Release tags carry the app version (the firmware has its own in firmware/VERSION):
           # v1.0.7 -> 1.0.7, commits after it -> 1.0.7-dev.N; no tag at all -> 0.0.0-dev.<all commits>
-          # code keeps the existing version-based iOS bundle number; Android uses the CI counter below.
           desc=$(git describe --tags --match 'v*.*' 2>/dev/null || true)
           if [[ $desc =~ ^v([0-9]+)\.([0-9]+)(\.([0-9]+))?(-([0-9]+)-g[0-9a-f]+)?$ ]]; then
             major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[4]:-0} commits=${BASH_REMATCH[6]:-0}
@@ -42,13 +44,12 @@ jobs:
           fi
           version=$major.$minor.$patch
           [[ $commits != 0 || -z $desc || $GITHUB_REF_TYPE != tag ]] && version=$version-dev.$commits
-          # After a tag the commits only fill the pp slot; untagged, they are the whole code
-          [[ -n $desc ]] && (( commits > 99 )) && commits=99
-          code=$(( major * 1000000 + minor * 10000 + patch * 100 + commits ))
-          # Releases up to v2.3.2 were tagged with the firmware version; keep codes above theirs
-          [[ -n $desc && $major -lt 2 ]] && code=$(( code + 10000000 ))
-          # Android rejects a versionCode below 1
-          (( code < 1 )) && code=1
+          # SideStore needs a changing short version to reliably detect dev updates.
+          # Use the full history's commit count as the iOS revision, reserving odd
+          # values for releases so tagging the current dev commit also advances it.
+          # A dev build at a release commit (dev.0) shares that release's version.
+          revision=$(git rev-list --count HEAD)
+          ios_version=$major.$minor.$(( revision * 2 + (commits == 0) ))
           # All branches share Google Play's versionCode namespace. A workflow counter keeps
           # alpha builds unique across branches, and a later tag installs over earlier alphas.
           # Reserve two digits for reruns; APKs and the Play bundle use the same Android code.
@@ -56,7 +57,7 @@ jobs:
           android_code=$(( 20000000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT ))
           (( android_code <= 2100000000 )) || { echo "::error::Android versionCode exhausted"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "ios-version=$ios_version" >> "$GITHUB_OUTPUT"
           echo "android-code=$android_code" >> "$GITHUB_OUTPUT"
 
   test_managed_hardnested:
@@ -449,16 +450,21 @@ jobs:
       - name: Build the app with the managed hardnested engine
         env:
           VERSION: ${{ needs.version.outputs.version }}
-          CODE: ${{ needs.version.outputs.code }}
-        # CFBundleShortVersionString takes numbers only, so a dev build shows its release (1.7.54)
-        # and tells itself apart by the bundle version (the Android versionCode)
+          IOS_VERSION: ${{ needs.version.outputs.ios-version }}
         run: >
           dotnet build software/chamelab/ChameLab.iOS/ChameLab.iOS.csproj
           -c Release -r ios-arm64
           -p:Version="$VERSION"
-          -p:ApplicationDisplayVersion="${VERSION%%-*}"
-          -p:ApplicationVersion="$CODE"
+          -p:ApplicationDisplayVersion="$IOS_VERSION"
+          -p:ApplicationVersion="$IOS_VERSION"
           -p:EnableCodeSigning=false
+      - name: Verify iOS bundle versions
+        env:
+          IOS_VERSION: ${{ needs.version.outputs.ios-version }}
+        run: |
+          app=$(echo software/chamelab/ChameLab.iOS/bin/Release/net11.0-ios/ios-arm64/*.app)
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$IOS_VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = "$IOS_VERSION"
       - name: Upload the unsigned app
         uses: actions/upload-artifact@v7
         with:

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.metrodroid-card-parser",
+  "name": "Metrodroid card parser",
+  "version": "1.0.0",
+  "description": "Offline MIFARE Classic and Ultralight card parser ported from Metrodroid.",
+  "entryPoint": "main.lua",
+  "icon": "icon.svg",
+  "permissions": [],
+  "cardParser": {
+    "tags": [
+      "MifareMini",
+      "Mifare1024",
+      "Mifare2048",
+      "Mifare4096",
+      "Mf0Icu1",
+      "Mf0Icu2",
+      "Mf0Ul11",
+      "Mf0Ul21",
+      "Ntag210",
+      "Ntag212",
+      "Ntag213",
+      "Ntag215",
+      "Ntag216"
+    ],
+    "timeoutMs": 3000
+  },
+  "actions": []
+}

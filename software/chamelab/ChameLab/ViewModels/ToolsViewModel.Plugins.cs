@@ -22,8 +22,6 @@ namespace ChameLab.ViewModels;
 public sealed partial class ToolsViewModel
 {
     private readonly PluginManager _plugins = PluginManager.Shared;
-    private PluginInfo? _selectedPlugin;
-    private PluginAction? _selectedPluginAction;
     private CancellationTokenSource? _pluginCts;
     private Task _pluginRun = Task.CompletedTask;
     private CancellationTokenSource? _pluginImportCts;
@@ -56,6 +54,8 @@ public sealed partial class ToolsViewModel
     public ObservableCollection<PluginInputValue> PluginInputs { get; } = [];
     public bool HasPluginInputs => PluginInputs.Count > 0;
     public IReadOnlyList<PluginAction> PluginActions => SelectedPlugin?.Manifest.Actions ?? [];
+    public bool HasPluginActions => PluginActions.Count > 0;
+    public bool IsCardParserPlugin => SelectedPlugin?.Manifest.CardParser is not null;
     public bool HasMultiplePluginActions => PluginActions.Count > 1;
     public string PluginDescription => SelectedPlugin?.Manifest.Description ?? "";
     public bool HasPluginDescription => PluginDescription.Length > 0;
@@ -99,16 +99,18 @@ public sealed partial class ToolsViewModel
 
     public PluginInfo? SelectedPlugin
     {
-        get => _selectedPlugin;
+        get;
         set
         {
-            this.RaiseAndSetIfChanged(ref _selectedPlugin, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             PluginTrusted = false;
             PluginDetailsExpanded = value is { Enabled: false };
             ResetPluginOutput();
             SetPluginRunState(PluginRunState.Idle);
             // The picker must receive the new items before we select one of them.
             this.RaisePropertyChanged(nameof(PluginActions));
+            this.RaisePropertyChanged(nameof(HasPluginActions));
+            this.RaisePropertyChanged(nameof(IsCardParserPlugin));
             SelectedPluginAction = value?.Manifest.Actions.FirstOrDefault();
             this.RaisePropertyChanged(nameof(HasMultiplePluginActions));
             this.RaisePropertyChanged(nameof(PluginDescription));
@@ -134,10 +136,10 @@ public sealed partial class ToolsViewModel
 
     public PluginAction? SelectedPluginAction
     {
-        get => _selectedPluginAction;
+        get;
         set
         {
-            this.RaiseAndSetIfChanged(ref _selectedPluginAction, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             PluginInputs.Clear();
             foreach (var input in value?.Inputs ?? []) PluginInputs.Add(new(input));
             this.RaisePropertyChanged(nameof(HasPluginInputs));

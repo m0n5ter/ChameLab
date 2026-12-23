@@ -48,6 +48,37 @@ public class PyramidWriteTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task ParadoxWritesThreeBlocksAndVerifies(bool protectedTag)
+    {
+        var tag = new TagTransport(protectedTag);
+        await using var connection = new ChameleonConnection(tag);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var frame = ParadoxFrame.Encode(157, 40426);
+        await client.WriteLfToT55xxAsync(TagSpecificType.Paradox, frame,
+            oldKeys: [Convert.FromHexString("12345678")]);
+        Assert.Equal(frame, tag.ReadFrame()[..ParadoxFrame.Length]);
+        Assert.Equal(0x00107070u, tag.Memory[0]);
+        Assert.DoesNotContain(4, tag.AcceptedBlocks);
+        Assert.Equal(Command.LfAutoScan, tag.Requests[^1].Command);
+        Assert.Equal(new byte[] { 0, (byte)TagSpecificType.Paradox }, tag.Requests[^1].Data);
+    }
+
+    [Fact]
+    public async Task ParadoxUnsupportedFirmwareCannotWriteTag()
+    {
+        var tag = new TagTransport(false) { ParadoxUnsupported = true };
+        await using var connection = new ChameleonConnection(tag);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        await Assert.ThrowsAsync<NotSupportedException>(() => client.WriteLfToT55xxAsync(
+            TagSpecificType.Paradox, ParadoxFrame.Encode(8, 36619)));
+        Assert.DoesNotContain(tag.Requests, request => request.Command == Command.LfT55xxWrite);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task RejectsMissingOrDifferentReadback(bool missing)
     {
         var tag = new TagTransport(false) { MissingRead = missing, CorruptRead = !missing };
@@ -93,6 +124,7 @@ public class PyramidWriteTests
         public List<ChameleonFrame> Requests { get; } = [];
         public bool MissingRead { get; init; }
         public bool CorruptRead { get; init; }
+        public bool ParadoxUnsupported { get; init; }
         public TagTransport(bool protectedTag)
         {
             Memory[0] = protectedTag ? 0x00148050u : 0x00148040u;
@@ -128,6 +160,14 @@ public class PyramidWriteTests
                         AcceptedBlocks.Add(d[0]);
                     }
                     status = Status.LfTagOk; // No write ACK, even for rejected writes.
+                }
+                if (request.Command == Command.LfAutoScan && request.Data.Length == 1 && ParadoxUnsupported)
+                    status = Status.LfTagNoFound;
+                if (request.Command == Command.LfAutoScan && request.Data.Length == 2)
+                {
+                    status = MissingRead ? Status.LfTagNoFound : Status.LfTagOk;
+                    payload = MissingRead ? [] : [0, (byte)TagSpecificType.Paradox, .. ReadFrame()[..ParadoxFrame.Length]];
+                    if (CorruptRead) payload[^1] ^= 1;
                 }
                 if (request.Command == Command.PyramidScan)
                 {

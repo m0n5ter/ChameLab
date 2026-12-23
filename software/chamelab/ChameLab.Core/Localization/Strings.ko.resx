@@ -31,7 +31,7 @@
     <value>ChameLab 백업이 아닙니다.</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>위험 상태</value>
+    <value>위험</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
     <value>매우 좋음</value>
@@ -1105,7 +1105,7 @@
     <value>LED 애니메이션</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>깨어날 때의 조명 패턴.</value>
+    <value>깨어날 때, 절전 시 및 USB 연결 시 조명 패턴.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>길게 누르기 기준 시간</value>
@@ -1884,6 +1884,9 @@
   <data name="Hex_Copy" xml:space="preserve">
     <value>복사</value>
   </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>잘라내기</value>
+  </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>행 삭제</value>
   </data>
@@ -2602,7 +2605,7 @@
     <value>백업을 저장했습니다: {0}.</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>스캔이 끝나면 비프음을, 카드를 찾지 못하면 버저음을 냅니다.</value>
+    <value>스캔이나 쓰기가 끝나면 비프음을, 실패하거나 카드를 찾지 못하면 버저음을 냅니다.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>버튼, 토글 및 강조 표시.</value>
@@ -2641,7 +2644,7 @@
     <value>릴리스 페이지 열기</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>스캔 소리</value>
+    <value>소리</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>설정</value>
@@ -2653,7 +2656,7 @@
     <value>버전 {0}</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>카드 스캔이나 덤프가 끝나면 진동합니다.</value>
+    <value>카드 스캔, 덤프 또는 쓰기가 끝나면 진동합니다.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>진동</value>
@@ -2740,7 +2743,7 @@
     <value>연결된 장치 없음</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>아직 저장된 {0} 카드가 없습니다.</value>
+    <value>추가할 수 있는 {0} 카드가 없습니다.</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>표시할 슬롯이 없습니다</value>
@@ -4395,6 +4398,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>어두움</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>고대비</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>색상 팔레트의 대비를 높입니다.</value>
+  </data>
   <data name="Ble_ConnectTimeout" xml:space="preserve">
     <value>Chameleon이 Bluetooth로 응답하지 않았습니다. 기기를 깨운 뒤 다시 시도하세요.</value>
   </data>
@@ -5561,5 +5570,110 @@ B - 가져온 항목</value>
   </data>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>설정 잠금 (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>카드 분석 중...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>카드 번호</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>정기권</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>이용 내역</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>카드 파서</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>저장된 카드, 읽은 카드 또는 장치 슬롯을 열 때 자동으로 실행됩니다.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>저장 공간</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
+  </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>FDS 저장 공간</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>GC 후 여유 공간 {0:0.0} KiB (예상)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>이 슬롯에 저장됨: {0} B</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>장치의 플래시 메모리가 가득 찼습니다.</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>저장된 프로필</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>선택한 카드 사용</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>프로필 목록이 변경되었습니다. 저장하기 전에 새로 고침하세요.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>이 펌웨어는 프로필 목록 복원을 지원하지 않습니다.</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>저장 공간이 부족합니다</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>수동 선택</value>
+  </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>수동</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>항상 선택한 카드를 에뮬레이션합니다. 리더 필드로는 전환되지 않으며 ChameLab에서 활성 카드를 선택합니다.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>카드당 시간 (초)</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>에뮬레이션</value>
+  </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>불러오는 중…</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>버튼 깨우기 잠금</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>절전에서 깨어나려면 아무 버튼이나 빠르게 두 번 눌러야 합니다. 리더기 필드와 USB는 즉시 깨웁니다.</value>
+  </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>원본 카드는 {0}바이트 UID이지만 대상 태그는 {1}바이트 UID입니다. 블록 0을 쓰면 태그의 BCC, SAK, ATQA가 손상되어 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>블록 0의 BCC 바이트가 {0}입니다(예상값: {1}). 잘못된 BCC를 쓰면 태그를 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>블록 0의 SAK({0})에 캐스케이드 비트가 설정되어 있습니다. 4바이트 UID 태그에는 유효하지 않으며 태그를 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>블록 0의 ATQA({0})가 4바이트 UID 태그에 유효하지 않아 태그를 읽을 수 없게 될 수 있습니다.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>블록 0이 SAK / ATQA를 {0} / {1}에서 {2} / {3}(으)로 변경합니다. 대상 태그가 이 값을 지원하는지 확인하세요.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>블록 0 쓰기가 취소되었습니다.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>블록 0 불일치</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>블록 0 쓰기 확인</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>호환되지 않는 블록 0을 쓰면 Gen2 (CUID) 태그를 일반 리더에서 읽지 못할 수 있습니다. 확실한 경우에만 계속하세요.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>그래도 쓰기</value>
   </data>
 </root>

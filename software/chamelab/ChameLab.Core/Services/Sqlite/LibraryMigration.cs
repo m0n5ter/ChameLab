@@ -70,8 +70,9 @@ internal static class LibraryMigration
         publish.AddRange(LibraryDatabaseSchema.CreateMainIndexesStatements());
         publish.Add(new("CREATE TABLE IF NOT EXISTS library_changes (rev INTEGER PRIMARY KEY AUTOINCREMENT, section INTEGER NOT NULL CHECK (section IN (0, 1, 2, 3)), entity_id TEXT NOT NULL, change_kind INTEGER NOT NULL CHECK (change_kind IN (0, 1, 2, 3)), source INTEGER NOT NULL DEFAULT 0 CHECK (source IN (0, 1)), detail TEXT NULL);"));
         publish.Add(new("CREATE INDEX IF NOT EXISTS ix_library_changes_rev ON library_changes(rev);"));
-        publish.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, @v);",
-            [SqliteParam.Text("@k", LibraryDatabaseSchema.SchemaVersionKey), SqliteParam.Text("@v", LibraryDatabaseSchema.CurrentSchemaVersion.ToString(CultureInfo.InvariantCulture))]));
+        // Publish the imported data as v3 so the same GUID upgrade can also run on legacy cards.
+        publish.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, '3');",
+            [SqliteParam.Text("@k", LibraryDatabaseSchema.SchemaVersionKey)]));
         publish.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, @v);",
             [SqliteParam.Text("@k", LibraryDatabaseSchema.MigrationStateKey), SqliteParam.Text("@v", LibraryDatabaseSchema.StateReady)]));
         publish.Add(new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, @v);",

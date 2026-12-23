@@ -1075,7 +1075,6 @@
     <Setter Property="MaxWidth" Value="440" />
     <Setter Property="Margin" Value="16" />
     <Setter Property="Padding" Value="18,14" />
-    <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
   </Style>
   <Style Selector="Border.lightbox">
     <Setter Property="Background" Value="#73000000" />
@@ -1171,6 +1170,28 @@
     </Style.Animations>
   </Style>
 
+  <!-- Loading indicator shown while an editor loads its full data in the background. -->
+  <Style Selector="Panel.loading-spinner Ellipse.spinner-track">
+    <Setter Property="Stroke" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    <Setter Property="Opacity" Value="0.2" />
+  </Style>
+  <Style Selector="Panel.loading-spinner Arc.spinner">
+    <Setter Property="Stroke" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+    <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+  </Style>
+  <Style Selector="Panel.loading-spinner.on Arc.spinner">
+    <Style.Animations>
+      <Animation Duration="0:0:0.85" IterationCount="INFINITE">
+        <KeyFrame Cue="0%">
+          <Setter Property="RotateTransform.Angle" Value="0" />
+        </KeyFrame>
+        <KeyFrame Cue="100%">
+          <Setter Property="RotateTransform.Angle" Value="360" />
+        </KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+
   <!-- Why the edits could not be saved: in the save bar, above its buttons. -->
   <Style Selector="DockPanel.saveerror">
     <Setter Property="HorizontalSpacing" Value="8" />
@@ -1192,11 +1213,72 @@
   <!-- ==================== Compact (phone-width) overrides ==================== -->
   <!-- MainView adds the "compact" class to itself below its width threshold. -->
 
-  <Style Selector="c|AppBarGrid.hide-logo :is(Control).header-logo, c|AppBarGrid.hide-connection-label :is(Control).header-connection-label, c|AppBarGrid.hide-disconnect-label :is(Control).header-disconnect-label">
+  <Style Selector="c|AppBarGrid.hide-connection-label :is(Control).header-connection-label, c|AppBarGrid.hide-disconnect-label :is(Control).header-disconnect-label">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="c|AppBarGrid:not(.hide-connection-label) :is(Control).header-connection-compact, Border.header-pill:not(.battery) :is(Control).header-battery-only">
-    <Setter Property="IsVisible" Value="False" />
+  <Style Selector="Button.header-menu">
+    <Setter Property="Margin" Value="0,0,6,0" />
+  </Style>
+  <Style Selector="StackPanel.header-brand">
+    <Setter Property="Spacing" Value="6" />
+  </Style>
+  <Style Selector="c|AppBarGrid Button.brand">
+    <Setter Property="Padding" Value="4,0" />
+  </Style>
+  <Style Selector="StackPanel.header-brand-title">
+    <Setter Property="Spacing" Value="5" />
+  </Style>
+  <Style Selector="TextBlock.header-brand-name">
+    <Setter Property="FontSize" Value="16" />
+  </Style>
+  <Style Selector="Border.header-pill">
+    <Setter Property="Margin" Value="16,0,0,0" />
+    <Setter Property="Padding" Value="10,4" />
+  </Style>
+  <Style Selector="Border.header-device-label.has-resources">
+    <Setter Property="Padding" Value="8,0,0,0" />
+    <Setter Property="BorderThickness" Value="1,0,0,0" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+  </Style>
+  <Style Selector="Grid.header-resource-row">
+    <Setter Property="ColumnSpacing" Value="5" />
+  </Style>
+  <Style Selector="ProgressBar.header-resource-meter">
+    <Setter Property="Height" Value="7" />
+    <Setter Property="MinHeight" Value="7" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="3.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{actipro:ThemeResource Container4BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+          <Panel>
+            <Border Background="{TemplateBinding Background}"
+                    CornerRadius="{TemplateBinding CornerRadius}" />
+            <Border BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{TemplateBinding CornerRadius}"
+                    Opacity="0.6" />
+            <Border Name="PART_Indicator"
+                    HorizontalAlignment="Left"
+                    Background="{TemplateBinding Foreground}" />
+          </Panel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TextBlock.header-resource-percent">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.header-disconnect">
+    <Setter Property="Margin" Value="8,0,0,0" />
   </Style>
   <Style Selector="c|AppBarGrid.hide-disconnect-label Button.header-disconnect">
     <Setter Property="Width" Value="36" />
@@ -1492,7 +1574,8 @@
   <Style Selector="Border.dialog">
     <Setter Property="Padding" Value="20" />
     <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
+    <Setter Property="b:DialogShadow.Color" Value="{actipro:ThemeResource ShadowColor}" />
+    <Setter Property="b:DialogShadow.Opacity" Value="{actipro:ThemeResource ShadowOpacity}" />
   </Style>
   <Style Selector="Border.dialog c|ActionRow">
     <Setter Property="Wrap" Value="False" />

@@ -12,8 +12,6 @@
 #include "tag_base_type.h"
 #include "utils/manchester.h"
 
-#define EM_BITS_PER_ROW_COUNT (EM_COLUMN_COUNT + 1)
-
 #define VIKING_RAW_SIZE (64) // Preamble (24) + data (32) + checksum (8)
 #define VIKING_DATA_SIZE (4) // Card data is 4 bytes
 #define VIKING_HEADER (0xf20000) // Preamble... 11110010 00000000 00000000
@@ -81,7 +79,12 @@ static uint8_t viking_period(uint8_t interval) {
 
 static viking_codec *viking_alloc(void) {
     viking_codec *codec = malloc(sizeof(viking_codec));
+    if (!codec) return NULL;
     codec->modem = malloc(sizeof(manchester));
+    if (!codec->modem) {
+        free(codec);
+        return NULL;
+    }
     codec->modem->rp = viking_period;
     return codec;
 };
@@ -105,6 +108,56 @@ static void viking_decoder_start(viking_codec *d, uint8_t format) {
     manchester_reset(d->modem);
 };
 
+static bool viking_try_decode_raw(uint64_t raw, uint8_t *data) {
+    if ((raw >> 40) != VIKING_HEADER) return false;
+
+    uint8_t crc = 0x5A;
+    for (unsigned i = 1; i <= VIKING_DATA_SIZE; i++) crc ^= (uint8_t)(raw >> (i * 8));
+    if (crc != (uint8_t)raw) return false;
+
+    for (unsigned i = 0; i < VIKING_DATA_SIZE; i++)
+        data[i] = (uint8_t)(raw >> ((VIKING_DATA_SIZE - i) * 8));
+    return true;
+}
+
+bool viking_decode_samples(const uint8_t *samples, size_t size, uint8_t *data) {
+    const unsigned half_bit = 16; // RF/32 Manchester
+    const size_t sample_count = size * 8;
+
+    // Try all half-bit phases and both possible pair alignments. Vote across
+    // each half bit to reject narrow comparator spikes. Invalid Manchester
+    // pairs (such as a silent interval) reset only that lane, and a complete
+    // new frame can be recovered without relying on the preceding edge.
+    for (unsigned phase = 0; phase < half_bit; phase++) {
+        uint64_t raw[2] = {0};
+        unsigned count[2] = {0};
+        bool previous = false;
+        unsigned half_index = 0;
+        for (size_t edge = phase; edge + half_bit <= sample_count; edge += half_bit, half_index++) {
+            unsigned ones = 0;
+            for (size_t sample = edge; sample < edge + half_bit; sample++) {
+                ones += (samples[sample / 8] >> (7 - sample % 8)) & 1u;
+            }
+            bool level = ones > half_bit / 2;
+            if (half_index != 0) {
+                unsigned lane = half_index & 1u;
+                if (level == previous) {
+                    count[lane] = 0;
+                } else {
+                    raw[lane] = (raw[lane] << 1) | previous;
+                    if (count[lane] < VIKING_RAW_SIZE) count[lane]++;
+                    if (count[lane] == VIKING_RAW_SIZE &&
+                        (viking_try_decode_raw(raw[lane], data) || viking_try_decode_raw(~raw[lane], data))) {
+                        return true;
+                    }
+                }
+            }
+            previous = level;
+        }
+    }
+    return false;
+}
+
 static bool viking_decode_feed(viking_codec *d, bool bit) {
     d->raw <<= 1;
     if (d->raw_length < VIKING_RAW_SIZE) {
@@ -117,29 +170,7 @@ static bool viking_decode_feed(viking_codec *d, bool bit) {
         return false;
     }
 
-    // Check header
-    uint8_t v = (d->raw >> (VIKING_RAW_SIZE - 24)) & 0xff; // Check LSB of header
-    if (v != ((VIKING_HEADER & 0xFF))) {
-        return false;
-    }
-    v = (d->raw >> (VIKING_RAW_SIZE - 16)) & 0xff; // Check mid of header
-    if (v != ((VIKING_HEADER >> 8) & 0xFF)) {
-        return false;
-    }
-    v = (d->raw >> (VIKING_RAW_SIZE - 8)) & 0xff; // Check MSB of header
-    if ((v & 0xFF) != ((VIKING_HEADER >> 16) & 0xFF)) {
-        return false;
-    }
-
-    // Validate CRC
-    uint8_t crc = 0x5A;
-    for (int i = 0; i < VIKING_DATA_SIZE; i++) {
-        uint8_t data = (d->raw >> ((i + 1) * 8)) & 0xff;
-        crc ^= data;
-        d->data[VIKING_DATA_SIZE - i - 1] = data;
-    }
-
-    return crc == (d->raw & 0xff);
+    return viking_try_decode_raw(d->raw, d->data);
 }
 
 static bool viking_decoder_feed(viking_codec *d, uint16_t interval) {

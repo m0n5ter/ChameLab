@@ -47,7 +47,6 @@ public sealed class BleTransport : ITransport
     private static readonly TimeSpan DefaultDisposeTimeout = TimeSpan.FromSeconds(3);
 
     private readonly Guid _deviceId;
-    private readonly string _displayName;
     private readonly IAdapter _adapter;
     private readonly IDevice? _discoveredDevice;
     private readonly Func<CancellationToken, Task> _waitForScan;
@@ -89,7 +88,7 @@ public sealed class BleTransport : ITransport
         TimeSpan? disposeTimeout = null)
     {
         _deviceId = deviceId;
-        _displayName = displayName;
+        DisplayName = displayName;
         _adapter = adapter;
         _discoveredDevice = discoveredDevice;
         _waitForScan = waitForScan ?? BleScanner.WaitForScanAsync;
@@ -103,7 +102,12 @@ public sealed class BleTransport : ITransport
     }
 
     public TransportKind Kind => TransportKind.Ble;
-    public string DisplayName => _displayName;
+
+    public string DisplayName
+    {
+        get;
+    }
+
     public bool IsConnected => _device?.State == DeviceState.Connected;
     public bool OneRequestAtATime => true;
     internal int MtuPayload => _mtuPayload;

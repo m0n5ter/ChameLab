@@ -577,7 +577,7 @@
     <value>LED animation</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Light pattern on wake-up.</value>
+    <value>Light effects on wake-up, sleep and USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Long-press threshold</value>
@@ -970,7 +970,7 @@
     <value>Backup</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Beep when a scan finishes, buzz when no card is found.</value>
+    <value>Beep when a scan or write finishes, buzz on failure or when no card is found.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Buttons, toggles and highlights.</value>
@@ -997,13 +997,13 @@
     <value>Open the release page</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Scan sounds</value>
+    <value>Sounds</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Settings</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Vibrate when a card scan or dump finishes.</value>
+    <value>Vibrate when a card scan, dump, or write finishes.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Vibration</value>
@@ -2305,7 +2305,7 @@
     <value>No device connected</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>No {0} cards saved yet.</value>
+    <value>No {0} cards available to add.</value>
   </data>
   <data name="Slots_NotInSaved" xml:space="preserve">
     <value>{0} · not in Saved cards</value>
@@ -2519,6 +2519,9 @@
   </data>
   <data name="Hex_Copy" xml:space="preserve">
     <value>Copy</value>
+  </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>Cut</value>
   </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>Delete rows</value>
@@ -2809,19 +2812,19 @@
     <value>Symmetric animation</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>Critical condition</value>
+    <value>Critical</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>Excellent condition</value>
+    <value>Excellent</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>Fair condition</value>
+    <value>Fair</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>Good condition</value>
+    <value>Good</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>Low condition</value>
+    <value>Low</value>
   </data>
   <data name="Button_Battery" xml:space="preserve">
     <value>Show battery level</value>
@@ -4401,6 +4404,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>Dark</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>High contrast</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>Increase contrast across the color palette.</value>
+  </data>
   <data name="Firmware_WaitingRestartBle" xml:space="preserve">
     <value>Waiting for the device to restart… On battery, it powers off after updating - press button B twice with a 1-second pause to turn it on.</value>
   </data>
@@ -5564,5 +5573,110 @@ B - imported</value>
   </data>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Lock config (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>Parsing card...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>Card number</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>SUBSCRIPTIONS</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>TRIPS</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>Card parser</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>Runs automatically when opening saved cards, scanned cards, or device slots.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>Storage</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
+  </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>FDS storage</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} KiB free after GC (estimate)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Stored in this slot: {0} B</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>Device flash storage is full.</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Stored profiles</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Use selected card</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>The profile list changed. Reload it before saving.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>This firmware cannot restore stored profile lists.</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Insufficient storage space</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Manual selection</value>
+  </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>Manual</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>Always emulates the selected card. Reader activity never switches cards; choose the active card in ChameLab.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>Time per card, s</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>Emulate</value>
+  </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>Loading…</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Button wake lock</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Require a quick double press of any button to wake from sleep. Reader fields and USB wake it immediately.</value>
+  </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>Source card has a {0}-byte UID, but the target tag has a {1}-byte UID. Writing block 0 will corrupt the tag's BCC, SAK, and ATQA and may make it unreadable.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>Block 0 BCC byte is {0}, expected {1}. Writing an invalid BCC may make the tag unreadable.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>Block 0 SAK ({0}) has the cascade bit set, which is invalid for a 4-byte UID tag and may make it unreadable.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>Block 0 ATQA ({0}) is invalid for a 4-byte UID tag and may make it unreadable.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Block 0 changes SAK / ATQA from {0} / {1} to {2} / {3}. Make sure the target tag supports these values.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Block 0 write cancelled.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Block 0 mismatch</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Confirm block 0 write</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Writing an incompatible block 0 can make a Gen2 (CUID) tag unreadable by standard readers. Continue only if you are sure.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Write anyway</value>
   </data>
 </root>

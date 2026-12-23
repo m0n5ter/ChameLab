@@ -4,7 +4,6 @@
 #include "bsp_time.h"
 #include "circular_buffer.h"
 #include "lf_125khz_radio.h"
-#include "lf_reader_data.h"
 #include "protocols/viking.h"
 #include "protocols/protocols.h"
 
@@ -15,6 +14,12 @@
 NRF_LOG_MODULE_REGISTER();
 
 #define VIKING_BUFFER_SIZE (128)
+// 6144 carrier samples capture three continuous frames, or at least two
+// full frames with a short inter-frame gap.
+#define VIKING_CAPTURE_BYTES 768
+#define VIKING_CAPTURE_TIMEOUT_MS 55
+
+static uint8_t viking_samples[VIKING_CAPTURE_BYTES];
 
 static circular_buffer cb;
 
@@ -35,11 +40,15 @@ static void uninit_viking_hw(void) {
     lf_125khz_radio_gpiote_disable();
 }
 
-bool viking_read(uint8_t *data, uint32_t timeout_ms) {
+static bool viking_read_edges(uint8_t *data, uint32_t timeout_ms) {
     void *codec = viking.alloc();
+    if (!codec) return false;
     viking.decoder.start(codec, 0);
 
-    cb_init(&cb, VIKING_BUFFER_SIZE, sizeof(uint16_t));
+    if (!cb_init(&cb, VIKING_BUFFER_SIZE, sizeof(uint16_t))) {
+        viking.free(codec);
+        return false;
+    }
     init_viking_hw();
     start_lf_125khz_radio();
 
@@ -62,5 +71,23 @@ bool viking_read(uint8_t *data, uint32_t timeout_ms) {
     cb_free(&cb);
 
     viking.free(codec);
+    return ok;
+}
+
+bool viking_read(uint8_t *data, uint32_t timeout_ms) {
+    if (timeout_ms < VIKING_CAPTURE_TIMEOUT_MS + 5) return viking_read_edges(data, timeout_ms);
+
+    autotimer *timer = bsp_obtain_timer(0);
+    start_lf_125khz_radio();
+    bsp_delay_ms(2);
+    bool captured = lf_125khz_radio_capture_bits(viking_samples, sizeof(viking_samples), VIKING_CAPTURE_TIMEOUT_MS);
+    stop_lf_125khz_radio();
+    bool ok = captured && viking_decode_samples(viking_samples, sizeof(viking_samples), data);
+    uint32_t elapsed = timer->time;
+    bsp_return_timer(timer);
+
+    // Preserve the established edge reader for weak or disturbed waveforms
+    // that did not form a complete sampled frame, within the original timeout.
+    if (!ok && elapsed < timeout_ms) ok = viking_read_edges(data, timeout_ms - elapsed);
     return ok;
 }

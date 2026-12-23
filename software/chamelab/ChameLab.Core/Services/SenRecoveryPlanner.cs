@@ -16,8 +16,7 @@ internal sealed class SenRecoveryPlanner
     internal sealed record Path(int Sector, MfKeyType Type, NestedNonce Nonce, IReadOnlyList<ulong> Keys)
     {
         internal ulong? KnownKey { get; init; }
-        private ushort[]? _seeds;
-        internal ushort[] Seeds => _seeds ??= Keys.Select(k => StaticEncryptedNestedRecovery.Seed(Nonce.Nt, k)).ToArray();
+        internal ushort[] Seeds => field ??= Keys.Select(k => StaticEncryptedNestedRecovery.Seed(Nonce.Nt, k)).ToArray();
     }
     private readonly Dictionary<(int, MfKeyType), Path> _paths = [];
     internal IEnumerable<Path> Paths => _paths.Values;

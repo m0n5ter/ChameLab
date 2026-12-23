@@ -18,7 +18,7 @@ public sealed class MifareWriteSession
     public IReadOnlyCollection<int> WrittenBlocks => _written;
     public int Total => _planned.Count;
     public bool IsComplete => _planned.All(_written.Contains);
-    internal bool Started { get; set; }
+    public bool Started { get; internal set; }
 
     public MifareWriteSession(MifareDump source, MagicGeneration generation,
         bool writeGen2Block0 = false, MifareDump? targetKeys = null)
@@ -66,7 +66,7 @@ public sealed class MifareWriteSession
         _written.Add(block);
         var data = Source.GetBlock(block)!;
         if (block == 0 && TargetKeys is { } identity)
-            TargetKeys = Copy(identity, data[..identity.Uid.Length]);
+            TargetKeys = Copy(identity, data[..Math.Min(identity.Uid.Length, data.Length)]);
         if (MifareClassic.IsTrailer(block)) StoreKeys(MifareClassic.SectorOfBlock(block), data[..6], data[10..]);
     }
 

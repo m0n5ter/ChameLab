@@ -4,6 +4,8 @@
 #include <nrf_soc.h>
 #include <nrfx_timer.h>
 #include <nrfx_ppi.h>
+#include "app_util_platform.h"
+#include "nrf_drv_clock.h"
 
 #define NRF_LOG_MODULE_NAME nfc
 #include "nrf_log.h"
@@ -69,20 +71,34 @@ static volatile bool m_is_responded = false;
 static volatile bool m_tx_pending = false;
 static volatile bool m_tx_framestart_seen = true;
 static volatile bool m_needs_nfct_reset = false;
-// Track HFXO request balanced across FIELD_DETECTED / FIELD_LOST / sense_switch(false)
-static volatile bool m_hf_hfclk_requested = false;
+// Track HFXO demand from NFCT IRQ and apply refcounted nrf_drv_clock calls in main-loop context
+// so sd_clock_hfclk_release() never kills HFXO underneath active USB and nrf_drv_clock is never
+// preempted by NFCT_IRQHandler.
+static volatile bool m_hf_hfclk_wanted = false;
+static bool m_hf_hfclk_held = false;
+static volatile bool m_hf_hfclk_started = false;
 
-static inline void nfc_14a_hfclk_request(void) {
-    if (!m_hf_hfclk_requested) {
-        m_hf_hfclk_requested = true;
-        sd_clock_hfclk_request();
+static void nfc_14a_hfclk_started_cb(nrf_drv_clock_evt_type_t event) {
+    if (event == NRF_DRV_CLOCK_EVT_HFCLK_STARTED) {
+        m_hf_hfclk_started = true;
     }
 }
 
-static inline void nfc_14a_hfclk_release(void) {
-    if (m_hf_hfclk_requested) {
-        m_hf_hfclk_requested = false;
-        sd_clock_hfclk_release();
+void nfc_tag_14a_process(void) {
+    if (m_hf_hfclk_wanted && !m_hf_hfclk_held) {
+        static nrf_drv_clock_handler_item_t clock_handler_item = {
+            .event_handler = nfc_14a_hfclk_started_cb,
+        };
+        m_hf_hfclk_held = true;
+        m_hf_hfclk_started = false;
+        CRITICAL_REGION_ENTER();
+        nrf_drv_clock_hfclk_request(&clock_handler_item);
+        CRITICAL_REGION_EXIT();
+        while (!m_hf_hfclk_started) {
+        }
+    } else if (!m_hf_hfclk_wanted && m_hf_hfclk_held) {
+        m_hf_hfclk_held = false;
+        nrf_drv_clock_hfclk_release();
     }
 }
 // Receiving buffer
@@ -187,9 +203,18 @@ void nfc_tag_14a_clear_tx_sniff_cb(void) {
 /* Passive sniff mode: suppress all tag TX responses so the CU does not
  * participate in anticollision and avoids colliding with the real card. */
 static bool m_sniff_passive = false;
+static volatile bool m_hf_silent = false;
 
 void nfc_tag_14a_set_sniff_passive(bool passive) {
     m_sniff_passive = passive;
+}
+
+void nfc_tag_14a_set_silent(bool silent) {
+    m_hf_silent = silent;
+    m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+    if (silent && m_tag_handler.cb_reset != NULL) {
+        m_tag_handler.cb_reset();
+    }
 }
 static uint8_t m_nfc_tx_buffer[MAX_NFC_TX_BUFFER_SIZE] = { 0x00 };
 // The N -secondary connection needs to use SAK, when the "third 'bit' in SAK is 1 is 1, the logo UID is incomplete
@@ -509,8 +534,8 @@ void nfc_tag_14a_data_process(uint8_t *p_data) {
             bool afterReqaProbe = (m_tag_state_14a == NFC_TAG_STATE_14A_REQA_PROBE);
             // Received 7-bit command (REQA or WUPA) while the tag is active - reset state machine
             if (m_tag_state_14a != NFC_TAG_STATE_14A_IDLE && m_tag_state_14a != NFC_TAG_STATE_14A_HALTED && !afterHaltProbe && !afterReqaProbe) {
-                // With ZERO off, IronLogic readers send a REQA as the first frame after the SAK instead of 50(7) 40(7):
-                // probe as well, but then drop only the bare SELECT (where OTP 1 pauses) and answer an anticollision
+                // Some readers start the RF pause check with a REQA immediately after SAK,
+                // then repeat REQA and send SELECT directly. Track this sequence while allowing normal anticollision.
                 m_tag_state_14a = (isREQA && firstAfterSelect && m_tag_state_14a == NFC_TAG_STATE_14A_ACTIVE)
                                   ? NFC_TAG_STATE_14A_REQA_PROBE : NFC_TAG_STATE_14A_IDLE;
                 return;
@@ -810,8 +835,8 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             sleep_timer_stop();
 
             // Hold 64 MHz HFXO while an HF field is present so NFCT FDT timing stays accurate
-            // even on HF-only slots (nrfx_nfct delays ACTIVATE by 1 ms, ample time for HFXO lock).
-            nfc_14a_hfclk_request();
+            // even on HF-only slots (applied immediately on main-loop wakeup via nfc_tag_14a_process).
+            m_hf_hfclk_wanted = true;
 
             m_is_responded = false;
             m_tx_pending = false;
@@ -821,7 +846,11 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             g_usb_led_marquee_enable = false;
 
             set_slot_light_color(RGB_GREEN);
-            TAG_FIELD_LED_ON()
+            if (!m_hf_silent) {
+                TAG_FIELD_LED_ON()
+            }
+
+            tag_emulation_on_hf_field_detected();
 
             NRF_LOG_INFO("HF FIELD DETECTED");
 
@@ -845,10 +874,12 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             // call sleep_timer_start *after* unsetting g_is_tag_emulating
             sleep_timer_start(settings_get_sleep_timeout());
 
-            nfc_14a_hfclk_release();
+            m_hf_hfclk_wanted = false;
 
             TAG_FIELD_LED_OFF()
             m_tag_state_14a = NFC_TAG_STATE_14A_IDLE;
+
+            tag_emulation_on_hf_field_lost();
 
             // Reset NFCT if configured or if any TX failed to complete / NFCT error fired,
             // preventing the nRF52840 peripheral from staying stuck echoing RX bytes without delaying healthy polls.
@@ -899,8 +930,19 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             break;
         }
         case NRFX_NFCT_EVT_RX_FRAMEEND: {
+            if (m_hf_silent) {
+                if (p_event->params.rx_frameend.rx_status != 0) {
+                    m_needs_nfct_reset = true;
+                }
+                nfc_fdt_reset();
+                NRFX_NFCT_RX_BYTES
+                break;
+            }
             set_slot_light_color(RGB_GREEN);
             TAG_FIELD_LED_ON()
+            if (!m_sniff_passive) {
+                tag_emulation_on_hf_frame_activity();
+            }
 
             if (p_event->params.rx_frameend.rx_status != 0) {
                 m_needs_nfct_reset = true;
@@ -1016,7 +1058,8 @@ void nfc_tag_14a_sense_switch(bool enable) {
             m_tx_pending = false;
             m_tx_framestart_seen = true;
             m_needs_nfct_reset = false;
-            nfc_14a_hfclk_release();
+            m_hf_hfclk_wanted = false;
+            nfc_tag_14a_process();
         }
     }
 }

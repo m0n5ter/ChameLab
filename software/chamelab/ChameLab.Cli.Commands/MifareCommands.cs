@@ -12,7 +12,21 @@ public sealed partial class CliSession
         Add("hf mf rdbl", async (a, ct) => Print(await Client.Mf1ReadBlockAsync(B(a.Int("blk")), KeyType(a), a.Hex("key", 6), ct)));
         Add("hf mf wrbl", async (a, ct) =>
         {
-            if (!await Client.Mf1WriteBlockAsync(B(a.Int("blk")), KeyType(a), a.Hex("key", 6), a.Hex("data", 16), ct)) throw new IOException("Block write failed.");
+            var block = B(a.Int("blk"));
+            var data = a.Hex("data", 16);
+            if (block == 0 && !a.Flag("force"))
+            {
+                var tags = await Client.Hf14aScanAsync(ct);
+                if (tags.Count == 1)
+                {
+                    var validation = MifareBlock0Validation.Validate(data, [], tags[0].Uid, tags[0].Atqa, tags[0].Sak);
+                    if (validation.HasCritical)
+                        throw new InvalidOperationException($"{validation.FormatSummary()} Pass --force to write block 0 anyway.");
+                    if (validation.HasIssues)
+                        Print("Warning: " + validation.FormatSummary());
+                }
+            }
+            if (!await Client.Mf1WriteBlockAsync(block, KeyType(a), a.Hex("key", 6), data, ct)) throw new IOException("Block write failed.");
             Print("Block written.");
         });
         Add("hf mf nested", NestedAsync);
@@ -312,6 +326,16 @@ public sealed partial class CliSession
             var trailer = bytes.AsSpan(block * 16, 16);
             if (!a.Flag("clone_access")) { trailer[6] = 255; trailer[7] = 7; trailer[8] = 128; }
             if (!MifareClassic.AccessBitsValid(trailer)) throw new ArgumentException($"Invalid access bits for sector {MifareClassic.SectorOfBlock(block)}.");
+        }
+        if (!a.Flag("force"))
+        {
+            var tags = await Client.Hf14aScanAsync(ct);
+            if (tags.Count == 1)
+            {
+                var validation = MifareBlock0Validation.Validate(bytes.AsSpan(0, 16), [], tags[0].Uid, tags[0].Atqa, tags[0].Sak);
+                if (validation.HasIssues)
+                    throw new InvalidOperationException($"{validation.FormatSummary()} Pass --force to write block 0 anyway.");
+            }
         }
         for (var block = 0; block < bytes.Length / 16;)
         {

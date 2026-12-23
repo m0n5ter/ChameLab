@@ -12,6 +12,7 @@
 #include "app_usbd_core.h"
 #include "app_usbd_serial_num.h"
 #include "app_usbd_string_desc.h"
+#include <hal/nrf_usbd.h>
 
 #define NRF_LOG_MODULE_NAME usb_cdc
 #include "nrf_log.h"
@@ -46,6 +47,7 @@ volatile bool g_usb_connected = false;
 volatile bool g_usb_port_opened = false;
 volatile bool g_usb_led_marquee_enable = true;
 static uint8_t cdc_data_buffer[NRF_DRV_USBD_EPSIZE];
+static bool m_rx_arm_pending = false;
 
 // Replies wait here until the host collects them. The CDC driver sends straight from the
 // caller's buffer and takes one transfer at a time: a reply made while the previous one was
@@ -67,16 +69,65 @@ static void usb_tx_reset(void) {
 /** @brief Hands the driver the next contiguous run of queued bytes, unless a transfer is going out. */
 static void usb_tx_kick(void) {
     if (m_tx_in_flight != 0 || m_tx_used == 0) return;
+    if (!g_usb_port_opened) {
+        usb_tx_reset();
+        return;
+    }
+    if (!app_usbd_active_check()) {
+        // USBD is temporarily suspending/resuming; keep queued bytes until SUSTATE_ACTIVE.
+        return;
+    }
     size_t chunk = MIN(m_tx_used, USB_TX_QUEUE_SIZE - m_tx_tail);
     ret_code_t ret = app_usbd_cdc_acm_write(&m_app_cdc_acm, &m_tx_queue[m_tx_tail], chunk);
     if (ret == NRF_SUCCESS) {
         m_tx_in_flight = chunk;
+    } else if (ret == NRF_ERROR_INVALID_STATE && g_usb_port_opened && !app_usbd_active_check()) {
+        // USBD left SUSTATE_ACTIVE; usb_cdc_process() retries once active again.
+        return;
     } else if (ret != NRF_ERROR_BUSY) {
         // The port went away (closed, unplugged): nobody is left to read the replies.
         NRF_LOG_WARNING("USB reply dropped, write failed: %d", ret);
         usb_tx_reset();
     }
     // NRF_ERROR_BUSY: a transfer we no longer track is finishing; its TX_DONE sends ours.
+}
+
+static void usb_cdc_arm_rx(void) {
+    if (!g_usb_port_opened) {
+        m_rx_arm_pending = false;
+        return;
+    }
+    if (!app_usbd_active_check()) {
+        // Do not call app_usbd_cdc_acm_read_any() while USBD is not active: the SDK sets
+        // rx_transfer[0].p_buf before app_usbd_ep_handled_transfer() fails with
+        // NRF_ERROR_INVALID_STATE and does not clear it back to NULL.
+        m_rx_arm_pending = true;
+        return;
+    }
+
+    m_rx_arm_pending = false;
+    while (g_usb_port_opened && app_usbd_active_check()) {
+        ret_code_t ret = app_usbd_cdc_acm_read_any(&m_app_cdc_acm, cdc_data_buffer, sizeof(cdc_data_buffer));
+        if (ret == NRF_SUCCESS) {
+            size_t size = app_usbd_cdc_acm_rx_size(&m_app_cdc_acm);
+            data_frame_receive(cdc_data_buffer, size);
+            if (app_usbd_cdc_acm_bytes_stored(&m_app_cdc_acm) > 0) {
+                // Let the main loop process a completed frame before draining further buffered bytes.
+                m_rx_arm_pending = true;
+                return;
+            }
+            continue;
+        }
+        if (ret == NRF_ERROR_IO_PENDING || ret == NRF_ERROR_BUSY) {
+            return;
+        }
+        NRF_LOG_WARNING("CDC ACM read_any failed: %d", ret);
+        m_rx_arm_pending = g_usb_port_opened;
+        return;
+    }
+    if (g_usb_port_opened) {
+        m_rx_arm_pending = true;
+    }
 }
 
 static void usb_port_set_open(bool open) {
@@ -92,20 +143,20 @@ static void cdc_acm_user_ev_handler(app_usbd_class_inst_t const *p_inst, app_usb
 
     switch (event) {
         case APP_USBD_CDC_ACM_USER_EVT_PORT_OPEN: {
-            // Setup first transfer
-            ret_code_t ret = app_usbd_cdc_acm_read_any(&m_app_cdc_acm, cdc_data_buffer, sizeof(cdc_data_buffer));
-            UNUSED_VARIABLE(ret);
-
             NRF_LOG_INFO("CDC ACM port opened");
             usb_tx_reset();
+            data_frame_reset();
             usb_port_set_open(true);
+            usb_cdc_arm_rx();
             break;
         }
 
         case APP_USBD_CDC_ACM_USER_EVT_PORT_CLOSE:
             NRF_LOG_INFO("CDC ACM port closed");
+            m_rx_arm_pending = false;
             usb_port_set_open(false);
             usb_tx_reset();
+            data_frame_reset();
             g_usb_led_marquee_enable = true;
             break;
 
@@ -124,8 +175,7 @@ static void cdc_acm_user_ev_handler(app_usbd_class_inst_t const *p_inst, app_usb
             data_frame_receive(cdc_data_buffer, size);
 
             // Setup next transfer
-            ret_code_t ret = app_usbd_cdc_acm_read_any(&m_app_cdc_acm, cdc_data_buffer, sizeof(cdc_data_buffer));
-            UNUSED_VARIABLE(ret);
+            usb_cdc_arm_rx();
             break;
         }
         default:
@@ -137,10 +187,28 @@ static void usbd_user_ev_handler(app_usbd_event_type_t event) {
     switch (event) {
         case APP_USBD_EVT_DRV_SUSPEND:
             NRF_LOG_INFO("USB SUSPEND");
+            // Stay out of app_usbd_suspend_req() (nrfx_usbd_suspend aborts endpoints without
+            // clearing app_usbd_cdc_acm transfer state). Unmask SOF while suspended so host
+            // bus activity without a RESUME signal (nRF52840 Errata 211) wakes app_usbd.
+            nrf_usbd_event_clear(NRF_USBD_EVENT_SOF);
+            nrf_usbd_int_enable(NRF_USBD_INT_SOF_MASK);
             break;
 
         case APP_USBD_EVT_DRV_RESUME:
             NRF_LOG_INFO("USB RESUME");
+            nrf_usbd_int_disable(NRF_USBD_INT_SOF_MASK);
+            nrf_usbd_event_clear(NRF_USBD_EVENT_SOF);
+            nrf_drv_usbd_force_bus_wakeup();
+            break;
+
+        case APP_USBD_EVT_DRV_RESET:
+            NRF_LOG_INFO("USB RESET");
+            nrf_usbd_int_disable(NRF_USBD_INT_SOF_MASK);
+            nrf_usbd_event_clear(NRF_USBD_EVENT_SOF);
+            m_rx_arm_pending = false;
+            usb_port_set_open(false);
+            usb_tx_reset();
+            data_frame_reset();
             break;
 
         case APP_USBD_EVT_STARTED:
@@ -149,8 +217,14 @@ static void usbd_user_ev_handler(app_usbd_event_type_t event) {
 
         case APP_USBD_EVT_STOPPED:
             NRF_LOG_INFO("USB STOPPED");
+            if (nrf_drv_usbd_is_enabled()) {
+                nrf_usbd_int_disable(NRF_USBD_INT_SOF_MASK);
+                nrf_usbd_event_clear(NRF_USBD_EVENT_SOF);
+            }
+            m_rx_arm_pending = false;
             usb_port_set_open(false);
             usb_tx_reset();
+            data_frame_reset();
             app_usbd_disable();
             break;
 
@@ -166,9 +240,15 @@ static void usbd_user_ev_handler(app_usbd_event_type_t event) {
         case APP_USBD_EVT_POWER_REMOVED:
             sleep_timer_start(settings_get_sleep_timeout());
             NRF_LOG_INFO("USB power removed");
+            if (nrf_drv_usbd_is_enabled()) {
+                nrf_usbd_int_disable(NRF_USBD_INT_SOF_MASK);
+                nrf_usbd_event_clear(NRF_USBD_EVENT_SOF);
+            }
+            m_rx_arm_pending = false;
             g_usb_connected = false;
             usb_port_set_open(false);
             usb_tx_reset();
+            data_frame_reset();
             g_usb_led_marquee_enable = false;
             app_usbd_stop();
             break;
@@ -252,6 +332,20 @@ int fputc(int ch, FILE *f){
     return ch;
 }
 */
+
+void usb_cdc_process(void) {
+    if (!g_usb_port_opened || !app_usbd_active_check()) {
+        return;
+    }
+    if (m_rx_arm_pending) {
+        usb_cdc_arm_rx();
+    }
+    usb_tx_kick();
+}
+
+bool usb_cdc_has_pending_rx(void) {
+    return m_rx_arm_pending && g_usb_port_opened && app_usbd_active_check();
+}
 
 bool is_usb_working(void) {
     return g_usb_port_opened;

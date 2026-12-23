@@ -737,21 +737,30 @@ static wiegand_card_t *unpack_h10304(uint64_t hi, uint64_t lo) {
     return d;
 }
 
+// The legacy P10004 ID has no captured bits. Keep the old all-zero padding
+// unless it passes both H10302/H10304 parity checks; then set bit 0 to
+// distinguish the synthesized frame from those formats during auto-detection.
+static uint8_t p10004_default_bits(uint64_t data) {
+    return evenparity32((data >> 18) & 0x3ffff) == 0 &&
+           oddparity32((data >> 1) & 0x3ffff) == 0;
+}
+
 static uint64_t pack_p10004(wiegand_card_t *card) {
-    // unknown parity scheme
-    uint64_t bits = 0x00;
-    bits <<= 1;
-    bits = (bits << 13) | (card->facility_code & 0x1fff);
-    bits = (bits << 18) | (card->card_number & 0x3ffff);
-    bits <<= 5;
-    return bits;
+    uint64_t data = ((uint64_t)(card->facility_code & 0x1fff) << 23) |
+                    ((card->card_number & 0x3ffff) << 5);
+    // The unused OEM field preserves bit 36 and bits 4..0. Zero represents
+    // the legacy/default frame; 0x40 represents explicitly captured zero bits.
+    uint32_t extra = card->oem == 0 ? p10004_default_bits(data) : card->oem;
+    return data | ((uint64_t)(extra & 0x20) << 31) | (extra & 0x1f);
 }
 
 static wiegand_card_t *unpack_p10004(uint64_t hi, uint64_t lo) {
-    // unknown parity scheme
     wiegand_card_t *d = wiegand_card_alloc();
     d->facility_code = (lo >> 23) & 0x1fff;
     d->card_number = (lo >> 5) & 0x3ffff;
+    uint32_t extra = (((lo >> 36) & 1) << 5) | (lo & 0x1f);
+    uint64_t data = lo & 0xfffffffe0ULL;
+    d->oem = extra == p10004_default_bits(data) ? 0 : (extra == 0 ? 0x40 : extra);
     return d;
 }
 
@@ -848,7 +857,7 @@ static const card_format_table_t formats[] = {
     {H10320, pack_h10320, unpack_h10320, 37, {1, 0, 99999999, 0, 0}},            // HID H10320 37-bit BCD
     {H10302, pack_h10302, unpack_h10302, 37, {1, 0, 0x7FFFFFFFF, 0, 0}},         // HID H10302 37-bit huge ID
     {H10304, pack_h10304, unpack_h10304, 37, {1, 0xFFFF, 0x7FFFF, 0, 0}},        // HID H10304 37-bit
-    {P10004, pack_p10004, unpack_p10004, 37, {0, 0x1FFF, 0x3FFFF, 0, 0}},        // HID P10004 37-bit PCSC
+    {P10004, pack_p10004, unpack_p10004, 37, {0, 0x1FFF, 0x3FFFF, 0, 0x40}},     // HID P10004 37-bit PCSC
     {HGEN37, pack_hgeneric37, unpack_hgeneric37, 37, {1, 0, 0xFFFFFFFF, 0, 0}},  // HID Generic 37-bit
     {MDI37, pack_mdi37, unpack_mdi37, 37, {1, 0xF, 0x1FFFFFFF, 0, 0}},           // PointGuard MDI 37-bit
     {ACTPHID, pack_actprox, unpack_actprox, 36, {1, 0xFF, 0xFFFF, 0x3FF, 0}},   // HID ACTProx 36-bit

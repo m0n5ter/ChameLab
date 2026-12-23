@@ -4,8 +4,11 @@
 #include <string.h>
 
 #include "app_timer.h"
+#include "app_util_platform.h"
 #include "bsp_delay.h"
 #include "fds_util.h"
+#include "profile_store.h"
+#include "nrf_drv_clock.h"
 #include "nrf_gpio.h"
 #include "nrf_soc.h"
 #include "nrfx_lpcomp.h"
@@ -18,6 +21,7 @@
 #include "protocols/jablotron.h"
 #include "protocols/pac.h"
 #include "protocols/pyramid.h"
+#include "protocols/paradox.h"
 #include "protocols/viking.h"
 #include "syssleep.h"
 #include "settings.h"
@@ -78,6 +82,7 @@ static const lf_tag_protocol_t m_lf_protocols[] = {
     {TAG_TYPE_IDTECK,            &idteck,         LF_IDTECK_TAG_ID_SIZE},
     {TAG_TYPE_INDALA,            &indala,         LF_INDALA_TAG_ID_SIZE},
     {TAG_TYPE_FARPOINTE_PYRAMID, &pyramid,        LF_PYRAMID_TAG_ID_SIZE},
+    {TAG_TYPE_PARADOX,           &paradox,        LF_PARADOX_TAG_ID_SIZE},
 };
 
 static const lf_tag_protocol_t *lf_protocol(tag_specific_type_t type) {
@@ -103,6 +108,20 @@ static uint8_t m_cycle_gap_steps = 0;
 static volatile bool m_gap_active = false;
 static bool m_gap_timer_created = false;
 APP_TIMER_DEF(m_cycle_gap_timer);
+
+// Unlimited native LF profile cycling (profile_store key 4): double-buffered 22-byte
+// entries so ISRs never touch FDS while supporting arbitrarily large LF lists.
+static bool m_profile_mode = false;
+static uint8_t m_profile_slot = 0;
+static uint16_t m_profile_count = 0;
+static volatile uint16_t m_profile_index = 0;
+static uint8_t m_profile_cur[PROFILE_LF_ENTRY_SIZE];
+static uint8_t m_profile_next[PROFILE_LF_ENTRY_SIZE];
+static volatile uint16_t m_profile_next_index = 0;
+static volatile bool m_profile_next_ready = false;
+static volatile bool m_profile_prefetch_needed = false;
+static volatile bool m_profile_reload_needed = false;
+static volatile bool m_profile_advance_on_lost = false;
 
 static uint16_t playback_burst_frames(void) {
     if (m_cycle_while_present) {
@@ -209,6 +228,18 @@ static void cycle_select(uint8_t index) {
     lf_pwm_scale_sequence(type, m_pwm_seq, freq_hz);
 }
 
+static bool lf_modulate_profile_entry(const uint8_t entry[PROFILE_LF_ENTRY_SIZE]) {
+    tag_specific_type_t type = (tag_specific_type_t)(((uint16_t)entry[0] << 8) | entry[1]);
+    const lf_tag_protocol_t *p = lf_protocol(type);
+    if (p == NULL) return false;
+    uint32_t freq_hz = ((uint32_t)entry[18] << 24) | ((uint32_t)entry[19] << 16) |
+                       ((uint32_t)entry[20] << 8) | entry[21];
+    m_tag_type = type;
+    m_pwm_seq = p->proto->modulator(NULL, (uint8_t *)(entry + 2));
+    lf_pwm_scale_sequence(type, m_pwm_seq, freq_hz);
+    return true;
+}
+
 static void cycle_gap_stop(void) {
     if (m_gap_active) ANT_NO_MOD();  // release the antenna short held during the gap
     m_gap_active = false;
@@ -218,6 +249,16 @@ static void cycle_gap_stop(void) {
 // While-present mode: makes the next card current and remembers it, so a later field
 // appearance resumes from it. Call only while PWM is stopped (see cycle_select).
 static void cycle_advance(void) {
+    if (m_profile_mode) {
+        if (!m_profile_next_ready) return;
+        memcpy(m_profile_cur, m_profile_next, sizeof(m_profile_cur));
+        m_profile_index = m_profile_next_index;
+        m_profile_next_ready = false;
+        m_profile_prefetch_needed = true;
+        lf_modulate_profile_entry(m_profile_cur);
+        profile_runtime_pos_set(TAG_SENSE_LF, m_profile_slot, m_profile_index);
+        return;
+    }
     uint8_t next = (m_cycle_index + 1) % m_cycle_count;
     cycle_select(next);
     lf_cycle_pos_set(tag_emulation_get_slot(), next);
@@ -225,6 +266,21 @@ static void cycle_advance(void) {
 
 static void lf_field_lost(void) {
     cycle_gap_stop();
+    if (m_profile_mode && m_profile_advance_on_lost) {
+        m_profile_advance_on_lost = false;
+        uint16_t next = (uint16_t)((m_profile_index + 1u) % m_profile_count);
+        if (m_profile_next_ready && m_profile_next_index == next) {
+            memcpy(m_profile_cur, m_profile_next, sizeof(m_profile_cur));
+            m_profile_index = next;
+            m_profile_next_ready = false;
+            m_profile_prefetch_needed = true;
+            lf_modulate_profile_entry(m_profile_cur);
+        } else {
+            m_profile_index = next;
+            m_profile_next_ready = false;
+            m_profile_reload_needed = true;
+        }
+    }
     // Open the incident interruption, so that the next event can be in and out normally
     g_is_tag_emulating = false;  // Reset the flag in the emulation
     m_is_lf_emulating = false;
@@ -291,7 +347,12 @@ static void lpcomp_event_handler(nrf_lpcomp_event_t event) {
     // went away, then move on every m_cycle_bursts bursts. The position is kept in GPREGRET
     // across the reset that an LF-field wake causes.
     m_cycle_elapsed = 0;
-    if (m_cycle_count > 1) {
+    if (m_profile_mode) {
+        uint16_t cur = m_profile_index;
+        profile_runtime_pos_set(TAG_SENSE_LF, m_profile_slot,
+            m_cycle_while_present ? cur : (uint16_t)((cur + 1u) % m_profile_count));
+        m_profile_advance_on_lost = !m_cycle_while_present;
+    } else if (m_cycle_count > 1) {
         uint8_t slot = tag_emulation_get_slot(), index;
         uint8_t stored_slot;
         lf_cycle_pos_get(&stored_slot, &index);
@@ -401,31 +462,61 @@ static void pwm_init(void) {
     APP_ERROR_CHECK(err_code);
 }
 
+static bool m_lf_hfclk_requested = false;
+static volatile bool m_lf_hfclk_started = false;
+
+static void lf_hfclk_started_cb(nrf_drv_clock_evt_type_t event) {
+    if (event == NRF_DRV_CLOCK_EVT_HFCLK_STARTED) {
+        m_lf_hfclk_started = true;
+    }
+}
+
+static void lf_hfclk_request_sync(void) {
+    if (m_lf_hfclk_requested) {
+        return;
+    }
+    static nrf_drv_clock_handler_item_t clock_handler_item = {
+        .event_handler = lf_hfclk_started_cb,
+    };
+    m_lf_hfclk_requested = true;
+    m_lf_hfclk_started = false;
+    CRITICAL_REGION_ENTER();
+    nrf_drv_clock_hfclk_request(&clock_handler_item);
+    CRITICAL_REGION_EXIT();
+    while (!m_lf_hfclk_started) {
+    }
+}
+
+static void lf_hfclk_release(void) {
+    if (!m_lf_hfclk_requested) {
+        return;
+    }
+    m_lf_hfclk_requested = false;
+    nrf_drv_clock_hfclk_release();
+}
+
 static void lf_sense_enable(void) {
     if (!m_gap_timer_created) {
         APP_ERROR_CHECK(app_timer_create(&m_cycle_gap_timer, APP_TIMER_MODE_SINGLE_SHOT, cycle_gap_tick));
         m_gap_timer_created = true;
     }
     // PWM bit timing divides HFCLK by a fixed ratio. On HFINT (64 MHz RC,
-    // ±1.5% at 25°C after factory trim, wider over temperature) this gives a
+    // +-1.5% at 25C after factory trim, wider over temperature) this gives a
     // chip-to-chip spread that NRZ readers - which see cumulative error across
     // runs of same-polarity bits with no intra-run resync - reject even when
     // Manchester/FSK readers don't. Holding HFXO brings the PWM clock to
-    // ±40 ppm, which is also tight enough for differential PSK encodings
+    // +-40 ppm, which is also tight enough for differential PSK encodings
     // (e.g. IDTECK) where what the reader decodes are bit-to-bit phase
     // transitions, so absolute phase lock to the reader's carrier is not
     // required. The tag-mode antenna taps on this board are envelope-only,
     // which rules out coherent demodulation or phase-lock-based approaches,
     // but does not preclude the differential-phase encodings supported here.
     //
-    // Paired release in lf_sense_disable(). SD reference-counts HFXO requests,
-    // so this coexists with BLE. Both functions run from thread context
-    // (tag_mode_enter/tag_emulation_sense_end) where SVCs are safe.
-    sd_clock_hfclk_request();
-    uint32_t hfclk_running = 0;
-    while (!hfclk_running) {
-        sd_clock_hfclk_is_running(&hfclk_running);
-    }
+    // Request HFXO through nrf_drv_clock rather than calling sd_clock_hfclk_*
+    // directly: sd_clock_hfclk_release() stops HFXO immediately with no
+    // refcount, which would kill the 64 MHz clock underneath an active USB
+    // session. Paired release in lf_sense_disable(). Both run in thread context.
+    lf_hfclk_request_sync();
 
     lpcomp_init();
     pwm_init();  // use precise hardware pwm to broadcast card id
@@ -444,7 +535,7 @@ static void lf_sense_disable(void) {
     m_lpcomp_enabled = false;
     m_pwm_seq = NULL;
     m_is_lf_emulating = false;
-    sd_clock_hfclk_release();
+    lf_hfclk_release();
 }
 
 static enum {
@@ -478,6 +569,13 @@ void lf_tag_125khz_sense_switch(bool enable) {
  * @param buffer   Data buffer
  */
 int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
+    m_profile_mode = false;
+    m_profile_count = 0;
+    m_profile_index = 0;
+    m_profile_next_ready = false;
+    m_profile_prefetch_needed = false;
+    m_profile_reload_needed = false;
+    m_profile_advance_on_lost = false;
     m_cycle_count = 1;
     m_cycle_index = m_cycle_elapsed = 0;
     m_cycle_while_present = false;
@@ -512,6 +610,89 @@ int lf_tag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
     }
     NRF_LOG_INFO("load lf data of type %d finish.", type);
     return p->id_size;
+}
+
+bool lf_tag_load_profile_list(uint8_t slot, uint16_t count, uint16_t start_index, uint8_t mode, uint8_t bursts, uint8_t silence) {
+    m_profile_mode = false;
+    m_profile_count = 0;
+    m_profile_index = 0;
+    m_profile_next_ready = false;
+    m_profile_prefetch_needed = false;
+    m_profile_reload_needed = false;
+    m_profile_advance_on_lost = false;
+    m_cycle_record = NULL;
+    m_cycle_count = 1;
+    m_cycle_index = m_cycle_elapsed = 0;
+    m_cycle_while_present = false;
+    m_cycle_bursts = 1;
+    m_cycle_gap_steps = 0;
+    if (!count || start_index >= count) return false;
+    if (!profile_lf_entry(slot, start_index, m_profile_cur)) return false;
+    if (!lf_modulate_profile_entry(m_profile_cur)) return false;
+    m_profile_slot = slot;
+    m_profile_count = count;
+    m_profile_index = start_index;
+    if (count > 1 && mode != PROFILE_MODE_MANUAL) {
+        m_profile_mode = true;
+        m_cycle_while_present = (mode == PROFILE_MODE_WHILE_PRESENT);
+        m_cycle_bursts = bursts;
+        m_cycle_gap_steps = silence;
+        uint16_t next = (uint16_t)((start_index + 1u) % count);
+        if (profile_lf_entry(slot, next, m_profile_next)) {
+            m_profile_next_index = next;
+            m_profile_next_ready = true;
+        } else {
+            m_profile_prefetch_needed = true;
+        }
+    }
+    return true;
+}
+
+void lf_tag_profile_process(void) {
+    if (!m_profile_mode || m_profile_count <= 1) return;
+    if (m_profile_reload_needed && !m_is_lf_emulating) {
+        uint8_t cur_entry[PROFILE_LF_ENTRY_SIZE];
+        uint16_t target = m_profile_index;
+        if (profile_lf_entry(m_profile_slot, target, cur_entry)) {
+            CRITICAL_REGION_ENTER();
+            if (!m_is_lf_emulating && m_profile_index == target) {
+                memcpy(m_profile_cur, cur_entry, sizeof(m_profile_cur));
+                lf_modulate_profile_entry(m_profile_cur);
+                m_profile_reload_needed = false;
+                m_profile_prefetch_needed = true;
+            }
+            CRITICAL_REGION_EXIT();
+        }
+    }
+    if (m_profile_prefetch_needed) {
+        uint16_t next = (uint16_t)((m_profile_index + 1u) % m_profile_count);
+        uint8_t next_entry[PROFILE_LF_ENTRY_SIZE];
+        if (profile_lf_entry(m_profile_slot, next, next_entry)) {
+            CRITICAL_REGION_ENTER();
+            if ((uint16_t)((m_profile_index + 1u) % m_profile_count) == next) {
+                memcpy(m_profile_next, next_entry, sizeof(m_profile_next));
+                m_profile_next_index = next;
+                m_profile_next_ready = true;
+                m_profile_prefetch_needed = false;
+            }
+            CRITICAL_REGION_EXIT();
+        }
+    }
+}
+
+void lf_tag_get_profile_pos(uint8_t slot, uint16_t count, uint8_t mode, uint16_t selected, uint16_t *index_out, bool *emulating_out) {
+    bool is_active = (slot == tag_emulation_get_slot());
+    bool emulating = is_active && m_is_lf_emulating;
+    uint16_t index = selected < count ? selected : 0;
+    if (count > 1 && mode != PROFILE_MODE_MANUAL) {
+        if (is_active && m_profile_mode && m_profile_slot == slot && m_profile_index < count) {
+            index = m_profile_index;
+        } else {
+            index = profile_runtime_pos_get(TAG_SENSE_LF, slot, count, index);
+        }
+    }
+    *index_out = index;
+    *emulating_out = emulating;
 }
 
 /** @brief LF card data save callback
@@ -643,6 +824,13 @@ bool lf_tag_pyramid_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     uint8_t tag_id[LF_PYRAMID_TAG_ID_SIZE] ALIGN_U32 = {
         0x00, 0x01, 0x01, 0x4A, 0x3E, 0x01, 0x01, 0x01,
         0x01, 0x01, 0x01, 0x4A, 0xE3, 0x5E, 0x7F, 0x4F,
+    };
+    return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
+}
+
+bool lf_tag_paradox_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    uint8_t tag_id[LF_PARADOX_TAG_ID_SIZE] ALIGN_U32 = {
+        0x0F, 0x55, 0x55, 0x56, 0x95, 0x59, 0x6A, 0x6A, 0x99, 0x99, 0xA5, 0x9A,
     };
     return lf_tag_data_factory(slot, tag_type, tag_id, sizeof(tag_id));
 }

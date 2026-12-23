@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ChameLab.Protocol;
 
 namespace ChameLab.Plugins;
 
@@ -15,7 +16,8 @@ public sealed record PluginManifest
     public string? Icon { get; set; }
     public string? Compatibility { get; set; }
     public string[] Permissions { get; set; } = [];
-    public required PluginAction[] Actions { get; init; }
+    public PluginCardParser? CardParser { get; init; }
+    public PluginAction[] Actions { get; init; } = [];
 
     internal void Validate()
     {
@@ -29,9 +31,13 @@ public sealed record PluginManifest
             || Permissions.Distinct(StringComparer.Ordinal).Count() != Permissions.Length
             || Permissions.Any(p => !PluginPermissions.All.Contains(p, StringComparer.Ordinal)))
             throw new FormatException("Unknown or duplicate plugin permission.");
-        if (Actions is null || Actions.Length is < 1 or > 32
+        CardParser?.Validate();
+        var minActions = CardParser is null ? 1 : 0;
+        if (Actions is null || Actions.Length < minActions || Actions.Length > 32
             || Actions.Any(a => a is null) || Actions.Select(a => a.Id).Distinct(StringComparer.Ordinal).Count() != Actions.Length)
-            throw new FormatException("A plugin must declare 1-32 actions with unique IDs.");
+            throw new FormatException(CardParser is null
+                ? "A plugin must declare 1-32 actions with unique IDs."
+                : "A card parser plugin may declare 0-32 actions with unique IDs.");
         foreach (var action in Actions) action.Validate();
     }
 
@@ -177,8 +183,29 @@ public sealed record PluginInput
     }
 }
 
+public sealed record PluginCardParser
+{
+    public string[] Tags { get; set; } = [];
+    public int TimeoutMs { get; set; } = 2000;
+
+    internal void Validate()
+    {
+        if (TimeoutMs is < 100 or > 10_000)
+            throw new FormatException("Card parser timeoutMs must be between 100 and 10000.");
+        if (Tags is null || Tags.Length > 64
+            || Tags.Distinct(StringComparer.Ordinal).Count() != Tags.Length
+            || Tags.Any(t => string.IsNullOrEmpty(t) || !Enum.TryParse<TagSpecificType>(t, false, out var tag) || tag == TagSpecificType.Undefined))
+            throw new FormatException("Card parser tags must be unique valid tag type names.");
+    }
+
+    public bool Accepts(TagSpecificType tag) =>
+        Tags.Length == 0 || Tags.Contains(tag.ToString(), StringComparer.Ordinal);
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow)]
 [JsonSerializable(typeof(PluginManifest))]
 [JsonSerializable(typeof(PluginRegistry))]
+[JsonSerializable(typeof(CardParseResult))]
+[JsonSerializable(typeof(CardParserMatch[]))]
 internal partial class PluginJsonContext : JsonSerializerContext;

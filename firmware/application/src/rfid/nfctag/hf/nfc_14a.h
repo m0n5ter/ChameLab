@@ -113,6 +113,9 @@ void nfc_tag_14a_stop_timed_sniff(void);
  * (ATQA, UID, SAK) so the CU does not collide with real cards in the field.
  * Enable before starting a sniff session, disable on completion. */
 void nfc_tag_14a_set_sniff_passive(bool passive);
+/* Silence mode for Multi-HF cycling: suppresses all 14A responses and resets
+ * tag state while keeping the NFCT peripheral armed in the field. */
+void nfc_tag_14a_set_silent(bool silent);
 typedef void (*nfc_tag_14a_state_handler_t)(uint8_t *data, uint16_t szBits);
 typedef nfc_tag_14a_coll_res_reference_t *(*nfc_tag_14a_coll_handler_t)(void);
 
@@ -137,6 +140,7 @@ uint16_t nfc_tag_14a_unwrap_frame(const uint8_t *pbtFrame, const size_t szFrameB
 
 // 14A communication control
 void nfc_tag_14a_sense_switch(bool enable);
+void nfc_tag_14a_process(void);
 void nfc_tag_14a_set_handler(nfc_tag_14a_handler_t *handler);
 void nfc_tag_14a_set_state(nfc_tag_14a_state_t state);
 void nfc_tag_14a_tx_bytes(uint8_t *data, uint32_t bytes, bool appendCrc);

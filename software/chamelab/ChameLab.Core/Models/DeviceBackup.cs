@@ -19,7 +19,8 @@ public sealed record DeviceSettingsBackup(
     ButtonPressFunction ButtonBLong,
     int? LongPressThreshold = null,
     bool? BlePairingEnabled = null,
-    string? BlePin = null);
+    string? BlePin = null,
+    bool? ButtonWakeLock = null);
 
 /// <summary>
 /// Full snapshot of a Chameleon device's data: device settings, operating mode,
@@ -37,7 +38,7 @@ public sealed record DeviceBackup(
     IReadOnlyList<SlotContent> Slots)
 {
     public const string FormatTag = "chamelab-device-backup";
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
     public const int SlotCount = 8;
 
     public byte[] ToBytes() => Encoding.UTF8.GetBytes(ToJson().ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -55,6 +56,8 @@ public sealed record DeviceBackup(
         };
         if (Settings.LongPressThreshold is { } threshold)
             settings["longPressThreshold"] = threshold;
+        if (Settings.ButtonWakeLock is { } wakeLock)
+            settings["buttonWakeLock"] = wakeLock;
         if (Settings.BlePairingEnabled is { } blePairing)
             settings["blePairingEnabled"] = blePairing;
         if (!string.IsNullOrEmpty(Settings.BlePin))
@@ -123,7 +126,8 @@ public sealed record DeviceBackup(
             ButtonBLong: ParseEnum(so["buttonBLong"], ButtonPressFunction.None),
             LongPressThreshold: so["longPressThreshold"] is { } lpt ? Math.Clamp((int)lpt, 100, 2000) : null,
             BlePairingEnabled: (bool?)so["blePairingEnabled"],
-            BlePin: blePin);
+            BlePin: blePin,
+            ButtonWakeLock: (bool?)so["buttonWakeLock"]);
 
         if (o["slots"] is not JsonArray sa)
             throw new FormatException(Strings.DeviceBackup_Invalid);
@@ -155,6 +159,37 @@ public sealed record DeviceBackup(
         if (slot.Lf is not null) o["lf"] = SideToJson(slot.Lf);
         if (slot.Emulator != SlotEmulatorSettings.None) o["emulator"] = EmulatorToJson(slot.Emulator);
         if (slot.LfCycle is not null) o["lfCycle"] = LfCycleToJson(slot.LfCycle);
+        if (slot.HfProfiles is { } hfProfiles)
+        {
+            var cards = new JsonArray();
+            foreach (var profile in hfProfiles.Cards) cards.Add((JsonNode?)JsonValue.Create(Convert.ToBase64String(HfCompactCodec.Encode(profile.Card))));
+            var hpObj = new JsonObject { ["selected"] = hfProfiles.SelectedIndex, ["cards"] = cards };
+            if (hfProfiles.Switch is { } hsw)
+            {
+                hpObj["mode"] = (int)hsw.Mode;
+                hpObj["timingPrimary"] = hsw.TimingPrimary;
+                hpObj["silenceSteps"] = hsw.SilenceSteps;
+            }
+            if (hfProfiles.Cards.Any(c => c.Meta is { IsEmpty: false }))
+                hpObj["metadata"] = MetadataToJson(hfProfiles.Cards.Select(c => c.Meta ?? ProfileMetadata.Empty));
+            o["hfProfiles"] = hpObj;
+        }
+        if (slot.LfProfiles is { } lfProfiles)
+        {
+            var cards = new JsonArray();
+            foreach (var profile in lfProfiles.Cards)
+                cards.Add((JsonNode)new JsonObject { ["type"] = (int)profile.Type, ["id"] = Convert.ToHexString(profile.Id), ["frequencyHz"] = profile.EffectiveFrequencyHz });
+            var lpObj = new JsonObject { ["selected"] = lfProfiles.SelectedIndex, ["cards"] = cards };
+            if (lfProfiles.Switch is { } lsw)
+            {
+                lpObj["mode"] = (int)lsw.Mode;
+                lpObj["timingPrimary"] = lsw.TimingPrimary;
+                lpObj["silenceSteps"] = lsw.SilenceSteps;
+            }
+            if (lfProfiles.Metadata is { Length: > 0 } lmeta && lmeta.Any(m => !m.IsEmpty))
+                lpObj["metadata"] = MetadataToJson(lmeta);
+            o["lfProfiles"] = lpObj;
+        }
         return o;
     }
 
@@ -168,7 +203,85 @@ public sealed record DeviceBackup(
         var lf = o["lf"] is JsonObject lfObj ? SideFromJson(lfObj) : null;
         var emulator = o["emulator"] is JsonObject emuObj ? EmulatorFromJson(emuObj) : SlotEmulatorSettings.None;
         var lfCycle = o["lfCycle"] is JsonObject cycObj ? LfCycleFromJson(cycObj) : null;
-        return new SlotContent(index, hf, lf, emulator, lfCycle);
+        HfCardList? hfProfiles = null;
+        if (o["hfProfiles"] is JsonObject hp)
+        {
+            var cards = hp["cards"] as JsonArray ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+            var selected = (int?)hp["selected"] ?? 0;
+            StoredCardLists.ValidateSelection(cards.Count, selected);
+            var metaArr = MetadataFromJson(hp["metadata"] as JsonArray, cards.Count);
+            var profiles = cards.Select((node, idx) =>
+            {
+                var encoded = (string?)node ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+                if (encoded.Length > (HfCompactCodec.MaxRecordBytes + 2) / 3 * 4) throw new FormatException(Strings.DeviceBackup_Invalid);
+                return new StoredHfCard(0, HfCompactCodec.Decode(Convert.FromBase64String(encoded)), metaArr?[idx]);
+            }).ToArray();
+            CardSwitchSettings? hsw = hp["mode"] is not null
+                ? new CardSwitchSettings(
+                    ParseEnum(hp["mode"], CardSwitchMode.PerField),
+                    (int?)hp["timingPrimary"] ?? CardSwitchSettings.HfDwellDefault,
+                    (int?)hp["silenceSteps"] ?? CardSwitchSettings.HfSilenceDefault).Normalize(true)
+                : null;
+            hfProfiles = new HfCardList(profiles, selected, Switch: hsw);
+        }
+        LfCardList? lfProfiles = null;
+        if (o["lfProfiles"] is JsonObject lp)
+        {
+            var cards = lp["cards"] as JsonArray ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+            var selected = (int?)lp["selected"] ?? 0;
+            StoredCardLists.ValidateSelection(cards.Count, selected);
+            var profiles = cards.Select(node =>
+            {
+                var card = node as JsonObject ?? throw new FormatException(Strings.DeviceBackup_Invalid);
+                var profile = new LfCycleCard((TagSpecificType)((int?)card["type"] ?? 0),
+                    Convert.FromHexString((string?)card["id"] ?? ""), (int?)card["frequencyHz"] ?? LfFrequencies.DefaultHz);
+                if (!profile.IsValid) throw new FormatException(Strings.DeviceBackup_Invalid);
+                return profile;
+            }).ToArray();
+            var lmetaArr = MetadataFromJson(lp["metadata"] as JsonArray, cards.Count);
+            CardSwitchSettings? lsw = lp["mode"] is not null
+                ? new CardSwitchSettings(
+                    ParseEnum(lp["mode"], CardSwitchMode.PerField),
+                    (int?)lp["timingPrimary"] ?? CardSwitchSettings.LfBurstsDefault,
+                    (int?)lp["silenceSteps"] ?? CardSwitchSettings.LfSilenceDefault).Normalize(false)
+                : null;
+            lfProfiles = new LfCardList(profiles, selected, Switch: lsw, Metadata: lmetaArr);
+        }
+        return new SlotContent(index, hf, lf, emulator, lfCycle, hfProfiles, lfProfiles);
+    }
+
+    private static JsonArray MetadataToJson(IEnumerable<ProfileMetadata> entries)
+    {
+        var arr = new JsonArray();
+        foreach (var entry in entries)
+        {
+            var item = new JsonObject();
+            if (entry.CardId is { } guid && guid != Guid.Empty) item["id"] = guid.ToString();
+            if (!string.IsNullOrEmpty(entry.Name)) item["name"] = entry.Name;
+            arr.Add((JsonNode)item);
+        }
+        return arr;
+    }
+
+    private static ProfileMetadata[]? MetadataFromJson(JsonArray? arr, int count)
+    {
+        if (arr is null) return null;
+        var result = new ProfileMetadata[count];
+        for (var i = 0; i < count; i++)
+        {
+            if (i < arr.Count && arr[i] is JsonObject mo)
+            {
+                var rawId = (string?)mo["id"];
+                var id = Guid.TryParse(rawId, out var parsed) && parsed != Guid.Empty ? parsed : Guid.NewGuid();
+                var name = ProfileMetadata.ClampName((string?)mo["name"]);
+                result[i] = new ProfileMetadata(id, name);
+            }
+            else
+            {
+                result[i] = ProfileMetadata.EnsureGuid(null);
+            }
+        }
+        return result;
     }
 
     private static JsonObject SideToJson(SlotSide side)

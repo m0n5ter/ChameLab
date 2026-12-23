@@ -98,7 +98,8 @@ public sealed class DeviceBackupTests
                 ButtonPressFunction.FieldGen,
                 LongPressThreshold: 750,
                 BlePairingEnabled: true,
-                BlePin: "654321"),
+                BlePin: "654321",
+                ButtonWakeLock: true),
             Slots: slots);
 
         var bytes = original.ToBytes();
@@ -173,6 +174,21 @@ public sealed class DeviceBackupTests
     [Fact]
     public async Task FirmwareUpdateExportsBeforeFlashAndRestoresAfterReconnect()
     {
+        var acquired = 0;
+        var released = 0;
+        var awakeDuringExport = false;
+        var awakeDuringFlash = false;
+        var awakeDuringRestore = false;
+        var wakeLock = new WakeLockService(() =>
+        {
+            acquired++;
+            return Task.FromResult<IAsyncDisposable?>(WakeLockService.ReleaseWith(() =>
+            {
+                released++;
+                return ValueTask.CompletedTask;
+            }));
+        });
+
         var store = new MemoryKeyValueStore();
         var oldTransport = new FakeChameleonTransport
         {
@@ -181,6 +197,11 @@ public sealed class DeviceBackupTests
             ActiveSlot = 2,
             SleepTimeout = 40,
             Animation = AnimationMode.Minimal,
+            OnCommand = cmd =>
+            {
+                if (cmd == Command.GetAllSlotNicks)
+                    awakeDuringExport = acquired == 1 && released == 0;
+            },
         };
         oldTransport.Slots[1].HfType = TagSpecificType.MifareMini;
         oldTransport.Slots[1].HfEnabled = true;
@@ -196,6 +217,11 @@ public sealed class DeviceBackupTests
             ActiveSlot = 1,
             SleepTimeout = 8,
             Animation = AnimationMode.Full,
+            OnCommand = cmd =>
+            {
+                if (cmd == Command.SaveSettings)
+                    awakeDuringRestore = acquired == 1 && released == 0;
+            },
         };
 
         var flashed = false;
@@ -203,8 +229,12 @@ public sealed class DeviceBackupTests
         var device = new DeviceService([scanner]);
         await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-1", "Chameleon", null));
 
-        var dfuLocator = new FakeDfuLocator(() => flashed = true);
-        var service = new FirmwareUpdateService(device, [dfuLocator])
+        var dfuLocator = new FakeDfuLocator(() =>
+        {
+            awakeDuringFlash = acquired == 1 && released == 0;
+            flashed = true;
+        });
+        var service = new FirmwareUpdateService(device, [dfuLocator], wakeLock)
         {
             ReconnectTimeout = TimeSpan.FromSeconds(5),
         };
@@ -220,6 +250,11 @@ public sealed class DeviceBackupTests
         Assert.True(oldTransport.EnteredBootloader);
         Assert.True(flashed);
         Assert.True(restoredEventFired);
+        Assert.True(awakeDuringExport);
+        Assert.True(awakeDuringFlash);
+        Assert.True(awakeDuringRestore);
+        Assert.Equal(1, acquired);
+        Assert.Equal(1, released);
         Assert.Equal(FirmwareDialog.Done, vm.Dialog);
         Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, "1122334455667788"));
 
@@ -256,20 +291,41 @@ public sealed class DeviceBackupTests
                     : new SlotContent(i, null, null, SlotEmulatorSettings.None, null)).ToList());
         DeviceBackupService.SavePendingFirmwareBackup(store, backup);
 
+        var acquired = 0;
+        var released = 0;
+        var awakeDuringRestore = false;
+        var wakeLock = new WakeLockService(() =>
+        {
+            acquired++;
+            return Task.FromResult<IAsyncDisposable?>(WakeLockService.ReleaseWith(() =>
+            {
+                released++;
+                return ValueTask.CompletedTask;
+            }));
+        });
+
         var transport = new FakeChameleonTransport
         {
             ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
+            OnCommand = cmd =>
+            {
+                if (cmd == Command.SaveSettings)
+                    awakeDuringRestore = acquired == 1 && released == 0;
+            },
         };
         var device = new DeviceService([new FakeScanner(_ => transport)]);
         await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-1", "Chameleon", null));
 
-        var vm = new FirmwareUpdateViewModel(device, new FirmwareUpdateService(device, []), store);
+        var vm = new FirmwareUpdateViewModel(device, new FirmwareUpdateService(device, [], wakeLock), store);
         var restored = false;
         vm.DeviceDataRestored += () => restored = true;
 
         await vm.OnConnectedAsync();
 
         Assert.True(restored);
+        Assert.True(awakeDuringRestore);
+        Assert.Equal(1, acquired);
+        Assert.Equal(1, released);
         Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, "1122334455667788"));
         Assert.Equal(4, transport.ActiveSlot);
         Assert.Equal(55, transport.SleepTimeout);
@@ -620,6 +676,7 @@ public sealed class DeviceBackupTests
         private readonly FrameParser _parser = new();
 
         public bool SupportsSlotScopedCommands { get; init; }
+        public Action<Command>? OnCommand { get; init; }
         public List<Command> SentCommands { get; } = [];
         public byte[] ChipId { get; init; } = [1, 2, 3, 4, 5, 6, 7, 8];
         public string GitVersion { get; init; } = "v2.4.42-cl";
@@ -671,6 +728,7 @@ public sealed class DeviceBackupTests
         private void Handle(ChameleonFrame req)
         {
             SentCommands.Add(req.Command);
+            OnCommand?.Invoke(req.Command);
             var active = Slots[ActiveSlot - 1];
             byte[] reply;
             switch (req.Command)

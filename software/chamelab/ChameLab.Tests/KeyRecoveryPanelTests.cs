@@ -583,4 +583,54 @@ public class KeyRecoveryPanelTests
         panel.CancelDumpCommand.Execute(null);
         Assert.True(stop.IsCancellationRequested);
     }
+
+    [Fact]
+    public void Block0WarningTracksTargetUidLengthAndGen2Block0Toggle()
+    {
+        var originalGen = AppSettings.Get("cardsWriteGeneration");
+        var originalBlock0 = AppSettings.Get("cardsWriteGen2Block0");
+        try
+        {
+            var store = new MemoryKeyValueStore();
+            var cards = new CardLibrary(store);
+            var source7B = new CardSave
+            {
+                Name = "7B UID",
+                Tag = TagSpecificType.Mifare1024,
+                Uid = Convert.FromHexString("04A1B2C3D4E5F6"),
+                Sak = 0x08,
+                Atqa = [0x44, 0x00],
+            };
+            cards.Add(source7B);
+            var vm = new CardsViewModel(new DeviceService([]), cards, new DictionaryLibrary(store));
+            vm.OpenCard(source7B.Id);
+            vm.SelectedGeneration = MagicGeneration.Gen2;
+            vm.WriteGen2Block0 = true;
+
+            Assert.Null(vm.Block0Warning);
+            Assert.False(vm.HasCriticalBlock0Warning);
+
+            var target4B = new MifareDump(MifareClassicType.Classic1K, [1, 2, 3, 4], [0x04, 0x00], 0x08);
+            typeof(MifareKeyRecoveryViewModel).GetProperty(nameof(MifareKeyRecoveryViewModel.Target))!
+                .SetValue(vm.WriteRecovery, target4B);
+
+            Assert.NotNull(vm.Block0Warning);
+            Assert.True(vm.HasCriticalBlock0Warning);
+
+            vm.WriteGen2Block0 = false;
+            Assert.Null(vm.Block0Warning);
+            Assert.False(vm.HasCriticalBlock0Warning);
+
+            vm.SelectedGeneration = MagicGeneration.Gen1a;
+            typeof(MifareKeyRecoveryViewModel).GetProperty(nameof(MifareKeyRecoveryViewModel.Target))!
+                .SetValue(vm.WriteRecovery, target4B);
+            Assert.NotNull(vm.Block0Warning);
+            Assert.True(vm.HasCriticalBlock0Warning);
+        }
+        finally
+        {
+            AppSettings.Set("cardsWriteGeneration", originalGen);
+            AppSettings.Set("cardsWriteGen2Block0", originalBlock0);
+        }
+    }
 }

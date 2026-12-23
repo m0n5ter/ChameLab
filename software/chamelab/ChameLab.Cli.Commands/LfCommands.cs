@@ -19,7 +19,8 @@ public sealed partial class CliSession
         ("jablotron", TagSpecificType.Jablotron, 3019, 3020),
         ("idteck", TagSpecificType.Idteck, 3022, 3018),
         ("indala", TagSpecificType.Indala, (int)Command.Indala, (int)Command.Indala),
-        ("pyramid", TagSpecificType.FarpointePyramid, 3021, (int)Command.LfT55xxWrite)
+        ("pyramid", TagSpecificType.FarpointePyramid, 3021, (int)Command.LfT55xxWrite),
+        ("paradox", TagSpecificType.Paradox, (int)Command.LfAutoScan, (int)Command.LfT55xxWrite)
     ];
 
     private partial void RegisterLf()
@@ -32,7 +33,7 @@ public sealed partial class CliSession
                 {
                     var card = await Client.Em410xScanAsync(ct); Print($"{card.Type}: {card.IdHex}");
                 }
-                else if (family.Type == TagSpecificType.Indala)
+                else if (family.Type is TagSpecificType.Indala or TagSpecificType.Paradox)
                 {
                     var card = await Client.LfScanAsync(family.Type, ct);
                     PrintLf(card.Type, card.Id);
@@ -327,7 +328,7 @@ public sealed partial class CliSession
 
     private async Task WriteLf(TagSpecificType type, int command, byte[] id, CancellationToken ct)
     {
-        if (type is TagSpecificType.FarpointePyramid or TagSpecificType.Indala)
+        if (type is TagSpecificType.FarpointePyramid or TagSpecificType.Indala or TagSpecificType.Paradox)
         {
             await Client.WriteLfToT55xxAsync(type, id, ct: ct);
             Print($"{type.DisplayName()} frame written to T55xx and verified.");
@@ -359,6 +360,15 @@ public sealed partial class CliSession
                 var card = a.Text("cn", a.Text("id"));
                 if (card.Length != 8 || card.Any(c => c > 127)) throw new ArgumentException("PAC card number must be eight ASCII characters.");
                 return Encoding.ASCII.GetBytes(card);
+            case TagSpecificType.Paradox:
+                if (a.Has("raw") || a.Has("id"))
+                {
+                    var frame = a.Hex(a.Has("raw") ? "raw" : "id", ParadoxFrame.Length);
+                    if (!ParadoxFrame.TryDecode(frame, out _, out _)) throw new ArgumentException("Invalid Paradox frame.");
+                    return frame;
+                }
+                if (!a.Has("fc") || !a.Has("cn")) throw new ArgumentException("Provide both --fc and --cn, or --raw.");
+                return ParadoxFrame.Encode(B(a.Int("fc")), checked((ushort)a.Int("cn")));
             case TagSpecificType.FarpointePyramid:
                 if (a.Has("raw")) return a.Hex("raw", 16);
                 if (a.Has("id")) return a.Hex("id", 16);
@@ -380,11 +390,17 @@ public sealed partial class CliSession
     {
         Print($"{type.DisplayName()}: {Convert.ToHexString(id)}");
         if (type == TagSpecificType.HidProx && id.Length >= 13)
-            Print($"Format: {id[0]}; FC: {BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(1))}; CN: {((ulong)id[5] << 32) | BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(6))}; IL: {id[10]}; OEM: {BinaryPrimitives.ReadUInt16BigEndian(id.AsSpan(11))}");
+        {
+            var oem = BinaryPrimitives.ReadUInt16BigEndian(id.AsSpan(11));
+            var oemLabel = id[0] == 0x1C ? "Frame bits (--oem)" : "OEM";
+            Print($"Format: {id[0]}; FC: {BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(1))}; CN: {((ulong)id[5] << 32) | BinaryPrimitives.ReadUInt32BigEndian(id.AsSpan(6))}; IL: {id[10]}; {oemLabel}: {oem}");
+        }
         if (type == TagSpecificType.IoProx && id.Length >= 12)
             Print($"Version: {id[0]}; FC: {id[1]}; CN: {BinaryPrimitives.ReadUInt16BigEndian(id.AsSpan(2))}; Raw: {Convert.ToHexString(id.AsSpan(4, 8))}");
         if (type == TagSpecificType.Pac) Print("CN: " + Encoding.ASCII.GetString(id));
         if (type == TagSpecificType.FarpointePyramid) Print(PyramidFrame.Decode(id));
+        if (type == TagSpecificType.Paradox && ParadoxFrame.TryDecode(id, out var facility, out var card))
+            Print($"FC: {facility}; CN: {card}");
     }
 
     internal static byte[] DecodePac(byte[] raw)

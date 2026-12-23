@@ -8,6 +8,7 @@
 #include "lf_reader_main.h"
 #include "nrfx_saadc.h"
 #include "protocols/pyramid.h"
+#include "protocols/paradox.h"
 #include "time.h"
 #include "rfid_main.h"
 
@@ -82,14 +83,15 @@ static void uninit_pyramid_hw(void) {
     while (cb_pop_front(&cb, &dump)) {}
 }
 
-bool pyramid_read(uint8_t *data, uint32_t timeout_ms) {
+static bool read_fsk_frame(const protocol *proto, uint8_t *data, uint32_t timeout_ms) {
     void      *codec = NULL;
     autotimer *p_at  = NULL;
     uint16_t   val   = 0;
     bool       ok    = false;
 
-    codec = pyramid.alloc();
-    pyramid.decoder.start(codec, 0);
+    codec = proto->alloc();
+    if (!codec) return false;
+    proto->decoder.start(codec, 0);
 
     cb_init(&cb, PYRAMID_BUFFER_SIZE, sizeof(uint16_t));
     init_pyramid_hw();
@@ -98,8 +100,8 @@ bool pyramid_read(uint8_t *data, uint32_t timeout_ms) {
 
     while (!ok && NO_TIMEOUT_1MS(p_at, timeout_ms)) {
         while (!ok && NO_TIMEOUT_1MS(p_at, timeout_ms) && cb_pop_front(&cb, &val)) {
-            if (pyramid.decoder.feed(codec, val)) {
-                memcpy(data, pyramid.get_data(codec), pyramid.data_size);
+            if (proto->decoder.feed(codec, val)) {
+                memcpy(data, proto->get_data(codec), proto->data_size);
                 ok = true;
             }
         }
@@ -108,7 +110,15 @@ bool pyramid_read(uint8_t *data, uint32_t timeout_ms) {
     bsp_return_timer(p_at);
     uninit_pyramid_hw();
     cb_free(&cb);
-    pyramid.free(codec);
+    proto->free(codec);
 
     return ok;
+}
+
+bool pyramid_read(uint8_t *data, uint32_t timeout_ms) {
+    return read_fsk_frame(&pyramid, data, timeout_ms);
+}
+
+bool paradox_read(uint8_t *data, uint32_t timeout_ms) {
+    return read_fsk_frame(&paradox, data, timeout_ms);
 }

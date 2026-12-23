@@ -574,7 +574,7 @@
     <value>Анимация светодиодов</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>Световой эффект при пробуждении.</value>
+    <value>Световые эффекты при пробуждении, сне и подключении USB.</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>Порог долгого нажатия</value>
@@ -967,7 +967,7 @@
     <value>Резервная копия</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>Сигнал по окончании сканирования и гудок, если карта не найдена.</value>
+    <value>Сигнал по окончании сканирования или записи и гудок при ошибке или если карта не найдена.</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>Кнопки, переключатели и выделение.</value>
@@ -994,13 +994,13 @@
     <value>Открыть страницу релиза</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>Звуки сканирования</value>
+    <value>Звуки</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>Настройки</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>Вибрация по окончании сканирования или снятия дампа.</value>
+    <value>Вибрация по окончании сканирования, снятия дампа или записи карты.</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>Вибрация</value>
@@ -2302,7 +2302,7 @@
     <value>Устройство не подключено</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>Сохранённых карт {0} пока нет.</value>
+    <value>Нет доступных карт {0} для добавления.</value>
   </data>
   <data name="Slots_NotInSaved" xml:space="preserve">
     <value>{0} · нет в «Сохранённых картах»</value>
@@ -2516,6 +2516,9 @@
   </data>
   <data name="Hex_Copy" xml:space="preserve">
     <value>Копировать</value>
+  </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>Вырезать</value>
   </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>Удалить строки</value>
@@ -2806,19 +2809,19 @@
     <value>Симметричная анимация</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>Критический уровень</value>
+    <value>Критический</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
-    <value>Отличный уровень</value>
+    <value>Отличный</value>
   </data>
   <data name="Battery_Fair" xml:space="preserve">
-    <value>Средний уровень</value>
+    <value>Средний</value>
   </data>
   <data name="Battery_Good" xml:space="preserve">
-    <value>Хороший уровень</value>
+    <value>Хороший</value>
   </data>
   <data name="Battery_Low" xml:space="preserve">
-    <value>Низкий уровень</value>
+    <value>Низкий</value>
   </data>
   <data name="Button_Battery" xml:space="preserve">
     <value>Показать заряд батареи</value>
@@ -4398,6 +4401,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>Тёмная</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>Высокая контрастность</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>Повышенная контрастность цветовой палитры.</value>
+  </data>
   <data name="Firmware_WaitingRestartBle" xml:space="preserve">
     <value>Ожидание перезапуска устройства… При работе от батареи оно выключается после прошивки - нажмите кнопку B дважды с паузой в секунду, чтобы включить его.</value>
   </data>
@@ -5561,5 +5570,110 @@ B - импортируемый объект</value>
   </data>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>Закрыть конфиг (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>Разбор карты...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>Номер карты</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>ПРОЕЗДНЫЕ</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>ПОЕЗДКИ</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>Парсер карт</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>Запускается автоматически при открытии сохранённых карт, считанных карт или слотов устройства.</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>Память</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} КиБ</value>
+  </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>Память FDS</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>{0:0.0} КиБ свободно после GC (оценка)</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>Сохранено в слоте: {0} Б</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>Флеш-память устройства заполнена.</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>Сохранённые профили</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>Использовать выбранную карту</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>Список профилей изменился. Обновите его перед сохранением.</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>Эта прошивка не поддерживает восстановление списков профилей.</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>Недостаточно памяти</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>Ручной выбор</value>
+  </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>Вручную</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>Всегда эмулируется выбранная карта. Поле считывателя не переключает карты; активная карта выбирается в ChameLab.</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>Время на карту, с</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>Эмулировать</value>
+  </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>Загрузка…</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>Блокировка пробуждения кнопками</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>Требовать быстрое двойное нажатие любой кнопки для выхода из сна. Считыватели и USB будят устройство сразу.</value>
+  </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>У исходной карты {0}-байтный UID, а у целевой метки - {1}-байтный UID. Запись блока 0 повредит BCC, SAK и ATQA метки и может сделать её нечитаемой.</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>Байт BCC в блоке 0 равен {0}, ожидалось {1}. Запись неверного BCC может сделать метку нечитаемой.</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>В байте SAK блока 0 ({0}) установлен бит каскада, что недопустимо для метки с 4-байтным UID и может сделать её нечитаемой.</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>Значение ATQA в блоке 0 ({0}) недопустимо для метки с 4-байтным UID и может сделать её нечитаемой.</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>Блок 0 изменит SAK / ATQA с {0} / {1} на {2} / {3}. Убедитесь, что целевая метка поддерживает эти значения.</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>Запись блока 0 отменена.</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>Несовпадение блока 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>Подтвердите запись блока 0</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>Запись несовместимого блока 0 может сделать метку Gen2 (CUID) нечитаемой для обычных считывателей. Продолжайте, только если уверены.</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>Всё равно записать</value>
   </data>
 </root>

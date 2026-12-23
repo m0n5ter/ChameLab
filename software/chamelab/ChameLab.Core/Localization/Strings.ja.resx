@@ -31,7 +31,7 @@
     <value>ChameLab のバックアップではありません。</value>
   </data>
   <data name="Battery_Critical" xml:space="preserve">
-    <value>危険な状態</value>
+    <value>危険</value>
   </data>
   <data name="Battery_Excellent" xml:space="preserve">
     <value>非常に良好</value>
@@ -1105,7 +1105,7 @@
     <value>LED アニメーション</value>
   </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
-    <value>起動時の点灯パターン。</value>
+    <value>起動時、スリープ時、USB接続時の点灯パターン。</value>
   </data>
   <data name="Chameleon_LongPressThreshold" xml:space="preserve">
     <value>長押しのしきい値</value>
@@ -1884,6 +1884,9 @@
   <data name="Hex_Copy" xml:space="preserve">
     <value>コピー</value>
   </data>
+  <data name="Hex_Cut" xml:space="preserve">
+    <value>切り取り</value>
+  </data>
   <data name="Hex_DeleteRows" xml:space="preserve">
     <value>行を削除</value>
   </data>
@@ -2602,7 +2605,7 @@
     <value>バックアップを保存しました: {0}。</value>
   </data>
   <data name="Settings_BeepWhenAScanFinishesBuzz" xml:space="preserve">
-    <value>スキャン完了時にビープ音、カードが見つからないときにブザー音を鳴らします。</value>
+    <value>スキャンや書き込みの完了時にビープ音、失敗時やカードが見つからないときにブザー音を鳴らします。</value>
   </data>
   <data name="Settings_ButtonsTogglesAndHighlights" xml:space="preserve">
     <value>ボタン、トグル、ハイライト。</value>
@@ -2641,7 +2644,7 @@
     <value>リリースページを開く</value>
   </data>
   <data name="Settings_ScanSounds" xml:space="preserve">
-    <value>スキャン音</value>
+    <value>サウンド</value>
   </data>
   <data name="Settings_Settings" xml:space="preserve">
     <value>設定</value>
@@ -2653,7 +2656,7 @@
     <value>バージョン {0}</value>
   </data>
   <data name="Settings_VibrateWhenACardScanOr" xml:space="preserve">
-    <value>カードのスキャンやダンプが完了したら振動します。</value>
+    <value>カードのスキャン、ダンプ、または書き込みが完了したら振動します。</value>
   </data>
   <data name="Settings_Vibration" xml:space="preserve">
     <value>振動</value>
@@ -2740,7 +2743,7 @@
     <value>デバイスが接続されていません</value>
   </data>
   <data name="Slots_NoSavedSide" xml:space="preserve">
-    <value>保存済みの {0} カードはまだありません。</value>
+    <value>追加できる {0} カードがありません。</value>
   </data>
   <data name="Slots_NoSlotsToShow" xml:space="preserve">
     <value>表示するスロットがありません</value>
@@ -4395,6 +4398,12 @@
   <data name="Settings_ThemeDark" xml:space="preserve">
     <value>ダーク</value>
   </data>
+  <data name="Settings_HighContrast" xml:space="preserve">
+    <value>ハイコントラスト</value>
+  </data>
+  <data name="Settings_HighContrastCaption" xml:space="preserve">
+    <value>カラーパレットのコントラストを高めます。</value>
+  </data>
   <data name="Ble_ConnectTimeout" xml:space="preserve">
     <value>Chameleon から Bluetooth 経由で応答がありませんでした。本体を起動してもう一度お試しください。</value>
   </data>
@@ -5561,5 +5570,110 @@ B - インポート</value>
   </data>
   <data name="Tools_Pcf7931LockConfig" xml:space="preserve">
     <value>設定をロック (0x1E=02, 0x1F=02)</value>
+  </data>
+  <data name="Cards_ParsingCard" xml:space="preserve">
+    <value>カードを解析しています...</value>
+  </data>
+  <data name="Cards_ParsedCardNumber" xml:space="preserve">
+    <value>カード番号</value>
+  </data>
+  <data name="Cards_ParsedSubscriptions" xml:space="preserve">
+    <value>定期券・パス</value>
+  </data>
+  <data name="Cards_ParsedTrips" xml:space="preserve">
+    <value>利用履歴</value>
+  </data>
+  <data name="Plugins_CardParserBadge" xml:space="preserve">
+    <value>カードパーサー</value>
+  </data>
+  <data name="Plugins_CardParserHint" xml:space="preserve">
+    <value>保存済みカード、読み取りカード、またはスロットを開くと自動的に実行されます。</value>
+  </data>
+  <data name="Storage_Header" xml:space="preserve">
+    <value>ストレージ</value>
+  </data>
+  <data name="Storage_FreeTotalFormat" xml:space="preserve">
+    <value>{0:0.0} / {1:0.0} KiB</value>
+  </data>
+  <data name="Storage_FdsHeader" xml:space="preserve">
+    <value>FDS ストレージ</value>
+  </data>
+  <data name="Storage_FreeAfterGcFormat" xml:space="preserve">
+    <value>GC 後の空き容量 {0:0.0} KiB（推定）</value>
+  </data>
+  <data name="Storage_SlotBytesFormat" xml:space="preserve">
+    <value>このスロットの保存量: {0} B</value>
+  </data>
+  <data name="Status_FlashFull" xml:space="preserve">
+    <value>デバイスのフラッシュメモリがいっぱいです。</value>
+  </data>
+  <data name="Profiles_Title" xml:space="preserve">
+    <value>保存済みプロファイル</value>
+  </data>
+  <data name="Profiles_Use" xml:space="preserve">
+    <value>選択したカードを使用</value>
+  </data>
+  <data name="Profiles_Changed" xml:space="preserve">
+    <value>プロファイル一覧が変更されました。保存前に再読み込みしてください。</value>
+  </data>
+  <data name="Profiles_Unsupported" xml:space="preserve">
+    <value>このファームウェアはプロファイル一覧の復元に対応していません。</value>
+  </data>
+  <data name="Profiles_Insufficient" xml:space="preserve">
+    <value>空き容量が不足しています</value>
+  </data>
+  <data name="Profiles_Manual" xml:space="preserve">
+    <value>手動選択</value>
+  </data>
+  <data name="Slots_CycleManual" xml:space="preserve">
+    <value>手動</value>
+  </data>
+  <data name="Slots_CycleManualHint" xml:space="preserve">
+    <value>常に選択中のカードをエミュレートします。リーダーの磁界では切り替わらず、ChameLabでアクティブなカードを選択します。</value>
+  </data>
+  <data name="Slots_TimePerCardSeconds" xml:space="preserve">
+    <value>カードあたりの時間 (秒)</value>
+  </data>
+  <data name="Slots_EmulateCard" xml:space="preserve">
+    <value>エミュレート</value>
+  </data>
+  <data name="Common_Loading" xml:space="preserve">
+    <value>読み込み中…</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLock" xml:space="preserve">
+    <value>ボタン起動ロック</value>
+  </data>
+  <data name="Chameleon_ButtonWakeLockDescription" xml:space="preserve">
+    <value>スリープからの起動にいずれかのボタンの素早い2回押しを要求します。リーダー磁界と USB では即座に起動します。</value>
+  </data>
+  <data name="Write_Block0UidLengthMismatch" xml:space="preserve">
+    <value>元のカードは {0} バイト UID ですが、書き込み先タグは {1} バイト UID です。ブロック 0 を書き込むと BCC・SAK・ATQA が破損し、タグが読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0InvalidBcc" xml:space="preserve">
+    <value>ブロック 0 の BCC バイトは {0} です（期待値: {1}）。無効な BCC を書き込むとタグが読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0InvalidSakCascade" xml:space="preserve">
+    <value>ブロック 0 の SAK ({0}) にカスケードビットが立っています。4 バイト UID タグでは無効であり、読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0InvalidAtqa" xml:space="preserve">
+    <value>ブロック 0 の ATQA ({0}) は 4 バイト UID タグに対して無効であり、読み取れなくなる恐れがあります。</value>
+  </data>
+  <data name="Write_Block0SakAtqaChanged" xml:space="preserve">
+    <value>ブロック 0 により SAK / ATQA が {0} / {1} から {2} / {3} に変更されます。書き込み先タグがこれらの値に対応しているか確認してください。</value>
+  </data>
+  <data name="Write_Block0Cancelled" xml:space="preserve">
+    <value>ブロック 0 の書き込みをキャンセルしました。</value>
+  </data>
+  <data name="Cards_Block0ConfirmDangerTitle" xml:space="preserve">
+    <value>ブロック 0 の不一致</value>
+  </data>
+  <data name="Cards_Block0ConfirmWarningTitle" xml:space="preserve">
+    <value>ブロック 0 の書き込み確認</value>
+  </data>
+  <data name="Cards_Block0ConfirmHint" xml:space="preserve">
+    <value>互換性のないブロック 0 を書き込むと、Gen2 (CUID) タグが通常のリーダーで読み取れなくなる場合があります。確信がある場合のみ続行してください。</value>
+  </data>
+  <data name="Cards_WriteAnyway" xml:space="preserve">
+    <value>それでも書き込む</value>
   </data>
 </root>

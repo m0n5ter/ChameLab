@@ -33,6 +33,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
     // Blank-card memory for the current type and identity: shown in place of unread rows, never saved.
     private List<byte[]>? _template;
+    private int _templateUidLength;
     // Memory of another layout set aside by a type change; restored when switching back.
     private (TagSpecificType Tag, List<byte[]> Data)? _stash;
     // A card entered by hand: its memory is a blank card's, all of it known rather than unread.
@@ -50,7 +51,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     /// <param name="blankMemory">
     /// A card entered by hand: memory it lacks is filled with a factory-blank card's, which is saved with it.
     /// </param>
-    public CardEditorViewModel(CardSave source, bool restrictType = false, bool sameFrequency = false, bool blankMemory = false)
+    public CardEditorViewModel(CardSave source, bool restrictType = false, bool sameFrequency = false,
+        bool blankMemory = false, bool deferParse = false)
     {
         _source = source;
         _mifareInfo = source.Tag.IsMifareClassic() ? source.Extra.MifareInfo : null;
@@ -71,6 +73,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         Ndef = new NdefEditorViewModel(() => (_data, _tag), WriteNdef);
         RebuildRows();
         _baseline = Fingerprint();
+        if (!deferParse) ParserResults.ScheduleParse(Draft());
         ClearSectorCommand = ReactiveCommand.Create(() =>
         {
             if (_tag.IsMifareClassic())
@@ -83,6 +86,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     }
 
     public string Id => _source.Id;
+    public CardParserResultsViewModel ParserResults { get; } = new();
 
     // SEOS is left out: a slot needs its data and keys, which only the CLI (hf seos eload/keys) uploads.
     private static readonly IReadOnlyList<TagSpecificType> AllTagTypes =
@@ -99,14 +103,14 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     /// <summary>Preset accents (ChameleonUltraGUI color picker defaults).</summary>
     public static IReadOnlyList<string> Palette => SlotColors.Palette;
 
-    public string Name { get => _name; set { this.RaiseAndSetIfChanged(ref _name, value); Touch(); } }
+    public string Name { get => _name; set { if (_name == value) return; this.RaiseAndSetIfChanged(ref _name, value); Touch(); } }
     public string Color
     {
         get => _color;
         set
         {
             // The swatch list deselects (and writes null) when the card's color isn't in the palette.
-            if (string.IsNullOrWhiteSpace(value)) return;
+            if (string.IsNullOrWhiteSpace(value) || _color == value) return;
             this.RaiseAndSetIfChanged(ref _color, value);
             Touch();
         }
@@ -144,8 +148,9 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(HasPasswordConfig));
         this.RaisePropertyChanged(nameof(LfFields));
         this.RaisePropertyChanged(nameof(HasLfFields));
-        this.RaisePropertyChanged(nameof(IsPyramid));
-        RaisePyramidFields();
+        this.RaisePropertyChanged(nameof(HasLfFacilityFields));
+        this.RaisePropertyChanged(nameof(LfFacilityFormatHint));
+        RaiseLfFacilityFields();
         RebuildRows();
         Touch();
     }
@@ -251,6 +256,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         if (_template is null)
         {
             var (uid, sak, atqa) = IdentityBytes();
+            _templateUidLength = uid.Length;
             _template = BlankMemory.Create(_tag, uid, sak, atqa);
         }
         return row < _template.Count ? _template[row] : null;
@@ -262,11 +268,13 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     /// </summary>
     private bool KnownFromIdentity(int row, int col)
     {
-        var uidLength = Hex.TryParse(_uid, out var uid) ? uid.Length : 0;
+        // The template already contains the parsed identity. A render visits each cell,
+        // including every unread/default byte, so never parse the UID here per cell.
         if (_tag.IsMifareClassic())
-            return row == 0 && uidLength switch { 4 => col < 8, 7 => col < 7, _ => false };
-        if (_tag.IsUltralight() && uidLength == 7)
-            return row < 2 || (row == 2 && col == 0);
+            return row == 0 && TemplateRow(row) is not null
+                && (_templateUidLength switch { 4 => col < 8, 7 => col < 7, _ => false });
+        if (_tag.IsUltralight() && (row < 2 || (row == 2 && col == 0)))
+            return TemplateRow(row) is not null && _templateUidLength == 7;
         return false;
     }
 
@@ -303,12 +311,16 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         set
         {
             if (_uid == value) return;
+            using var notifications = this.DelayChangeNotifications();
             SetMifareInfo(null);
             this.RaiseAndSetIfChanged(ref _uid, value);
             IdentityChanged();
-            this.RaisePropertyChanged(nameof(LfFields));
-            this.RaisePropertyChanged(nameof(HasLfFields));
-            RaisePyramidFields();
+            if (!IsHf)
+            {
+                this.RaisePropertyChanged(nameof(LfFields));
+                this.RaisePropertyChanged(nameof(HasLfFields));
+                if (HasLfFacilityFields) RaiseLfFacilityFields();
+            }
             Touch();
         }
     }
@@ -352,40 +364,46 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         memory.Write(0, source);
     }
 
-    /// <summary>Farpointe / Pyramid: the ID can be built from a facility code and card number.</summary>
-    public bool IsPyramid => _tag == TagSpecificType.FarpointePyramid;
+    /// <summary>Whether the ID can be built from a facility code and card number.</summary>
+    public bool HasLfFacilityFields => _tag is TagSpecificType.FarpointePyramid or TagSpecificType.Paradox;
+    public string? LfFacilityFormatHint => _tag == TagSpecificType.FarpointePyramid ? Strings.Cards_26BitFormat : null;
 
-    /// <summary>Facility code of a 26-bit Pyramid ID; typing it rebuilds the ID.</summary>
-    public string PyramidFacility
+    /// <summary>Facility code of a Pyramid or Paradox ID; typing it rebuilds the ID.</summary>
+    public string LfFacility
     {
-        get => Pyramid26()?.Facility.ToString() ?? string.Empty;
+        get => LfFacilityAndCard()?.Facility.ToString() ?? string.Empty;
         set
         {
-            if (byte.TryParse(value, out var fc)) Uid = Hex.Spaced(PyramidFrame.Encode26(fc, Pyramid26()?.Card ?? 0));
+            if (byte.TryParse(value, out var fc)) Uid = Hex.Spaced(EncodeLfFacilityAndCard(fc, LfFacilityAndCard()?.Card ?? 0));
         }
     }
 
-    /// <summary>Card number of a 26-bit Pyramid ID; typing it rebuilds the ID.</summary>
-    public string PyramidCard
+    /// <summary>Card number of a Pyramid or Paradox ID; typing it rebuilds the ID.</summary>
+    public string LfCardNumber
     {
-        get => Pyramid26()?.Card.ToString() ?? string.Empty;
+        get => LfFacilityAndCard()?.Card.ToString() ?? string.Empty;
         set
         {
-            if (ushort.TryParse(value, out var cn)) Uid = Hex.Spaced(PyramidFrame.Encode26(Pyramid26()?.Facility ?? 0, cn));
+            if (ushort.TryParse(value, out var cn)) Uid = Hex.Spaced(EncodeLfFacilityAndCard(LfFacilityAndCard()?.Facility ?? 0, cn));
         }
     }
 
-    private (byte Facility, ushort Card)? Pyramid26()
+    private (byte Facility, ushort Card)? LfFacilityAndCard()
     {
-        if (!IsPyramid || !Hex.TryParse(_uid, out var id) || id.Length != PyramidFrame.Length) return null;
+        if (!HasLfFacilityFields || !Hex.TryParse(_uid, out var id) || id.Length != _tag.LfIdLength()) return null;
+        if (_tag == TagSpecificType.Paradox)
+            return ParadoxFrame.TryDecode(id, out var paradoxFacility, out var paradoxCard) ? (paradoxFacility, paradoxCard) : null;
         var (format, fc, cn) = PyramidFrame.Decode(id);
         return format == 26 && fc is { } facility ? ((byte)facility, (ushort)cn) : null;
     }
 
-    private void RaisePyramidFields()
+    private byte[] EncodeLfFacilityAndCard(byte facility, ushort card) =>
+        _tag == TagSpecificType.Paradox ? ParadoxFrame.Encode(facility, card) : PyramidFrame.Encode26(facility, card);
+
+    private void RaiseLfFacilityFields()
     {
-        this.RaisePropertyChanged(nameof(PyramidFacility));
-        this.RaisePropertyChanged(nameof(PyramidCard));
+        this.RaisePropertyChanged(nameof(LfFacility));
+        this.RaisePropertyChanged(nameof(LfCardNumber));
     }
 
     /// <summary>What an LF ID encodes (card number, facility code…); empty for HF or an incomplete ID.</summary>
@@ -395,8 +413,33 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             : Array.Empty<ScanResultRow>();
 
     public bool HasLfFields => LfFields.Count > 0;
-    public string Sak { get => _sak; set { if (_sak == value) return; SetMifareInfo(null); this.RaiseAndSetIfChanged(ref _sak, value); IdentityChanged(); Touch(); } }
-    public string Atqa { get => _atqa; set { if (_atqa == value) return; SetMifareInfo(null); this.RaiseAndSetIfChanged(ref _atqa, value); IdentityChanged(); Touch(); } }
+    public string Sak
+    {
+        get => _sak;
+        set
+        {
+            if (_sak == value) return;
+            using var notifications = this.DelayChangeNotifications();
+            SetMifareInfo(null);
+            this.RaiseAndSetIfChanged(ref _sak, value);
+            IdentityChanged();
+            Touch();
+        }
+    }
+
+    public string Atqa
+    {
+        get => _atqa;
+        set
+        {
+            if (_atqa == value) return;
+            using var notifications = this.DelayChangeNotifications();
+            SetMifareInfo(null);
+            this.RaiseAndSetIfChanged(ref _atqa, value);
+            IdentityChanged();
+            Touch();
+        }
+    }
 
     /// <summary>Block 0 / the UID pages of the blank-card template follow the identity as it is typed.</summary>
     private void IdentityChanged()
@@ -416,8 +459,11 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             _blank = next;
             if (changed)
             {
-                RebuildRows();
-                return;
+                // The same fixed rows follow the identity. Keep the editor and its selected
+                // slice, resetting the edit baseline as when laying down blank memory.
+                Memory?.ResetEditBaseline();
+                ClearSectorTrailerDrafts();
+                RefreshMemoryState(notifyData: false, preserveNdefRecords: true);
             }
         }
         Memory?.TemplateChanged();
@@ -706,15 +752,15 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     private void OnMemoryChanged(object? sender, EventArgs e)
     {
         if (!_writingTrailerField) ClearSectorTrailerDrafts();
-        RefreshMemoryState();
+        RefreshMemoryState(preserveNdefRecords: true);
         Touch();
     }
 
-    private void RefreshMemoryState()
+    private void RefreshMemoryState(bool notifyData = true, bool preserveNdefRecords = false)
     {
-        this.RaisePropertyChanged(nameof(HasData));
+        if (notifyData) this.RaisePropertyChanged(nameof(HasData));
         this.RaisePropertyChanged(nameof(DataSummary));
-        Ndef?.Refresh();
+        Ndef?.Refresh(preserveNdefRecords);
         RaiseProtection();
         RaiseSectorTrailer();
 
@@ -964,7 +1010,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         set => SetProtection(p => p with { ReadProtected = value });
     }
 
-    private IReadOnlyList<AuthLimitOption>? _authLimitOptions;
     private TagSpecificType _authLimitTag;
 
     /// <summary>The AUTHLIM choices, kept while the type stays so the list isn't reset.</summary>
@@ -972,12 +1017,12 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     {
         get
         {
-            if (_authLimitOptions is null || _authLimitTag != _tag)
+            if (field is null || _authLimitTag != _tag)
             {
                 _authLimitTag = _tag;
-                _authLimitOptions = AuthLimitOption.For(_tag);
+                field = AuthLimitOption.For(_tag);
             }
-            return _authLimitOptions;
+            return field;
         }
     }
 
@@ -1047,8 +1092,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     /// </summary>
     public void ReplaceContent(CardSave card)
     {
-        var keepName = Name;
-        var keepColor = Color;
         var (uid, sak, atqa) = IdentityBytes();
         _mifareInfo = card.Extra.MifareInfo ?? (card.Tag == _tag && card.Uid.AsSpan().SequenceEqual(uid)
             && card.Sak == sak && card.Atqa.AsSpan().SequenceEqual(atqa) ? _mifareInfo : null);
@@ -1060,16 +1103,20 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         _atqa = Hex.Spaced(SwapAtqa(card.Atqa));
         _ats = Hex.Spaced(card.Ats);
         this.RaisePropertyChanged(nameof(Uid));
-        RaisePyramidFields();
+        RaiseLfFacilityFields();
         this.RaisePropertyChanged(nameof(Sak));
         this.RaisePropertyChanged(nameof(Atqa));
         this.RaisePropertyChanged(nameof(Ats));
         // The new identity and memory come as read: no SAK / ATQA or size adapting.
-        SetTag(card.Tag == TagSpecificType.Undefined ? TagSpecificType.Mifare1024 : card.Tag);
-        Name = keepName;
-        Color = keepColor;
         _stash = null;
-        SetData(card.Data.Select(d => (byte[])d.Clone()).ToList());
+        _data = card.Data.Select(d => (byte[])d.Clone()).ToList();
+        var tag = card.Tag == TagSpecificType.Undefined ? TagSpecificType.Mifare1024 : card.Tag;
+        if (tag != _tag) SetTag(tag);
+        else
+        {
+            RebuildRows();
+            Touch();
+        }
     }
 
     // ---- Dirty tracking ------------------------------------------------
@@ -1079,6 +1126,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         // Called from setters before the constructor sets the baseline.
         if (_baseline.Length == 0) return;
         IsDirty = Fingerprint() != _baseline;
+        ParserResults.ScheduleParse(Draft(), debounceMs: 250);
     }
 
     private string Fingerprint()
@@ -1116,41 +1164,58 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         return card;
     }
 
-    /// <summary>Validates the form and returns the updated card; throws with a user-facing message.</summary>
-    public CardSave Build()
+    /// <summary>Validates fields while they are being typed, returning an error message for incomplete input.</summary>
+    internal string? ValidateFields(out (byte[] Uid, byte Sak, byte[] Atqa, byte[] Ats) identity)
     {
-        if (string.IsNullOrWhiteSpace(Name)) throw new FormatException(Strings.Common_EnterName);
+        identity = ([], 0, [], []);
+        if (string.IsNullOrWhiteSpace(Name)) return Strings.Common_EnterName;
 
-        var uid = ParseHex(Uid, UidLabel);
+        if (!Hex.TryParse(Uid, out var uid)) return string.Format(Strings.Cards_MustBeHex, UidLabel);
         byte sak = 0;
         byte[] atqa = [], ats = [];
         if (IsHf)
         {
-            if (uid.Length is not (4 or 7 or 10)) throw new FormatException(Strings.Cards_UidLength);
-            var sakBytes = ParseHex(Sak, "SAK");
-            if (sakBytes.Length != 1) throw new FormatException(Strings.Cards_SakLength);
+            if (uid.Length is not (4 or 7 or 10)) return Strings.Cards_UidLength;
+            if (!Hex.TryParse(Sak, out var sakBytes)) return string.Format(Strings.Cards_MustBeHex, "SAK");
+            if (sakBytes.Length != 1) return Strings.Cards_SakLength;
             sak = sakBytes[0];
-            atqa = ParseHex(Atqa, "ATQA");
-            if (atqa.Length != 2) throw new FormatException(Strings.Cards_AtqaLength);
+            if (!Hex.TryParse(Atqa, out atqa)) return string.Format(Strings.Cards_MustBeHex, "ATQA");
+            if (atqa.Length != 2) return Strings.Cards_AtqaLength;
             atqa = SwapAtqa(atqa); // field is big-endian (00 04); store device order (04 00)
-            ats = ParseHex(Ats, "ATS");
+            if (!Hex.TryParse(Ats, out ats)) return string.Format(Strings.Cards_MustBeHex, "ATS");
             if (_tag.IsMifareClassic())
             {
                 if (_sectorKeyADraft is not null)
-                    throw new FormatException(string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyA));
+                    return string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyA);
                 if (_sectorKeyBDraft is not null)
-                    throw new FormatException(string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyB));
+                    return string.Format(Strings.Cards_SectorKeyLength, Strings.Common_KeyB);
                 if (_sectorAccessBitsDraft is not null)
-                    throw new FormatException(Strings.Cards_InvalidWriteAccessConditions);
+                    return Strings.Cards_InvalidWriteAccessConditions;
             }
         }
         else
         {
             var len = _tag.LfIdLength();
             if (len > 0 && uid.Length != len)
-                throw new FormatException(string.Format(Strings.Cards_IdLength, _tag.DisplayName(), len));
+                return string.Format(Strings.Cards_IdLength, _tag.DisplayName(), len);
         }
 
+        identity = (uid, sak, atqa, ats);
+        return null;
+    }
+
+    /// <summary>Validates the form and returns the updated card; throws with a user-facing message.</summary>
+    public CardSave Build()
+    {
+        if (ValidateFields(out var identity) is { } error) throw new FormatException(error);
+        return BuildValidated(identity);
+    }
+
+    internal CardSave? BuildIfValid() => ValidateFields(out var identity) is null ? BuildValidated(identity) : null;
+
+    private CardSave BuildValidated((byte[] Uid, byte Sak, byte[] Atqa, byte[] Ats) identity)
+    {
+        var (uid, sak, atqa, ats) = identity;
         var card = _source.Clone();
         card.Id = _source.Id;
         card.Name = Name.Trim();
@@ -1182,9 +1247,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         }
         return card;
     }
-
-    private static byte[] ParseHex(string text, string field) =>
-        Hex.TryParse(text, out var b) ? b : throw new FormatException(string.Format(Strings.Cards_MustBeHex, field));
 
     /// <summary>
     /// Converts ATQA between the high-byte-first form shown and typed in this editor (00 04,

@@ -26,6 +26,17 @@ public sealed partial class CliSession
             Print($"Battery: {state.Battery.Millivolts} mV, {state.Battery.Percent}% ({state.Battery.ConditionText})");
             Print("Slot revisions: " + string.Join(", ", state.SlotRevisions ?? []));
         });
+        Add("hw storage", async (_, ct) =>
+        {
+            var stats = await Client.GetStorageStatsAsync(ct)
+                ?? throw new ChameleonException(Status.NotImplemented.Describe(), Status.NotImplemented);
+            Print($"FDS: {stats.LiveBytes} B in use / {stats.TotalBytes} B");
+            Print($"Dirty: {stats.DirtyBytes} B; reserved: {stats.ReservedBytes} B");
+            Print($"Free now: {stats.FreeNowBytes} B; after GC (estimate): {stats.FreeAfterGcBytes} B");
+            Print($"Largest contiguous space: {stats.LargestContiguousBytes} B");
+            for (var i = 0; i < DeviceStorageStats.SlotCount; i++)
+                Print($"Slot {i + 1}: HF {stats.SlotHfBytes[i]} B; LF {stats.SlotLfBytes[i]} B");
+        });
         Add("hw battery", async (_, ct) =>
         {
             var b = await Client.GetBatteryInfoAsync(ct);
@@ -173,6 +184,11 @@ public sealed partial class CliSession
         {
             if (a.Has("duration")) await Client.SetLongPressThresholdAsync(Range(a.Int("duration"), 200, 65535, "duration"), ct);
             Print(await Client.GetLongPressThresholdAsync(ct));
+        });
+        Add("hw settings btnlock", async (a, ct) =>
+        {
+            if (a.Flag("enable") || a.Flag("disable")) await Client.SetButtonWakeLockAsync(a.Flag("enable"), ct);
+            Print(await Client.GetButtonWakeLockAsync(ct));
         });
         Add("hw settings bleclearbonds", async (a, ct) => { Force(a); await Client.DeleteAllBleBondsAsync(ct); });
         Add("hw settings store", (_, ct) => Client.SaveSettingsAsync(ct));

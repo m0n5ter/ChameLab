@@ -200,13 +200,15 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         new(ChameleonClient.SlotTypeFor(card.Tag), card.Uid.ToArray(), LfFrequencies.Normalize(freqHz));
 
     public bool CanChoose(CardSave card, int frequencyHz = LfFrequencies.DefaultHz) =>
-        CanChoose(card.Sense, card.Tag, card.Uid, frequencyHz);
+        CanChoose(card.Id, card.Sense, card.Tag, card.Uid, frequencyHz);
 
-    public bool CanChoose(CardSummary card) => CanChoose(card.Sense, card.Tag, card.Uid);
+    public bool CanChoose(CardSummary card) => CanChoose(card.Id, card.Sense, card.Tag, card.Uid);
 
-    private bool CanChoose(TagSenseType sense, TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
+    private bool CanChoose(string id, TagSenseType sense, TagSpecificType tag, byte[] uid, int freqHz = LfFrequencies.DefaultHz) =>
         CanAdd && sense == TagSenseType.Lf &&
-        (!HasCards || CanCycle(tag, uid, freqHz));
+        (!HasCards || CanCycle(tag, uid, freqHz)) &&
+        (!Guid.TryParse(id, out var guid) || guid == Guid.Empty ||
+         !Cards.OfType<LfSlotCardViewModel>().Any(row => Guid.TryParse(row.Card.Id, out var storedId) && storedId == guid));
 
     public void Add(CardSave card, int frequencyHz = LfFrequencies.DefaultHz)
     {
@@ -229,6 +231,8 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
     {
         var idx = Cards.IndexOf(card);
         if (idx < 0) return;
+        if (ReferenceEquals(_selectedCard, card) && Cards.Count > 1)
+            SelectedCard = Cards[idx + 1 < Cards.Count ? idx + 1 : idx - 1];
         Cards.RemoveAt(idx);
         _currentCycleIndex = null;
         UpdateCurrentCycleCards();
@@ -236,7 +240,7 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         if (ReferenceEquals(_selectedCard, card))
         {
             _selectedCard = null;
-            SelectedCard = Cards.Count > 0 ? Cards[Math.Min(idx, Cards.Count - 1)] : null;
+            SelectedCard = null;
         }
         SyncPrimary();
     }
@@ -343,6 +347,9 @@ public sealed class LfSlotListViewModel : SlotCardSectionViewModel, IReorderable
         foreach (var row in Cards.OfType<LfSlotCardViewModel>()) row.Refresh();
     }
 
+    internal Task WaitForRefreshAsync() =>
+        Task.WhenAll(Cards.OfType<LfSlotCardViewModel>().Select(row => row.WaitForRefreshAsync()));
+
     /// <summary>
     /// The UID the slot emulates was read after the list was laid out: the saved first card is
     /// the one with that UID, so the row it refreshed to doesn't count as an edit.
@@ -426,6 +433,7 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
     private bool _isCustomFrequency;
     private bool _supportsFrequency;
     private bool _isCurrentCycleCard;
+    private Task _refreshTask = Task.CompletedTask;
 
     public LfSlotCardViewModel(SlotCardSectionViewModel section, CardSave card, int frequencyHz, CardLibrary library,
         Action<CardSave> open, Action<LfSlotCardViewModel> remove, Action<LfSlotCardViewModel>? frequencyChanged = null,
@@ -575,6 +583,8 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
 
     public void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
 
+    internal Task WaitForRefreshAsync() => _refreshTask;
+
     internal void SyncFromPrimary(CardSave updated)
     {
         var changed = !Card.Uid.AsSpan().SequenceEqual(updated.Uid)
@@ -590,7 +600,14 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
         Refresh();
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
+    {
+        var task = RefreshCoreAsync();
+        _refreshTask = task;
+        return task;
+    }
+
+    private async Task RefreshCoreAsync()
     {
         _match = _library.IsReady
             ? await _library.FindMatchAsync(Card, preferredId: Card.Id, preferredName: Card.Name)

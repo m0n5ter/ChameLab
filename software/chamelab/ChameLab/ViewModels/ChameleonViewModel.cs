@@ -42,10 +42,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private string? _pendingImportFileName;
     private bool _reloadQueued;
 
-    public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware) : base(() => Strings.Nav_Chameleon, "dashboard")
+    public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware,
+        WakeLockService? wakeLock = null) : base(() => Strings.Nav_Chameleon, "dashboard", wakeLock)
     {
         _device = device;
         _cards = cards;
+        StorageStats = device.StorageStats;
+        device.StorageStatsChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            StorageStats = device.StorageStats);
         _cards.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             foreach (var slot in Slots) slot.OnLibraryChanged();
@@ -97,7 +101,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
             }
             if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
-                or nameof(LongPressThreshold) or nameof(BlePairingEnabled) or nameof(BlePin))
+                or nameof(LongPressThreshold) or nameof(ButtonWakeLock)
+                or nameof(BlePairingEnabled) or nameof(BlePin))
             {
                 if (e.PropertyName == nameof(BlePin)) this.RaisePropertyChanged(nameof(BlePinError));
                 if (!_loadingSettings) ScheduleSettingsSave();
@@ -114,6 +119,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
             SupportsLongPressThreshold = false;
+            SupportsButtonWakeLock = false;
             CancelSettingsDebounce();
             _settingsClient = null;
             _settingsNeedRetry = false;
@@ -144,8 +150,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
     public ICommand OpenHfContinuousScanCommand { get; }
     public ICommand OpenLfContinuousScanCommand { get; }
 
-    private int _activeSlot = 1;
-
     /// <summary>The eight slots as last read from the device (empty until then).</summary>
     public ObservableCollection<SlotItemViewModel> Slots { get; } = [];
 
@@ -153,15 +157,15 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
     public int ActiveSlot
     {
-        get => _activeSlot;
+        get;
         private set
         {
-            this.RaiseAndSetIfChanged(ref _activeSlot, value);
+            this.RaiseAndSetIfChanged(ref field, value);
             foreach (var slot in Slots) slot.IsActive = slot.Index == value;
             this.RaisePropertyChanged(nameof(ActiveItem));
             this.RaisePropertyChanged(nameof(ActiveHeader));
         }
-    }
+    } = 1;
 
     public SlotItemViewModel? ActiveItem => Slots.FirstOrDefault(s => s.Index == ActiveSlot);
 
@@ -180,7 +184,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
     internal void ApplyLiveSlots(IReadOnlyList<SlotInfo> slots) =>
         ApplySlots(slots, _device.LiveState?.ActiveSlot ?? ActiveSlot);
 
-    internal void ClearSlots() => ApplySlots([], 1);
+    internal void ClearSlots()
+    {
+        ApplySlots([], 1);
+        Battery = null;
+        StorageStats = null;
+    }
 
     private void ApplySlots(IReadOnlyList<SlotInfo> slots, int active)
     {
@@ -232,6 +241,18 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         get;
         private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public DeviceStorageStats? StorageStats
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    internal async Task RefreshStorageStatsAsync(ChameleonClient client)
+    {
+        try { await _device.RefreshStorageStatsAsync(client); }
+        catch (Exception ex) { DiagnosticLog.Record("Storage statistics unavailable", ex); }
     }
 
     public bool ReaderMode
@@ -308,6 +329,18 @@ public sealed class ChameleonViewModel : PageViewModelBase
         private set => this.RaiseAndSetIfChanged(ref field, value);
     }
 
+    public bool SupportsButtonWakeLock
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public bool ButtonWakeLock
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
     public bool SupportsBle
     {
         get;
@@ -339,10 +372,10 @@ public sealed class ChameleonViewModel : PageViewModelBase
         AnimationMode AnimationMode, int SleepTimeout,
         ButtonPressFunction ButtonAShort, ButtonPressFunction ButtonBShort,
         ButtonPressFunction ButtonALong, ButtonPressFunction ButtonBLong,
-        int LongPressThreshold, bool BlePairingEnabled);
+        int LongPressThreshold, bool ButtonWakeLock, bool BlePairingEnabled);
 
     private Values Current => new(AnimationMode, SleepTimeout, ButtonAShort, ButtonBShort,
-        ButtonALong, ButtonBLong, LongPressThreshold, BlePairingEnabled);
+        ButtonALong, ButtonBLong, LongPressThreshold, ButtonWakeLock, BlePairingEnabled);
 
     public ICommand AskResetCommand { get; }
     public ICommand AskClearBondsCommand { get; }
@@ -434,6 +467,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
             slots = await client.WithSlotLockAsync(async () =>
             {
                 var all = (await client.GetAllSlotsAsync()).ToArray();
+                await client.ReadHfProfileSummariesAsync(all);
+                await client.ReadLfProfileSummariesAsync(all);
                 await client.ReadLfCyclesAsync(all);
                 return all;
             });
@@ -443,6 +478,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
 
         BatteryInfo? bat = null;
         try { bat = await client.GetBatteryInfoAsync(); } catch { /* lite has no gauge */ }
+        await RefreshStorageStatsAsync(client);
 
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
@@ -558,6 +594,11 @@ public sealed class ChameleonViewModel : PageViewModelBase
         try { threshold = await client.GetLongPressThresholdAsync(); hasThreshold = true; }
         catch { /* older firmware */ }
 
+        var buttonWakeLock = false;
+        var hasButtonWakeLock = false;
+        try { buttonWakeLock = await client.GetButtonWakeLockAsync(); hasButtonWakeLock = true; }
+        catch { /* older firmware */ }
+
         var blePairing = false;
         var hasBle = false;
         try { blePairing = await client.GetBlePairingEnableAsync(); hasBle = true; }
@@ -577,6 +618,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 ButtonBLong = bLong;
                 LongPressThreshold = threshold;
                 SupportsLongPressThreshold = hasThreshold;
+                ButtonWakeLock = buttonWakeLock;
+                SupportsButtonWakeLock = hasButtonWakeLock;
                 BlePairingEnabled = blePairing;
                 SupportsBle = hasBle;
                 BlePin = string.Empty;
@@ -629,6 +672,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             var pin = SupportsBle && IsValidPin(BlePin) ? BlePin : string.Empty;
             var mode = _pendingMode;
             var hasThreshold = SupportsLongPressThreshold;
+            var hasButtonWakeLock = SupportsButtonWakeLock;
             var hasBle = SupportsBle;
             var retry = _settingsNeedRetry;
             _settingsNeedRetry = true;
@@ -644,6 +688,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 if (retry || values.ButtonBLong != saved.ButtonBLong) await client.SetButtonConfigAsync(ButtonType.B, true, values.ButtonBLong);
                 if (hasThreshold && (retry || values.LongPressThreshold != saved.LongPressThreshold))
                     await client.SetLongPressThresholdAsync(values.LongPressThreshold);
+                if (hasButtonWakeLock && (retry || values.ButtonWakeLock != saved.ButtonWakeLock))
+                    await client.SetButtonWakeLockAsync(values.ButtonWakeLock);
                 if (hasBle && (retry || values.BlePairingEnabled != saved.BlePairingEnabled))
                     await client.SetBlePairingEnableAsync(values.BlePairingEnabled);
                 if (pin.Length > 0) await client.SetBlePairingKeyAsync(pin);
@@ -698,6 +744,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         var saved = await StorageService.SaveAsync(Strings.Chameleon_ExportDeviceTitle, suggestedName, "json", async () =>
         {
             var client = _device.Client ?? throw new InvalidOperationException(Strings.Device_Disconnected);
+            await using var awake = await WakeLock.AcquireAsync();
             await FlushPendingAsync();
             var backup = await DeviceBackupService.ExportFromDeviceAsync(client);
             return backup.ToBytes();
@@ -731,7 +778,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
         };
     }
 
-    private Task ImportDeviceAsync(DeviceBackup backup) => RunAsync(async () =>
+    private Task ImportDeviceAsync(DeviceBackup backup) => RunAwakeAsync(async () =>
     {
         var client = _device.Client;
         if (client is null) return;

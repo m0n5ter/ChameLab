@@ -99,6 +99,8 @@ public sealed class MainViewModel : ViewModelBase
         DiagnosticLog.Record("Page: connect");
 
         NavigateCommand = ReactiveCommand.CreateFromTask<PageViewModelBase>(NavigateAsync);
+        OpenTabCommand = AsyncCommand<PageViewModelBase>(OpenTabAsync);
+        OpenLibraryFolderCommand = AsyncCommand<object>(OpenLibraryFolderAsync);
         DisconnectCommand = ReactiveCommand.CreateFromTask(DisconnectAsync,
             this.WhenAnyValue(x => x.IsNavigationLocked, locked => !locked));
         TogglePaneCommand = ReactiveCommand.Create(() => { IsPaneOpen = !IsPaneOpen; });
@@ -114,7 +116,7 @@ public sealed class MainViewModel : ViewModelBase
         LocalizationService.LanguageChanged += () =>
         {
             UpdateDeviceSummary();
-            RaiseHeaderBatteryChanged();
+            RaiseHeaderResourcesChanged();
             UpdateContentBackTarget();
             RaiseLibraryStateChanged();
         };
@@ -125,6 +127,15 @@ public sealed class MainViewModel : ViewModelBase
 
         Slots.OpenCardRequested += card => _ = OpenSlotCardAsync(card);
         Slots.CompareCardsRequested += (saved, slot) => _ = CompareSlotCardAsync(saved, slot);
+        Slots.SlotWrittenAndRefreshed += (slots, slotIndex) =>
+        {
+            Chameleon.ApplyLiveSlots(slots);
+            var bit = (byte)(1 << (slotIndex - 1));
+            _liveSlotsDirty &= (byte)~bit;
+            _liveEditorDirty &= (byte)~bit;
+            if (_liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
+                _liveRefreshTimer.Stop();
+        };
         Chameleon.EditSlotRequested += async index =>
         {
             try
@@ -157,10 +168,12 @@ public sealed class MainViewModel : ViewModelBase
         Cards.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CardsViewModel.CurrentFolder)) RaiseNavSelection();
+            if (e.PropertyName == nameof(CardsViewModel.IsAsking)) RaiseLibraryDialogProperties();
         };
         Dictionaries.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(DictionariesViewModel.CurrentFolder)) RaiseNavSelection();
+            if (e.PropertyName == nameof(DictionariesViewModel.IsAsking)) RaiseLibraryDialogProperties();
         };
         NavPages.CollectionChanged += (_, _) => SyncNavItems();
         Cards.FolderTree.NavFolders.CollectionChanged += (_, _) => SyncNavItems();
@@ -168,7 +181,8 @@ public sealed class MainViewModel : ViewModelBase
         SyncNavItems();
         Chameleon.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ChameleonViewModel.Battery)) RaiseHeaderBatteryChanged();
+            if (e.PropertyName is nameof(ChameleonViewModel.Battery) or nameof(ChameleonViewModel.StorageStats))
+                RaiseHeaderResourcesChanged();
         };
         _device.StateChanged += OnStateChanged;
         UpdateWatching();
@@ -205,12 +219,15 @@ public sealed class MainViewModel : ViewModelBase
                     var slots = await client.WithSlotLockAsync(async () =>
                     {
                         var all = await client.GetAllSlotsAsync();
+                        await client.ReadHfProfileSummariesAsync(all);
+                        await client.ReadLfProfileSummariesAsync(all);
                         await client.ReadLfCyclesAsync(all);
                         return all;
                     });
                     if (!ReferenceEquals(_device.Client, client)) return;
                     Chameleon.ApplyLiveSlots(slots);
                     Slots.ApplyLiveSlots(slots);
+                    await Chameleon.RefreshStorageStatsAsync(client);
                 }
                 catch { _liveSlotsDirty |= dirty; throw; }
             }
@@ -276,10 +293,22 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (!ReferenceEquals(_currentPage, value)) DiagnosticLog.Record($"Page: {value.Icon}");
             this.RaiseAndSetIfChanged(ref _currentPage, value);
+            RaiseLibraryDialogProperties();
             if (_device.LiveState is not null) _liveRefreshTimer.Start();
             RaiseNavSelectionProperties();
             UpdateWatching();
         }
+    }
+
+    public bool IsCardsDialogOpen => ReferenceEquals(CurrentPage, Cards) && Cards.IsAsking;
+    public bool IsDictionariesDialogOpen => ReferenceEquals(CurrentPage, Dictionaries) && Dictionaries.IsAsking;
+    public bool IsLibraryDialogOpen => IsCardsDialogOpen || IsDictionariesDialogOpen;
+
+    private void RaiseLibraryDialogProperties()
+    {
+        this.RaisePropertyChanged(nameof(IsCardsDialogOpen));
+        this.RaisePropertyChanged(nameof(IsDictionariesDialogOpen));
+        this.RaisePropertyChanged(nameof(IsLibraryDialogOpen));
     }
 
     /// <summary>
@@ -304,7 +333,8 @@ public sealed class MainViewModel : ViewModelBase
         get => _clearingNavSelection ? null : NavPages.Contains(_currentPage) ? _currentPage : null;
         set
         {
-            if (value is not null) SelectedNavItem = value;
+            if (!_clearingNavSelection && !_swappingNavPages && value is not null && !ReferenceEquals(value, _currentPage)
+                && OpenTabCommand.CanExecute(value)) OpenTabCommand.Execute(value);
         }
     }
 
@@ -396,8 +426,7 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Two-way selection for the navigation list: the page shown, or the folder shown. Selecting a page
-    /// navigates to it (Cards shows the cards in no folder), a folder shows what is in it.
+    /// Two-way selection for the navigation list: the page shown, or the folder shown.
     /// </summary>
     public object? SelectedNavItem
     {
@@ -406,14 +435,14 @@ public sealed class MainViewModel : ViewModelBase
             : NavPages.Contains(_currentPage) ? _currentPage : null;
         set
         {
+            if (_clearingNavSelection || _swappingNavPages || ReferenceEquals(value, SelectedNavItem)) return;
             switch (value)
             {
+                case CardsViewModel or DictionariesViewModel or FolderViewModel:
+                    if (OpenLibraryFolderCommand.CanExecute(value)) OpenLibraryFolderCommand.Execute(value);
+                    break;
                 case PageViewModelBase page:
                     if (!ReferenceEquals(page, _currentPage)) _ = NavigateAsync(page);
-                    else if (ShownFolder is { } shown) ShowFolder(shown.Owner, null);
-                    break;
-                case FolderViewModel folder when !ReferenceEquals(folder, SelectedNavItem):
-                    _ = OpenFolderAsync(folder);
                     break;
             }
         }
@@ -438,23 +467,71 @@ public sealed class MainViewModel : ViewModelBase
         }, DispatcherPriority.Background);
     }
 
-    private async Task OpenFolderAsync(FolderViewModel folder)
+    private Task OpenTabAsync(PageViewModelBase page)
     {
-        try
+        if (page is CardsViewModel cards)
         {
-            await NavigateAsync(PageOf(folder.Owner));
-            ShowFolder(folder.Owner, folder.Path);
+            var path = ReferenceEquals(page, CurrentPage) && (!cards.IsSinglePane || (!cards.HasPane && cards.Selected is null))
+                ? FolderPath.Parent(cards.FolderTree.Location) : cards.FolderTree.Location;
+            return NavigateLibraryAsync(page, path);
         }
-        catch (Exception ex)
+        if (page is DictionariesViewModel dictionaries)
         {
-            DiagnosticLog.Record("Opening folder failed", ex);
-            CurrentPage.ReportError(ex.Message);
+            var path = ReferenceEquals(page, CurrentPage) && (!dictionaries.IsSinglePane || (!dictionaries.HasPane && dictionaries.Selected is null))
+                ? FolderPath.Parent(dictionaries.FolderTree.Location) : dictionaries.FolderTree.Location;
+            return NavigateLibraryAsync(page, path);
         }
+        return ReferenceEquals(page, CurrentPage) ? Task.CompletedTask : NavigateAsync(page);
     }
 
-    private void ShowFolder(FolderBrowser tree, string? path)
+    private Task OpenLibraryFolderAsync(object item) => item switch
     {
-        tree.Show(path);
+        FolderViewModel folder => NavigateLibraryAsync(PageOf(folder.Owner), folder.Path),
+        CardsViewModel or DictionariesViewModel => NavigateLibraryAsync((PageViewModelBase)item, null),
+        _ => Task.CompletedTask,
+    };
+
+    private async Task NavigateLibraryAsync(PageViewModelBase page, string? path)
+    {
+        if (IsNavigationLocked) return;
+        if (!ReferenceEquals(CurrentPage, page))
+        {
+            await NavigateAsync(page);
+            // A previously hidden library page may have a different width now.
+            if (!IsHeadlessTest) await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        }
+        if (!ReferenceEquals(CurrentPage, page)) return;
+        if (IsCompact) IsPaneOpen = false;
+
+        var visibleList = page switch
+        {
+            CardsViewModel { IsSinglePane: false } => Cards.FolderTree,
+            DictionariesViewModel { IsSinglePane: false } => Dictionaries.FolderTree,
+            _ => null,
+        };
+        if (visibleList is not null)
+        {
+            try { await visibleList.ShowAsync(path); }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Record("Opening library folder failed", ex);
+                page.ReportError(ex.Message);
+            }
+            RaiseNavSelection();
+            return;
+        }
+
+        void FolderShown()
+        {
+            if (!ReferenceEquals(CurrentPage, page)) return;
+            _returnOnContentClose = false;
+            UpdateContentBackTarget();
+            RaiseNavSelection();
+        }
+
+        if (page is CardsViewModel cards) await cards.ShowFolderFromNavigationAsync(path, FolderShown);
+        else if (page is DictionariesViewModel dictionaries) await dictionaries.ShowFolderFromNavigationAsync(path, FolderShown);
+        // Restore the highlight while waiting for an unsaved-changes decision, too.
         RaiseNavSelection();
     }
 
@@ -486,20 +563,40 @@ public sealed class MainViewModel : ViewModelBase
     } = Strings.Main_NotConnected;
 
     public bool HasHeaderBattery => IsConnected && Chameleon.Battery is not null;
-    public bool ShowConnectedDot => IsConnected && Chameleon.Battery is null;
+    public bool HasHeaderStorage => IsConnected && Chameleon.StorageStats is not null;
+    public bool HasHeaderResources => HasHeaderBattery || HasHeaderStorage;
+    public bool ShowConnectedDot => IsConnected && !HasHeaderResources;
     public int HeaderBatteryPercent => Math.Clamp(Chameleon.Battery?.Percent ?? 0, 0, 100);
+    public int HeaderStoragePercent => Chameleon.StorageStats?.FreeAfterGcPercent ?? 0;
+    public string HeaderDeviceName => _device.DeviceInfo?.ModelName ?? Strings.Main_Connected;
+    public string? HeaderFirmwareVersion => _device.DeviceInfo?.FullFirmwareVersion;
 
-    public string HeaderConnectionTip => !IsConnected ? DeviceSummary
-        : Chameleon.Battery is not { } bat ? DeviceSummary
-        : bat.Millivolts > 0
-            ? $"{DeviceSummary} - {HeaderBatteryPercent}% ({string.Format(Strings.Chameleon_BatteryVolts, bat.Volts)})"
-            : $"{DeviceSummary} - {HeaderBatteryPercent}%";
+    public string HeaderConnectionTip
+    {
+        get
+        {
+            var lines = new List<string> { DeviceSummary };
+            if (HasHeaderBattery && Chameleon.Battery is { } battery)
+            {
+                var batteryText = $"{Strings.Chameleon_BatteryHeader}: {HeaderBatteryPercent}%";
+                if (battery.Millivolts > 0)
+                    batteryText += $" ({string.Format(Strings.Chameleon_BatteryVolts, battery.Volts)})";
+                lines.Add(batteryText);
+            }
+            if (HasHeaderStorage && Chameleon.StorageStats is { } stats)
+                lines.Add($"{Strings.Storage_FdsHeader}: {HeaderStoragePercent}% - {string.Format(Strings.Storage_FreeAfterGcFormat, stats.FreeAfterGcKiB)}");
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
 
-    private void RaiseHeaderBatteryChanged()
+    private void RaiseHeaderResourcesChanged()
     {
         this.RaisePropertyChanged(nameof(HasHeaderBattery));
+        this.RaisePropertyChanged(nameof(HasHeaderStorage));
+        this.RaisePropertyChanged(nameof(HasHeaderResources));
         this.RaisePropertyChanged(nameof(ShowConnectedDot));
         this.RaisePropertyChanged(nameof(HeaderBatteryPercent));
+        this.RaisePropertyChanged(nameof(HeaderStoragePercent));
         this.RaisePropertyChanged(nameof(HeaderConnectionTip));
     }
 
@@ -563,6 +660,8 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     public ICommand NavigateCommand { get; }
+    public ICommand OpenTabCommand { get; }
+    public ICommand OpenLibraryFolderCommand { get; }
     public ICommand DisconnectCommand { get; }
     public ICommand TogglePaneCommand { get; }
     /// <summary>The navigation pane's Add card: opens Cards (from any page) and starts a new card there.</summary>
@@ -628,15 +727,22 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task OpenSlotCardAsync(CardSave card)
     {
+        var preload = !Cards.HasUnsavedWork;
         try
         {
+            if (preload) Cards.BeginExternalCardLoad();
             await NavigateToContentAsync(Cards);
-            if (!ReferenceEquals(CurrentPage, Cards)) return;
+            if (!ReferenceEquals(CurrentPage, Cards))
+            {
+                if (preload) Cards.CancelExternalCardLoad();
+                return;
+            }
             if (await _cards.GetCardAsync(card.Id) is not null) Cards.OpenCard(card.Id);
             else Cards.OpenUnsavedCard(card);
         }
         catch (Exception ex)
         {
+            if (preload) Cards.CancelExternalCardLoad();
             DiagnosticLog.Record("Opening slot card failed", ex);
             CurrentPage.ReportError(ex.Message);
         }
@@ -774,8 +880,11 @@ public sealed class MainViewModel : ViewModelBase
                 // Connecting from the Connect page goes on to the device; any other page stays.
                 if (ReferenceEquals(CurrentPage, _connect))
                     await NavigateAsync(Chameleon, remember: false, returnOnContentClose: false);
-                else if (_device.LiveState is null)
-                    _ = Chameleon.RefreshBatteryAsync();
+                else
+                {
+                    if (_device.LiveState is null) _ = Chameleon.RefreshBatteryAsync();
+                    if (_device.Client is { } client) _ = Chameleon.RefreshStorageStatsAsync(client);
+                }
             }
             else
             {
@@ -786,7 +895,7 @@ public sealed class MainViewModel : ViewModelBase
                 if (!NavPages.Contains(CurrentPage))
                     await NavigateAsync(_connect, remember: false, returnOnContentClose: false);
             }
-            RaiseHeaderBatteryChanged();
+            RaiseHeaderResourcesChanged();
         }
         catch (Exception ex)
         {
@@ -801,6 +910,8 @@ public sealed class MainViewModel : ViewModelBase
         DeviceSummary = !IsConnected ? Strings.Main_NotConnected
             : info is null ? Strings.Main_Connected
             : string.Format(Strings.Main_DeviceSummary, info.ModelName, info.FullFirmwareVersion);
+        this.RaisePropertyChanged(nameof(HeaderDeviceName));
+        this.RaisePropertyChanged(nameof(HeaderFirmwareVersion));
     }
 
     public ICommand RetryLibraryCommand { get; }

@@ -27,6 +27,7 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
     private readonly FirmwareUpdateService _service;
     private readonly IKeyValueStore _store;
     private readonly Func<Task>? _prepareDeviceForUpdate;
+    private readonly WakeLockService _wakeLock;
 
     private FirmwareCheckState _checkState;
     private FirmwareRelease? _latest;
@@ -49,12 +50,14 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         DeviceService device,
         FirmwareUpdateService service,
         IKeyValueStore? store = null,
-        Func<Task>? prepareDeviceForUpdate = null)
+        Func<Task>? prepareDeviceForUpdate = null,
+        WakeLockService? wakeLock = null)
     {
         _device = device;
         _service = service;
         _store = store ?? AppServices.Store;
         _prepareDeviceForUpdate = prepareDeviceForUpdate;
+        _wakeLock = wakeLock ?? service.WakeLock ?? AppServices.WakeLock;
         CheckCommand = ReactiveCommand.CreateFromTask(() => CheckAsync(force: true));
         InstallLatestCommand = ReactiveCommand.Create(ShowInstallLatest);
         InstallFromFileCommand = ReactiveCommand.CreateFromTask(InstallFromFileAsync);
@@ -203,6 +206,7 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         if (pending is null) return;
         try
         {
+            await using var awake = await _wakeLock.AcquireAsync();
             await DeviceBackupService.ImportToDeviceAsync(client, pending);
             DeviceBackupService.ClearPendingFirmwareBackup(_store);
             if (ReferenceEquals(_pendingRestore, pending)) _pendingRestore = null;
@@ -311,6 +315,7 @@ public sealed class FirmwareUpdateViewModel : ViewModelBase
         InstallTitle = restoreOnly ? Strings.Firmware_Updated : string.Format(Strings.Firmware_Installing, name);
         try
         {
+            await using var awake = await _wakeLock.AcquireAsync();
             if (restoreOnly)
             {
                 if (_device.Client is not { } client)

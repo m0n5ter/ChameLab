@@ -9,6 +9,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Controls.Metadata;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -36,6 +37,7 @@ public class HexBox : TextBox
 {
     private static readonly string[] TemplatePartNames =
     [
+        "PART_ScrollViewer",
         "PART_Placeholder",
         "PART_Watermark",
         "PART_FloatingPlaceholder",
@@ -92,6 +94,7 @@ public class HexBox : TextBox
         TextInputOptions.SetShowSuggestions(this, false);
         TextInputOptions.SetAutoCapitalization(this, false);
         TextInputOptions.SetUppercase(this, true);
+        ContextFlyout = CreateEditingFlyout();
         UpdateCounter();
         AddHandler(PastingFromClipboardEvent, OnPasting);
         AddHandler(CuttingToClipboardEvent, OnCutting);
@@ -173,16 +176,12 @@ public class HexBox : TextBox
         void OneWay<T>(StyledProperty<T> target, AvaloniaProperty<T> source) =>
             _presenterBindings.Add(p.Bind(target, this.GetObservable(source)));
 
-        void TwoWay<T>(StyledProperty<T> target, AvaloniaProperty<T> source)
-        {
-            _presenterBindings.Add(p.Bind(target, this.GetObservable(source)));
-            _presenterBindings.Add(p.GetObservable(target).Subscribe(new ActionObserver<T>(v => SetCurrentValue(source, v))));
-        }
-
         OneWay(TextPresenter.TextProperty, TextProperty);
-        TwoWay(TextPresenter.CaretIndexProperty, CaretIndexProperty);
-        TwoWay(TextPresenter.SelectionStartProperty, SelectionStartProperty);
-        TwoWay(TextPresenter.SelectionEndProperty, SelectionEndProperty);
+        // TextBox moves the presenter's caret while selecting, then updates its own
+        // selection. Feeding that temporary caret back would collapse the selection.
+        OneWay(TextPresenter.CaretIndexProperty, CaretIndexProperty);
+        OneWay(TextPresenter.SelectionStartProperty, SelectionStartProperty);
+        OneWay(TextPresenter.SelectionEndProperty, SelectionEndProperty);
         OneWay(TextElement.FontFamilyProperty, FontFamilyProperty);
         OneWay(TextElement.FontSizeProperty, FontSizeProperty);
         OneWay(TextElement.FontStyleProperty, FontStyleProperty);
@@ -348,14 +347,52 @@ public class HexBox : TextBox
         if (!IsReadOnly) Insert(e.Text ?? string.Empty);
     }
 
+    private MenuFlyout CreateEditingFlyout()
+    {
+        MenuItem Item(string title, Action action)
+        {
+            var item = new MenuItem { Header = title };
+            item.Click += (_, _) => action();
+            return item;
+        }
+
+        var cut = Item(Strings.Hex_Cut, Cut);
+        var copy = Item(Strings.Hex_Copy, Copy);
+        var paste = Item(Strings.Hex_Paste, Paste);
+        var delete = Item(Strings.Common_Delete, () =>
+        {
+            if (!IsReadOnly && SelectionStart != SelectionEnd)
+                Delete(forward: false, wholeWord: false);
+        });
+        var selectAll = Item(Strings.Hex_SelectAll, SelectAll);
+        var flyout = new HexEditingFlyout
+        {
+            // A touch on either selection handle must start dragging even with the menu open.
+            OverlayDismissEventPassThrough = true,
+            Items = { cut, copy, paste, delete, new Separator(), selectAll },
+        };
+        flyout.Opening += (_, _) =>
+        {
+            cut.IsEnabled = CanCut;
+            copy.IsEnabled = CanCopy;
+            paste.IsEnabled = CanPaste;
+            delete.IsEnabled = !IsReadOnly && SelectionStart != SelectionEnd;
+            selectAll.IsEnabled = !string.IsNullOrEmpty(Text);
+        };
+        return flyout;
+    }
+
     private async void OnPasting(object? sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        if (IsReadOnly || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var clipboard = (e as PastingFromClipboardEventArgs)?.Clipboard ?? TopLevel.GetTopLevel(this)?.Clipboard;
+        if (IsReadOnly || clipboard is null) return;
+        var original = Text ?? string.Empty;
+        var range = SelectionRange(original);
         string? text;
         try { text = await clipboard.TryGetTextAsync(); }
         catch { return; }
-        if (text is null) return;
+        if (text is null || IsReadOnly || (Text ?? string.Empty) != original || SelectionRange(original) != range) return;
         var trimmed = text.Trim();
         if (trimmed.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) trimmed = trimmed[2..];
         Insert(trimmed);
@@ -369,6 +406,7 @@ public class HexBox : TextBox
         if (IsReadOnly || start == end || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         try { await clipboard.SetTextAsync(text[start..end]); }
         catch { return; }
+        if (IsReadOnly || (Text ?? string.Empty) != text || SelectionRange(text) != (start, end)) return;
         Delete(forward: false, wholeWord: false);
     }
 
@@ -631,17 +669,32 @@ public class HexBox : TextBox
     }
 
     private static IReadOnlyList<ValueSpan<TextRunProperties>>? BuildSpaceOverrides(
-        string text, Typeface typeface, double fontSize, IBrush? foreground)
+        string text, Typeface typeface, double fontSize, IBrush? foreground,
+        int selectionStart = 0, int selectionEnd = 0, IBrush? selectionForeground = null)
     {
         List<ValueSpan<TextRunProperties>>? spans = null;
         GenericTextRunProperties? spaceProps = null;
+        GenericTextRunProperties? selectedProps = null;
+        GenericTextRunProperties? selectedSpaceProps = null;
         for (var i = 0; i < text.Length; i++)
         {
-            if (text[i] != ' ') continue;
-            spaceProps ??= new GenericTextRunProperties(
-                typeface, Math.Max(1, fontSize * SpaceScale), null, foreground);
-            spans ??= [];
-            spans.Add(new ValueSpan<TextRunProperties>(i, 1, spaceProps));
+            var selected = selectionForeground is not null && i >= selectionStart && i < selectionEnd;
+            if (text[i] == ' ')
+            {
+                var props = selected
+                    ? selectedSpaceProps ??= new GenericTextRunProperties(typeface, Math.Max(1, fontSize * SpaceScale), null, selectionForeground)
+                    : spaceProps ??= new GenericTextRunProperties(typeface, Math.Max(1, fontSize * SpaceScale), null, foreground);
+                spans ??= [];
+                spans.Add(new ValueSpan<TextRunProperties>(i, 1, props));
+            }
+            else if (selected)
+            {
+                selectedProps ??= new GenericTextRunProperties(typeface, fontSize, null, selectionForeground);
+                var start = i;
+                while (i + 1 < selectionEnd && i + 1 < text.Length && text[i + 1] != ' ') i++;
+                spans ??= [];
+                spans.Add(new ValueSpan<TextRunProperties>(start, i - start + 1, selectedProps));
+            }
         }
         return spans;
     }
@@ -667,11 +720,47 @@ public class HexBox : TextBox
         return spans;
     }
 
-    private sealed class ActionObserver<T>(Action<T> onNext) : IObserver<T>
+    private sealed class HexEditingFlyout : MenuFlyout
     {
-        public void OnCompleted() { }
-        public void OnError(Exception error) { }
-        public void OnNext(T value) => onNext(value);
+        private const double TouchHandleClearance = 44;
+
+        protected override bool ShowAtCore(Control placementTarget, bool showAtPointer = false)
+        {
+            // Avalonia supplies a custom placement at the selection handles for touch editing.
+            if (Placement != PlacementMode.Custom || CustomPopupPlacementCallback is not { } placeAtSelection)
+                return base.ShowAtCore(placementTarget, showAtPointer);
+
+            OverlayInputPassThroughElement = TextSelectorLayer.GetTextSelectorLayer(placementTarget);
+            CustomPopupPlacementCallback = placement =>
+            {
+                placeAtSelection(placement);
+                if (TopLevel.GetTopLevel(placementTarget) is not { } root) return;
+
+                // Place the menu above the selection or below the field and its touch handles.
+                // If space is tight, let the menu scroll instead of covering the handles.
+                var above = placementTarget.TranslatePoint(placement.Offset, root)?.Y ?? 0;
+                var belowOffset = placementTarget.Bounds.Height + TouchHandleClearance;
+                var belowStart = placementTarget.TranslatePoint(new Point(placement.Offset.X, belowOffset), root)?.Y
+                    ?? root.ClientSize.Height;
+                var below = root.ClientSize.Height - belowStart;
+                if (above >= placement.PopupSize.Height || above >= below)
+                    placement.Gravity = PopupGravity.Top;
+                else
+                {
+                    placement.Gravity = PopupGravity.Bottom;
+                    placement.Offset = placement.Offset.WithY(belowOffset);
+                }
+                placement.ConstraintAdjustment = PopupPositionerConstraintAdjustment.SlideX |
+                    PopupPositionerConstraintAdjustment.ResizeX | PopupPositionerConstraintAdjustment.ResizeY;
+            };
+
+            try { return base.ShowAtCore(placementTarget, showAtPointer); }
+            finally
+            {
+                CustomPopupPlacementCallback = placeAtSelection;
+                OverlayInputPassThroughElement = null;
+            }
+        }
     }
 
     private sealed class HexBoxTemplate(IControlTemplate inner) : IControlTemplate
@@ -740,7 +829,7 @@ public class HexBox : TextBox
 
         protected override TextLayout CreateTextLayout()
         {
-            if (!string.IsNullOrEmpty(PreeditText)) return base.CreateTextLayout();
+            if (!string.IsNullOrEmpty(PreeditText) || (PasswordChar != '\0' && !RevealPassword)) return base.CreateTextLayout();
             var text = Text ?? string.Empty;
             if (!text.Contains(' ')) return base.CreateTextLayout();
 
@@ -749,7 +838,9 @@ public class HexBox : TextBox
                 ? double.PositiveInfinity
                 : Math.Max(0, double.IsInfinity(_constraint.Width) ? double.PositiveInfinity : _constraint.Width);
             var maxHeight = double.IsInfinity(_constraint.Height) ? double.PositiveInfinity : _constraint.Height;
-            var overrides = BuildSpaceOverrides(text, typeface, FontSize, Foreground);
+            var overrides = BuildSpaceOverrides(text, typeface, FontSize, Foreground,
+                Math.Min(SelectionStart, SelectionEnd), Math.Max(SelectionStart, SelectionEnd),
+                ShowSelectionHighlight ? SelectionForegroundBrush : null);
             return new TextLayout(
                 text,
                 typeface,

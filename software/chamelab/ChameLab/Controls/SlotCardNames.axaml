@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ChameLab.ViewModels"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
+             x:Class="ChameLab.Controls.SlotCardNames">
+  <UserControl.Styles>
+    <Style Selector="Border.slotcard-sep">
+      <Setter Property="Width" Value="1" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Margin" Value="5,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Background" Value="{actipro:ThemeResource DefaultForegroundBrushTertiary}" />
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+    <Style Selector="Border.slotcard-name">
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="BorderThickness" Value="0,1" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.slotcard-name.active">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlForegroundBrushOutlineAccent}" />
+      <Setter Property="Padding" Value="4,0" />
+    </Style>
+  </UserControl.Styles>
+
+  <ItemsControl Name="List">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate>
+        <StackPanel Orientation="Horizontal" />
+      </ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="vm:SlotCardNameItem">
+        <StackPanel Orientation="Horizontal">
+          <Border Classes="slotcard-sep" IsVisible="{Binding ShowSeparator}" />
+          <Border Classes="slotcard-name" Classes.active="{Binding IsActive}">
+            <TextBlock Text="{Binding Name}" TextWrapping="NoWrap" VerticalAlignment="Center" />
+          </Border>
+        </StackPanel>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>

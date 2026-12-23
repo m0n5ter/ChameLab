@@ -63,13 +63,16 @@ public class LfSlotListTests
     }
 
     [Fact]
-    public void AllowsDuplicateCardsAndRefusesIncompatibleCards()
+    public void AllowsDistinctGuidsWithSameUidAndRefusesDuplicateGuidsAndIncompatibleCards()
     {
         var (list, _, _) = Create();
-        list.Add(Card(1));
+        var card = Card(1);
+        list.Add(card);
+        list.Add(card);
         list.Add(Card(1, TagSpecificType.Em410x64));
         list.Add(Card(2, TagSpecificType.HidProx));
         Assert.Equal(2, list.Cards.Count);
+        Assert.False(list.CanChoose(card));
         Assert.True(list.CanChoose(Card(1)));
         Assert.False(list.CanChoose(Card(2, TagSpecificType.HidProx)));
     }

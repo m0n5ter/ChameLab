@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -17,6 +18,8 @@ namespace ChameLab.Services;
 public sealed class CardLibrary : IFolderLibrary
 {
     private readonly LibraryStore _store;
+    private readonly ConcurrentDictionary<string, string?> _nameByIdCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(TagSpecificType Tag, string UidHex, string PreferredNick), string?> _nameByIdentityCache = new();
 
     public CardLibrary(IKeyValueStore store)
         : this(LibraryStore.For(store), ensureReadySync: true)
@@ -26,11 +29,17 @@ public sealed class CardLibrary : IFolderLibrary
     internal CardLibrary(LibraryStore store, bool ensureReadySync)
     {
         _store = store;
-        _store.CardsChanged += () => Changed?.Invoke();
-        _store.StateChanged += () => StateChanged?.Invoke();
+        _store.CardsChanged += () => { ClearNameCaches(); Changed?.Invoke(); };
+        _store.StateChanged += () => { ClearNameCaches(); StateChanged?.Invoke(); };
         _store.CardFolderRelocated += (from, to) => FolderRelocated?.Invoke(from, to);
         if (ensureReadySync && !PlatformLimits.UiThreadMustNotBlock)
             TryEnsureReadySync();
+    }
+
+    private void ClearNameCaches()
+    {
+        _nameByIdCache.Clear();
+        _nameByIdentityCache.Clear();
     }
 
     internal LibraryStore Store => _store;
@@ -143,6 +152,21 @@ public sealed class CardLibrary : IFolderLibrary
     public Task<SlotCardMatch> FindSlotMatchAsync(CardSave card, string? preferredNick = null, CancellationToken ct = default) =>
         _store.FindSlotCardMatchAsync(card, preferredNick, ct);
 
+    /// <summary>Matches a slot card strictly by its stored GUID with no content/UID fallback.</summary>
+    public async Task<SlotCardMatch> FindSlotMatchByIdAsync(Guid cardId, CardSave card, CancellationToken ct = default)
+    {
+        if (cardId == Guid.Empty) return new(null, SlotCardMatchKind.Unknown);
+        var saved = await GetCardAsync(cardId.ToString(), ct).ConfigureAwait(false);
+        if (saved is null) return new(null, SlotCardMatchKind.Unknown);
+        return new(saved, SlotCardMatch.Compare(saved, card));
+    }
+
+    public Task<string?> FindNameByIdAsync(string id, CancellationToken ct = default) =>
+        _store.FindCardNameByIdAsync(id, ct);
+
+    public Task<string?> FindNameByIdentityAsync(TagSpecificType tag, byte[] uid, string? preferredNick = null, CancellationToken ct = default) =>
+        _store.FindCardNameByIdentityAsync(tag, uid, preferredNick, ct);
+
     public Task<CardSave?> FindScanMatchAsync(CardSave scanned, CancellationToken ct = default) =>
         _store.FindScanMatchAsync(scanned, ct);
 
@@ -246,6 +270,29 @@ public sealed class CardLibrary : IFolderLibrary
     {
         TryEnsureReadySync();
         return LoadError is not null ? null : _store.FindCardMatchAsync(card, preferredNick, preferredId, preferredName).GetAwaiter().GetResult();
+    }
+
+    public string? FindNameById(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (_nameByIdCache.TryGetValue(id, out var cached)) return cached;
+        TryEnsureReadySync();
+        if (LoadError is not null || !IsReady) return null;
+        var found = _store.FindCardNameByIdAsync(id).GetAwaiter().GetResult();
+        _nameByIdCache[id] = found;
+        return found;
+    }
+
+    public string? FindNameByIdentity(TagSpecificType tag, byte[] uid, string? preferredNick = null)
+    {
+        if (uid.Length == 0) return null;
+        var key = (ChameleonClient.SlotTypeFor(tag), Convert.ToHexString(uid), preferredNick ?? string.Empty);
+        if (_nameByIdentityCache.TryGetValue(key, out var cached)) return cached;
+        TryEnsureReadySync();
+        if (LoadError is not null || !IsReady) return null;
+        var found = _store.FindCardNameByIdentityAsync(tag, uid, preferredNick).GetAwaiter().GetResult();
+        _nameByIdentityCache[key] = found;
+        return found;
     }
 
     public string? FindFolder(string? path)

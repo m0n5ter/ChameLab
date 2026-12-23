@@ -145,6 +145,18 @@
 
           <c:SettingRow Classes="setting">
             <Border Classes="iconwell green">
+              <PathIcon Data="{StaticResource Icon.contrast}" />
+            </Border>
+            <TextBlock Text="{x:Static loc:Strings.Settings_HighContrast}" FontWeight="SemiBold" />
+            <TextBlock Classes="caption" Text="{x:Static loc:Strings.Settings_HighContrastCaption}" />
+            <ToggleSwitch VerticalAlignment="Center" OnContent="" OffContent=""
+                          IsChecked="{Binding HighContrast}" />
+          </c:SettingRow>
+
+          <Separator Classes="row" />
+
+          <c:SettingRow Classes="setting">
+            <Border Classes="iconwell green">
               <Border Width="16" Height="16" CornerRadius="4" Background="{Binding Accent.Swatch}" />
             </Border>
             <TextBlock Text="{x:Static loc:Strings.Settings_AccentColor}" FontWeight="SemiBold" />
