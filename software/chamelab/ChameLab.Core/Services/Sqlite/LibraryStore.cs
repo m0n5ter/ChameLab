@@ -79,6 +79,7 @@ public sealed partial class LibraryStore : IAsyncDisposable
     public event Action? CardsChanged;
     public event Action? DictionariesChanged;
     public event Action? KnownKeysChanged;
+    internal event Action? KnownKeysLocallyChanged;
     public event Action<string, string>? CardFolderRelocated;
     public event Action<string, string>? DictionaryFolderRelocated;
 
@@ -187,6 +188,8 @@ public sealed partial class LibraryStore : IAsyncDisposable
             {
                 await _conn.ExecuteBatchAsync(LibraryDatabaseSchema.CreateMetadataAndMainSchemaStatements(), transactional: true, ct)
                     .ConfigureAwait(false);
+                if (meta.GetValueOrDefault(LibraryDatabaseSchema.KnownCardKeysBackfillKey) != "1")
+                    await BackfillKnownCardKeysAsync(ct).ConfigureAwait(false);
                 sw.Stop();
                 OpenDurationMs = sw.ElapsedMilliseconds;
                 MigrationCountsSummary = meta.GetValueOrDefault(LibraryDatabaseSchema.MigrationCountsKey);
@@ -209,6 +212,8 @@ public sealed partial class LibraryStore : IAsyncDisposable
                         [SqliteParam.Text("@k", LibraryDatabaseSchema.LibraryRevisionKey), SqliteParam.Text("@v", "0")]),
                     new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, @v);",
                         [SqliteParam.Text("@k", LibraryDatabaseSchema.SyncConfirmedRevKey), SqliteParam.Text("@v", "0")]),
+                    new("INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, '1');",
+                        [SqliteParam.Text("@k", LibraryDatabaseSchema.KnownCardKeysBackfillKey)]),
                 };
                 await _conn.ExecuteBatchAsync(init, transactional: true, ct).ConfigureAwait(false);
                 sw.Stop();
@@ -223,6 +228,7 @@ public sealed partial class LibraryStore : IAsyncDisposable
             var summary = await LibraryMigration.MigrateAsync(_conn, _jsonSource, ct).ConfigureAwait(false);
             preservingReadyDatabase = true;
             await BackfillCardGuidsAsync(ct).ConfigureAwait(false);
+            await BackfillKnownCardKeysAsync(ct).ConfigureAwait(false);
             MigrationDurationMs = summary.DurationMs;
             sw.Stop();
             OpenDurationMs = sw.ElapsedMilliseconds;

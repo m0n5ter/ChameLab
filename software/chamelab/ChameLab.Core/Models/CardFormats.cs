@@ -429,6 +429,9 @@ public static class CardFormats
         {
             card.Tag = FlipperUltralightType(device);
             card.Data = pages.Select(l => Hex.Parse(l[(l.IndexOf(':') + 1)..].Replace("??", "00"))).ToList();
+            if (card.Tag.UltralightCfg0Page() is > 0 and var cfg0 && pages.Count > cfg0 + 2
+                && pages[cfg0 + 2].Contains("??", StringComparison.Ordinal))
+                card.Data[cfg0 + 2] = [];
             if (Match(text, @"Signature:\s*([0-9A-Fa-f ]+)") is { } sig) card.Extra.UltralightSignature = Hex.Parse(sig);
             if (Match(text, @"Mifare version:\s*([0-9A-Fa-f ]+)") is { } ver) card.Extra.UltralightVersion = Hex.Parse(ver);
             foreach (Match m in Regex.Matches(text, @"Counter \d+:\s*(\d+)"))
@@ -436,13 +439,25 @@ public static class CardFormats
         }
         else
         {
-            var blocks = lines.Where(l => l.StartsWith("Block ", StringComparison.Ordinal))
-                .Select(l => Hex.Parse(l[(l.IndexOf(':') + 1)..].Replace("??", "00")))
-                .ToList();
+            var rawBlocks = lines.Where(l => l.StartsWith("Block ", StringComparison.Ordinal))
+                .Select(l => l[(l.IndexOf(':') + 1)..]).ToList();
+            var blocks = rawBlocks.Select(l => Hex.Parse(l.Replace("??", "00"))).ToList();
             card.Data = blocks;
             card.Tag = blocks.Count > 0
                 ? CardTags.MifareClassicForBlocks(blocks.Count)
                 : GuessHfType(card.Sak, card.Atqa);
+            if (card.Tag.IsMifareClassic())
+            {
+                for (var block = 0; block < rawBlocks.Count; block++)
+                {
+                    if (!MifareClassic.IsTrailer(block)) continue;
+                    var hex = string.Concat(rawBlocks[block].Where(c => !char.IsWhiteSpace(c)));
+                    if (hex.Length != 32) continue;
+                    var sector = MifareClassic.SectorOfBlock(block);
+                    if (hex[..12].Contains('?')) card.Extra.UnknownKeyA.Add(sector);
+                    if (hex[20..].Contains('?')) card.Extra.UnknownKeyB.Add(sector);
+                }
+            }
         }
 
         // Older Flipper files write ATQA high byte first, newer ones as sent.

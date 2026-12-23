@@ -179,13 +179,27 @@ public sealed class KnownCardKeys
         _store.RememberKnownMifareKeysAsync(uid, keys, tag, ct);
 
     public Task RememberAsync(MifareDump dump, CancellationToken ct = default) =>
-        RememberPositionsAsync(dump.Uid,
-            Enumerable.Range(0, dump.SectorCount).SelectMany(s => new[]
+        RememberPositionsAsync(dump.Uid, DumpPositions(dump), MifareClassic.ToSlotTagType(dump.Type), ct);
+
+    public Task RememberAsync(CardSave card, CancellationToken ct = default) =>
+        _store.RememberCardKeysAsync([card], ct);
+
+    internal static IEnumerable<KnownMifareKey> DumpPositions(MifareDump dump)
+    {
+        for (var sector = 0; sector < dump.SectorCount; sector++)
+        {
+            var trailer = dump.GetBlock(MifareClassic.SectorTrailerBlock(sector));
+            var keyA = dump.KeyA[sector];
+            var keyB = dump.KeyB[sector];
+            if (trailer is { Length: 16 } && trailer.Any(b => b != 0))
             {
-                new KnownMifareKey(s, MfKeyType.A, dump.KeyA[s] ?? []),
-                new KnownMifareKey(s, MfKeyType.B, dump.KeyB[s] ?? []),
-            }),
-            MifareClassic.ToSlotTagType(dump.Type), ct);
+                if (!dump.KeyAUnknown[sector]) keyA ??= trailer[..6];
+                if (!dump.KeyBUnknown[sector]) keyB ??= trailer[10..];
+            }
+            if (keyA is { Length: 6 }) yield return new(sector, MfKeyType.A, keyA);
+            if (keyB is { Length: 6 }) yield return new(sector, MfKeyType.B, keyB);
+        }
+    }
 
     public Task RememberPositionAsync(byte[] uid, int sector, MfKeyType type, byte[] key, TagSpecificType? tag = null, CancellationToken ct = default) =>
         _store.RememberKnownMifarePositionsAsync(uid, [new(sector, type, key)], tag, ct);
@@ -280,11 +294,7 @@ public sealed class KnownCardKeys
     }
 
     public void Remember(MifareDump dump) => RememberPositions(dump.Uid,
-        Enumerable.Range(0, dump.SectorCount).SelectMany(s => new[]
-        {
-            new KnownMifareKey(s, MfKeyType.A, dump.KeyA[s] ?? []),
-            new KnownMifareKey(s, MfKeyType.B, dump.KeyB[s] ?? []),
-        }), MifareClassic.ToSlotTagType(dump.Type));
+        DumpPositions(dump), MifareClassic.ToSlotTagType(dump.Type));
 
     public void RememberPosition(byte[] uid, int sector, MfKeyType type, byte[] key, TagSpecificType? tag = null) =>
         RememberPositions(uid, [new(sector, type, key)], tag);

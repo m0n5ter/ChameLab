@@ -633,17 +633,15 @@ public sealed class MifareWriteViewModel : ViewModelBase
         finally
         {
             _writeCts = null;
-            if (!cts.IsCancellationRequested && _dictionaries.IsReady)
+            try
             {
-                try
-                {
-                    if (session.TargetKeys is { } targetKeys && !HasOnlyDefaultKeys(targetKeys))
-                        await _dictionaries.KnownKeys.RememberAsync(targetKeys);
-                }
-                catch (Exception ex)
-                {
-                    _reportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message));
-                }
+                await _dictionaries.KnownKeys.RememberAsync(card);
+                if (session.TargetKeys is { } targetKeys)
+                    await _dictionaries.KnownKeys.RememberAsync(targetKeys);
+            }
+            catch (Exception ex)
+            {
+                _reportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message));
             }
 
             if (succeeded || (block0Declined && !session.Started))

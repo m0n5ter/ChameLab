@@ -21,6 +21,71 @@ public class KnownCardKeysTests
     private static readonly byte[] Key = Convert.FromHexString("AABBCCDDEEFF");
 
     [Fact]
+    public async Task ImportedCardsLearnOnlyKnownTrailerKeysAndPasswords()
+    {
+        var store = new MemoryKeyValueStore();
+        var cards = new CardLibrary(store);
+        var known = new KnownCardKeys(store);
+        var otherKey = Convert.FromHexString("112233445566");
+        var card = new CardSave
+        {
+            Uid = Uid,
+            Tag = TagSpecificType.Mifare1024,
+            Data = Enumerable.Range(0, 8).Select(_ => Array.Empty<byte>()).ToList(),
+        };
+        card.Data[3] = [.. Key, 0xFF, 0x07, 0x80, 0x69, .. new byte[6]];
+        card.Extra.UnknownKeyB.Add(0);
+        card.Data[7] = [.. new byte[6], 0xFF, 0x07, 0x80, 0x69, .. otherKey];
+        var ntag = new CardSave
+        {
+            Uid = [4, 1, 2, 3, 4, 5, 6],
+            Tag = TagSpecificType.Ntag213,
+            Data = Enumerable.Range(0, TagSpecificType.Ntag213.UltralightPages())
+                .Select(_ => new byte[4]).ToList(),
+        };
+        ntag.Data[TagSpecificType.Ntag213.UltralightCfg0Page() + 2] = [1, 2, 3, 4];
+
+        await cards.AddRangeAsync([card, ntag]);
+
+        var positions = await known.PositionsForUidAsync(Uid);
+        Assert.Equal(3, positions.Count);
+        Assert.Contains(positions, p => p.Sector == 0 && p.KeyType == MfKeyType.A && p.Key.SequenceEqual(Key));
+        Assert.DoesNotContain(positions, p => p.Sector == 0 && p.KeyType == MfKeyType.B);
+        Assert.Contains(positions, p => p.Sector == 1 && p.KeyType == MfKeyType.A && p.Key.SequenceEqual(new byte[6]));
+        Assert.Contains(positions, p => p.Sector == 1 && p.KeyType == MfKeyType.B && p.Key.SequenceEqual(otherKey));
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, await known.PasswordForUidAsync(ntag.Uid));
+
+        var zeroPassword = ntag.Clone();
+        zeroPassword.Uid = [4, 2, 2, 3, 4, 5, 6];
+        zeroPassword.Data[TagSpecificType.Ntag213.UltralightCfg0Page() + 2] = new byte[4];
+        await known.RememberAsync(zeroPassword);
+        Assert.Null(await known.PasswordForUidAsync(zeroPassword.Uid));
+        zeroPassword.Extra.UltralightPasswordKnown = true;
+        await known.RememberAsync(CardSave.FromJson(zeroPassword.ToJson()));
+        Assert.Equal(new byte[4], await known.PasswordForUidAsync(zeroPassword.Uid));
+    }
+
+    [Fact]
+    public async Task FlipperUnknownTrailerKeysAreNotLearned()
+    {
+        var known = new KnownCardKeys(new MemoryKeyValueStore());
+        var card = CardFormats.FromFlipperNfc("""
+            Filetype: Flipper NFC device
+            Device type: Mifare Classic
+            UID: 01 02 03 04
+            Block 0: 01 02 03 04 04 08 04 00 00 00 00 00 00 00 00 00
+            Block 1: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+            Block 2: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+            Block 3: ?? ?? ?? ?? ?? ?? FF 07 80 69 AA BB CC DD EE FF
+            """);
+
+        await known.RememberAsync(card);
+
+        Assert.Equal(Key, Assert.Single(await known.ForUidAsync(Uid)));
+        Assert.Equal(MfKeyType.B, Assert.Single(await known.PositionsForUidAsync(Uid)).KeyType);
+    }
+
+    [Fact]
     public void KeysPersistSeparatelyAndAreIsolatedByFullUid()
     {
         var store = new MemoryKeyValueStore();

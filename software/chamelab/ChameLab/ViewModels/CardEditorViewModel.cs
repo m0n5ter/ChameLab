@@ -1229,6 +1229,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         card.Extra.MifareInfo = _tag.IsMifareClassic() ? _mifareInfo : null;
         card.Extra.UnknownKeyA = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyA, 0, card.Data) : [];
         card.Extra.UnknownKeyB = _tag.IsMifareClassic() ? StillUnknown(_source.Extra.UnknownKeyB, 10, card.Data) : [];
+        if (_tag != _source.Tag) card.Extra.UltralightPasswordKnown = false;
 
         // Rows a card without memory got for editing are saved only once one is entered; a dump
         // that read nothing keeps its unread rows.

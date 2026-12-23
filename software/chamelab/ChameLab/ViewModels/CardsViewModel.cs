@@ -623,6 +623,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         try
         {
             var copy = card.Clone();
+            await RememberCardKeysAsync(copy);
             var (form, keySources) = await PrepareCardEditorAsync(copy, restrictType: false, sameFrequency: true, ct);
             if (ct.IsCancellationRequested) return;
             CommitLoadedCard(copy, form, CardsPane.Add, keySources, scannedAts: copy.Ats.ToArray());
@@ -2476,6 +2477,14 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                         result.Card.Data[page] = previous.Data[page];
                         kept.Add(page);
                     }
+                if (previous.Extra.UltralightPasswordKnown && !result.Card.Extra.UltralightPasswordKnown
+                    && result.KeyAccepted is null && previous.Tag.UltralightCfg0Page() is > 0 and var cfg0
+                    && previous.Data.Count > cfg0 + 2 && result.Card.Data.Count > cfg0 + 2
+                    && previous.Data[cfg0 + 2].Length == 4)
+                {
+                    result.Card.Data[cfg0 + 2] = previous.Data[cfg0 + 2];
+                    result.Card.Extra.UltralightPasswordKnown = true;
+                }
                 result = result with { PagesRead = result.Card.Data.Count(p => p.Length == 4) };
             }
             clock.Stop();
@@ -2589,21 +2598,24 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private async Task RememberCardKeysAsync(MifareDump dump)
     {
-        if (!_dictionaries.IsReady) return;
         try { await _dictionaries.KnownKeys.RememberAsync(dump); }
+        catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message)); }
+    }
+
+    private async Task RememberCardKeysAsync(CardSave card)
+    {
+        try { await _dictionaries.KnownKeys.RememberAsync(card); }
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSaveKnownKeys, ex.Message)); }
     }
 
     private async Task RememberCardPasswordAsync(byte[] uid, byte[] pwd, TagSpecificType? tag = null)
     {
-        if (!_dictionaries.IsReady) return;
         try { await _dictionaries.KnownKeys.RememberPasswordAsync(uid, pwd, tag); }
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
     }
 
     private async Task RememberT55xxPasswordAsync(T55xxPasswordResult result)
     {
-        if (!_dictionaries.IsReady) return;
         try
         {
             if (result.NewKey is not null)
@@ -2895,6 +2907,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var target = FolderTree.Location;
         if (cards.Count == 1)
         {
+            await RememberCardKeysAsync(cards[0]);
             // A single card is reviewed (name, color, identity) before it is saved into the open folder.
             ResetAddState();
             cards[0].Folder = target;
@@ -3847,6 +3860,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
         var unit = card.Tag.IsUltralight() ? "page" : "block";
         var succeeded = false;
+        (byte[] Uid, byte[] Password)? confirmedPassword = null;
         using var cts = new CancellationTokenSource();
         _writeCts = cts;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -3906,7 +3920,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                     // LF known passwords are keyed by the broadcast ID for both writable chip families.
                     // Clear removes protection but retains the stored secret, which is still needed to re-key.
                     var storedKey = settings.SetNewKey ? emResult.NewKey : emResult.Key;
-                    if (storedKey is not null && _dictionaries.IsReady)
+                    if (storedKey is not null)
                     {
                         try { await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(card.Uid, storedKey, card.Tag); }
                         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
@@ -3967,10 +3981,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             IReadOnlyList<int> failed;
             if (card.Tag.IsUltralight())
             {
+                await RememberCardKeysAsync(card);
                 var pwd = Hex.TryParse(WritePassword, out var k) && k.Length > 0 ? k : null;
                 var protection = RewriteProtection ? WriteProtection?.Settings : null;
                 failed = await client.WriteUltralightUserPagesAsync(card, pwd, progress, cts.Token, blockProgress, protection,
-                    knownPassword: null, (uid, pwd) => _ = RememberCardPasswordAsync(uid, pwd, card.Tag),
+                    knownPassword: null, (uid, password) => confirmedPassword = (uid, password),
                     knownPasswordAsync: _dictionaries.IsReady ? uid => _dictionaries.KnownKeys.PasswordForUidAsync(uid, cts.Token) : null);
             }
             else return;
@@ -4000,6 +4015,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         }
         finally
         {
+            if (confirmedPassword is { } confirmed)
+                await RememberCardPasswordAsync(confirmed.Uid, confirmed.Password, card.Tag);
             if (ReferenceEquals(_writeCts, cts)) _writeCts = null;
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {

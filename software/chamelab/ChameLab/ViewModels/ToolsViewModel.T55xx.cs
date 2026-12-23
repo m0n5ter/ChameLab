@@ -212,7 +212,7 @@ public sealed partial class ToolsViewModel
                     }), knownPassword: null,
                     cts.Token, keepPassword, clearPassword,
                     knownPasswordAsync: useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForIdAsync(original.Id) : null);
-                if (result is not null && _dictionaries.IsReady)
+                if (result is not null)
                 {
                     try
                     {

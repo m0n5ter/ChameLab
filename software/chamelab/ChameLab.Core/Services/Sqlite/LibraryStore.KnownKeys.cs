@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -310,7 +311,7 @@ public sealed partial class LibraryStore
         }
         finally { _writeGate.Release(); }
 
-        if (changed) KnownKeysChanged?.Invoke();
+        if (changed) RaiseKnownKeysLocallyChanged();
     }
 
     public async Task RememberKnownMifarePositionsAsync(byte[] uid, IEnumerable<KnownMifareKey> positions, TagSpecificType? tag = null, CancellationToken ct = default)
@@ -387,7 +388,7 @@ public sealed partial class LibraryStore
         }
         finally { _writeGate.Release(); }
 
-        if (changed) KnownKeysChanged?.Invoke();
+        if (changed) RaiseKnownKeysLocallyChanged();
     }
 
     public async Task RememberKnownPasswordAsync(KnownCardFamily family, byte[] uid, byte[] pwd, TagSpecificType? tag = null, CancellationToken ct = default)
@@ -430,7 +431,7 @@ public sealed partial class LibraryStore
         }
         finally { _writeGate.Release(); }
 
-        if (changed) KnownKeysChanged?.Invoke();
+        if (changed) RaiseKnownKeysLocallyChanged();
     }
 
     public async Task ForgetKnownPasswordAsync(KnownCardFamily family, byte[] uid, CancellationToken ct = default)
@@ -448,7 +449,7 @@ public sealed partial class LibraryStore
         }
         finally { _writeGate.Release(); }
 
-        if (changed) KnownKeysChanged?.Invoke();
+        if (changed) RaiseKnownKeysLocallyChanged();
     }
 
     public async Task ApplyKnownCardEditsAsync(IEnumerable<KnownCard> changed, IEnumerable<KnownCardId> removed, CancellationToken ct = default)
@@ -539,90 +540,180 @@ public sealed partial class LibraryStore
         }
         finally { _writeGate.Release(); }
 
-        KnownKeysChanged?.Invoke();
+        RaiseKnownKeysLocallyChanged();
     }
 
-    public async Task MergeKnownCardsAsync(JsonNode node, CancellationToken ct = default)
+    internal Task RememberCardKeysAsync(IEnumerable<CardSave> cards, CancellationToken ct = default)
     {
-        var incoming = KnownCardKeys.ParseEntriesForMerge(node);
-        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
-        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
-        var changed = false;
-        try
+        var incoming = CollectCardKeys(cards);
+        return incoming.Count == 0 ? Task.CompletedTask : MergeKnownCardsAsync(incoming, ct);
+    }
+
+    private static Dictionary<KnownCardId, KnownCardKeys.ParsedEntry> CollectCardKeys(IEnumerable<CardSave> cards)
+    {
+        var incoming = new Dictionary<KnownCardId, KnownCardKeys.ParsedEntry>();
+        foreach (var card in cards)
         {
-            var statements = new List<SqliteStatement>();
-            foreach (var (id, (tag, keys, password, positions)) in incoming)
+            if (card.Uid.Length == 0) continue;
+            var uid = Convert.ToHexString(card.Uid);
+            if (card.Tag.IsMifareClassic())
             {
-                var uidBytes = Convert.FromHexString(id.Uid);
-                var fam = (int)id.Family;
-                var cardRows = await _conn.QueryAsync("SELECT tag FROM known_cards WHERE family = @fam AND uid = @uid;",
-                    [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false);
-                var exists = cardRows.Count > 0;
-                var localTag = exists && cardRows[0].GetNullableInt32(0) is { } lt ? (TagSpecificType?)lt : null;
-                var mergedTag = localTag ?? tag;
-
-                if (!exists || mergedTag != localTag)
+                var positions = KnownCardKeys.DumpPositions(card.ToMifareDump()).ToList();
+                if (positions.Count == 0) continue;
+                var id = new KnownCardId(KnownCardFamily.MifareClassic, uid);
+                if (!incoming.TryGetValue(id, out var entry))
+                    incoming[id] = entry = new(card.Tag, [], null, []);
+                foreach (var position in positions)
                 {
-                    changed = true;
-                    statements.Add(new(
-                        """
-                        INSERT INTO known_cards (family, uid, uid_hex, tag) VALUES (@fam, @uid, @uhex, @tag)
-                        ON CONFLICT(family, uid) DO UPDATE SET tag = COALESCE(known_cards.tag, excluded.tag);
-                        """,
-                        [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes), SqliteParam.Text("@uhex", id.Uid), SqliteParam.Int("@tag", mergedTag is { } mt ? (int)mt : null)]));
-                }
-
-                if (id.Family == KnownCardFamily.MifareClassic)
-                {
-                    var localKeys = await _conn.QueryAsync(
-                        "SELECT key, position FROM known_mifare_keys WHERE family = 0 AND uid = @uid ORDER BY position ASC;",
-                        [SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false);
-                    var seen = localKeys.Select(r => Convert.ToHexString(r.GetBlob(0))).ToHashSet(StringComparer.Ordinal);
-                    var nextPos = localKeys.Count > 0 ? localKeys[^1].GetInt32(1) + 1 : 0;
-                    foreach (var kHex in keys)
-                    {
-                        if (!seen.Add(kHex)) continue;
-                        changed = true;
-                        statements.Add(new(
-                            "INSERT INTO known_mifare_keys (family, uid, key, position) VALUES (0, @uid, @key, @pos);",
-                            [SqliteParam.Blob("@uid", uidBytes), SqliteParam.Blob("@key", Convert.FromHexString(kHex)), SqliteParam.Int("@pos", nextPos++)]));
-                    }
-
-                    var localPos = (await _conn.QueryAsync(
-                        "SELECT sector, key_type FROM known_mifare_positions WHERE family = 0 AND uid = @uid;",
-                        [SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false))
-                        .Select(r => (r.GetInt32(0), r.GetInt32(1))).ToHashSet();
-                    foreach (var (sector, kt, kHex) in positions)
-                    {
-                        var ktInt = kt == MfKeyType.A ? 0 : 1;
-                        if (!localPos.Add((sector, ktInt))) continue;
-                        changed = true;
-                        statements.Add(new(
-                            "INSERT INTO known_mifare_positions (family, uid, sector, key_type, key) VALUES (0, @uid, @sec, @kt, @key);",
-                            [SqliteParam.Blob("@uid", uidBytes), SqliteParam.Int("@sec", sector), SqliteParam.Int("@kt", ktInt), SqliteParam.Blob("@key", Convert.FromHexString(kHex))]));
-                    }
-                }
-                else if (password is { } pwdHex)
-                {
-                    var hasLocal = (await _conn.QueryAsync(
-                        "SELECT 1 FROM known_passwords WHERE family = @fam AND uid = @uid;",
-                        [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false)).Count > 0;
-                    if (!hasLocal)
-                    {
-                        changed = true;
-                        statements.Add(new(
-                            "INSERT INTO known_passwords (family, uid, password) VALUES (@fam, @uid, @pwd);",
-                            [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes), SqliteParam.Blob("@pwd", Convert.FromHexString(pwdHex))]));
-                    }
+                    var key = Convert.ToHexString(position.Key);
+                    if (!entry.Keys.Contains(key)) entry.Keys.Add(key);
+                    if (!entry.Positions.Any(p => p.Sector == position.Sector && p.KeyType == position.KeyType))
+                        entry.Positions.Add(new(position.Sector, position.KeyType, key));
                 }
             }
+            else if (card.Tag.IsUltralight() && card.Tag.UltralightCfg0Page() is > 0 and var cfg0
+                && card.Data.Count > cfg0 + 2 && card.Data[cfg0 + 2] is { Length: 4 } pwd
+                && (card.Extra.UltralightPasswordKnown || pwd.Any(b => b != 0)))
+            {
+                // Unauthenticated dumps contain zero placeholders in the unreadable password page.
+                incoming.TryAdd(new(KnownCardFamily.Ultralight, uid), new(card.Tag, [], Convert.ToHexString(pwd), []));
+            }
+        }
+        return incoming;
+    }
 
-            if (changed && statements.Count > 0)
-                await _conn.ExecuteBatchAsync(statements, transactional: true, ct).ConfigureAwait(false);
+    // Called during library initialization, before normal writes or sync can begin.
+    // Each batch is idempotent, and the marker is saved only after the entire library is processed.
+    private async Task BackfillKnownCardKeysAsync(CancellationToken ct)
+    {
+        const int batchSize = 100;
+        long? before = null;
+        while (true)
+        {
+            var rows = await _conn.QueryAsync(
+                """
+                SELECT c.rowid, p.payload_json
+                FROM cards c JOIN card_payloads p ON p.card_id = c.id
+                WHERE c.sense = 2 AND c.has_data = 1 AND (@before IS NULL OR c.rowid < @before)
+                ORDER BY c.rowid DESC LIMIT @limit;
+                """,
+                [SqliteParam.Int("@before", before), SqliteParam.Int("@limit", batchSize)], ct).ConfigureAwait(false);
+            if (rows.Count == 0) break;
+            var cards = new List<CardSave>(rows.Count);
+            foreach (var row in rows)
+            {
+                try { cards.Add(CardSave.FromJson(row.GetString(1))); }
+                catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or ArgumentException or OverflowException)
+                {
+                    RecordDiagnostic($"Known keys backfill skipped unreadable card row {row.GetInt64(0)}");
+                }
+            }
+            var incoming = CollectCardKeys(cards);
+            await MergeKnownCardsCoreAsync(incoming, ct).ConfigureAwait(false);
+            before = rows[^1].GetInt64(0);
+            if (rows.Count < batchSize) break;
+        }
+        await _conn.ExecuteAsync(
+            "INSERT OR REPLACE INTO library_metadata (key, value) VALUES (@k, '1');",
+            [SqliteParam.Text("@k", LibraryDatabaseSchema.KnownCardKeysBackfillKey)], ct).ConfigureAwait(false);
+    }
+
+    public Task MergeKnownCardsAsync(JsonNode node, CancellationToken ct = default) =>
+        MergeKnownCardsAsync(KnownCardKeys.ParseEntriesForMerge(node), ct);
+
+    private async Task MergeKnownCardsAsync(Dictionary<KnownCardId, KnownCardKeys.ParsedEntry> incoming, CancellationToken ct)
+    {
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        bool changed;
+        try
+        {
+            changed = await MergeKnownCardsCoreAsync(incoming, ct).ConfigureAwait(false);
         }
         finally { _writeGate.Release(); }
 
-        if (changed) KnownKeysChanged?.Invoke();
+        if (changed) RaiseKnownKeysLocallyChanged();
+    }
+
+    private async Task<bool> MergeKnownCardsCoreAsync(Dictionary<KnownCardId, KnownCardKeys.ParsedEntry> incoming, CancellationToken ct)
+    {
+        var changed = false;
+        var statements = new List<SqliteStatement>();
+        foreach (var (id, (tag, keys, password, positions)) in incoming)
+        {
+            var uidBytes = Convert.FromHexString(id.Uid);
+            var fam = (int)id.Family;
+            var cardRows = await _conn.QueryAsync("SELECT tag FROM known_cards WHERE family = @fam AND uid = @uid;",
+                [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false);
+            var exists = cardRows.Count > 0;
+            var localTag = exists && cardRows[0].GetNullableInt32(0) is { } lt ? (TagSpecificType?)lt : null;
+            var mergedTag = localTag ?? tag;
+
+            if (!exists || mergedTag != localTag)
+            {
+                changed = true;
+                statements.Add(new(
+                    """
+                    INSERT INTO known_cards (family, uid, uid_hex, tag) VALUES (@fam, @uid, @uhex, @tag)
+                    ON CONFLICT(family, uid) DO UPDATE SET tag = COALESCE(known_cards.tag, excluded.tag);
+                    """,
+                    [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes), SqliteParam.Text("@uhex", id.Uid), SqliteParam.Int("@tag", mergedTag is { } mt ? (int)mt : null)]));
+            }
+
+            if (id.Family == KnownCardFamily.MifareClassic)
+            {
+                var localKeys = await _conn.QueryAsync(
+                    "SELECT key, position FROM known_mifare_keys WHERE family = 0 AND uid = @uid ORDER BY position ASC;",
+                    [SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false);
+                var seen = localKeys.Select(r => Convert.ToHexString(r.GetBlob(0))).ToHashSet(StringComparer.Ordinal);
+                var nextPos = localKeys.Count > 0 ? localKeys[^1].GetInt32(1) + 1 : 0;
+                foreach (var kHex in keys)
+                {
+                    if (!seen.Add(kHex)) continue;
+                    changed = true;
+                    statements.Add(new(
+                        "INSERT INTO known_mifare_keys (family, uid, key, position) VALUES (0, @uid, @key, @pos);",
+                        [SqliteParam.Blob("@uid", uidBytes), SqliteParam.Blob("@key", Convert.FromHexString(kHex)), SqliteParam.Int("@pos", nextPos++)]));
+                }
+
+                var localPos = (await _conn.QueryAsync(
+                    "SELECT sector, key_type FROM known_mifare_positions WHERE family = 0 AND uid = @uid;",
+                    [SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false))
+                    .Select(r => (r.GetInt32(0), r.GetInt32(1))).ToHashSet();
+                foreach (var (sector, kt, kHex) in positions)
+                {
+                    var ktInt = kt == MfKeyType.A ? 0 : 1;
+                    if (!localPos.Add((sector, ktInt))) continue;
+                    changed = true;
+                    statements.Add(new(
+                        "INSERT INTO known_mifare_positions (family, uid, sector, key_type, key) VALUES (0, @uid, @sec, @kt, @key);",
+                        [SqliteParam.Blob("@uid", uidBytes), SqliteParam.Int("@sec", sector), SqliteParam.Int("@kt", ktInt), SqliteParam.Blob("@key", Convert.FromHexString(kHex))]));
+                }
+            }
+            else if (password is { } pwdHex)
+            {
+                var hasLocal = (await _conn.QueryAsync(
+                    "SELECT 1 FROM known_passwords WHERE family = @fam AND uid = @uid;",
+                    [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes)], ct).ConfigureAwait(false)).Count > 0;
+                if (!hasLocal)
+                {
+                    changed = true;
+                    statements.Add(new(
+                        "INSERT INTO known_passwords (family, uid, password) VALUES (@fam, @uid, @pwd);",
+                        [SqliteParam.Int("@fam", fam), SqliteParam.Blob("@uid", uidBytes), SqliteParam.Blob("@pwd", Convert.FromHexString(pwdHex))]));
+                }
+            }
+        }
+
+        if (changed && statements.Count > 0)
+            await _conn.ExecuteBatchAsync(statements, transactional: true, ct).ConfigureAwait(false);
+        return changed;
+    }
+
+    private void RaiseKnownKeysLocallyChanged()
+    {
+        KnownKeysChanged?.Invoke();
+        KnownKeysLocallyChanged?.Invoke();
     }
 
     public async Task<JsonObject> ExportKnownCardsJsonAsync(CancellationToken ct = default)

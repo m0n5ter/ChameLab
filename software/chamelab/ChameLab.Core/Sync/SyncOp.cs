@@ -26,6 +26,7 @@ public static class EntityTypes
     public const string CardFolder = "cardFolder";
     public const string Dictionary = "dictionary";
     public const string DictionaryFolder = "dictionaryFolder";
+    public const string KnownCard = "knownCard";
     public const string Member = "member";
     public const string Group = "group";
 

@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using ChameLab.Protocol;
+using ChameLab.Services;
 using ChameLab.Sync;
 using Xunit;
 
@@ -41,6 +44,55 @@ public class SyncDocumentTests
         var card = a.View(EntityTypes.Card).Single();
         Assert.Equal("Office door", (string?)card.Fields["name"]);
         Assert.Equal("#00FF00", (string?)card.Fields["color"]);
+    }
+
+    [Fact]
+    public async Task KnownKeysSyncMergesConcurrentDiscoveriesAndRemovals()
+    {
+        var a = new SyncDocument("A");
+        var b = new SyncDocument("B");
+        var storeA = new DictionaryLibrary(new MemoryKeyValueStore());
+        var storeB = new DictionaryLibrary(new MemoryKeyValueStore());
+        byte[] uid = [1, 2, 3, 4];
+        byte[] keyA = [1, 1, 1, 1, 1, 1];
+        byte[] keyB = [2, 2, 2, 2, 2, 2];
+        byte[] keyC = [3, 3, 3, 3, 3, 3];
+
+        static Task Reconcile(DictionaryLibrary library, SyncDocument doc) =>
+            library.Store.SyncKnownKeysAsync(doc.DeviceId, (local, baseline) =>
+            {
+                KnownKeysSync.Capture(doc, local, baseline);
+                return KnownKeysSync.Materialize(doc, local);
+            });
+
+        await storeA.KnownKeys.RememberPositionAsync(uid, 0, MfKeyType.A, keyA);
+        await Reconcile(storeA, a);
+        Send(a, b);
+        await Reconcile(storeB, b);
+
+        // The devices learn different keys while disconnected.
+        await storeA.KnownKeys.RememberPositionAsync(uid, 0, MfKeyType.B, keyB);
+        await storeB.KnownKeys.RememberPositionAsync(uid, 1, MfKeyType.A, keyC);
+        await Reconcile(storeA, a);
+        await Reconcile(storeB, b);
+        Send(a, b);
+        Send(b, a);
+        await Reconcile(storeA, a);
+        await Reconcile(storeB, b);
+        Assert.Equal(3, storeA.KnownKeys.KeyCount);
+        Assert.Equal(3, storeB.KnownKeys.KeyCount);
+        Assert.Equal(3, (await storeA.KnownKeys.PositionsForUidAsync(uid)).Count);
+        Assert.Equal(3, (await storeB.KnownKeys.PositionsForUidAsync(uid)).Count);
+
+        // An explicit edit removes a key and its associated position from the merged set.
+        var card = Assert.Single(storeA.KnownKeys.Cards);
+        await storeA.KnownKeys.ApplyEditsAsync([card with { Keys = [keyB, keyC] }], []);
+        await Reconcile(storeA, a);
+        Send(a, b);
+        await Reconcile(storeB, b);
+        Assert.Equal(2, storeB.KnownKeys.KeyCount);
+        Assert.DoesNotContain(await storeB.KnownKeys.PositionsForUidAsync(uid),
+            p => p.Key.SequenceEqual(keyA));
     }
 
     [Fact]

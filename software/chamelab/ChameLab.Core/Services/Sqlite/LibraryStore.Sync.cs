@@ -80,6 +80,7 @@ public sealed partial class LibraryStore
         CancellationToken ct = default)
     {
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var learned = new List<CardSave>();
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         IsApplyingSync = true;
         try
@@ -138,6 +139,14 @@ public sealed partial class LibraryStore
                 long? fid = card.Folder.Length > 0 && folderIds.TryGetValue(LibraryHelpers.FoldForSearch(card.Folder), out var fVal) ? fVal : null;
                 var isExisting = existingPayloads.TryGetValue(card.Id, out var prev);
                 var row = LibraryHelpers.ToCardRow(card, fid, pos, isExisting ? 0 : nextAddedAt++);
+                if (!isExisting)
+                    learned.Add(card);
+                else if (prev.Json != row.PayloadJson)
+                {
+                    var previous = CardSave.FromJson(prev.Json);
+                    if (CardKeysChanged(previous, card))
+                        learned.Add(card);
+                }
 
                 if (isExisting)
                 {
@@ -186,6 +195,7 @@ public sealed partial class LibraryStore
             _writeGate.Release();
         }
 
+        await RememberCardKeysAsync(learned, CancellationToken.None).ConfigureAwait(false);
         CardsChanged?.Invoke();
     }
 

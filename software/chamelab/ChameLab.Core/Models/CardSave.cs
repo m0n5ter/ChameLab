@@ -17,6 +17,8 @@ public sealed class CardSaveExtra
     public byte[] UltralightVersion { get; set; } = [];
     public byte[] UltralightSignature { get; set; } = [];
     public List<int> UltralightCounters { get; set; } = [];
+    /// <summary>The password page contains a confirmed PWD, even when its four bytes are zero.</summary>
+    public bool UltralightPasswordKnown { get; set; }
 
     /// <summary>
     /// MIFARE Classic sectors whose trailer was read but whose key A / key B is not known: the
@@ -71,7 +73,8 @@ public sealed class CardSave
     /// SAK, ATQA, ATS, memory blocks/pages, and Ultralight version/signature/counters).
     /// Excludes local metadata (<see cref="Id"/>, <see cref="Name"/>, <see cref="Color"/>,
     /// <see cref="Folder"/>) and recovery annotations (<see cref="CardSaveExtra.UnknownKeyA"/>,
-    /// <see cref="CardSaveExtra.UnknownKeyB"/>) and inspection results (<see cref="CardSaveExtra.MifareInfo"/>).
+    /// <see cref="CardSaveExtra.UnknownKeyB"/>, <see cref="CardSaveExtra.UltralightPasswordKnown"/>)
+    /// and inspection results (<see cref="CardSaveExtra.MifareInfo"/>).
     /// </summary>
     public string ContentHash()
     {
@@ -189,6 +192,7 @@ public sealed class CardSave
         if (Extra.UltralightVersion.Length > 0) extra["ultralightVersion"] = ToArray(Extra.UltralightVersion);
         if (Extra.UltralightCounters.Count > 0)
             extra["ultralightCounters"] = new JsonArray(Extra.UltralightCounters.Select(c => (JsonNode)c).ToArray());
+        if (Extra.UltralightPasswordKnown) extra["ultralightPasswordKnown"] = true;
         if (Extra.UnknownKeyA.Count > 0) extra["unknownKeyA"] = ToSectors(Extra.UnknownKeyA);
         if (Extra.UnknownKeyB.Count > 0) extra["unknownKeyB"] = ToSectors(Extra.UnknownKeyB);
         o["extra"] = extra;
@@ -226,6 +230,7 @@ public sealed class CardSave
             card.Extra.UltralightVersion = FromArray(extra["ultralightVersion"]);
             if (extra["ultralightCounters"] is JsonArray counters)
                 card.Extra.UltralightCounters = counters.Select(c => (int?)c ?? 0).ToList();
+            card.Extra.UltralightPasswordKnown = (bool?)extra["ultralightPasswordKnown"] ?? false;
             card.Extra.UnknownKeyA = FromSectors(extra["unknownKeyA"]);
             card.Extra.UnknownKeyB = FromSectors(extra["unknownKeyB"]);
         }

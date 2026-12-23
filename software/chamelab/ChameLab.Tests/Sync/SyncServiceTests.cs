@@ -91,9 +91,16 @@ public partial class SyncServiceTests
         {
             a.Cards.AddFolder("Work");
             a.Cards.Add(Card("c1", "Office", "Work"));
+            a.Dictionaries.KnownKeys.RememberPosition([1, 2, 3, 4], 0, MfKeyType.A, [1, 1, 1, 1, 1, 1]);
+            a.Dictionaries.KnownKeys.RememberPassword([4, 1, 2, 3, 4, 5, 6], [1, 2, 3, 4], TagSpecificType.Ntag213);
             a.Sync.CreateGroup("Laptop");
         });
-        await b.OnUi(() => b.Cards.Add(Card("c2", "Gym", "Work")));
+        await b.OnUi(() =>
+        {
+            b.Cards.Add(Card("c2", "Gym", "Work"));
+            b.Dictionaries.KnownKeys.RememberPosition([1, 2, 3, 4], 0, MfKeyType.B, [2, 2, 2, 2, 2, 2]);
+            b.Dictionaries.KnownKeys.RememberT55xxPassword([1, 2, 3, 4, 5], [5, 6, 7, 8], TagSpecificType.Em410x);
+        });
         await Until(() => a.Sync.Status == SyncStatus.Online, "A online");
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -114,6 +121,14 @@ public partial class SyncServiceTests
         Assert.Equal(["Work"], b.Cards.Folders);
         Assert.All(b.Cards.Cards, c => Assert.Equal("Work", c.Folder));
         Assert.Equal(2, a.Sync.Members.Count);
+        await Until(() => a.Dictionaries.KnownKeys.KeyCount == 2 && b.Dictionaries.KnownKeys.KeyCount == 2
+            && a.Dictionaries.KnownKeys.T55xxPasswordCount == 1 && b.Dictionaries.KnownKeys.PasswordCount == 1,
+            "known keys and passwords on both devices");
+        Assert.Equal(2, b.Dictionaries.KnownKeys.PositionsForUid([1, 2, 3, 4]).Count);
+        await a.OnUi(() => a.Dictionaries.KnownKeys.RememberPosition([1, 2, 3, 4], 1, MfKeyType.A, [3, 3, 3, 3, 3, 3]));
+        await Until(() => b.Dictionaries.KnownKeys.KeyCount == 3, "new known key on B");
+        await b.OnUi(() => b.Dictionaries.KnownKeys.ForgetT55xxPassword([1, 2, 3, 4, 5]));
+        await Until(() => a.Dictionaries.KnownKeys.T55xxPasswordCount == 0, "forgotten password on A");
 
         // Live edits go both ways.
         await a.OnUi(() =>

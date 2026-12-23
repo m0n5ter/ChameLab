@@ -224,6 +224,8 @@ public sealed partial class CardsViewModel
         try
         {
             if (Pane != CardsPane.Add) return;
+            await RememberCardKeysAsync(card);
+            if (Pane != CardsPane.Add) return;
             ScanFeedback.Found();
             // Reviewed (name, color, identity) before it is saved, like an imported file.
             ResetAddState();

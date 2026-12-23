@@ -269,6 +269,7 @@ public sealed partial class LibraryStore
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
         var list = cards.ToList();
         if (list.Count == 0) return;
+        await RememberCardKeysAsync(list, ct).ConfigureAwait(false);
 
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -325,6 +326,8 @@ public sealed partial class LibraryStore
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
         var added = 0;
         var refiled = 0;
+        var cardList = cards.ToList();
+        await RememberCardKeysAsync(cardList, ct).ConfigureAwait(false);
 
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -347,7 +350,6 @@ public sealed partial class LibraryStore
 
             var (nextPos, nextAddedAt) = await NextPositionAndAddedAtAsync("cards", ct).ConfigureAwait(false);
 
-            var cardList = cards.ToList();
             var toAdd = new List<CardSave>();
             var toRefile = new List<(string Id, string Folder)>();
 
@@ -426,6 +428,7 @@ public sealed partial class LibraryStore
     public async Task UpdateCardAsync(CardSave card, CancellationToken ct = default)
     {
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var learnKeys = true;
         await _writeGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -444,7 +447,8 @@ public sealed partial class LibraryStore
                 await _conn.ExecuteBatchAsync(folderStatements, transactional: true, ct).ConfigureAwait(false);
             }
 
-            var existingRows = await _conn.QueryAsync("SELECT position FROM cards WHERE id = @id;",
+            var existingRows = await _conn.QueryAsync(
+                "SELECT c.position, p.payload_json FROM cards c JOIN card_payloads p ON p.card_id = c.id WHERE c.id = @id;",
                 [SqliteParam.Text("@id", card.Id)], ct).ConfigureAwait(false);
             int position;
             long addedAt;
@@ -452,6 +456,7 @@ public sealed partial class LibraryStore
             {
                 position = existingRows[0].GetInt32(0);
                 addedAt = 0; // preserved by ON CONFLICT DO UPDATE
+                learnKeys = CardKeysChanged(CardSave.FromJson(existingRows[0].GetString(1)), card);
             }
             else
             {
@@ -513,8 +518,15 @@ public sealed partial class LibraryStore
         }
         finally { _writeGate.Release(); }
 
+        if (learnKeys) await RememberCardKeysAsync([card], CancellationToken.None).ConfigureAwait(false);
         CardsChanged?.Invoke();
     }
+
+    private static bool CardKeysChanged(CardSave previous, CardSave card) =>
+        !CardSave.ContentEquals(previous, card)
+        || !previous.Extra.UnknownKeyA.SequenceEqual(card.Extra.UnknownKeyA)
+        || !previous.Extra.UnknownKeyB.SequenceEqual(card.Extra.UnknownKeyB)
+        || previous.Extra.UltralightPasswordKnown != card.Extra.UltralightPasswordKnown;
 
     public async Task<bool> RemoveCardAsync(string id, CancellationToken ct = default)
     {

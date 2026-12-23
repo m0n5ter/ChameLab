@@ -101,6 +101,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
     private bool _applying;
     private bool _joining;
     private int _materializePending;
+    private int _fullMaterializePending;
+    private int _knownKeysCapturePending = 1;
     private readonly object _syncOwner = new();
     private volatile bool _disposed;
     private TaskCompletionSource? _caughtUp;
@@ -122,6 +124,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
         cards.Store.ActiveSyncToken = _syncOwner;
         foreach (var source in _sources) source.Changed += OnLibraryChanged;
+        dictionaries.Store.KnownKeysLocallyChanged += OnKnownKeysChanged;
         LoadLastSeen();
         try
         {
@@ -263,6 +266,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
             _device = device;
             _doc = doc;
+            Interlocked.Exchange(ref _knownKeysCapturePending, 1);
             _knownRooms.Clear();
             _peerRooms.Clear();
         }
@@ -288,6 +292,13 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             _peerRooms.Clear();
             _libraries = _sources.Select(s => new LibrarySync(s)).ToArray();
         }
+        await _librarySyncGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_dictionaries.IsReady)
+                await _dictionaries.Store.ClearKnownKeysSyncStateAsync().ConfigureAwait(false);
+        }
+        finally { _librarySyncGate.Release(); }
         Status = SyncStatus.Off;
         RaiseChanged();
     }
@@ -417,6 +428,7 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
         foreach (var source in _sources) source.Changed -= OnLibraryChanged;
+        _dictionaries.Store.KnownKeysLocallyChanged -= OnKnownKeysChanged;
         await StopAsync();
     }
 
@@ -901,7 +913,8 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                 if (_doc.RevokedAfter(member) is not null) { _sessions.TryRemove(member, out _); entry.Cancel(); }
         }
         CheckRoom();
-        if (!_joining) ScheduleMaterialize();
+        if (!_joining)
+            ScheduleMaterialize(knownKeysOnly: !snapshot && applied.Count > 0 && applied.All(op => op.Type == EntityTypes.KnownCard));
         PushAll();
     }
 
@@ -925,6 +938,18 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
             Capture(CaptureMode.Normal, materialize: false);
     }
 
+    private void OnKnownKeysChanged()
+    {
+        Interlocked.Exchange(ref _knownKeysCapturePending, 1);
+        OnLibraryChanged();
+    }
+
+    private void CapturePendingKnownKeys()
+    {
+        if (Volatile.Read(ref _knownKeysCapturePending) != 0)
+            OnLibraryChanged();
+    }
+
     private async Task ReconcileStartupAsync(CancellationToken ct = default)
     {
         if (_doc is null) return;
@@ -939,6 +964,24 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                 foreach (var lib in _libraries)
                     lib.FastInitializeFromDocument(_doc, confRev);
             }
+            // Known keys have their own persisted baseline. Reconcile even when the ordinary
+            // library revision is clean, including the first start after adding known-key sync.
+            await _librarySyncGate.WaitAsync(ct).ConfigureAwait(false);
+            List<SyncOp> knownOps;
+            try
+            {
+                _applying = true;
+                knownOps = await SyncKnownKeysAsync(materialize: true, ct).ConfigureAwait(false);
+                lock (_lock) docVecJson = SyncDocument.VectorJson(_doc!.Vector).ToJsonString();
+                await _cards.Store.ConfirmSyncRevisionAsync(libRev, docVecJson, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _applying = false;
+                _librarySyncGate.Release();
+            }
+            CapturePendingKnownKeys();
+            if (knownOps.Count > 0) PushAll();
             return;
         }
         await CaptureAndPushAsync(CaptureMode.Startup, materialize: true, ct).ConfigureAwait(false);
@@ -981,8 +1024,6 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                 if (_doc is null) return;
                 _storage.Append(ops);
                 Compact();
-                if (!materialize)
-                    vecJson = SyncDocument.VectorJson(_doc.Vector).ToJsonString();
             }
 
             if (materialize)
@@ -997,11 +1038,21 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
                             lock (_lock) return build(_doc!);
                         }, ct).ConfigureAwait(false);
                     }
+                    ops.AddRange(await SyncKnownKeysAsync(materialize: true, ct).ConfigureAwait(false));
                 }
                 finally { _applying = false; }
 
                 var (postRev, _, _) = await _cards.Store.GetSyncStateAsync(ct).ConfigureAwait(false);
                 revAfterCapture = postRev;
+                lock (_lock)
+                {
+                    if (_doc is not null)
+                        vecJson = SyncDocument.VectorJson(_doc.Vector).ToJsonString();
+                }
+            }
+            else
+            {
+                ops.AddRange(await SyncKnownKeysAsync(materialize: false, ct).ConfigureAwait(false));
                 lock (_lock)
                 {
                     if (_doc is not null)
@@ -1016,17 +1067,74 @@ public sealed class SyncService : ISyncHost, IAsyncDisposable
         {
             _librarySyncGate.Release();
         }
+        CapturePendingKnownKeys();
         if (ops.Count > 0) PushAll();
         if (materialize) RaiseChanged();
     }
 
-    private void ScheduleMaterialize()
+    private async Task<List<SyncOp>> SyncKnownKeysAsync(bool materialize, CancellationToken ct)
     {
+        var pending = Interlocked.Exchange(ref _knownKeysCapturePending, 0);
+        if (!materialize && pending == 0) return [];
+        string? deviceId;
+        lock (_lock) deviceId = _doc?.DeviceId;
+        if (deviceId is null) return [];
+
+        var ops = new List<SyncOp>();
+        try
+        {
+            await _dictionaries.Store.SyncKnownKeysAsync(deviceId, (local, baseline) =>
+            {
+                lock (_lock)
+                {
+                    if (_doc?.DeviceId != deviceId) return null;
+                    ops.AddRange(KnownKeysSync.Capture(_doc, local, baseline));
+                    _storage.Append(ops);
+                    Compact();
+                    return materialize ? KnownKeysSync.Materialize(_doc, local) : null;
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            Interlocked.Exchange(ref _knownKeysCapturePending, 1);
+            throw;
+        }
+        return ops;
+    }
+
+    private async Task MaterializeKnownKeysOnlyAsync()
+    {
+        await _librarySyncGate.WaitAsync().ConfigureAwait(false);
+        List<SyncOp> ops;
+        try
+        {
+            _applying = true;
+            ops = await SyncKnownKeysAsync(materialize: true, CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            _applying = false;
+            _librarySyncGate.Release();
+        }
+        CapturePendingKnownKeys();
+        if (ops.Count > 0) PushAll();
+        RaiseChanged();
+    }
+
+    private void ScheduleMaterialize(bool knownKeysOnly = false)
+    {
+        if (!knownKeysOnly) Interlocked.Exchange(ref _fullMaterializePending, 1);
         if (Interlocked.Exchange(ref _materializePending, 1) == 1) return;
         Ui(() =>
         {
             Interlocked.Exchange(ref _materializePending, 0);
-            if (PlatformLimits.UiThreadMustNotBlock)
+            if (Interlocked.Exchange(ref _fullMaterializePending, 0) == 0)
+            {
+                if (PlatformLimits.UiThreadMustNotBlock) _ = MaterializeKnownKeysOnlyAsync();
+                else MaterializeKnownKeysOnlyAsync().GetAwaiter().GetResult();
+            }
+            else if (PlatformLimits.UiThreadMustNotBlock)
                 _ = CaptureAndPushAsync(CaptureMode.Normal, materialize: true);
             else
                 Capture(CaptureMode.Normal, materialize: true);

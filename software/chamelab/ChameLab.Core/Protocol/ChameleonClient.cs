@@ -2768,6 +2768,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 Ats = tag.Ats,
                 Data = [.. data],
             };
+            card.Extra.UltralightPasswordKnown = pwd is not null && pack is not null
+                && type.Value.UltralightCfg0Page() is > 0 and var passwordCfg0 && data[passwordCfg0 + 3].Length == 4;
 
             if (version.Length == 8)
             {

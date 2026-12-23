@@ -13,6 +13,7 @@ internal static class LibraryDatabaseSchema
     public const string LibraryRevisionKey = "library_revision";
     public const string SyncConfirmedRevKey = "sync_confirmed_rev";
     public const string SyncMaterializedVectorKey = "sync_materialized_vector";
+    public const string KnownCardKeysBackfillKey = "known_card_keys_backfilled";
 
     public const string StateNone = "none";
     public const string StateStaging = "staging";

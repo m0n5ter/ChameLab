@@ -157,7 +157,7 @@ public sealed class DictionaryLibrarySync(DictionaryLibrary library) : ISqliteSy
         return dicts;
     }
 
-    public event Action? Changed { add => library.Changed += value; remove => library.Changed -= value; }
+    public event Action? Changed { add => library.Store.DictionariesChanged += value; remove => library.Store.DictionariesChanged -= value; }
     public event Action<string, string>? FolderRelocated { add => library.FolderRelocated += value; remove => library.FolderRelocated -= value; }
 }
 

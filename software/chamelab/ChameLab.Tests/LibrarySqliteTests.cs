@@ -280,6 +280,67 @@ public sealed class LibrarySqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task ExistingLibraryBackfillsKnownCardKeysOnlyOnce()
+    {
+        var kv = new MemoryKeyValueStore();
+        byte[] uid = [1, 2, 3, 4];
+        byte[] oldKey = [1, 1, 1, 1, 1, 1];
+        byte[] currentKey = [2, 2, 2, 2, 2, 2];
+        var mfcId = new KnownCardId(KnownCardFamily.MifareClassic, Convert.ToHexString(uid));
+        var card = new CardSave
+        {
+            Tag = TagSpecificType.Mifare1024,
+            Uid = uid,
+            Data = [[], [], [], [.. oldKey, 0xFF, 0x07, 0x80, 0x69, .. new byte[6]]],
+        };
+        card.Extra.UnknownKeyB.Add(0);
+        var ntag = new CardSave
+        {
+            Tag = TagSpecificType.Ntag213,
+            Uid = [4, 1, 2, 3, 4, 5, 6],
+            Data = Enumerable.Range(0, TagSpecificType.Ntag213.UltralightPages()).Select(_ => new byte[4]).ToList(),
+        };
+        ntag.Data[TagSpecificType.Ntag213.UltralightCfg0Page() + 2] = [1, 2, 3, 4];
+        var ntagId = new KnownCardId(KnownCardFamily.Ultralight, Convert.ToHexString(ntag.Uid));
+
+        await using (var seed = new LibraryStore(kv))
+        {
+            await seed.OpenAndMigrateAsync();
+            await seed.AddCardsAsync([card, ntag]);
+            // Reproduce a library from before saved cards automatically contributed their keys.
+            await seed.ApplyKnownCardEditsAsync([], [mfcId, ntagId]);
+            await seed.RememberKnownMifarePositionsAsync(uid, [new(0, MfKeyType.A, currentKey)], card.Tag);
+        }
+
+        var conn = new NativeSqliteConnectionFactory().Create(kv);
+        await conn.OpenAsync("en-US");
+        await conn.ExecuteAsync("DELETE FROM library_metadata WHERE key = @k;",
+            [SqliteParam.Text("@k", LibraryDatabaseSchema.KnownCardKeysBackfillKey)]);
+        await using (var upgraded = new LibraryStore(kv, conn))
+        {
+            await upgraded.OpenAndMigrateAsync();
+            Assert.True(upgraded.IsReady, upgraded.ErrorMessage);
+            var keys = await upgraded.GetKnownMifareKeysForUidAsync(uid);
+            Assert.Equal(2, keys.Count);
+            Assert.Contains(keys, k => k.SequenceEqual(oldKey));
+            Assert.Contains(keys, k => k.SequenceEqual(currentKey));
+            Assert.Equal(currentKey, Assert.Single(await upgraded.GetKnownMifarePositionsForUidAsync(uid)).Key);
+            Assert.Equal(new byte[] { 1, 2, 3, 4 },
+                await upgraded.GetKnownPasswordAsync(KnownCardFamily.Ultralight, ntag.Uid));
+
+            await upgraded.ApplyKnownCardEditsAsync([], [mfcId, ntagId]);
+        }
+
+        // A later explicit deletion must survive the next start of the application.
+        await using var reopened = new LibraryStore(kv);
+        await reopened.OpenAndMigrateAsync();
+        Assert.True(reopened.IsReady, reopened.ErrorMessage);
+        Assert.Empty(await reopened.GetKnownMifareKeysForUidAsync(uid));
+        Assert.Null(await reopened.GetKnownPasswordAsync(KnownCardFamily.Ultralight, ntag.Uid));
+        Assert.Equal(2, (await reopened.GetAllCardsAsync()).Count);
+    }
+
+    [Fact]
     public async Task VersionOneUpgradeBackfillsIdentityKeyHashWithoutReimportingLegacyData()
     {
         var kv = new MemoryKeyValueStore();

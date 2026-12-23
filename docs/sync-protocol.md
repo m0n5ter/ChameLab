@@ -59,11 +59,17 @@ first 4 bytes as a big-endian number modulo 1 000 000, shown as `123 456`.
 | `cardFolder` | random | `name`, `parent` (a `cardFolder` id or `""`) |
 | `dictionary` | the dictionary id | every property of its JSON except `id` and `folder`; `folder` (a `dictionaryFolder` id or `""`); `order` |
 | `dictionaryFolder` | random | `name`, `parent` |
+| `knownCard` | `<family>:<UID>` (uppercase UID hex) | `family` (`mifareClassic`, `ultralight`, `t55xx`), `uid`, optional `tag`; for MIFARE Classic, `key:<12 hex digits>` (true) and `sector:<0-39>:<A or B>` (the key hex); otherwise `password` (8 hex digits) |
 | `member` | the device id | `name`, `key` (X25519 public key, b64), `added` (ISO 8601), `revoked` (the last `seq` accepted from it) |
 | `group` | `group` | `room` (the room secret) |
 
 `order` is a fractional index: a string over `0-9A-Za-z`, not ending in `0`; items sort by
 `(order, id)` as ordinal strings.
+
+Known card keys are independent fields, so concurrent discoveries for the same UID are combined.
+A removed key or sector position has the value `null`. Sector positions and passwords use the
+normal latest-value rule. Joining a group imports locally learned keys and fills missing fields
+while retaining any existing group password or sector position.
 
 ### Merging
 
