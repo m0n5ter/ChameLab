@@ -80,6 +80,9 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             SetSelected(null);
             OnContentClosed();
         });
+        AskRemoveCardCommand = ReactiveCommand.Create<SlotCardViewModel>(AskRemoveCard);
+        ConfirmRemoveCardCommand = ReactiveCommand.Create(ConfirmRemoveCard);
+        CancelRemoveCardCommand = ReactiveCommand.Create(() => { CardToRemove = null; });
 
         _cards.Changed += () => Dispatcher.UIThread.Post(() =>
         {
@@ -363,6 +366,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     public override async Task OnDeactivatedAsync()
     {
+        CardToRemove = null;
         _requestedSlot = null;
         _openActiveOnLoad = false;
         StopCaptureRefresh();
@@ -586,7 +590,11 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         get => _editor;
         private set
         {
-            if (!ReferenceEquals(_editor, value)) _capturePoll?.Cancel();
+            if (!ReferenceEquals(_editor, value))
+            {
+                CardToRemove = null;
+                _capturePoll?.Cancel();
+            }
             if (_editor is not null)
             {
                 _editor.PropertyChanged -= OnEditorPropertyChanged;
@@ -611,6 +619,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         this.RaisePropertyChanged(nameof(IsLoadingEditor));
         this.RaisePropertyChanged(nameof(HasPane));
         this.RaisePropertyChanged(nameof(HasActivity));
+        this.RaisePropertyChanged(nameof(IsPicking));
         this.RaisePropertyChanged(nameof(IsAsking));
     }
 
@@ -628,6 +637,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
                 this.RaisePropertyChanged(nameof(HasActivity));
                 break;
             case nameof(SlotEditorViewModel.IsPicking):
+                this.RaisePropertyChanged(nameof(IsPicking));
                 this.RaisePropertyChanged(nameof(IsAsking));
                 break;
             // Automatic write errors and editor messages are shown on the slot page.
@@ -654,8 +664,43 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     public ICommand CloseCommand { get; }
 
-    /// <summary>The saved-card picker is open.</summary>
-    public bool IsAsking => _editor?.IsPicking == true;
+    public bool IsPicking => _editor?.IsPicking == true;
+
+    /// <summary>The saved-card picker or a removal confirmation is open.</summary>
+    public bool IsAsking => IsPicking || IsConfirmingRemove;
+
+    public SlotCardViewModel? CardToRemove
+    {
+        get;
+        private set
+        {
+            if (ReferenceEquals(field, value)) return;
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(IsConfirmingRemove));
+            this.RaisePropertyChanged(nameof(IsAsking));
+        }
+    }
+
+    public bool IsConfirmingRemove => CardToRemove is not null;
+    public ICommand AskRemoveCardCommand { get; }
+    public ICommand ConfirmRemoveCardCommand { get; }
+    public ICommand CancelRemoveCardCommand { get; }
+
+    private bool ContainsCard(SlotCardViewModel card) => _editor is { } editor &&
+        (editor.HfCardSection.Cards.Contains(card) || editor.LfCardSection.Cards.Contains(card));
+
+    private void AskRemoveCard(SlotCardViewModel? card)
+    {
+        if (!IsAsking && card is not null && ContainsCard(card)) CardToRemove = card;
+    }
+
+    private void ConfirmRemoveCard()
+    {
+        var card = CardToRemove;
+        CardToRemove = null;
+        if (card is not null && ContainsCard(card) && card.RemoveCommand.CanExecute(null))
+            card.RemoveCommand.Execute(null);
+    }
 
     // ---- Actions ---------------------------------------------------------
 
