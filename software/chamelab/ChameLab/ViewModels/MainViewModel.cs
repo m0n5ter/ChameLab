@@ -483,6 +483,14 @@ public sealed class MainViewModel : ViewModelBase
         }
         if (ReferenceEquals(page, Tools) && ReferenceEquals(CurrentPage, Tools))
             return OpenToolsRootAsync();
+        if (ReferenceEquals(page, Slots) && ReferenceEquals(CurrentPage, Slots))
+        {
+            if (IsNavigationLocked) return Task.CompletedTask;
+            if (IsCompact) IsPaneOpen = false;
+            _returnOnContentClose = false;
+            Slots.CloseCommand.Execute(null);
+            return Task.CompletedTask;
+        }
         return ReferenceEquals(page, CurrentPage) ? Task.CompletedTask : NavigateAsync(page);
     }
 
@@ -715,6 +723,7 @@ public sealed class MainViewModel : ViewModelBase
             if (remember) _navigationHistory.Add(new NavigationEntry(leaving, _returnOnContentClose));
             _returnOnContentClose = returnOnContentClose;
             IsExitHintVisible = false;
+            if (ReferenceEquals(page, Slots)) Slots.RequestOpenActiveSlot();
         }
         CurrentPage = page;
         UpdateContentBackTarget();

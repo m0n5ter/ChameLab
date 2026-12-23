@@ -39,13 +39,26 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     private bool _autoOpened;
     private string? _progressText;
     private int? _requestedSlot;
+    private bool _openActiveOnLoad;
+    private bool _keepListOpen;
     private Task _editorTransition = Task.CompletedTask;
     private int _selectionVersion;
     private bool _switchingEditor;
     private bool _reloadQueued;
 
     /// <summary>Open this slot after the next page activation has loaded its rows.</summary>
-    public void RequestOpenSlot(int index) => _requestedSlot = index;
+    public void RequestOpenSlot(int index)
+    {
+        _requestedSlot = index;
+        _keepListOpen = false;
+    }
+
+    /// <summary>Open the device's active slot when the page loads, including in the single-pane layout.</summary>
+    internal void RequestOpenActiveSlot()
+    {
+        _openActiveOnLoad = true;
+        _keepListOpen = false;
+    }
 
     // Page margins 56 + list 280 + gap 18 + details 420 (see SlotsView).
     public override double MinContentWidth => 774;
@@ -61,6 +74,9 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
         CloseCommand = ReactiveCommand.Create(() =>
         {
+            _requestedSlot = null;
+            _openActiveOnLoad = false;
+            _keepListOpen = true;
             SetSelected(null);
             OnContentClosed();
         });
@@ -75,6 +91,8 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             IsConnected = s == ConnectionState.Connected;
             if (IsConnected) return;
             _requestedSlot = null;
+            _openActiveOnLoad = false;
+            _keepListOpen = false;
             _reloadQueued = false;
             // Nothing to show or edit without the device.
             _loadingEditor?.Abandon();
@@ -253,6 +271,12 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     {
         _loadingEditor?.Abandon();
         var previous = Editor;
+        if (value is not null)
+        {
+            _requestedSlot = null;
+            _openActiveOnLoad = false;
+            _keepListOpen = false;
+        }
         _autoOpened = auto && value is not null;
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
         _switchingEditor = value is not null || previous is not null;
@@ -339,6 +363,8 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
 
     public override async Task OnDeactivatedAsync()
     {
+        _requestedSlot = null;
+        _openActiveOnLoad = false;
         StopCaptureRefresh();
         await FlushPendingAsync();
     }
@@ -432,68 +458,82 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         });
         Dispatcher.UIThread.Post(() =>
         {
-            if (!ReferenceEquals(_device.Client, client)) return;
-            if (Slots.Count == slots.Count && Slots.Select(s => s.Index).SequenceEqual(slots.Select(s => s.Index)))
-            {
-                for (var i = 0; i < slots.Count; i++) Slots[i].Update(slots[i]);
-            }
-            else
-            {
-                var openIndex = _selected?.Index;
-                _rebuilding = true;
-                try
-                {
-                    Slots.Clear();
-                    foreach (var s in slots) Slots.Add(new SlotItemViewModel(s, _cards));
-                }
-                finally { _rebuilding = false; }
-                _selected = Slots.FirstOrDefault(s => s.Index == openIndex);
-                this.RaisePropertyChanged(nameof(Selected));
-                if (_selected is null) Editor = null;
-            }
-            RaiseListState();
-            if (_requestedSlot is { } index)
-            {
-                _requestedSlot = null;
-                _autoOpened = false;
-                var requested = Slots.FirstOrDefault(s => s.Index == index);
-                if (requested is not null && !ReferenceEquals(requested, _selected))
-                {
-                    Selected = requested;
-                    return;
-                }
-                if (_editor?.HasPendingChanges == true) return;
-            }
-            if (reopen && _editor?.HasPendingChanges != true)
-            {
-                if (_isSinglePane)
-                {
-                    if (_selected is not null || _editor is not null) SetSelected(null);
-                    return;
-                }
-                if (_device.LiveState is { } live)
-                {
-                    _selected = Slots.FirstOrDefault(s => s.Index == live.ActiveSlot);
-                    this.RaisePropertyChanged(nameof(Selected));
-                }
-                if (_capturePageActive && _selected is { } open)
-                {
-                    QueueEditor(open, auto: true);
-                    return;
-                }
-            }
-            if (_editor is { } openEditor)
-                openEditor.SetHasOtherEnabledSlot(Slots.Any(s => s.Index != openEditor.SlotIndex && s.IsEnabled));
-            OpenActiveIfIdle();
+            if (ReferenceEquals(_device.Client, client)) ApplyReadSlots(slots, reopen);
         });
         return slots;
     }
 
-    // Nothing open yet: start on the slot the device has active. Only beside the list; on a
-    // narrow screen the details would cover it, so the list comes first there.
+    internal void ApplyReadSlots(System.Collections.Generic.IReadOnlyList<SlotInfo> slots, bool reopen)
+    {
+        if (Slots.Count == slots.Count && Slots.Select(s => s.Index).SequenceEqual(slots.Select(s => s.Index)))
+        {
+            for (var i = 0; i < slots.Count; i++) Slots[i].Update(slots[i]);
+        }
+        else
+        {
+            var openIndex = _selected?.Index;
+            _rebuilding = true;
+            try
+            {
+                Slots.Clear();
+                foreach (var s in slots) Slots.Add(new SlotItemViewModel(s, _cards));
+            }
+            finally { _rebuilding = false; }
+            _selected = Slots.FirstOrDefault(s => s.Index == openIndex);
+            this.RaisePropertyChanged(nameof(Selected));
+            if (_selected is null) Editor = null;
+        }
+        RaiseListState();
+        if (_capturePageActive && (_requestedSlot is not null || _openActiveOnLoad))
+        {
+            var requested = _requestedSlot is { } index
+                ? Slots.FirstOrDefault(s => s.Index == index)
+                : Slots.FirstOrDefault(s => s.IsActive)
+                    ?? Slots.FirstOrDefault(s => s.Index == _device.LiveState?.ActiveSlot)
+                    ?? _selected;
+            var explicitSlot = _requestedSlot is not null;
+            _requestedSlot = null;
+            _openActiveOnLoad = false;
+            _autoOpened = false;
+            if (!explicitSlot && _editor?.HasPendingChanges == true) return;
+            if (requested is not null && !ReferenceEquals(requested, _selected))
+            {
+                Selected = requested;
+                return;
+            }
+            if (_editor?.HasPendingChanges == true) return;
+            if (requested is not null)
+            {
+                QueueEditor(requested);
+                return;
+            }
+        }
+        if (_keepListOpen) return;
+        if (_capturePageActive && reopen && _editor?.HasPendingChanges != true)
+        {
+            if (_isSinglePane && _selected is null) return;
+            var auto = _autoOpened || _selected is null;
+            if (_device.LiveState is { } live)
+            {
+                _selected = Slots.FirstOrDefault(s => s.Index == live.ActiveSlot);
+                this.RaisePropertyChanged(nameof(Selected));
+            }
+            if (_selected is { } open)
+            {
+                QueueEditor(open, auto);
+                return;
+            }
+        }
+        if (_editor is { } openEditor)
+            openEditor.SetHasOtherEnabledSlot(Slots.Any(s => s.Index != openEditor.SlotIndex && s.IsEnabled));
+        OpenActiveIfIdle();
+    }
+
+    // Outside explicit navigation, open the active slot automatically only beside the list.
     private void OpenActiveIfIdle()
     {
-        if (_capturePageActive && _selected is null && !_isSinglePane && Slots.FirstOrDefault(s => s.IsActive) is { } active)
+        if (_capturePageActive && !_keepListOpen && !_openActiveOnLoad && _requestedSlot is null
+            && _selected is null && !_isSinglePane && Slots.FirstOrDefault(s => s.IsActive) is { } active)
             SetSelected(active, auto: true);
     }
 

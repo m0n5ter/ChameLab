@@ -279,9 +279,9 @@
 
               <TextBlock Grid.Row="0" Text="{x:Static loc:Strings.Main_NavigationHeader}" Classes="overline" Margin="20,18,0,6" />
 
-              <ListBox Grid.Row="1" Classes="nav" Margin="10,0" ItemsSource="{Binding NavTopItems}" IsEnabled="{Binding !IsNavigationLocked}"
-                       SelectedItem="{Binding SelectedNavTopItem}"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
+              <c:NavigationListBox Grid.Row="1" Classes="nav" Margin="10,0" ItemsSource="{Binding NavTopItems}" IsEnabled="{Binding !IsNavigationLocked}"
+                                   SelectedItem="{Binding SelectedNavTopItem}" InvokeCommand="{Binding OpenTabCommand}"
+                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
 
               <Border Grid.Row="2" Classes="navseparator" />
 

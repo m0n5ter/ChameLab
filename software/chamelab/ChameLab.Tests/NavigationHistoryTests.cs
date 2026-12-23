@@ -154,6 +154,58 @@ public sealed class NavigationHistoryTests
         Assert.Same(main.Cards, main.CurrentPage);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SlotsMenuOpensActiveSlotThenKeepsTheListOpen(bool singlePane)
+    {
+        var main = CreateMain();
+        main.Slots.IsSinglePane = singlePane;
+        await NavigateAsync(main, main.Cards);
+
+        main.OpenTabCommand.Execute(main.Slots);
+        Assert.Same(main.Slots, main.CurrentPage);
+        SlotInfo[] slots = [new() { Index = 1 }, new() { Index = 2, IsActive = true }];
+        main.Slots.ApplyReadSlots(slots, reopen: true);
+        Assert.Equal(2, main.Slots.Selected?.Index);
+
+        main.OpenTabCommand.Execute(main.Slots);
+        Assert.Same(main.Slots, main.CurrentPage);
+        Assert.Null(main.Slots.Selected);
+        main.Slots.ApplyReadSlots(slots, reopen: true);
+        Assert.Null(main.Slots.Selected);
+        main.Slots.IsSinglePane = !singlePane;
+        Assert.Null(main.Slots.Selected);
+
+        await NavigateAsync(main, main.Cards);
+        main.OpenTabCommand.Execute(main.Slots);
+        main.Slots.ApplyReadSlots([new() { Index = 1, IsActive = true }, new() { Index = 2 }], reopen: true);
+        Assert.Equal(1, main.Slots.Selected?.Index);
+
+        await NavigateAsync(main, main.Cards);
+        main.OpenTabCommand.Execute(main.Slots);
+        main.OpenTabCommand.Execute(main.Slots);
+        main.Slots.ApplyReadSlots(slots, reopen: true);
+        Assert.Null(main.Slots.Selected);
+    }
+
+    [Fact]
+    public async Task SlotsMenuReturnsToListEvenWhenSlotWasOpenedByShortcut()
+    {
+        var main = CreateMain();
+        await NavigateAsync(main, main.Chameleon);
+        main.Slots.RequestOpenSlot(1);
+        await main.NavigateToContentAsync(main.Slots);
+        main.Slots.ApplyReadSlots([new() { Index = 1 }, new() { Index = 2, IsActive = true }], reopen: true);
+        Assert.Equal(1, main.Slots.Selected?.Index);
+
+        main.OpenTabCommand.Execute(main.Slots);
+        Assert.Same(main.Slots, main.CurrentPage);
+        Assert.Null(main.Slots.Selected);
+        Assert.True(main.TryGoBack());
+        Assert.Same(main.Chameleon, main.CurrentPage);
+    }
+
     private static CardSave NewCard() => new()
     {
         Name = "Scanned card",
