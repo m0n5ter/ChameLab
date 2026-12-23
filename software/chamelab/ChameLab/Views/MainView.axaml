@@ -292,9 +292,9 @@
 
               <Border Grid.Row="4" Classes="navseparator" />
 
-              <ListBox Grid.Row="5" Classes="nav" Margin="10,0" ItemsSource="{Binding NavBottomItems}" IsEnabled="{Binding !IsNavigationLocked}"
-                       SelectedItem="{Binding SelectedNavBottomItem}"
-                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
+              <c:NavigationListBox Grid.Row="5" Classes="nav" Margin="10,0" ItemsSource="{Binding NavBottomItems}" IsEnabled="{Binding !IsNavigationLocked}"
+                                   SelectedItem="{Binding SelectedNavBottomItem}" InvokeCommand="{Binding OpenTabCommand}"
+                                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" />
 
               <!-- Single trimmed lines: wrapped text would change the height while the pane animates its width. -->
               <Border Grid.Row="6" Classes="inset" Margin="12,8,12,8">

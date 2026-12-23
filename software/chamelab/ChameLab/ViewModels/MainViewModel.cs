@@ -481,7 +481,30 @@ public sealed class MainViewModel : ViewModelBase
                 ? FolderPath.Parent(dictionaries.FolderTree.Location) : dictionaries.FolderTree.Location;
             return NavigateLibraryAsync(page, path);
         }
+        if (ReferenceEquals(page, Tools) && ReferenceEquals(CurrentPage, Tools))
+            return OpenToolsRootAsync();
         return ReferenceEquals(page, CurrentPage) ? Task.CompletedTask : NavigateAsync(page);
+    }
+
+    private async Task OpenToolsRootAsync()
+    {
+        if (IsNavigationLocked) return;
+        if (IsCompact) IsPaneOpen = false;
+        if (Tools.IsHome || !Tools.BackCommand.CanExecute(null)) return;
+
+        // Close any tool dialogs just as when navigating away from the page.
+        try { await Tools.OnDeactivatedAsync(); }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Closing tool failed", ex);
+            Tools.ReportError(ex.Message);
+            return;
+        }
+
+        if (!ReferenceEquals(CurrentPage, Tools) || !Tools.BackCommand.CanExecute(null)) return;
+        _returnOnContentClose = false;
+        Tools.BackCommand.Execute(null);
     }
 
     private Task OpenLibraryFolderAsync(object item) => item switch

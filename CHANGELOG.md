@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: selecting Tools from another page resumes the open tool. Selecting Tools again returns to the tool list.
  - ChameLab: learn known card keys from existing library cards, imported, QR-shared, synchronized and written cards, and synchronize learned keys, sector positions and passwords across devices.
  - ChameLab: fixed loading saved HF and LF cards into occupied slots and added a choice to replace all cards in the same band or append the new card.
 

@@ -117,6 +117,43 @@ public sealed class NavigationHistoryTests
         Assert.Null(main.Cards.BackPageTitle);
     }
 
+    [Fact]
+    public async Task ToolsMenuResumesOpenToolThenReturnsToToolsRoot()
+    {
+        var main = CreateMain();
+        await NavigateAsync(main, main.Tools);
+        main.Tools.OpenHfCommand.Execute(null);
+        await NavigateAsync(main, main.Cards);
+
+        main.OpenTabCommand.Execute(main.Tools);
+        Assert.Same(main.Tools, main.CurrentPage);
+        Assert.True(main.Tools.IsHf);
+
+        main.OpenTabCommand.Execute(main.Tools);
+        Assert.Same(main.Tools, main.CurrentPage);
+        Assert.True(main.Tools.IsHome);
+
+        main.OpenTabCommand.Execute(main.Tools);
+        Assert.True(main.Tools.IsHome);
+        Assert.True(main.TryGoBack());
+        Assert.Same(main.Cards, main.CurrentPage);
+    }
+
+    [Fact]
+    public async Task ToolsMenuReturnsToRootEvenWhenToolWasOpenedByShortcut()
+    {
+        var main = CreateMain();
+        await NavigateAsync(main, main.Cards);
+        await main.NavigateToContentAsync(main.Tools);
+        main.Tools.OpenCompareCommand.Execute(null);
+
+        main.OpenTabCommand.Execute(main.Tools);
+        Assert.Same(main.Tools, main.CurrentPage);
+        Assert.True(main.Tools.IsHome);
+        Assert.True(main.TryGoBack());
+        Assert.Same(main.Cards, main.CurrentPage);
+    }
+
     private static CardSave NewCard() => new()
     {
         Name = "Scanned card",
