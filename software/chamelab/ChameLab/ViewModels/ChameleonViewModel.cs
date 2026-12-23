@@ -118,6 +118,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             Battery = null;
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
+            SupportsSleepTimeout = false;
             SupportsLongPressThreshold = false;
             SupportsButtonWakeLock = false;
             CancelSettingsDebounce();
@@ -291,7 +292,13 @@ public sealed class ChameleonViewModel : PageViewModelBase
     {
         get;
         set => this.RaiseAndSetIfChanged(ref field, value);
-    } = 60;
+    } = DeviceBackupService.DefaultSleepTimeoutSeconds;
+
+    public bool SupportsSleepTimeout
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
 
     public ButtonPressFunction ButtonAShort
     {
@@ -580,14 +587,31 @@ public sealed class ChameleonViewModel : PageViewModelBase
         finally { _settingsGate.Release(); }
     }
 
+    private static async Task<(T Value, bool Supported)> TryReadSettingAsync<T>(Func<Task<T>> read, T fallback)
+    {
+        try { return (await read(), true); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { return (fallback, false); }
+    }
+
+    private static async Task WriteSettingIfSupportedAsync(Func<Task> write)
+    {
+        try { await write(); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { /* older firmware */ }
+    }
+
     private async Task ReadSettingsAsync(ChameleonClient client)
     {
-        var anim = await client.GetAnimationModeAsync();
-        var sleep = await client.GetSleepTimeoutAsync();
-        var a = await client.GetButtonConfigAsync(ButtonType.A, longPress: false);
-        var b = await client.GetButtonConfigAsync(ButtonType.B, longPress: false);
-        var aLong = await client.GetButtonConfigAsync(ButtonType.A, longPress: true);
-        var bLong = await client.GetButtonConfigAsync(ButtonType.B, longPress: true);
+        var (anim, _) = await TryReadSettingAsync(() => client.GetAnimationModeAsync(), AnimationMode.Full);
+        var (sleep, hasSleepTimeout) = await TryReadSettingAsync(
+            () => client.GetSleepTimeoutAsync(), DeviceBackupService.DefaultSleepTimeoutSeconds);
+        var (a, _) = await TryReadSettingAsync(
+            () => client.GetButtonConfigAsync(ButtonType.A, longPress: false), ButtonPressFunction.NextSlot);
+        var (b, _) = await TryReadSettingAsync(
+            () => client.GetButtonConfigAsync(ButtonType.B, longPress: false), ButtonPressFunction.PrevSlot);
+        var (aLong, _) = await TryReadSettingAsync(
+            () => client.GetButtonConfigAsync(ButtonType.A, longPress: true), ButtonPressFunction.Clone);
+        var (bLong, _) = await TryReadSettingAsync(
+            () => client.GetButtonConfigAsync(ButtonType.B, longPress: true), ButtonPressFunction.Battery);
 
         var threshold = 500;
         var hasThreshold = false;
@@ -612,6 +636,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             {
                 AnimationMode = anim;
                 SleepTimeout = sleep;
+                SupportsSleepTimeout = hasSleepTimeout;
                 ButtonAShort = a;
                 ButtonBShort = b;
                 ButtonALong = aLong;
@@ -671,6 +696,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             var saved = _saved;
             var pin = SupportsBle && IsValidPin(BlePin) ? BlePin : string.Empty;
             var mode = _pendingMode;
+            var hasSleepTimeout = SupportsSleepTimeout;
             var hasThreshold = SupportsLongPressThreshold;
             var hasButtonWakeLock = SupportsButtonWakeLock;
             var hasBle = SupportsBle;
@@ -680,20 +706,26 @@ public sealed class ChameleonViewModel : PageViewModelBase
             await client.Connection.RunExclusiveAsync(async () =>
             {
                 if (mode is { } reader) await client.SetDeviceModeAsync(reader ? DeviceMode.Reader : DeviceMode.Tag);
-                if (retry || values.AnimationMode != saved.AnimationMode) await client.SetAnimationModeAsync(values.AnimationMode);
-                if (retry || values.SleepTimeout != saved.SleepTimeout) await client.SetSleepTimeoutAsync(values.SleepTimeout);
-                if (retry || values.ButtonAShort != saved.ButtonAShort) await client.SetButtonConfigAsync(ButtonType.A, false, values.ButtonAShort);
-                if (retry || values.ButtonBShort != saved.ButtonBShort) await client.SetButtonConfigAsync(ButtonType.B, false, values.ButtonBShort);
-                if (retry || values.ButtonALong != saved.ButtonALong) await client.SetButtonConfigAsync(ButtonType.A, true, values.ButtonALong);
-                if (retry || values.ButtonBLong != saved.ButtonBLong) await client.SetButtonConfigAsync(ButtonType.B, true, values.ButtonBLong);
+                if (retry || values.AnimationMode != saved.AnimationMode)
+                    await WriteSettingIfSupportedAsync(() => client.SetAnimationModeAsync(values.AnimationMode));
+                if (hasSleepTimeout && (retry || values.SleepTimeout != saved.SleepTimeout))
+                    await WriteSettingIfSupportedAsync(() => client.SetSleepTimeoutAsync(values.SleepTimeout));
+                if (retry || values.ButtonAShort != saved.ButtonAShort)
+                    await WriteSettingIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.A, false, values.ButtonAShort));
+                if (retry || values.ButtonBShort != saved.ButtonBShort)
+                    await WriteSettingIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.B, false, values.ButtonBShort));
+                if (retry || values.ButtonALong != saved.ButtonALong)
+                    await WriteSettingIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.A, true, values.ButtonALong));
+                if (retry || values.ButtonBLong != saved.ButtonBLong)
+                    await WriteSettingIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.B, true, values.ButtonBLong));
                 if (hasThreshold && (retry || values.LongPressThreshold != saved.LongPressThreshold))
-                    await client.SetLongPressThresholdAsync(values.LongPressThreshold);
+                    await WriteSettingIfSupportedAsync(() => client.SetLongPressThresholdAsync(values.LongPressThreshold));
                 if (hasButtonWakeLock && (retry || values.ButtonWakeLock != saved.ButtonWakeLock))
-                    await client.SetButtonWakeLockAsync(values.ButtonWakeLock);
+                    await WriteSettingIfSupportedAsync(() => client.SetButtonWakeLockAsync(values.ButtonWakeLock));
                 if (hasBle && (retry || values.BlePairingEnabled != saved.BlePairingEnabled))
-                    await client.SetBlePairingEnableAsync(values.BlePairingEnabled);
-                if (pin.Length > 0) await client.SetBlePairingKeyAsync(pin);
-                if (retry || values != saved || pin.Length > 0) await client.SaveSettingsAsync();
+                    await WriteSettingIfSupportedAsync(() => client.SetBlePairingEnableAsync(values.BlePairingEnabled));
+                if (pin.Length > 0) await WriteSettingIfSupportedAsync(() => client.SetBlePairingKeyAsync(pin));
+                if (retry || values != saved || pin.Length > 0) await WriteSettingIfSupportedAsync(() => client.SaveSettingsAsync());
             });
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
             {

@@ -455,7 +455,7 @@
               </c:SettingRow>
 
               <!-- Sleep timeout -->
-              <c:SettingRow Classes="setting">
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsSleepTimeout}">
                 <Border Classes="iconwell blue">
                   <PathIcon Data="{StaticResource Icon.sleep}" />
                 </Border>

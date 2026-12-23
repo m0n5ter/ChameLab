@@ -18,6 +18,7 @@ namespace ChameLab.Services;
 public static class DeviceBackupService
 {
     public const string PendingFirmwareBackupStoreKey = "firmware-update-backup";
+    public const int DefaultSleepTimeoutSeconds = 8;
 
     /// <summary>Reads all settings and all eight slots from the connected Chameleon.</summary>
     public static Task<DeviceBackup> ExportFromDeviceAsync(ChameleonClient client, CancellationToken ct = default)
@@ -28,7 +29,7 @@ public static class DeviceBackupService
             var info = await client.GetDeviceInfoAsync(ct).ConfigureAwait(false);
             var settings = await ReadDeviceSettingsAsync(client, ct).ConfigureAwait(false);
 
-            var initialActive = await client.GetActiveSlotAsync(ct).ConfigureAwait(false);
+            var initialActive = await ReadOrDefaultAsync(() => client.GetActiveSlotAsync(ct), 1).ConfigureAwait(false);
             var currentActive = initialActive;
             var slotCmds = await client.SupportsSlotScopedCommandsAsync(ct).ConfigureAwait(false);
             var slotInfos = await client.GetAllSlotsAsync(ct).ConfigureAwait(false);
@@ -143,14 +144,26 @@ public static class DeviceBackupService
         }, ct);
     }
 
+    private static async Task<T> ReadOrDefaultAsync<T>(Func<Task<T>> read, T fallback)
+    {
+        try { return await read().ConfigureAwait(false); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { return fallback; }
+    }
+
+    private static async Task WriteIfSupportedAsync(Func<Task> write)
+    {
+        try { await write().ConfigureAwait(false); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { /* older firmware */ }
+    }
+
     private static async Task<DeviceSettingsBackup> ReadDeviceSettingsAsync(ChameleonClient client, CancellationToken ct)
     {
-        var anim = await client.GetAnimationModeAsync(ct).ConfigureAwait(false);
-        var sleep = await client.GetSleepTimeoutAsync(ct).ConfigureAwait(false);
-        var aShort = await client.GetButtonConfigAsync(ButtonType.A, longPress: false, ct).ConfigureAwait(false);
-        var bShort = await client.GetButtonConfigAsync(ButtonType.B, longPress: false, ct).ConfigureAwait(false);
-        var aLong = await client.GetButtonConfigAsync(ButtonType.A, longPress: true, ct).ConfigureAwait(false);
-        var bLong = await client.GetButtonConfigAsync(ButtonType.B, longPress: true, ct).ConfigureAwait(false);
+        var anim = await ReadOrDefaultAsync(() => client.GetAnimationModeAsync(ct), AnimationMode.Full).ConfigureAwait(false);
+        var sleep = await ReadOrDefaultAsync(() => client.GetSleepTimeoutAsync(ct), DefaultSleepTimeoutSeconds).ConfigureAwait(false);
+        var aShort = await ReadOrDefaultAsync(() => client.GetButtonConfigAsync(ButtonType.A, longPress: false, ct), ButtonPressFunction.NextSlot).ConfigureAwait(false);
+        var bShort = await ReadOrDefaultAsync(() => client.GetButtonConfigAsync(ButtonType.B, longPress: false, ct), ButtonPressFunction.PrevSlot).ConfigureAwait(false);
+        var aLong = await ReadOrDefaultAsync(() => client.GetButtonConfigAsync(ButtonType.A, longPress: true, ct), ButtonPressFunction.Clone).ConfigureAwait(false);
+        var bLong = await ReadOrDefaultAsync(() => client.GetButtonConfigAsync(ButtonType.B, longPress: true, ct), ButtonPressFunction.Battery).ConfigureAwait(false);
 
         int? threshold = null;
         try { threshold = await client.GetLongPressThresholdAsync(ct).ConfigureAwait(false); }
@@ -179,12 +192,12 @@ public static class DeviceBackupService
 
     private static async Task WriteDeviceSettingsAsync(ChameleonClient client, DeviceSettingsBackup settings, CancellationToken ct)
     {
-        await client.SetAnimationModeAsync(settings.AnimationMode, ct).ConfigureAwait(false);
-        await client.SetSleepTimeoutAsync(Math.Clamp(settings.SleepTimeout, 5, 60), ct).ConfigureAwait(false);
-        await client.SetButtonConfigAsync(ButtonType.A, false, settings.ButtonAShort, ct).ConfigureAwait(false);
-        await client.SetButtonConfigAsync(ButtonType.B, false, settings.ButtonBShort, ct).ConfigureAwait(false);
-        await client.SetButtonConfigAsync(ButtonType.A, true, settings.ButtonALong, ct).ConfigureAwait(false);
-        await client.SetButtonConfigAsync(ButtonType.B, true, settings.ButtonBLong, ct).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SetAnimationModeAsync(settings.AnimationMode, ct)).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SetSleepTimeoutAsync(Math.Clamp(settings.SleepTimeout, 5, 60), ct)).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.A, false, settings.ButtonAShort, ct)).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.B, false, settings.ButtonBShort, ct)).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.A, true, settings.ButtonALong, ct)).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SetButtonConfigAsync(ButtonType.B, true, settings.ButtonBLong, ct)).ConfigureAwait(false);
 
         if (settings.LongPressThreshold is { } threshold)
         {
@@ -210,7 +223,7 @@ public static class DeviceBackupService
             catch (ChameleonException) { /* lite / older firmware */ }
         }
 
-        await client.SaveSettingsAsync(ct).ConfigureAwait(false);
+        await WriteIfSupportedAsync(() => client.SaveSettingsAsync(ct)).ConfigureAwait(false);
     }
 
     internal static async Task WriteSlotForImportAsync(

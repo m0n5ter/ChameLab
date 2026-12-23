@@ -12,6 +12,9 @@ namespace ChameLab.Protocol;
 public sealed class ChameleonException(string message, Status status) : Exception(message)
 {
     public Status Status { get; } = status;
+
+    /// <summary>True when the device rejected the command as unknown or unimplemented on its firmware.</summary>
+    public bool IsUnsupportedCommand => Status is Status.InvalidCmd or Status.NotImplemented;
 }
 
 /// <summary>The link to the device is gone (unplugged, out of range or closed); no command can succeed.</summary>

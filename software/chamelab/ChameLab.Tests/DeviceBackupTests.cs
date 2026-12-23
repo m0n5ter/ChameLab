@@ -643,6 +643,89 @@ public sealed class DeviceBackupTests
         Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0x44, 0x55 }, transport.Slots[4].LfId);
     }
 
+    [Fact]
+    public async Task FirmwareUpdateFromLegacy200FirmwareFallsBackToDefaultsAndRestores()
+    {
+        var store = new MemoryKeyValueStore();
+        var oldTransport = new FakeChameleonTransport
+        {
+            ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
+            GitVersion = "v2.0.0",
+            Mode = DeviceMode.Tag,
+            ActiveSlot = 1,
+            Animation = AnimationMode.Minimal,
+            ButtonAShort = ButtonPressFunction.NextSlot,
+            ButtonBShort = ButtonPressFunction.PrevSlot,
+            ButtonALong = ButtonPressFunction.Clone,
+            ButtonBLong = ButtonPressFunction.Battery,
+            LegacyBareEm410xId = true,
+            UnsupportedCommands =
+            [
+                Command.GetDeviceModel,
+                Command.GetDeviceCapabilities,
+                Command.GetSleepTimeout,
+                Command.SetSleepTimeout,
+                Command.GetLongPressThreshold,
+                Command.GetButtonWakeLock,
+                Command.GetAllSlotNicks,
+                Command.GetAllSlotColors,
+                Command.Mf1GetPrngType,
+                Command.Mf1GetFieldOffDoReset,
+                Command.Mf0NtagGetUidMagicMode,
+                Command.Mf0NtagGetWriteMode,
+                Command.Mf0NtagGetDetectionEnable,
+                Command.Mf0NtagGetPageCount,
+                Command.Mf0NtagReadEmuPageData,
+            ],
+        };
+        oldTransport.Slots[0].HfType = TagSpecificType.Mifare1024;
+        oldTransport.Slots[0].HfEnabled = true;
+        oldTransport.Slots[0].HfNick = "LegacyHf";
+        oldTransport.Slots[0].HfUid = [0xDE, 0xAD, 0xBE, 0xEF];
+        oldTransport.Slots[0].LfType = TagSpecificType.Em410x;
+        oldTransport.Slots[0].LfEnabled = true;
+        oldTransport.Slots[0].LfNick = "LegacyLf";
+        oldTransport.Slots[0].LfId = [0x12, 0x34, 0x56, 0x78, 0x9A];
+        oldTransport.Slots[1].HfType = TagSpecificType.Mf0Icu1;
+        oldTransport.Slots[1].HfEnabled = true;
+        oldTransport.Slots[1].HfUid = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66];
+
+        var newTransport = new FakeChameleonTransport
+        {
+            ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
+            GitVersion = "v2.5.55-cl",
+            SupportsSlotScopedCommands = true,
+            SleepTimeout = 20,
+        };
+
+        var flashed = false;
+        var scanner = new FakeScanner(_ => flashed ? newTransport : oldTransport);
+        var device = new DeviceService([scanner]);
+        await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-legacy", "Chameleon", null));
+
+        var dfuLocator = new FakeDfuLocator(() => flashed = true);
+        var service = new FirmwareUpdateService(device, [dfuLocator])
+        {
+            ReconnectTimeout = TimeSpan.FromSeconds(5),
+        };
+        var vm = new FirmwareUpdateViewModel(device, service, store);
+
+        Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip()));
+        await vm.InstallAsync();
+
+        Assert.Equal(FirmwareDialog.Done, vm.Dialog);
+        Assert.True(oldTransport.EnteredBootloader);
+        Assert.True(flashed);
+        Assert.Equal(DeviceBackupService.DefaultSleepTimeoutSeconds, newTransport.SleepTimeout);
+        Assert.Equal(AnimationMode.Minimal, newTransport.Animation);
+        Assert.Equal("LegacyHf", newTransport.Slots[0].HfNick);
+        Assert.Equal("LegacyLf", newTransport.Slots[0].LfNick);
+        Assert.Equal(new byte[] { 0x12, 0x34, 0x56, 0x78, 0x9A }, newTransport.Slots[0].LfId);
+        Assert.Equal(TagSpecificType.Mf0Icu1, newTransport.Slots[1].HfType);
+
+        await device.DisconnectAsync();
+    }
+
     private sealed class FakeSlot
     {
         public TagSpecificType HfType { get; set; } = TagSpecificType.Undefined;
@@ -676,6 +759,8 @@ public sealed class DeviceBackupTests
         private readonly FrameParser _parser = new();
 
         public bool SupportsSlotScopedCommands { get; init; }
+        public bool LegacyBareEm410xId { get; init; }
+        public HashSet<Command> UnsupportedCommands { get; init; } = [];
         public Action<Command>? OnCommand { get; init; }
         public List<Command> SentCommands { get; } = [];
         public byte[] ChipId { get; init; } = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -729,6 +814,11 @@ public sealed class DeviceBackupTests
         {
             SentCommands.Add(req.Command);
             OnCommand?.Invoke(req.Command);
+            if (UnsupportedCommands.Contains(req.Command))
+            {
+                _incoming.Writer.TryWrite(Reply(req.Command, Status.InvalidCmd));
+                return;
+            }
             var active = Slots[ActiveSlot - 1];
             byte[] reply;
             switch (req.Command)
@@ -812,6 +902,15 @@ public sealed class DeviceBackupTests
                     }
                     reply = Reply(req.Command, data: en);
                     break;
+                case Command.GetSlotTagNick:
+                {
+                    var ts = Slots[req.Data[0]];
+                    var nickStr = (TagSenseType)req.Data[1] == TagSenseType.Hf ? ts.HfNick : ts.LfNick;
+                    reply = string.IsNullOrEmpty(nickStr)
+                        ? Reply(req.Command, Status.FlashReadFail)
+                        : Reply(req.Command, data: Encoding.UTF8.GetBytes(nickStr));
+                    break;
+                }
                 case Command.GetAllSlotNicks:
                     var nicks = new List<byte>();
                     foreach (var s in Slots)
@@ -970,7 +1069,9 @@ public sealed class DeviceBackupTests
                     reply = Reply(req.Command);
                     break;
                 case Command.Em410xGetEmuId:
-                    reply = Reply(req.Command, data: [0x00, 0x64, .. active.LfId]);
+                    reply = LegacyBareEm410xId
+                        ? Reply(req.Command, data: active.LfId)
+                        : Reply(req.Command, data: [0x00, 0x64, .. active.LfId]);
                     break;
                 case Command.Em410xSetEmuId:
                     active.LfId = req.Data.ToArray();
@@ -1078,6 +1179,14 @@ public sealed class DeviceBackupTests
                     break;
                 case Command.SetBlePairingKey:
                     BlePin = Encoding.ASCII.GetString(req.Data);
+                    reply = Reply(req.Command);
+                    break;
+                case Command.Mf0NtagWriteEmuPageData:
+                case Command.Mf0NtagWriteSlotEmuPageData:
+                case Command.Mf0NtagSetUidMagicMode:
+                case Command.Mf0NtagSetWriteMode:
+                case Command.Mf0NtagSetDetectionEnable:
+                case Command.Mf0NtagSetSlotEmulatorConfig:
                     reply = Reply(req.Command);
                     break;
                 case Command.SaveSettings:

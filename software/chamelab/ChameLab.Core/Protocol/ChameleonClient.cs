@@ -226,11 +226,17 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var fw = await GetAppVersionAsync(ct);
         string git;
         try { git = await GetGitVersionAsync(ct); } catch { git = "-"; }
-        var model = await GetDeviceModelAsync(ct);
-        var chip = await GetChipIdAsync(ct);
+        DeviceModel model;
+        try { model = await GetDeviceModelAsync(ct); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { model = DeviceModel.Ultra; }
+        string chip;
+        try { chip = await GetChipIdAsync(ct); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { chip = string.Empty; }
         string addr;
         try { addr = await GetAddressAsync(ct); } catch { addr = "-"; }
-        var mode = await GetDeviceModeAsync(ct);
+        DeviceMode mode;
+        try { mode = await GetDeviceModeAsync(ct); }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { mode = DeviceMode.Tag; }
         var colors = false;
         try { colors = (await GetCapabilitiesAsync(ct)).Contains((ushort)Command.SetSlotColor); }
         catch { /* older firmware */ }
@@ -275,18 +281,40 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         try
         {
             var en = await conn.SendExpectAsync(Command.GetEnabledSlots, Status.Success, ct: ct);
-            for (var i = 0; i < 8 && (i * 2 + 1) < en.Data.Length; i++)
+            if (en.Data.Length == 8)
             {
-                slots[i].HfEnabled = en.Data[i * 2] != 0;
-                slots[i].LfEnabled = en.Data[i * 2 + 1] != 0;
+                for (var i = 0; i < 8; i++)
+                {
+                    slots[i].HfEnabled = en.Data[i] != 0 && slots[i].HfType != TagSpecificType.Undefined;
+                    slots[i].LfEnabled = en.Data[i] != 0 && slots[i].LfType != TagSpecificType.Undefined;
+                }
+            }
+            else
+            {
+                for (var i = 0; i < 8 && (i * 2 + 1) < en.Data.Length; i++)
+                {
+                    slots[i].HfEnabled = en.Data[i * 2] != 0;
+                    slots[i].LfEnabled = en.Data[i * 2 + 1] != 0;
+                }
             }
         }
-        catch { /* older firmware */ }
+        catch
+        {
+            foreach (var slot in slots)
+            {
+                slot.HfEnabled = slot.HfType != TagSpecificType.Undefined;
+                slot.LfEnabled = slot.LfType != TagSpecificType.Undefined;
+            }
+        }
 
         try
         {
             var nicks = await conn.SendExpectAsync(Command.GetAllSlotNicks, Status.Success, ct: ct);
             ParseNicks(nicks.Data, slots);
+        }
+        catch (ChameleonException ex) when (ex.IsUnsupportedCommand)
+        {
+            await ReadSlotNicksIndividuallyAsync(slots, ct);
         }
         catch { /* older firmware */ }
 
@@ -367,6 +395,28 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 if (lfLen > 0 && i + lfLen <= data.Length)
                     slots[s].LfNick = Encoding.UTF8.GetString(data, i, lfLen);
                 i += lfLen;
+            }
+        }
+    }
+
+    private async Task ReadSlotNicksIndividuallyAsync(List<SlotInfo> slots, CancellationToken ct)
+    {
+        for (var i = 0; i < slots.Count; i++)
+        {
+            var slot = slots[i];
+            if (slot.HfType != TagSpecificType.Undefined)
+            {
+                var frame = await conn.SendAsync(Command.GetSlotTagNick, [(byte)i, (byte)TagSenseType.Hf], ct: ct);
+                if (frame.Status is Status.InvalidCmd or Status.NotImplemented) return;
+                if (frame.Status == Status.Success && frame.Data.Length > 0)
+                    slot.HfNick = Encoding.UTF8.GetString(frame.Data);
+            }
+            if (slot.LfType != TagSpecificType.Undefined)
+            {
+                var frame = await conn.SendAsync(Command.GetSlotTagNick, [(byte)i, (byte)TagSenseType.Lf], ct: ct);
+                if (frame.Status is Status.InvalidCmd or Status.NotImplemented) return;
+                if (frame.Status == Status.Success && frame.Data.Length > 0)
+                    slot.LfNick = Encoding.UTF8.GetString(frame.Data);
             }
         }
     }
@@ -2311,7 +2361,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         {
             if (mfc)
             {
-                var cfg = await GetMf1EmulatorConfigAsync(ct);
+                Mf1EmulatorConfig cfg;
+                try { cfg = await GetMf1EmulatorConfigAsync(ct); }
+                catch (ChameleonException ex) when (ex.IsUnsupportedCommand)
+                {
+                    cfg = new Mf1EmulatorConfig(false, false, false, false, EmulatorWriteMode.Normal);
+                }
                 MifareClassicPrngType? prng = null;
                 uint? staticNonce = null;
                 bool? fieldOff = null;
@@ -2328,8 +2383,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                     null);
             }
 
-            var uid = await GetMf0UidMagicModeAsync(ct);
-            var mode = await GetMf0WriteModeAsync(ct);
+            var uid = false;
+            try { uid = await GetMf0UidMagicModeAsync(ct); }
+            catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { /* older firmware */ }
+            var mode = EmulatorWriteMode.Normal;
+            try { mode = await GetMf0WriteModeAsync(ct); }
+            catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { /* older firmware */ }
             bool? detection = null;
             try { detection = await GetMf0DetectionEnableAsync(ct); } catch (ChameleonException) { /* older firmware */ }
             return new SlotEmulatorSettings(null, new Mf0EmulatorSettings(uid, mode, detection));
@@ -2369,13 +2428,17 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     {
         if (settings.Mf1 is { } m)
         {
-            await SetMf1Gen1aModeAsync(m.Gen1a, ct);
-            await SetMf1Gen2ModeAsync(m.Gen2, ct);
-            await SetMf1BlockAntiCollModeAsync(m.BlockAntiColl, ct);
+            try { await SetMf1Gen1aModeAsync(m.Gen1a, ct); } catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
+            try { await SetMf1Gen2ModeAsync(m.Gen2, ct); } catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
+            try { await SetMf1BlockAntiCollModeAsync(m.BlockAntiColl, ct); } catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
             // The firmware clears the collection on every SET, even if the flag is unchanged.
-            if (await GetMf1DetectionEnableAsync(ct) != m.Detection)
-                await SetMf1DetectionEnableAsync(m.Detection, ct);
-            await SetMf1WriteModeAsync(m.WriteMode, ct);
+            try
+            {
+                if (await GetMf1DetectionEnableAsync(ct) != m.Detection)
+                    await SetMf1DetectionEnableAsync(m.Detection, ct);
+            }
+            catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
+            try { await SetMf1WriteModeAsync(m.WriteMode, ct); } catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
             if (m.FieldOffReset is { } reset)
                 try { await SetMf1FieldOffDoResetAsync(reset, ct); } catch (ChameleonException) { }
             if (m.Prng is { } prng)
@@ -2384,8 +2447,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         }
         if (settings.Mf0 is { } u)
         {
-            await SetMf0UidMagicModeAsync(u.UidMagic, ct);
-            await SetMf0WriteModeAsync(u.WriteMode, ct);
+            try { await SetMf0UidMagicModeAsync(u.UidMagic, ct); } catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
+            try { await SetMf0WriteModeAsync(u.WriteMode, ct); } catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { }
             if (u.Detection is { } detection)
                 try
                 {
@@ -2491,8 +2554,15 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             _ => throw new NotSupportedException(string.Format(Strings.Device_CannotReadFromSlot, type.DisplayName())),
         };
         var f = await conn.SendExpectAsync(cmd, Status.Success, ct: ct);
-        // EM410x answers type[2] | id, the other LF types the bare id.
-        return type.IsEm410x() && f.Data.Length > 2 ? f.Data[2..] : f.Data;
+        // Newer firmware answers EM410x as type[2] | id (7 or 15 bytes); legacy v2.0.0 firmware answers bare id (5 bytes).
+        if (type.IsEm410x())
+        {
+            var expectedLen = type.LfIdLength();
+            if (f.Data.Length == expectedLen + 2) return f.Data[2..];
+            if (f.Data.Length == expectedLen) return f.Data;
+            return f.Data.Length > 2 ? f.Data[2..] : f.Data;
+        }
+        return f.Data;
     }
 
     /// <summary>Identity currently emulated by the active HF slot. Caller owns the slot lock.</summary>
@@ -2552,10 +2622,20 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         for (var page = 0; page < total; page += pagesPerFrame)
         {
             var n = Math.Min(pagesPerFrame, total - page);
-            var data = slot1Based is { } s
-                ? await Mf0ReadSlotEmuPagesAsync(s, page, n, ct)
-                : (await conn.SendExpectAsync(Command.Mf0NtagReadEmuPageData, Status.Success,
-                    [(byte)page, (byte)n], timeoutMs: 5000, ct: ct)).Data;
+            byte[] data;
+            try
+            {
+                data = slot1Based is { } s
+                    ? await Mf0ReadSlotEmuPagesAsync(s, page, n, ct)
+                    : (await conn.SendExpectAsync(Command.Mf0NtagReadEmuPageData, Status.Success,
+                        [(byte)page, (byte)n], timeoutMs: 5000, ct: ct)).Data;
+            }
+            catch (ChameleonException ex) when (slot1Based is null && ex.IsUnsupportedCommand)
+            {
+                // Older firmware without MF0/NTAG emulator page read: keep nominal empty pages.
+                for (var p = page; p < total; p++) card.Data.Add(new byte[4]);
+                break;
+            }
             for (var i = 0; i < n; i++)
                 card.Data.Add(data.Length >= (i + 1) * 4 ? data[(i * 4)..((i + 1) * 4)] : new byte[4]);
             progress?.Report(new MifareProgress(page + n, total, page + n));

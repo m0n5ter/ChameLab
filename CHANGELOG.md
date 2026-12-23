@@ -11,6 +11,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
  - Firmware: Report automatic HF and LF card switches through live device state events while the RF field is active.
  - ChameLab: Update the active card highlight during in-field switching.
+ - ChameLab: Allow connecting, loading device settings and updating firmware from legacy firmware (such as v2.0.0) by falling back to defaults when commands like `GetSleepTimeout` are unsupported.
 
 ## [v2.0.88][2026-12-23] · firmware v2.5.55-cl
 
