@@ -9,6 +9,15 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.0.89][2026-12-23] · firmware v2.5.56-cl
+
+### Summary
+
+ - ChameLab: **Legacy upgrade compatibility** - restore multi-card LF slots after upgrading from 1.x to 2.0 and support connecting to and updating older firmware.
+ - ChameLab: **Live card switching** - keep the active HF and LF card highlighted while the reader's RF field is active.
+
+### Details
+
  - Firmware: Report automatic HF and LF card switches through live device state events while the RF field is active.
  - ChameLab: Update the active card highlight during in-field switching.
  - ChameLab: Allow connecting, loading device settings and updating firmware from legacy firmware (such as v2.0.0) by falling back to defaults when commands like `GetSleepTimeout` are unsupported.
