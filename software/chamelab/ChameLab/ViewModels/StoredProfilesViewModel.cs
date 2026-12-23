@@ -568,19 +568,36 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             {
                 await client.Connection.TryRunWhenIdleAsync(async () =>
                 {
-                    if (await client.GetActiveSlotAsync(ct) != _slot || _device.LiveState?.FieldActive == true) return;
+                    if (await client.GetActiveSlotAsync(ct) != _slot) return;
                     pos = _hf ? await client.GetHfProfilePositionAsync(_slot, ct) : await client.GetLfProfilePositionAsync(_slot, ct);
                 });
             }, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         catch (ChameleonException) { return; }
-        if (pos is null || ct.IsCancellationRequested || IsDirty || pos.Count != Cards.Count) return;
-        var row = Cards.ElementAtOrDefault(pos.SelectedIndex);
+        if (pos is null || ct.IsCancellationRequested || !ReferenceEquals(_device.Client, client)) return;
+        ApplyRuntimePosition(pos);
+    }
+
+    internal void ApplyRuntimePosition(CardProfilePosition pos)
+    {
+        if (!CanRefreshRuntimePosition || pos.Count != Cards.Count || pos.Revision != _revision) return;
+        SetRuntimePosition(pos.SelectedIndex);
+    }
+
+    internal void ApplyLegacyRuntimePosition(int index, int count)
+    {
+        if (_hf || !Supported || HasStoredList || IsDirty || IsBusy || count != Cards.Count) return;
+        SetRuntimePosition(index);
+    }
+
+    private void SetRuntimePosition(int index)
+    {
+        var row = Cards.ElementAtOrDefault(index);
         if (row is null || ReferenceEquals(_active, row)) return;
         _active = row;
         RaiseState();
-        RuntimePositionChanged?.Invoke(pos.SelectedIndex);
+        RuntimePositionChanged?.Invoke(index);
     }
 
     private void MarkListDirty() { _listGen++; _listDirty = true; this.RaisePropertyChanged(nameof(IsDirty)); RaiseState(); }

@@ -811,6 +811,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         var changed = _shownCycleIndex != next;
         _shownCycleIndex = next;
         LfCards.SetCurrentCycleIndex(_shownCycleIndex);
+        if (next is { } index && _shownCycle is { } cycle)
+            LfProfiles.ApplyLegacyRuntimePosition(index, cycle.Extras.Length + 1);
         if (changed) ActiveCardPositionChanged?.Invoke(false, _shownCycleIndex, null, null);
     }
 
@@ -829,18 +831,15 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             await LfProfiles.RefreshRuntimePositionAsync(ct);
         if (!(_supportsCyclePos && SupportsMultiLf && _shownCycle is { Extras.Length: > 0 } && !LfCards.IsDirty && !LfProfiles.HasStoredList))
             return;
-        int? cyclePos = null;
-        var updated = false;
+        LfCyclePosition? cyclePos = null;
         try
         {
             await client.WithSlotLockAsync(async () =>
             {
                 await client.Connection.TryRunWhenIdleAsync(async () =>
                 {
-                    if (await client.GetActiveSlotAsync(ct) != _slot || _device.LiveState?.FieldActive == true) return;
-                    var pos = await client.GetLfCyclePositionAsync(ct);
-                    cyclePos = pos.Count > 1 ? pos.Index : null;
-                    updated = true;
+                    if (await client.GetActiveSlotAsync(ct) != _slot) return;
+                    cyclePos = await client.GetLfCyclePositionAsync(ct);
                 });
             }, ct);
         }
@@ -848,11 +847,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         {
             return;
         }
-        if (!updated || ct.IsCancellationRequested) return;
+        if (cyclePos is not { } position || ct.IsCancellationRequested) return;
         PostToUi(() =>
         {
-            if (!_closed && !LfCards.IsDirty) SetCurrentCyclePosition(cyclePos);
+            if (!ct.IsCancellationRequested && ReferenceEquals(_device.Client, client)) ApplyLiveCyclePosition(position);
         });
+    }
+
+    internal void ApplyLiveCyclePosition(LfCyclePosition pos)
+    {
+        if (!_closed && !LfCards.IsDirty && !LfProfiles.HasStoredList &&
+            _shownCycle is { Extras.Length: > 0 } cycle && pos.Count == cycle.Extras.Length + 1)
+            SetCurrentCyclePosition(pos.Index);
     }
 
     private void RestoreCycleMode()

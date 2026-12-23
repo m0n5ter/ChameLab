@@ -30,8 +30,10 @@ unsigned 32-bit slot revisions, making a 41-byte snapshot.
 Revisions are RAM-only, wrap at 32 bits, and reset on reboot. They invalidate a
 slot's content and metadata, including successful host mutations, button cloning,
 MIFARE Classic normal/Gen1a writes and value transfers, Ultralight/NTAG writes,
-counters and authentication-attempt counters. Accepted writes can invalidate even
-when bytes are unchanged. Denied/deceived RF writes do not report memory changes.
+counters, authentication-attempt counters and automatic HF/LF card position changes,
+including switches while the RF field remains present. Accepted writes can
+invalidate even when bytes are unchanged. Denied/deceived RF writes do not report
+memory changes.
 Changing active slot, mode, field state or battery also emits an event without
 requiring a slot revision change.
 
@@ -51,9 +53,11 @@ Comparing counters by inequality recovers coalesced or missed invalidations.
 `chamelab hw state` prints the snapshot and revisions for diagnostics.
 
 The GUI updates battery, mode and active-slot highlighting immediately. Slot
-metadata and an editor without pending writes refresh after a short coalescing delay. Memory
-reads wait until the RF field is absent and foreground operations finish. They
-read the already-active slot without switching other slots. Unsaved edits are
+metadata and an editor without pending writes refresh after a short coalescing delay.
+While a field is active, the GUI reads the current card positions to update the
+highlighted profiles. Full slot and memory reads wait until the RF field is absent
+and foreground operations finish. They read the already-active slot without
+switching other slots. Unsaved edits are
 applied automatically after a 300 ms debounce. Writes capture immutable values and
 acknowledge only those values, so newer edits remain queued. Navigation flushes the
 previous slot before reading the next. All slot transactions use the connection's

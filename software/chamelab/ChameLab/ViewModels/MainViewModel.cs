@@ -2,10 +2,12 @@ using System;
 using System.Windows.Input;
 ﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 using ChameLab.Services;
 using ChameLab.Services.Sqlite;
 using ChameLab.Models;
+using ChameLab.Protocol;
 using Avalonia.Threading;
 using ReactiveUI;
 using ChameLab.Localization;
@@ -25,6 +27,7 @@ public sealed class MainViewModel : ViewModelBase
     private readonly DispatcherTimer _liveRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private byte _liveSlotsDirty;
     private byte _liveEditorDirty;
+    private bool _livePositionsDirty;
     private bool _liveRefreshing;
 
     private sealed record NavigationEntry(PageViewModelBase Page, bool ReturnOnContentClose);
@@ -77,6 +80,7 @@ public sealed class MainViewModel : ViewModelBase
                 Slots.ApplyLiveState(state);
                 _liveSlotsDirty |= state.ChangedSlots;
                 _liveEditorDirty |= state.ChangedSlots;
+                _livePositionsDirty = state.FieldActive;
                 if (Slots.Editor is { } editor && editor.SlotIndex != state.ActiveSlot) _liveEditorDirty = 255;
                 _liveRefreshTimer.Start();
             });
@@ -86,6 +90,7 @@ public sealed class MainViewModel : ViewModelBase
             if (state == ConnectionState.Connected) return;
             _liveRefreshTimer.Stop();
             _liveSlotsDirty = _liveEditorDirty = 0;
+            _livePositionsDirty = false;
             Chameleon.ClearSlots();
         });
 
@@ -133,7 +138,7 @@ public sealed class MainViewModel : ViewModelBase
             var bit = (byte)(1 << (slotIndex - 1));
             _liveSlotsDirty &= (byte)~bit;
             _liveEditorDirty &= (byte)~bit;
-            if (_liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
+            if (!_livePositionsDirty && _liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
                 _liveRefreshTimer.Stop();
         };
         Chameleon.EditSlotRequested += async index =>
@@ -210,6 +215,23 @@ public sealed class MainViewModel : ViewModelBase
             if (CurrentPage.HasActivity || Cards.ContinuousScan.IsRunning || Slots.HasActivity || Slots.IsApplying || Chameleon.HasActivity || Tools.IsConsoleRunning) return;
             _liveRefreshing = true;
             entered = true;
+            if (state.FieldActive)
+            {
+                // During emulation only read the current indexes. Keep content invalidations
+                // queued until the field is gone, when full profile reads are safe.
+                if (_livePositionsDirty)
+                {
+                    _livePositionsDirty = false;
+                    try
+                    {
+                        if (!await RefreshLivePositionsAsync(client, state.ActiveSlot)) _livePositionsDirty = true;
+                    }
+                    catch { _livePositionsDirty = true; throw; }
+                }
+                if (!_livePositionsDirty && _device.LiveState?.FieldActive == true) _liveRefreshTimer.Stop();
+                return;
+            }
+            _livePositionsDirty = false;
             if (_liveSlotsDirty != 0)
             {
                 var dirty = _liveSlotsDirty;
@@ -237,7 +259,7 @@ public sealed class MainViewModel : ViewModelBase
                 _liveEditorDirty = 0;
                 if (!await Slots.RefreshLiveEditorAsync(dirty)) _liveEditorDirty |= dirty;
             }
-            if (_liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
+            if (!_livePositionsDirty && _liveSlotsDirty == 0 && (_liveEditorDirty == 0 || !ReferenceEquals(CurrentPage, Slots)))
                 _liveRefreshTimer.Stop();
         }
         catch (Exception ex)
@@ -249,6 +271,45 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (entered) _liveRefreshing = false;
         }
+    }
+
+    private async Task<bool> RefreshLivePositionsAsync(ChameleonClient client, int slot)
+    {
+        var overview = Chameleon.Slots.FirstOrDefault(s => s.Index == slot);
+        var item = Slots.Slots.FirstOrDefault(s => s.Index == slot);
+        var editor = Slots.Editor is { } candidate && candidate.SlotIndex == slot ? candidate : null;
+        var info = (ReferenceEquals(CurrentPage, Slots) ? item ?? overview : overview ?? item)?.Info;
+        var readHf = info?.HfProfileCount > 1 || editor?.HfProfiles.CanRefreshRuntimePosition == true;
+        var readLf = info?.LfProfileCount > 1 || editor?.LfProfiles.CanRefreshRuntimePosition == true;
+        var readLegacy = !readLf && info?.LfCycleCards.Length > 0;
+        if (!readHf && !readLf && !readLegacy) return true;
+
+        CardProfilePosition? hf = null, lf = null;
+        LfCyclePosition? legacy = null;
+        var read = await client.Connection.TryRunWhenIdleAsync(async () =>
+        {
+            if (readHf) hf = await client.GetHfProfilePositionAsync(slot);
+            if (readLf) lf = await client.GetLfProfilePositionAsync(slot);
+            if (readLegacy && (await client.GetCapabilitiesAsync()).Contains((ushort)Command.LfGetCyclePos) && await client.GetActiveSlotAsync() == slot)
+                legacy = await client.GetLfCyclePositionAsync();
+        });
+        if (!read || !ReferenceEquals(_device.Client, client) || _device.LiveState?.ActiveSlot != slot) return read;
+
+        foreach (var row in new[] { overview, item })
+        {
+            if (row is null) continue;
+            if (hf is not null && hf.Count == row.Info.HfProfileCount) row.SetActiveCardIndex(true, hf.SelectedIndex);
+            if (lf is not null && lf.Count == row.Info.LfProfileCount) row.SetActiveCardIndex(false, lf.SelectedIndex);
+            if (legacy is { } pos && row.Info.LfProfileCount == 0 && pos.Count == row.Info.LfCycleCards.Length + 1)
+                row.SetActiveCardIndex(false, pos.Index);
+        }
+        if (editor is not null && ReferenceEquals(Slots.Editor, editor) && !editor.HasPendingChanges && !editor.HasActivity && !editor.IsApplying)
+        {
+            if (hf is not null) editor.HfProfiles.ApplyRuntimePosition(hf);
+            if (lf is not null) editor.LfProfiles.ApplyRuntimePosition(lf);
+            if (legacy is { } pos) editor.ApplyLiveCyclePosition(pos);
+        }
+        return true;
     }
 
     private async Task OpenLinkAsync(string link)

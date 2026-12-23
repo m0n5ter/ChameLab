@@ -56,11 +56,11 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
 
     internal void SetActiveCardIndex(bool hf, int? index, TagSpecificType? activeType = null, int? activeFrequencyHz = null)
     {
+        // The overview and slot list can share SlotInfo, but each row owns its name cache.
         if (hf)
         {
             var value = index ?? 0;
             var nextType = HasHf && activeType is { } t && t != TagSpecificType.Undefined ? t : (TagSpecificType?)null;
-            if (_info.HfProfileSelectedIndex == value && (nextType is null || _info.HfType == nextType.Value)) return;
             _info.HfProfileSelectedIndex = value;
             if (nextType is { } resolved) _info.HfType = resolved;
             _hfCardItemsCache = null;
@@ -68,15 +68,11 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
             this.RaisePropertyChanged(nameof(HfType));
             this.RaisePropertyChanged(nameof(HfTypeLabel));
         }
-        else if (_info.LfProfileSummaries.Length > 0)
+        else if (_info.LfProfileCount > 0 || _info.LfProfileSummaries.Length > 0)
         {
             var value = index ?? 0;
             var nextType = HasLf && activeType is { } t && t != TagSpecificType.Undefined ? t : (TagSpecificType?)null;
             var nextFreq = HasLf && activeFrequencyHz is { } f ? LfFrequencies.Normalize(f) : (int?)null;
-            if (_info.LfProfileSelectedIndex == value
-                && (nextType is null || _info.LfType == nextType.Value)
-                && (nextFreq is null || _info.LfFrequencyHz == nextFreq.Value))
-                return;
             _info.LfProfileSelectedIndex = value;
             if (nextType is { } resolved) _info.LfType = resolved;
             if (nextFreq is { } resolvedFreq) _info.LfFrequencyHz = resolvedFreq;
@@ -87,7 +83,6 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         }
         else
         {
-            if (_info.LfCyclePosition == index) return;
             _info.LfCyclePosition = index;
             _lfCardItemsCache = null;
             this.RaisePropertyChanged(nameof(LfCardItems));

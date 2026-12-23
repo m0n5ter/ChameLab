@@ -6,6 +6,7 @@
 #include "app_timer.h"
 #include "app_util_platform.h"
 #include "bsp_delay.h"
+#include "device_state.h"
 #include "fds_util.h"
 #include "profile_store.h"
 #include "nrf_drv_clock.h"
@@ -257,11 +258,13 @@ static void cycle_advance(void) {
         m_profile_prefetch_needed = true;
         lf_modulate_profile_entry(m_profile_cur);
         profile_runtime_pos_set(TAG_SENSE_LF, m_profile_slot, m_profile_index);
+        device_state_slot_changed(m_profile_slot);
         return;
     }
     uint8_t next = (m_cycle_index + 1) % m_cycle_count;
     cycle_select(next);
     lf_cycle_pos_set(tag_emulation_get_slot(), next);
+    device_state_active_changed();
 }
 
 static void lf_field_lost(void) {
@@ -280,6 +283,10 @@ static void lf_field_lost(void) {
             m_profile_next_ready = false;
             m_profile_reload_needed = true;
         }
+        device_state_slot_changed(m_profile_slot);
+    } else if (m_cycle_count > 1 && !m_cycle_while_present) {
+        // The retained next card becomes the reported position when emulation ends.
+        device_state_active_changed();
     }
     // Open the incident interruption, so that the next event can be in and out normally
     g_is_tag_emulating = false;  // Reset the flag in the emulation

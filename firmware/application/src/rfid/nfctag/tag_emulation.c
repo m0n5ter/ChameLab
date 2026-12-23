@@ -627,9 +627,11 @@ static void hf_cycle_load_card(uint16_t target_index, bool keep_silent) {
         uint16_t length = m_tag_data_hf.length;
         if (hf_storage_read(map_info.id, map_info.key, next_type, &length, m_tag_data_hf.buffer)) {
             if (tag_emulation_load_by_buffer(next_type, true)) {
+                bool changed = m_hf_cycle.index != target_index;
                 m_hf_cycle.index = target_index;
                 m_hf_cycle.loaded_key = next_key;
                 m_hf_cycle.loaded_type = next_type;
+                if (changed) device_state_slot_changed(m_hf_cycle.slot);
             }
         }
     }

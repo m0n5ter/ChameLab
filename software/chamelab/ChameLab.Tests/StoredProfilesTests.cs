@@ -550,6 +550,39 @@ public class StoredProfilesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task RuntimePositionRefreshHighlightsTheNextCardWhileFieldIsActive(bool hf)
+    {
+        var transport = new ProfileTransport { SupportsMode = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var sw = CardSwitchSettings.Default(hf) with { Mode = CardSwitchMode.WhilePresent };
+        if (hf) await client.SetHfProfilesAsync(1, new HfCardList([Hf(0), Hf(1)], Switch: sw));
+        else await client.SetLfProfilesAsync(1, new LfCardList([Lf(0), Lf(1)], Switch: sw));
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var bank = new StoredProfilesViewModel(device, 1, hf, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+        var rows = bank.Cards.ToArray();
+        Assert.Same(rows[0], bank.ActiveCard);
+
+        typeof(DeviceService).GetProperty(nameof(DeviceService.LiveState))!.SetValue(device,
+            new DeviceState(1, DeviceMode.Tag, true, new BatteryInfo(3800, 65), 1, null));
+        transport.RuntimeIndex = 1;
+        transport.Requests.Clear();
+        await bank.RefreshRuntimePositionAsync();
+
+        Assert.Same(rows[1], bank.ActiveCard);
+        Assert.True(rows[1].IsActive);
+        Assert.False(rows[0].IsActive);
+        Assert.Equal(rows, bank.Cards.ToArray());
+        Assert.False(bank.IsDirty);
+        Assert.Equal(new[] { Command.GetActiveSlot, hf ? Command.HfGetProfilePosition : Command.LfGetProfilePosition }, transport.Requests);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task SwitchModesPersistAcrossSaveAndBackupRoundTrip(bool hf)
     {
         var transport = new ProfileTransport { SupportsMode = true };
@@ -942,6 +975,7 @@ public class StoredProfilesTests
         public bool Supported { get; init; } = true;
         public bool SupportsMode { get; init; }
         public bool SupportsMeta { get; init; }
+        public int? RuntimeIndex { get; set; }
         public bool FailNextMeta { get; set; }
         public Action<Command>? BeforeProcess { get; set; }
         public int FailLfPage { get; set; } = -1;
@@ -1019,7 +1053,8 @@ public class StoredProfilesTests
             {
                 var hf = command == Command.HfGetProfilePosition;
                 var result = new byte[9];
-                Put16(result, 0, hf ? _hfSelected : _lfSelected); Put16(result, 2, hf ? _hf.Length : _lf.Length);
+                Put16(result, 0, RuntimeIndex ?? (hf ? _hfSelected : _lfSelected)); Put16(result, 2, hf ? _hf.Length : _lf.Length);
+                result[4] = RuntimeIndex is null ? (byte)0 : (byte)1;
                 BinaryPrimitives.WriteUInt32BigEndian(result.AsSpan(5), hf ? _hfRevision : _lfRevision);
                 return (Status.Success, result);
             }

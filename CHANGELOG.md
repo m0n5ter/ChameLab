@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Firmware: Report automatic HF and LF card switches through live device state events while the RF field is active.
+ - ChameLab: Update the active card highlight during in-field switching.
+
 ## [v2.0.88][2026-12-23] · firmware v2.5.55-cl
 
 ### Summary
