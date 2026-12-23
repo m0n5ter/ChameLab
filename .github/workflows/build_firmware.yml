@@ -56,6 +56,8 @@ jobs:
         run: python3 firmware/tests/test_profile_store.py
       - name: Test offline copying radio ownership
         run: python3 firmware/tests/test_offline_copy.py --check-regression
+      - name: Test HF emulation against reader anti-clone probes
+        run: python3 firmware/tests/test_nfc_14a_probe.py
       - name: Test USB and Bluetooth ownership
         run: |
           cc -std=c99 -Wall -Wextra -Werror \
