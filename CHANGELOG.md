@@ -9,7 +9,17 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.0.90][2026-12-23] · firmware v2.5.56-cl
+
+### Summary
+
+ - ChameLab: **Lua plugin API** - edit dictionary keys and access known card keys and passwords.
+ - ChameLab: **Slot card removal** - confirm removal of a selected HF or LF card from its slot.
+
+### Details
+
  - ChameLab: Extend the Lua plugin API with in-place dictionary key editing, paged reads, rename, move and delete, and access to Known card keys and passwords.
+ - ChameLab: Ask for confirmation before removing a card from an emulation slot.
 
 ## [v2.0.89][2026-12-23] · firmware v2.5.56-cl
 
