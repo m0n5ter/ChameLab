@@ -6,7 +6,7 @@ using Lua;
 namespace ChameLab.Plugins;
 
 /// <summary>Bounded adapters for the operations used by the upstream default plugin catalog.</summary>
-internal sealed class PluginDataApi(PluginHost host, Action<string> demand, Action checkCall)
+internal sealed partial class PluginDataApi(PluginHost host, Action<string> demand, Action checkCall)
 {
     public LuaTable Settings() => new()
     {
@@ -57,6 +57,7 @@ internal sealed class PluginDataApi(PluginHost host, Action<string> demand, Acti
                 table[i++] = new LuaTable
                 {
                     ["id"] = dictionary.Id, ["name"] = dictionary.Name,
+                    ["folder"] = dictionary.Folder, ["color"] = dictionary.Color,
                     ["key_count"] = dictionary.KeyCount, ["key_length"] = dictionary.KeyLength,
                 };
             return context.Return(table);
@@ -82,32 +83,110 @@ internal sealed class PluginDataApi(PluginHost host, Action<string> demand, Acti
             var save = host.SaveDictionary ?? throw new NotSupportedException("Dictionary storage is unavailable in this host.");
             var input = context.GetArgument<LuaTable>(0);
             var dictionary = new KeyDictionary { Name = Name(input["name"].Read<string>()) };
-            var rows = input["keys"].Read<LuaTable>();
-            var entries = rows.Take(4097).ToArray();
-            if (entries.Length > 4096 || entries.Any(p => !p.Key.TryRead<double>(out var index)
-                || index < 1 || index > entries.Length || index != Math.Truncate(index)))
-                throw new ArgumentException("Expected a contiguous array of at most 4096 hexadecimal keys.");
-            for (var i = 1; i <= entries.Length; i++)
-            {
-                var hex = rows[i].Read<string>();
-                if (hex.Length is < 8 or > 32) throw new ArgumentException("Dictionary keys contain 4-16 bytes.");
-                dictionary.Keys.Add(Convert.FromHexString(hex));
-            }
-            dictionary.Keys = dictionary.Keys.DistinctBy(Convert.ToHexString).ToList();
+            dictionary.Keys = ReadHexKeys(input["keys"].Read<LuaTable>());
+            if (input["key_length"].Type != LuaValueType.Nil)
+                dictionary.KeyLength = Integer(input["key_length"].Read<double>(), 4, 16, "Key length");
             await save(dictionary, ct).ConfigureAwait(false);
             return context.Return(dictionary.Id);
         }),
+        ["get_keys"] = new LuaFunction(async (context, ct) =>
+        {
+            demand(PluginPermissions.LibraryRead);
+            var id = context.GetArgument<string>(0);
+            var offset = Offset(context, 1);
+            var limit = Limit(context, 2);
+            var library = await OpenLibraryAsync(ct).ConfigureAwait(false);
+            if (await library.GetSummaryAsync(id, ct).ConfigureAwait(false) is null)
+                return context.Return(LuaValue.Nil);
+            return context.Return(HexKeys(await library.GetKeysPageAsync(id, offset, limit, ct).ConfigureAwait(false)));
+        }),
+        ["add_keys"] = new LuaFunction((context, ct) => EditKeysAsync(context, DictionaryKeyEdit.Add, ct)),
+        ["remove_keys"] = new LuaFunction((context, ct) => EditKeysAsync(context, DictionaryKeyEdit.Remove, ct)),
+        ["replace_keys"] = new LuaFunction((context, ct) => EditKeysAsync(context, DictionaryKeyEdit.Replace, ct)),
+        ["rename"] = new LuaFunction(async (context, ct) =>
+        {
+            demand(PluginPermissions.LibraryWrite);
+            var id = context.GetArgument<string>(0);
+            var name = Name(context.GetArgument<string>(1));
+            var library = await OpenLibraryAsync(ct).ConfigureAwait(false);
+            return context.Return(await library.RenameAsync(id, name, ct).ConfigureAwait(false));
+        }),
+        ["move"] = new LuaFunction(async (context, ct) =>
+        {
+            demand(PluginPermissions.LibraryWrite);
+            var id = context.GetArgument<string>(0);
+            var folder = context.GetArgument<string>(1);
+            var library = await OpenLibraryAsync(ct).ConfigureAwait(false);
+            var resolved = await library.MoveToFolderAsync(id, folder, ct).ConfigureAwait(false);
+            return context.Return(resolved is null ? LuaValue.Nil : resolved);
+        }),
+        ["delete"] = new LuaFunction(async (context, ct) =>
+        {
+            demand(PluginPermissions.LibraryWrite);
+            var id = context.GetArgument<string>(0);
+            var library = await OpenLibraryAsync(ct).ConfigureAwait(false);
+            return context.Return(await library.RemoveAsync(id, ct).ConfigureAwait(false));
+        }),
     };
+
+    private Task<DictionaryLibrary> OpenLibraryAsync(CancellationToken ct) =>
+        (host.OpenDictionaryLibrary ?? throw new NotSupportedException("Dictionary storage is unavailable in this host."))(ct);
+
+    private async ValueTask<int> EditKeysAsync(LuaFunctionExecutionContext context, DictionaryKeyEdit edit, CancellationToken ct)
+    {
+        demand(PluginPermissions.LibraryWrite);
+        var id = context.GetArgument<string>(0);
+        var keys = ReadHexKeys(context.GetArgument<LuaTable>(1));
+        var library = await OpenLibraryAsync(ct).ConfigureAwait(false);
+        return context.Return(await library.EditKeysAsync(id, keys, edit, ct).ConfigureAwait(false));
+    }
+
+    private static List<byte[]> ReadHexKeys(LuaTable rows, int minLength = 4, int maxLength = 16)
+    {
+        var entries = rows.Take(4097).ToArray();
+        if (entries.Length > 4096 || entries.Any(p => !p.Key.TryRead<double>(out var index)
+            || index < 1 || index > entries.Length || index != Math.Truncate(index)))
+            throw new ArgumentException("Expected a contiguous array of at most 4096 hexadecimal keys.");
+        var keys = new List<byte[]>();
+        for (var i = 1; i <= entries.Length; i++)
+        {
+            var hex = rows[i].Read<string>();
+            if (hex.Length < minLength * 2 || hex.Length > maxLength * 2 || hex.Length % 2 != 0)
+                throw new ArgumentException($"Keys must contain {minLength}-{maxLength} bytes.");
+            keys.Add(Convert.FromHexString(hex));
+        }
+        return keys.DistinctBy(Convert.ToHexString).ToList();
+    }
+
+    private static int Offset(LuaFunctionExecutionContext context, int argument) =>
+        context.HasArgument(argument) ? Integer(context.GetArgument<double>(argument), 0, int.MaxValue, "Offset") : 0;
+
+    private static int Limit(LuaFunctionExecutionContext context, int argument) =>
+        context.HasArgument(argument) ? Integer(context.GetArgument<double>(argument), 1, 4096, "Limit") : 4096;
+
+    private static int Integer(double value, int min, int max, string name) =>
+        double.IsFinite(value) && value >= min && value <= max && value == Math.Truncate(value)
+            ? (int)value : throw new ArgumentException($"{name} must be an integer from {min} to {max}.");
+
+    private static LuaTable HexKeys(IReadOnlyList<byte[]> values)
+    {
+        if (values.Count > 4096) throw new InvalidOperationException("Plugin key reads are limited to 4096 keys.");
+        var keys = new LuaTable();
+        for (var i = 0; i < values.Count; i++) keys[i + 1] = Convert.ToHexString(values[i]);
+        return keys;
+    }
 
     private static string Name(string name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 100
         ? name : throw new ArgumentException("Dictionary names must contain 1-100 characters.");
 
     private static LuaTable ToTable(KeyDictionary dictionary)
     {
-        if (dictionary.Keys.Count > 4096) throw new InvalidOperationException("Plugin dictionary reads are limited to 4096 keys.");
-        var keys = new LuaTable();
-        for (var i = 0; i < dictionary.Keys.Count; i++) keys[i + 1] = Convert.ToHexString(dictionary.Keys[i]);
-        return new() { ["id"] = dictionary.Id, ["name"] = dictionary.Name, ["keys"] = keys };
+        return new()
+        {
+            ["id"] = dictionary.Id, ["name"] = dictionary.Name, ["folder"] = dictionary.Folder,
+            ["color"] = dictionary.Color, ["key_length"] = dictionary.KeyLength,
+            ["key_count"] = dictionary.Count, ["keys"] = HexKeys(dictionary.Keys),
+        };
     }
 
     public LuaTable Recovery() => new()

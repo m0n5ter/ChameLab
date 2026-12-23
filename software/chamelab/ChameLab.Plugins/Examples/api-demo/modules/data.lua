@@ -24,6 +24,10 @@ return {
         if summary and summary.key_count <= 4096 then
             existing = chamelab.dictionaries.get(summary.id)
             chamelab.log("Existing dictionary key count", existing and #existing.keys or 0)
+        elseif summary and type(chamelab.dictionaries.get_keys) == "function" then
+            local keys = chamelab.dictionaries.get_keys(summary.id, 0, 100)
+            existing = { keys = keys }
+            chamelab.log("Read first", #keys, "of", summary.key_count, "dictionary keys.")
         elseif summary then
             chamelab.log("Selected dictionary has", summary.key_count, "keys; dictionary.get is limited to 4096. Skipping its key contents.")
         end

@@ -225,6 +225,16 @@ public sealed partial class LibraryStore
         return rows.Select(r => r.GetBlob(0)).ToArray();
     }
 
+    public async Task<IReadOnlyList<byte[]>> GetKnownMifareKeysPageAsync(byte[] uid, int offset, int limit, CancellationToken ct = default)
+    {
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        var rows = await _conn.QueryAsync(
+            "SELECT key FROM known_mifare_keys WHERE family = 0 AND uid = @uid ORDER BY position ASC LIMIT @limit OFFSET @offset;",
+            [SqliteParam.Blob("@uid", uid), SqliteParam.Int("@limit", Math.Max(0, limit)), SqliteParam.Int("@offset", Math.Max(0, offset))],
+            ct).ConfigureAwait(false);
+        return rows.Select(r => r.GetBlob(0)).ToArray();
+    }
+
     public async Task<IReadOnlyList<KnownMifareKey>> GetKnownMifarePositionsForUidAsync(byte[] uid, CancellationToken ct = default)
     {
         if (uid.Length == 0) return [];
@@ -312,6 +322,32 @@ public sealed partial class LibraryStore
         finally { _writeGate.Release(); }
 
         if (changed) RaiseKnownKeysLocallyChanged();
+    }
+
+    public async Task<int> RemoveKnownMifareKeysAsync(byte[] uid, IReadOnlyList<byte[]> keys, CancellationToken ct = default)
+    {
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        int count;
+        try
+        {
+            var uidParam = SqliteParam.Blob("@uid", uid);
+            var existing = await _conn.QueryAsync(
+                "SELECT key FROM known_mifare_keys WHERE family = 0 AND uid = @uid;", [uidParam], ct).ConfigureAwait(false);
+            var have = existing.Select(r => Convert.ToHexString(r.GetBlob(0))).ToHashSet(StringComparer.Ordinal);
+            var removed = keys.Where(k => have.Remove(Convert.ToHexString(k))).ToArray();
+            count = removed.Length;
+            if (count == 0) return 0;
+            // The foreign key also removes sector positions referring to each deleted key.
+            var statements = removed.Select(key => new SqliteStatement(
+                "DELETE FROM known_mifare_keys WHERE family = 0 AND uid = @uid AND key = @key;",
+                [uidParam, SqliteParam.Blob("@key", key)])).ToArray();
+            await _conn.ExecuteBatchAsync(statements, transactional: true, ct).ConfigureAwait(false);
+        }
+        finally { _writeGate.Release(); }
+
+        RaiseKnownKeysLocallyChanged();
+        return count;
     }
 
     public async Task RememberKnownMifarePositionsAsync(byte[] uid, IEnumerable<KnownMifareKey> positions, TagSpecificType? tag = null, CancellationToken ct = default)

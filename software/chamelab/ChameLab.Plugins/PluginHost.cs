@@ -13,6 +13,7 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
     public Func<CancellationToken, Task<IReadOnlyList<string>>>? ListDictionaryFolders { get; init; }
     public Func<string, CancellationToken, Task<KeyDictionary?>>? GetDictionary { get; init; }
     public Func<KeyDictionary, CancellationToken, Task>? SaveDictionary { get; init; }
+    public Func<CancellationToken, Task<DictionaryLibrary>>? OpenDictionaryLibrary { get; init; }
     public Func<CancellationToken, Task>? PrepareLibraryWrite { get; init; }
     public Func<CardSave, CancellationToken, Task>? SaveCard { get; init; }
     public Func<string, string>? GetSetting { get; init; }
@@ -81,6 +82,14 @@ public sealed record PluginHost(Func<ChameleonConnection?> Connection, TextWrite
             await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
             dictionary.Name = await AppServices.Dictionaries.FreeNameAsync(dictionary.Name, ct).ConfigureAwait(false);
             await AppServices.Dictionaries.AddAsync(dictionary, ct).ConfigureAwait(false);
+        },
+        OpenDictionaryLibrary = async ct =>
+        {
+            await AppServices.LoadLibrariesAsync().ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            if (!AppServices.Dictionaries.IsReady)
+                throw new InvalidOperationException(AppServices.Dictionaries.LoadError ?? "Dictionary library is not ready.");
+            return AppServices.Dictionaries;
         },
         GetSetting = key => key == "language" ? LocalizationService.LoadLanguage() : AppSettings.GetString("theme") ?? "Dark",
         SetSetting = (key, value, ct) =>

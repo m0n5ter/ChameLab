@@ -154,6 +154,9 @@ public sealed class KnownCardKeys
     public Task<IReadOnlyList<byte[]>> ForUidAsync(byte[] uid, CancellationToken ct = default) =>
         _store.GetKnownMifareKeysForUidAsync(uid, ct);
 
+    public Task<IReadOnlyList<byte[]>> GetKeysPageAsync(byte[] uid, int offset, int limit, CancellationToken ct = default) =>
+        _store.GetKnownMifareKeysPageAsync(uid, offset, limit, ct);
+
     public Task<IReadOnlyList<KnownMifareKey>> PositionsForUidAsync(byte[] uid, CancellationToken ct = default) =>
         _store.GetKnownMifarePositionsForUidAsync(uid, ct);
 
@@ -177,6 +180,9 @@ public sealed class KnownCardKeys
 
     public Task RememberAsync(byte[] uid, IEnumerable<byte[]> keys, TagSpecificType? tag = null, CancellationToken ct = default) =>
         _store.RememberKnownMifareKeysAsync(uid, keys, tag, ct);
+
+    public Task<int> RemoveKeysAsync(byte[] uid, IReadOnlyList<byte[]> keys, CancellationToken ct = default) =>
+        _store.RemoveKnownMifareKeysAsync(uid, keys, ct);
 
     public Task RememberAsync(MifareDump dump, CancellationToken ct = default) =>
         RememberPositionsAsync(dump.Uid, DumpPositions(dump), MifareClassic.ToSlotTagType(dump.Type), ct);

@@ -152,9 +152,9 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         api["library"] = CreateLibrary();
         api["mifare"] = mifare.CreateTable();
         api["ultralight"] = new LuaTable { ["read"] = new LuaFunction(ReadUltralightAsync) };
-        api["known_keys"] = mifare.CreateKnownKeysTable();
         api["ui"] = ui.CreateTable();
         var shared = new PluginDataApi(host, Demand, CheckCall);
+        api["known_keys"] = shared.KnownKeys();
         api["settings"] = shared.Settings();
         api["dictionaries"] = shared.Dictionaries();
         api["recovery"] = shared.Recovery();

@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Extend the Lua plugin API with in-place dictionary key editing, paged reads, rename, move and delete, and access to Known card keys and passwords.
+
 ## [v2.0.89][2026-12-23] · firmware v2.5.56-cl
 
 ### Summary

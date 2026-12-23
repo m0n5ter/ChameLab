@@ -249,6 +249,95 @@ public sealed class PluginDataTests
     }
 
     [Fact]
+    public async Task DictionaryKeyEditsKeepIdentityAndWorkBeyondTheReadLimit()
+    {
+        var library = new DictionaryLibrary(new MemoryKeyValueStore());
+        var dictionary = new KeyDictionary
+        {
+            Name = "Existing", Folder = "Keys",
+            Keys = Enumerable.Range(0, 4097).Select(i => Convert.FromHexString(i.ToString("X12"))).ToList(),
+        };
+        await library.AddAsync(dictionary);
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            OpenDictionaryLibrary = _ => Task.FromResult(library),
+        };
+        var package = Package($$"""
+            local d = chamelab.dictionaries
+            local id = '{{dictionary.Id}}'
+            assert(d.add_keys(id, {'FFFFFFFFFFFF', 'ffffffffffff', '000000000000'}) == 1)
+            assert(d.add_keys(id, {'FFFFFFFFFFFF'}) == 0)
+            local page = d.get_keys(id, 4096, 2)
+            assert(#page == 2 and page[2] == 'FFFFFFFFFFFF')
+            assert(d.remove_keys(id, {'000000000000','FFFFFFFFFFFF','FFFFFFFFFFFF'}) == 2)
+            assert(d.get_keys(id, 0, 1)[1] == '000000000001')
+            return d.replace_keys(id, {'01020304', '01020304', 'A0A1A2A3A4A5'})
+            """, "[\"library.read\",\"library.write\"]");
+        Assert.Equal("2", await Run(package, host));
+        var summary = Assert.Single(await library.GetAllSummariesAsync());
+        Assert.Equal(dictionary.Id, summary.Id);
+        Assert.Equal("Existing", summary.Name);
+        Assert.Equal("Keys", summary.Folder);
+        Assert.Equal(2, summary.KeyCount);
+        Assert.Equal(4, summary.KeyLength);
+        Assert.Equal(new[] { 4, 6 }, summary.KeyLengths);
+
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(Package(
+            $"chamelab.dictionaries.delete('{dictionary.Id}')", "[\"library.read\"]"), host));
+        Assert.NotNull(await library.GetSummaryAsync(dictionary.Id));
+        package = Package($$"""
+            local d = chamelab.dictionaries
+            local id = '{{dictionary.Id}}'
+            assert(d.rename(id, 'Renamed'))
+            assert(d.move(id, 'New') == 'New')
+            assert(d.replace_keys(id, {}) == 0)
+            assert(d.delete(id))
+            assert(not d.delete(id))
+            assert(d.get_keys(id) == nil)
+            """, "[\"library.read\",\"library.write\"]");
+        await Run(package, host);
+        Assert.Empty(await library.GetAllSummariesAsync());
+    }
+
+    [Fact]
+    public async Task KnownCardKeysExposeFamiliesAndPreserveUnrelatedSecrets()
+    {
+        var library = new DictionaryLibrary(new MemoryKeyValueStore());
+        var host = new PluginHost(() => null, TextWriter.Null)
+        {
+            OpenDictionaryLibrary = _ => Task.FromResult(library),
+            PrepareKnownKeys = _ => Task.CompletedTask,
+            RememberMifareKeys = (uid, keys, ct) => library.KnownKeys.RememberPositionsAsync(uid, keys, ct: ct),
+        };
+        var package = Package("""
+            local k = chamelab.known_keys
+            local uid = '11223344'
+            assert(k.remember_keys(uid, {'FFFFFFFFFFFF', 'ffffffffffff'}, 'Mifare4096') == 1)
+            k.remember_positions(uid, {{sector=39, key_type='B', key='A0A1A2A3A4A5'}})
+            k.remember_password('t55xx', uid, '11223344')
+            local m = k.get('mifareClassic', uid)
+            assert(m.tag == 'Mifare4096' and #m.keys == 2)
+            assert(m.positions[1].sector == 39 and m.positions[1].key_type == 'B')
+            assert(k.get_keys(uid, 1, 1)[1] == 'A0A1A2A3A4A5')
+            assert(k.get_positions(uid)[1].key == 'A0A1A2A3A4A5')
+            assert(k.remove_keys(uid, {'A0A1A2A3A4A5'}) == 1)
+            m = k.get('mifareClassic', uid)
+            assert(#m.keys == 1 and #m.positions == 0)
+            assert(k.get('t55xx', uid).password == '11223344')
+            assert(#k.list(0, 1) == 1 and #k.list(0, 10, 't55xx') == 1)
+            k.delete('mifareClassic', uid)
+            assert(k.get('mifareClassic', uid) == nil)
+            return k.get('t55xx', uid).password
+            """, "[\"library.read\",\"known-keys.write\"]");
+        Assert.Equal("\"11223344\"", await Run(package, host));
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(Package(
+            "return chamelab.known_keys.get('t55xx','11223344')"), host));
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(Package(
+            "chamelab.known_keys.delete('t55xx','11223344')", "[\"library.read\"]"), host));
+        Assert.Equal(new byte[] { 0x11, 0x22, 0x33, 0x44 }, await library.KnownKeys.T55xxPasswordForIdAsync([0x11, 0x22, 0x33, 0x44]));
+    }
+
+    [Fact]
     public async Task PreferencesExposeOnlyReviewedSettingsAndRespectPermissions()
     {
         var values = new Dictionary<string, string> { ["theme"] = "Dark", ["language"] = "" };

@@ -154,20 +154,6 @@ internal sealed partial class PluginMifareApi(PluginHost host, Func<string, Cham
         };
     }
 
-    public LuaTable CreateKnownKeysTable() => new()
-    {
-        ["remember_mifare"] = new LuaFunction(async (context, ct) =>
-        {
-            demand(PluginPermissions.KnownKeysWrite);
-            var remember = host.RememberMifareKeys ?? throw new NotSupportedException("Known-key storage is unavailable in this host.");
-            var uid = Uid(context.GetArgument<string>(0));
-            var rows = context.GetArgument<LuaTable>(1);
-            var unique = ReadKeys(rows).DistinctBy(k => (k.Sector, k.KeyType, Convert.ToHexString(k.Key))).ToArray();
-            await remember(uid, unique, ct).ConfigureAwait(false);
-            return context.Return(unique.Length);
-        }),
-    };
-
     internal static IReadOnlyList<KnownMifareKey> ReadKeys(LuaTable rows, int maxSector = 15, int maxCount = 64)
     {
         var entries = rows.Take(maxCount + 1).ToArray();
@@ -209,7 +195,7 @@ internal sealed partial class PluginMifareApi(PluginHost host, Func<string, Cham
         };
     }
 
-    private static byte[] Uid(string hex)
+    internal static byte[] Uid(string hex)
     {
         if (hex.Length is not (8 or 14)) throw new ArgumentException("MFC1K UID must contain 8 or 14 hexadecimal digits.");
         var bytes = Convert.FromHexString(hex);

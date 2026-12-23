@@ -282,10 +282,17 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.settings.get(key)` | `settings.read` | Read `theme` or `language` |
 | `chamelab.settings.set(key, value)` | `settings.write` | Save a theme (`Default`, `Light`, `Dark`) or installed language code (empty means system) |
 | `chamelab.settings.languages()` | `settings.read` | Installed language records with `code` and `name` |
-| `chamelab.dictionaries.list()` | `library.read` | Dictionary summaries: id, name, key_count, and key_length in bytes |
-| `chamelab.dictionaries.get(id)` | `library.read` | Dictionary with name and hex-string keys, or nil; at most 4096 keys |
+| `chamelab.dictionaries.list()` | `library.read` | Dictionary summaries with `id`, `name`, `folder`, `color`, `key_count`, and `key_length` in bytes |
+| `chamelab.dictionaries.get(id)` | `library.read` | Dictionary summary and array of hex-string `keys`, or nil; at most 4096 keys |
+| `chamelab.dictionaries.get_keys(id[, offset[, limit]])` | `library.read` | Array of keys in dictionary order, or nil for an unknown ID. Zero-based offset (default 0), limit 1-4096 (default 4096). An empty array indicates the end. |
 | `chamelab.dictionaries.decode(text, name)` | None | Decode plain-text keys using the existing dictionary importer; at most 64 KiB text |
-| `chamelab.dictionaries.save(dictionary)` | `library.write` | Create a new named dictionary from at most 4096 hex-string keys; return its ID |
+| `chamelab.dictionaries.save(dictionary)` | `library.write` | Create a new dictionary with a unique name from at most 4096 hex-string keys; optional `key_length` in bytes for an empty dictionary; return its ID |
+| `chamelab.dictionaries.add_keys(id, keys)` | `library.write` | Append missing keys to an existing dictionary; return the number added |
+| `chamelab.dictionaries.remove_keys(id, keys)` | `library.write` | Remove matching keys; return the number removed |
+| `chamelab.dictionaries.replace_keys(id, keys)` | `library.write` | Replace all keys, retaining the dictionary ID and metadata; return the number stored. Pass an empty array to clear the dictionary. |
+| `chamelab.dictionaries.rename(id, name)` | `library.write` | Set the dictionary name; return true if the ID exists |
+| `chamelab.dictionaries.move(id, folder)` | `library.write` | Move the dictionary to a folder path (empty for root); return the resolved path, or nil if missing |
+| `chamelab.dictionaries.delete(id)` | `library.write` | Remove the dictionary and its keys; return true if it existed |
 | `chamelab.recovery.nested(capture)` | `recovery.offline` | Use the registered CPU/browser-worker engine; return candidate keys as 12-digit hex strings |
 | `chamelab.mifare.prepare_1k(slot, uid_hex, options)` | `device.read`, `device.write` | Upload a blank MFC1K with a 4- or 7-byte UID to HF slot 1-8 and start detection; optional `uid_in_block1=true` copies the UID into block 1 |
 | `chamelab.mifare.poll()` | `device.read` | Merge matching non-nested authentications; return `nonces` and `ready_groups` |
@@ -297,6 +304,41 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.mifare.trial(keys)` | `device.read`, `device.write` | Apply exactly one key per supplied position to the prepared image; no flash or library save |
 | `chamelab.mifare.commit(name)` | `device.read`, `device.write`, `library.write`, `known-keys.write` | Read the last applied trial image, persist the slot, save a new card, and remember its confirmed key positions; return `card_id`, `uid`, `saved_records`, and actual hex `keys` |
 | `chamelab.known_keys.remember_mifare(uid_hex, keys)` | `known-keys.write` | Merge 1-64 validated MFC1K key records into Known card keys; return the number of unique records supplied |
+| `chamelab.known_keys.list([offset[, limit[, family]]])` | `library.read` | List known-card summaries with `family`, `uid`, optional `tag`, `key_count`, and `has_password`. Zero-based offset (default 0), limit 1-4096 (default 4096), optional family filter. |
+| `chamelab.known_keys.get(family, uid_hex)` | `library.read` | Return a known card with `family`, `uid`, optional `tag`, hex-string `keys`, MIFARE `positions` and/or hex `password`; nil if missing |
+| `chamelab.known_keys.get_keys(uid_hex[, offset[, limit]])` | `library.read` | Page of MIFARE Classic keys in stored order, with the same offset and limit as `dictionaries.get_keys`; empty array if none |
+| `chamelab.known_keys.get_positions(uid_hex)` | `library.read` | MIFARE Classic sector key records; empty array if none |
+| `chamelab.known_keys.remember_keys(uid_hex, keys[, tag])` | `known-keys.write` | Merge unassigned MIFARE Classic keys; return the number of unique input keys |
+| `chamelab.known_keys.remember_positions(uid_hex, records[, tag])` | `known-keys.write` | Merge MIFARE Classic keys and their sector positions (0-39); return the number of records supplied |
+| `chamelab.known_keys.remove_keys(uid_hex, keys)` | `known-keys.write` | Remove matching MIFARE Classic keys and positions referring to them; return the number removed |
+| `chamelab.known_keys.remember_password(family, uid_hex, password_hex[, tag])` | `known-keys.write` | Store or update a 4-byte Ultralight/NTAG or T55xx/EM4305 password |
+| `chamelab.known_keys.delete(family, uid_hex)` | `known-keys.write` | Forget the entire known-card entry and its secrets; succeeds if already absent |
+
+Dictionary edits target the stable ID returned by `save` or `list`. Key arrays are contiguous, 1-based tables of up to 4096 hex strings, each 4-16 bytes. Hex is case-insensitive, and additions/replacements deduplicate by byte value. Add and remove can edit dictionaries larger than 4096 keys in batches; `get_keys` can read those dictionaries in pages. Key edits fail if the dictionary ID is missing, and preserve its name, folder, color, and position. Each key edit is committed together with the library indexes and sync revision.
+
+```lua
+local selected = chamelab.ui.select_dictionary({ key_length = 6 })
+if selected then
+    local added = chamelab.dictionaries.add_keys(selected.id, {
+        "FFFFFFFFFFFF", "A0A1A2A3A4A5"
+    })
+    chamelab.log("New keys added", added)
+    -- Read the first page of keys, even from a large dictionary.
+    local keys = chamelab.dictionaries.get_keys(selected.id, 0, 100)
+end
+```
+
+Known-card identity consists of the family (`"mifareClassic"`, `"ultralight"`, or `"t55xx"`) and its hexadecimal UID or LF broadcast ID. The optional tag is an exact ChameLab tag name belonging to that family (for example `Mifare4096`, `Ntag215`, or `Em410x`). MIFARE keys are 6 bytes, and position records use `{sector=0, key_type="A", key="FFFFFFFFFFFF"}`. The `remember_positions` function accepts 1-80 such records. Updating a position also remembers its key. The `get` function reads at most 4096 distinct keys; use `get_keys` and `get_positions` for larger key sets. The existing `remember_mifare` retains its MFC1K behavior.
+
+```lua
+local known = chamelab.known_keys.get("mifareClassic", "11223344")
+if known then
+    local selected = chamelab.ui.select_dictionary({ key_length = 6 })
+    if selected then
+        chamelab.log("New keys added", chamelab.dictionaries.add_keys(selected.id, known.keys))
+    end
+end
+```
 
 Slot uploads accept a library ID directly, without requiring a picker, or a Lua-owned card table with `tag` (an exact tag name), `uid` (compact hex), optional `name` and `color`, and HF identity fields `sak` (byte number), `atqa` and `ats` (compact hex). LF IDs must match their tag's length. HF UIDs are 4, 7, or 10 bytes; Classic supports 4/7 and Ultralight/NTAG requires 7. Defaults select the usual SAK/ATQA and generate factory-blank block/page memory with matching UID and default access settings. To supply memory, use either `data_hex` (the complete dump) or `data` (a contiguous array of hex block/page strings starting at Lua index 1, which maps to block/page 0). Classic entries are 16 bytes, Ultralight/NTAG entries 4 bytes; any omitted suffix keeps the generated blank contents. The table is validated and copied before uploading, and is never saved to the library. The LF list can mix library IDs and generated tables, including different LF types. Existing slot contents are replaced; cancellation or an I/O failure can leave a partial upload. These writes are not rolled back.
 

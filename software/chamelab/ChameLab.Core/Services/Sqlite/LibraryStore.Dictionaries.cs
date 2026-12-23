@@ -667,6 +667,113 @@ public sealed partial class LibraryStore
         return addedCount;
     }
 
+    /// <summary>Apply a key edit and update all dictionary indexes in a single transaction.</summary>
+    public async Task<int> EditDictionaryKeysAsync(string id, IReadOnlyList<byte[]> keys, DictionaryKeyEdit edit, CancellationToken ct = default)
+    {
+        if (keys.Any(k => k.Length is < KeyDictionary.MinKeyLength or > KeyDictionary.MaxKeyLength))
+            throw new FormatException(Strings.Dictionaries_InvalidKeyLength);
+        var unique = keys.DistinctBy(Convert.ToHexString).ToArray();
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        int count;
+        try
+        {
+            var idParam = SqliteParam.Text("@id", id);
+            var header = await _conn.QueryAsync("SELECT empty_key_length FROM dictionaries WHERE id = @id;", [idParam], ct).ConfigureAwait(false);
+            if (header.Count == 0) throw new InvalidOperationException("Dictionary no longer exists.");
+
+            var rows = edit == DictionaryKeyEdit.Replace ? [] : await _conn.QueryAsync(
+                "SELECT position, key FROM dictionary_keys WHERE dictionary_id = @id ORDER BY position;",
+                [idParam], ct).ConfigureAwait(false);
+            var existing = rows.Select(r => r.GetBlob(1)).ToList();
+            var statements = new List<SqliteStatement>();
+            var finalKeys = existing;
+            var nextPosition = rows.Count == 0 ? 0 : rows[^1].GetInt32(0) + 1;
+            switch (edit)
+            {
+                case DictionaryKeyEdit.Add:
+                    var have = existing.Select(Convert.ToHexString).ToHashSet(StringComparer.Ordinal);
+                    var added = unique.Where(k => have.Add(Convert.ToHexString(k))).ToArray();
+                    foreach (var key in added)
+                        AppendKeyInsert(key);
+                    finalKeys.AddRange(added);
+                    count = added.Length;
+                    break;
+                case DictionaryKeyEdit.Remove:
+                    var remove = unique.Select(Convert.ToHexString).ToHashSet(StringComparer.Ordinal);
+                    for (var i = 0; i < existing.Count; i++)
+                    {
+                        if (remove.Contains(Convert.ToHexString(existing[i])))
+                            statements.Add(new("DELETE FROM dictionary_keys WHERE dictionary_id = @id AND position = @pos;",
+                                [idParam, SqliteParam.Int("@pos", rows[i].GetInt32(0))]));
+                    }
+                    count = finalKeys.RemoveAll(k => remove.Contains(Convert.ToHexString(k)));
+                    break;
+                case DictionaryKeyEdit.Replace:
+                    statements.Add(new("DELETE FROM dictionary_keys WHERE dictionary_id = @id;", [idParam]));
+                    nextPosition = 0;
+                    foreach (var key in unique)
+                        AppendKeyInsert(key);
+                    finalKeys = unique.ToList();
+                    count = finalKeys.Count;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(edit));
+            }
+            if (count == 0 && edit != DictionaryKeyEdit.Replace) return 0;
+
+            void AppendKeyInsert(byte[] key) => statements.Add(new(
+                "INSERT INTO dictionary_keys (dictionary_id, position, key, key_length) VALUES (@id, @pos, @key, @len);",
+                [idParam, SqliteParam.Int("@pos", nextPosition++), SqliteParam.Blob("@key", key), SqliteParam.Int("@len", key.Length)]));
+
+            var lengths = finalKeys.GroupBy(k => k.Length).ToArray();
+            var predominant = lengths.OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? header[0].GetInt32(0);
+            statements.Add(new("UPDATE dictionaries SET key_count = @count, key_length = @len WHERE id = @id;",
+                [idParam, SqliteParam.Int("@count", finalKeys.Count), SqliteParam.Int("@len", predominant)]));
+            statements.Add(new("DELETE FROM dictionary_key_lengths WHERE dictionary_id = @id;", [idParam]));
+            foreach (var group in lengths)
+                statements.Add(new("INSERT INTO dictionary_key_lengths (dictionary_id, key_length, count) VALUES (@id, @len, @count);",
+                    [idParam, SqliteParam.Int("@len", group.Key), SqliteParam.Int("@count", group.Count())]));
+
+            var mask = new ulong[4];
+            LibraryHelpers.AccumulateHexPairs(mask, finalKeys);
+            statements.Add(new("DELETE FROM dictionary_hex_pairs WHERE dictionary_id = @id;", [idParam]));
+            foreach (var pair in LibraryHelpers.MaskToPairs(mask))
+                statements.Add(new("INSERT INTO dictionary_hex_pairs (pair, dictionary_id) VALUES (@pair, @id);",
+                    [idParam, SqliteParam.Int("@pair", pair)]));
+            AppendRevisionBump(statements, 1, id, changeKind: 0, source: 0);
+            await _conn.ExecuteBatchAsync(statements, transactional: true, ct).ConfigureAwait(false);
+        }
+        finally { _writeGate.Release(); }
+
+        DictionariesChanged?.Invoke();
+        return count;
+    }
+
+    public async Task<bool> RenameDictionaryAsync(string id, string name, CancellationToken ct = default)
+    {
+        await WaitUntilReadyAsync(ct).ConfigureAwait(false);
+        await _writeGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var idParam = SqliteParam.Text("@id", id);
+            var rows = await _conn.QueryAsync("SELECT name FROM dictionaries WHERE id = @id;", [idParam], ct).ConfigureAwait(false);
+            if (rows.Count == 0) return false;
+            if (rows[0].GetString(0) == name) return true;
+            var statements = new List<SqliteStatement>
+            {
+                new("UPDATE dictionaries SET name = @name, name_fold = @fold WHERE id = @id;",
+                    [idParam, SqliteParam.Text("@name", name), SqliteParam.Text("@fold", LibraryHelpers.FoldForSearch(name))]),
+            };
+            AppendRevisionBump(statements, 1, id, changeKind: 0, source: 0);
+            await _conn.ExecuteBatchAsync(statements, transactional: true, ct).ConfigureAwait(false);
+        }
+        finally { _writeGate.Release(); }
+
+        DictionariesChanged?.Invoke();
+        return true;
+    }
+
     public async Task<bool> RemoveDictionaryAsync(string id, CancellationToken ct = default)
     {
         await WaitUntilReadyAsync(ct).ConfigureAwait(false);

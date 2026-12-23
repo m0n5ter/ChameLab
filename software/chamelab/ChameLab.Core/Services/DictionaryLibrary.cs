@@ -8,6 +8,8 @@ using ChameLab.Services.Sqlite;
 
 namespace ChameLab.Services;
 
+public enum DictionaryKeyEdit { Add, Remove, Replace }
+
 /// <summary>
 /// The user's saved key dictionaries, persisted in SQLite through <see cref="LibraryStore"/>.
 /// Provides async summary/paged queries and on-demand batched key reading alongside
@@ -124,6 +126,12 @@ public sealed class DictionaryLibrary : IFolderLibrary
 
     public Task<int> AppendKeysAsync(string id, IReadOnlyList<byte[]> keys, CancellationToken ct = default) =>
         _store.AppendKeysToDictionaryAsync(id, keys, ct);
+
+    public Task<int> EditKeysAsync(string id, IReadOnlyList<byte[]> keys, DictionaryKeyEdit edit, CancellationToken ct = default) =>
+        _store.EditDictionaryKeysAsync(id, keys, edit, ct);
+
+    public Task<bool> RenameAsync(string id, string name, CancellationToken ct = default) =>
+        _store.RenameDictionaryAsync(id, name, ct);
 
     public Task ReorderAsync(IReadOnlyList<string> ids, CancellationToken ct = default) =>
         _store.ReorderDictionariesAsync(ids, ct);
