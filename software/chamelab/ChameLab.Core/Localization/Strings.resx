@@ -408,6 +408,15 @@
   <data name="Cards_TextMessageSMS" xml:space="preserve">
     <value>Text message (SMS)</value>
   </data>
+  <data name="Cards_SlotContainsCards" xml:space="preserve">
+    <value>Slot {0} already contains {1} ({2}).</value>
+  </data>
+  <data name="Cards_ReplaceSlotCards" xml:space="preserve">
+    <value>Replace all</value>
+  </data>
+  <data name="Cards_SlotCardAdded" xml:space="preserve">
+    <value>"{0}" was added to slot {1}.</value>
+  </data>
   <data name="Cards_TheCardReplacesTheSlotsCurrent" xml:space="preserve">
     <value>The card replaces the slot's current content, the slot becomes active and is saved to flash.</value>
   </data>

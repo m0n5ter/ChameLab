@@ -837,6 +837,15 @@
   <data name="Cards_TextMessageSMS" xml:space="preserve">
     <value>Message texte (SMS)</value>
   </data>
+  <data name="Cards_SlotContainsCards" xml:space="preserve">
+    <value>L’emplacement {0} contient déjà {1} ({2}).</value>
+  </data>
+  <data name="Cards_ReplaceSlotCards" xml:space="preserve">
+    <value>Tout remplacer</value>
+  </data>
+  <data name="Cards_SlotCardAdded" xml:space="preserve">
+    <value>« {0} » a été ajoutée à l’emplacement {1}.</value>
+  </data>
   <data name="Cards_TheCardReplacesTheSlotsCurrent" xml:space="preserve">
     <value>La carte remplace le contenu actuel de l'emplacement, qui devient actif et est enregistré en flash.</value>
   </data>

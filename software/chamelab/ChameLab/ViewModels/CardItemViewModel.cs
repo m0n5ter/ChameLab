@@ -101,7 +101,7 @@ public sealed class SlotTargetViewModel : ViewModelBase
             ? (info.LfType, info.LfEnabled, info.LfNick)
             : (info.HfType, info.HfEnabled, info.HfNick);
         IsEmpty = type == TagSpecificType.Undefined || !enabled;
-        Label = IsEmpty ? Strings.Common_Empty : (string.IsNullOrEmpty(nick) ? type.DisplayName() : nick);
+        Label = type == TagSpecificType.Undefined ? Strings.Common_Empty : (string.IsNullOrEmpty(nick) ? type.DisplayName() : nick);
 
         var hasHf = info.HfType != TagSpecificType.Undefined;
         var hasLf = info.LfType != TagSpecificType.Undefined;

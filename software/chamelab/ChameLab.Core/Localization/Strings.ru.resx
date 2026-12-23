@@ -405,6 +405,15 @@
   <data name="Cards_TextMessageSMS" xml:space="preserve">
     <value>Текстовое сообщение (SMS)</value>
   </data>
+  <data name="Cards_SlotContainsCards" xml:space="preserve">
+    <value>В слоте {0} уже есть {1} ({2}).</value>
+  </data>
+  <data name="Cards_ReplaceSlotCards" xml:space="preserve">
+    <value>Заменить все</value>
+  </data>
+  <data name="Cards_SlotCardAdded" xml:space="preserve">
+    <value>«{0}» добавлена в слот {1}.</value>
+  </data>
   <data name="Cards_TheCardReplacesTheSlotsCurrent" xml:space="preserve">
     <value>Карта заменит текущее содержимое слота, слот станет активным и сохранится во флеш-памяти.</value>
   </data>

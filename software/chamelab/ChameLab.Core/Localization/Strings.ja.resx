@@ -837,6 +837,15 @@
   <data name="Cards_TextMessageSMS" xml:space="preserve">
     <value>テキストメッセージ（SMS）</value>
   </data>
+  <data name="Cards_SlotContainsCards" xml:space="preserve">
+    <value>スロット {0} には既に {1}（{2}）があります。</value>
+  </data>
+  <data name="Cards_ReplaceSlotCards" xml:space="preserve">
+    <value>すべて置き換える</value>
+  </data>
+  <data name="Cards_SlotCardAdded" xml:space="preserve">
+    <value>「{0}」をスロット {1} に追加しました。</value>
+  </data>
   <data name="Cards_TheCardReplacesTheSlotsCurrent" xml:space="preserve">
     <value>カードはスロットの現在の内容を置き換え、スロットがアクティブになってフラッシュに保存されます。</value>
   </data>

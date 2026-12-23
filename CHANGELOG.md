@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: fixed loading saved HF and LF cards into occupied slots and added a choice to replace all cards in the same band or append the new card.
+
 ## [v2.0.87][2026-12-22] · firmware v2.5.54-cl
 
 ### Summary

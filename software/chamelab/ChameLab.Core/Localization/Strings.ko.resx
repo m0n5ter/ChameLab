@@ -837,6 +837,15 @@
   <data name="Cards_TextMessageSMS" xml:space="preserve">
     <value>문자 메시지(SMS)</value>
   </data>
+  <data name="Cards_SlotContainsCards" xml:space="preserve">
+    <value>슬롯 {0}에 이미 {1}({2})이 있습니다.</value>
+  </data>
+  <data name="Cards_ReplaceSlotCards" xml:space="preserve">
+    <value>모두 교체</value>
+  </data>
+  <data name="Cards_SlotCardAdded" xml:space="preserve">
+    <value>슬롯 {1}에 "{0}" 카드를 추가했습니다.</value>
+  </data>
   <data name="Cards_TheCardReplacesTheSlotsCurrent" xml:space="preserve">
     <value>카드가 슬롯의 현재 내용을 대체하고, 슬롯이 활성화되어 플래시에 저장됩니다.</value>
   </data>

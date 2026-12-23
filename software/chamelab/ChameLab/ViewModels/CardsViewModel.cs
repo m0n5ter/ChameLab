@@ -50,7 +50,7 @@ public sealed record CardTypeOption(TagSpecificType? Tag)
 }
 
 /// <summary>Which action panel is open under a saved card.</summary>
-public enum CardAction { None, Slots, Write, Delete, Qr, Send, History }
+public enum CardAction { None, Slots, Write, Delete, Qr, Send, History, SlotLoad }
 
 /// <summary>
 /// A saved dictionary in the Save keys menu, shown like its row in the dictionary list: choosing
@@ -310,6 +310,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         CloseWriteDialogCommand = ReactiveCommand.CreateFromTask(CloseWriteDialogAsync);
         ConfirmDeleteCommand = AsyncCommand(ConfirmDeleteAsync);
         LoadToSlotCommand = ReactiveCommand.CreateFromTask<SlotTargetViewModel>(LoadToSlotAsync, connected);
+        ReplaceSlotCardsCommand = ReactiveCommand.CreateFromTask(() => ConfirmSlotLoadAsync(append: false), connected);
+        AppendSlotCardCommand = ReactiveCommand.CreateFromTask(() => ConfirmSlotLoadAsync(append: true), connected);
         RefreshSlotsCommand = ReactiveCommand.CreateFromTask(RefreshSlotsAsync, connected);
         WriteNowCommand = ReactiveCommand.CreateFromTask(WriteAsync,
             this.WhenAnyValue(x => x.IsConnected, x => x.WritePasswordError,
@@ -337,7 +339,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 _slotInfos = [];
                 RebuildTargets();
                 if (_slotUpdate is not null) ResolveSlotUpdate(update: false);
-                if (_action is CardAction.Slots or CardAction.Write) Action = CardAction.None;
+                if (_action is CardAction.Slots or CardAction.SlotLoad or CardAction.Write) Action = CardAction.None;
             }
         });
 
@@ -825,7 +827,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public bool IsConfirmingLeave => _pendingLeave is not null;
 
     /// <summary>A question or a dialog waits for an answer.</summary>
-    public bool IsAsking => IsConfirmingLeave || IsConfirmingDelete || IsAskingSlotUpdate || IsSlotsOpen
+    public bool IsAsking => IsConfirmingLeave || IsConfirmingDelete || IsAskingSlotUpdate || IsSlotsOpen || IsSlotLoadOpen
         || IsQrOpen || IsSendOpen || IsHistoryOpen || IsConfirmingBlock0;
 
     public string LeaveText => _pane == CardsPane.Add
@@ -3045,7 +3047,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             {
                 var progress = new Progress<MifareProgress>(p =>
                     ProgressText = string.Format(Strings.Cards_UpdatingSlot, slot, p.Done, p.Total));
-                await client.LoadCardToSlotAsync(update.Card, slot, progress);
+                if (!await UpdateLoadedProfileAsync(client, update.Card, slot))
+                    await client.LoadCardToSlotAsync(update.Card, slot, progress);
             }
             if (!await client.SupportsSlotScopedCommandsAsync() && active is { } a && a != update.Slots[^1])
             {
@@ -3099,6 +3102,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get => _action;
         private set
         {
+            if (value != CardAction.SlotLoad) _pendingSlotLoad = null;
             // Closing the writer (Cancel, another action, a disconnect) stops a write in flight.
             if (value != CardAction.Write)
             {
@@ -3108,6 +3112,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             }
             this.RaiseAndSetIfChanged(ref _action, value);
             this.RaisePropertyChanged(nameof(IsSlotsOpen));
+            this.RaisePropertyChanged(nameof(IsSlotLoadOpen));
+            this.RaisePropertyChanged(nameof(SlotLoadText));
+            this.RaisePropertyChanged(nameof(CanAppendSlotCard));
             this.RaisePropertyChanged(nameof(IsWriteOpen));
             this.RaisePropertyChanged(nameof(IsConfirmingDelete));
             this.RaisePropertyChanged(nameof(IsQrOpen));
@@ -3811,29 +3818,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         var sense = tag.SenseType() == TagSenseType.Lf ? TagSenseType.Lf : TagSenseType.Hf;
         foreach (var info in _slotInfos) SlotTargets.Add(new SlotTargetViewModel(info, sense));
     }
-
-    private Task LoadToSlotAsync(SlotTargetViewModel target) => RunAsync(async () =>
-    {
-        var client = _device.Client;
-        if (client is null || ActionCard() is not { } card) return;
-
-        Action = CardAction.None;
-
-        var progress = new Progress<MifareProgress>(p =>
-            ProgressText = string.Format(Strings.Common_UploadingProgress, p.Done, p.Total));
-        try
-        {
-            await client.LoadCardToSlotAsync(card, target.Index, progress, activateSlot: true);
-        }
-        finally
-        {
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => ProgressText = null);
-        }
-
-        var slots = await client.GetAllSlotsAsync();
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => { _slotInfos = slots; RebuildTargets(); });
-        Notify(string.Format(Strings.Cards_NowEmulated, card.Name, target.Index));
-    });
 
     private Task WriteAsync() => _writeTask = RunAwakeAsync(async () =>
     {

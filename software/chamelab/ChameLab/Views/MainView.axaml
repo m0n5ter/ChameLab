@@ -573,20 +573,18 @@
             </c:ActionRow>
           </StackPanel>
         </Border>
-        <!-- Assign to slot: the card replaces the chosen slot's current card. -->
+        <!-- Assign to slot: choose the destination before confirming an occupied band. -->
         <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center"
                 IsVisible="{Binding IsSlotsOpen}">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
             <c:DialogHeader Title="{x:Static loc:Strings.Cards_AssignToSlotHeader}" Icon="{StaticResource Icon.upload}" />
             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
               <StackPanel Spacing="10">
-                <TextBlock Classes="caption" TextWrapping="Wrap"
-                        Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
                 <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}" TextWrapping="Wrap"
                         Text="{x:Static loc:Strings.Cards_ConnectAChameleonToLoadThis}" />
                 <TextBlock Classes="caption" IsVisible="{Binding Selected?.IsUnknownType, TargetNullValue=False}"
                         TextWrapping="Wrap" Text="{x:Static loc:Strings.Cards_ThisCardHasNoTagType}" />
-                <c:SlotPicker ItemsSource="{Binding SlotTargets}" SelectCommand="{Binding LoadToSlotCommand}" IsVisible="{Binding IsConnected}" />
+                <c:SlotPicker ItemsSource="{Binding SlotTargets}" SelectCommand="{Binding LoadToSlotCommand}" IsVisible="{Binding IsConnected}" IsEnabled="{Binding !IsBusy}" />
                 <TextBlock Classes="caption" Text="{Binding ProgressText}"
                         IsVisible="{Binding ProgressText, Converter={x:Static ObjectConverters.IsNotNull}}" />
               </StackPanel>
@@ -610,6 +608,39 @@
               </Button>
             </c:ActionRow>
           </Grid>
+        </Border>
+        <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center"
+                IsVisible="{Binding IsSlotLoadOpen}">
+          <StackPanel Spacing="14">
+            <c:DialogHeader Title="{x:Static loc:Strings.Cards_AssignToSlotHeader}" Icon="{StaticResource Icon.upload}" />
+            <TextBlock Text="{Binding SlotLoadText}" TextWrapping="Wrap" />
+            <c:ActionRow HorizontalAlignment="Right">
+              <Button Command="{Binding CloseActionCommand}" b:DialogKeys.IsCancel="True"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.close}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="danger solid" Command="{Binding ReplaceSlotCardsCommand}" IsEnabled="{Binding !IsBusy}"
+                      ToolTip.Tip="{x:Static loc:Strings.Cards_ReplaceSlotCards}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Cards_ReplaceSlotCards}" c:ActionRow.Priority="1">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.refresh}" />
+                  <TextBlock Text="{x:Static loc:Strings.Cards_ReplaceSlotCards}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Command="{Binding AppendSlotCardCommand}" IsVisible="{Binding CanAppendSlotCard}" IsEnabled="{Binding !IsBusy}"
+                      ToolTip.Tip="{x:Static loc:Strings.Slots_Add}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Slots_Add}" c:ActionRow.Priority="2">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.add}" />
+                  <TextBlock Text="{x:Static loc:Strings.Slots_Add}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </StackPanel>
         </Border>
         <!-- Send to another device: its QR code and the code to type, then the digits to compare. -->
         <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center" IsVisible="{Binding IsSendOpen}">

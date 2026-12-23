@@ -837,6 +837,15 @@
   <data name="Cards_TextMessageSMS" xml:space="preserve">
     <value>短信（SMS）</value>
   </data>
+  <data name="Cards_SlotContainsCards" xml:space="preserve">
+    <value>槽位 {0} 已有 {1}（{2}）。</value>
+  </data>
+  <data name="Cards_ReplaceSlotCards" xml:space="preserve">
+    <value>全部替换</value>
+  </data>
+  <data name="Cards_SlotCardAdded" xml:space="preserve">
+    <value>已将“{0}”添加到槽位 {1}。</value>
+  </data>
   <data name="Cards_TheCardReplacesTheSlotsCurrent" xml:space="preserve">
     <value>该卡片将替换卡槽的当前内容，卡槽变为活动状态并保存到闪存。</value>
   </data>
