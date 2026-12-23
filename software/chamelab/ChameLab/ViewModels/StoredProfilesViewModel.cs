@@ -447,14 +447,15 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         }
     }
 
-    public Task LoadAsync(LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null, bool refreshStats = true) =>
+    public Task LoadAsync(LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null,
+        bool refreshStats = true, Func<Task<LfCardList>>? readLegacyLf = null) =>
         IsBusy || IsDirty ? Task.CompletedTask : RunAsync(async () =>
         {
             await _saveGate.WaitAsync();
             try
             {
                 if (IsDirty) return;
-                await RefreshFromDeviceAsync(applyListToUi: true, applyModeToUi: true, legacyLf, legacyLfSelectedIndex, legacyLfSwitch, refreshStats);
+                await RefreshFromDeviceAsync(applyListToUi: true, applyModeToUi: true, legacyLf, legacyLfSelectedIndex, legacyLfSwitch, refreshStats, readLegacyLf);
             }
             finally { _saveGate.Release(); }
         });
@@ -466,7 +467,8 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     }
 
     private async Task RefreshFromDeviceAsync(bool applyListToUi, bool applyModeToUi,
-        LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null, bool refreshStats = true)
+        LfCycleCard[]? legacyLf = null, int legacyLfSelectedIndex = 0, CardSwitchSettings? legacyLfSwitch = null,
+        bool refreshStats = true, Func<Task<LfCardList>>? readLegacyLf = null)
     {
         if (_device.Client is not { } client) return;
         var startListGen = _listGen;
@@ -504,6 +506,14 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         else
         {
             _savedLf = await client.GetLfProfilesAsync(_slot);
+            if (_savedLf is null && readLegacyLf is not null)
+            {
+                // Read the legacy cards before publishing the profile rows or synchronizing the slot side.
+                var legacy = await readLegacyLf();
+                _legacyLf = legacy.Cards;
+                _legacyLfSelectedIndex = Math.Clamp(legacy.SelectedIndex, 0, Math.Max(0, legacy.Cards.Length - 1));
+                _legacyLfSwitch = legacy.Switch;
+            }
             _revision = _savedLf?.Revision ?? 0;
             HasStoredList = _savedLf is not null;
             _savedSwitch = _savedLf?.EffectiveSwitch ?? _legacyLfSwitch ?? CardSwitchSettings.DefaultLf;

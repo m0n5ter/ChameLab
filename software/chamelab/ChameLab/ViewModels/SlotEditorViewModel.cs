@@ -422,8 +422,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         var reloadEmulator = false;
         try
         {
-            var activeRow = profiles.ActiveCard;
-            var changed = side.SyncFromProfile(activeRow?.Card(), activeRow?.PreferredName);
+            // Legacy LF commands address the primary card even when a different card is being emulated.
+            var sideRow = !profiles.IsHf && !profiles.HasStoredList && !profiles.IsDirty
+                ? profiles.Cards.FirstOrDefault()
+                : profiles.ActiveCard;
+            var changed = side.SyncFromProfile(sideRow?.Card(), sideRow?.PreferredName);
             Hf.RaiseLed();
             Lf.RaiseLed();
             var hasAny = HasAnyCard;
@@ -673,47 +676,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             if (_closed) return;
             if (supportsLfProfiles)
             {
-                await LfProfiles.LoadAsync(refreshStats: false);
+                await LfProfiles.LoadAsync(refreshStats: false, readLegacyLf: () => ReadLegacyLfAsync(client));
                 if (_closed) return;
-                if (!LfProfiles.HasStoredList && Lf.HasCard)
-                {
-                    await client.WithSlotLockAsync(async () =>
-                    {
-                        if (_closed) return;
-                        await LoadCardAsync(client, Lf);
-                        if (_closed) return;
-                        var capabilities = await client.GetCapabilitiesAsync();
-                        var supportsCycle = capabilities.Contains((ushort)Command.LfSetCycle) && capabilities.Contains((ushort)Command.LfGetCycle);
-                        var supportsCyclePos = capabilities.Contains((ushort)Command.LfGetCyclePos);
-                        var cycle = supportsCycle && LfCycleCard.CanCycle(Lf.SavedType)
-                            ? await client.GetLfCycleAsync() : new LfCardCycle([]);
-                        int? cyclePos = null;
-                        if (supportsCyclePos && cycle.Extras.Length > 0)
-                        {
-                            var pos = await client.GetLfCyclePositionAsync();
-                            cyclePos = pos.Count > 1 ? pos.Index : null;
-                        }
-                        await OnUiAsync(() =>
-                        {
-                            if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
-                            else SetCurrentCyclePosition(cyclePos);
-                        });
-                    });
-                    if (_closed) return;
-                    var primaryUid = Lf.CurrentCard().Uid;
-                    if (primaryUid.Length == 0 && Lf.SavedType != TagSpecificType.Undefined)
-                    {
-                        try { primaryUid = await client.GetLfEmulatorIdAsync(_slot, Lf.SavedType); }
-                        catch (Exception ex) when (ex is ChameleonException or NotSupportedException) { }
-                    }
-                    var primary = new LfCycleCard(Lf.SavedType, primaryUid, _shownCycle?.EffectivePrimaryFrequencyHz ?? Lf.SavedLfFrequencyHz);
-                    var legacyLf = (primary.IsValid ? new[] { primary } : Array.Empty<LfCycleCard>())
-                        .Concat(_shownCycle?.Extras.Where(c => c.IsValid) ?? []).ToArray();
-                    CardSwitchSettings? legacyLfSwitch = _shownCycle is { Extras.Length: > 0 } legacyCycle
-                        ? new CardSwitchSettings((CardSwitchMode)legacyCycle.Mode, legacyCycle.Bursts, legacyCycle.GapSteps).Normalize(false)
-                        : null;
-                    await LfProfiles.LoadAsync(legacyLf, _shownCycleIndex ?? 0, legacyLfSwitch, refreshStats: false);
-                }
                 LfProfiles.SetStorageStats(stats);
             }
             if (_closed) return;
@@ -743,6 +707,40 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             await OnUiAsync(() => _autoSaveSuppression--);
         }
     }
+
+    private Task<LfCardList> ReadLegacyLfAsync(ChameleonClient client) => client.WithSlotLockAsync(async () =>
+    {
+        if (_closed || !Lf.HasCard) return new LfCardList([]);
+        await LoadCardAsync(client, Lf);
+        if (_closed) return new LfCardList([]);
+        var cycle = _supportsLfCycle && LfCycleCard.CanCycle(Lf.SavedType)
+            ? await client.GetLfCycleAsync() : new LfCardCycle([]);
+        int? cyclePos = null;
+        if (_supportsCyclePos && cycle.Extras.Length > 0)
+        {
+            var pos = await client.GetLfCyclePositionAsync();
+            cyclePos = pos.Count > 1 ? pos.Index : null;
+        }
+        await OnUiAsync(() =>
+        {
+            if (_shownCycle is null || !_shownCycle.SameAs(cycle)) LoadCycle(cycle, cyclePos);
+            else SetCurrentCyclePosition(cyclePos);
+        });
+        if (_closed) return new LfCardList([]);
+        var primaryUid = Lf.CurrentCard().Uid;
+        if (primaryUid.Length == 0 && Lf.SavedType != TagSpecificType.Undefined)
+        {
+            try { primaryUid = await client.GetLfEmulatorIdAsync(_slot, Lf.SavedType); }
+            catch (Exception ex) when (ex is ChameleonException or NotSupportedException) { }
+        }
+        var primary = new LfCycleCard(Lf.SavedType, primaryUid, _shownCycle?.EffectivePrimaryFrequencyHz ?? Lf.SavedLfFrequencyHz);
+        var cards = (primary.IsValid ? new[] { primary } : Array.Empty<LfCycleCard>())
+            .Concat(_shownCycle?.Extras.Where(c => c.IsValid) ?? []).ToArray();
+        CardSwitchSettings? settings = _shownCycle is { Extras.Length: > 0 } legacyCycle
+            ? new CardSwitchSettings((CardSwitchMode)legacyCycle.Mode, legacyCycle.Bursts, legacyCycle.GapSteps).Normalize(false)
+            : null;
+        return new LfCardList(cards, _shownCycleIndex ?? 0, Switch: settings);
+    });
 
     /// <summary>Apply a detached read without rebuilding the pane or overwriting an intervening edit.</summary>
     internal bool TryApplyLiveSnapshot(SlotEditorViewModel snapshot, int editVersion)

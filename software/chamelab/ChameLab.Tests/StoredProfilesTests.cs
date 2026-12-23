@@ -246,6 +246,45 @@ public class StoredProfilesTests
     }
 
     [Fact]
+    public async Task OpeningSlotWithLegacyLfCycleLoadsCardsBeforeSwitchingToProfiles()
+    {
+        var primary = Lf(0);
+        var cycle = new LfCardCycle([Lf(1), new LfCycleCard(TagSpecificType.Viking, [1, 2, 3, 4], 134200)])
+        {
+            PrimaryFrequencyHz = primary.FrequencyHz,
+            Mode = LfCycleMode.WhilePresent,
+            Bursts = 3,
+            GapSteps = 2,
+        };
+        var transport = new ProfileTransport { SupportsMode = true, LegacyLfPrimary = primary, LegacyLfCycle = cycle, RuntimeIndex = 2 };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var info = new SlotInfo { Index = 1, LfType = primary.Type, LfCycle = cycle, LfEnabled = false };
+        var editor = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()), info, () => { }, _ => { })
+            { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            await editor.OnActivatedAsync();
+
+            var list = Assert.IsType<ProfileSlotListViewModel>(editor.LfCardSection);
+            Assert.Equal(3, list.Cards.Count);
+            Assert.All(new[] { primary }.Concat(cycle.Extras).Zip(editor.LfProfiles.Cards),
+                pair => Assert.True(pair.First.SameAs(pair.Second.Lf!)));
+            Assert.True(list.Cards[2].IsCurrentCycleCard);
+            Assert.Equal(primary.Type, editor.Lf.SavedType);
+            Assert.Equal(new CardSwitchSettings(CardSwitchMode.WhilePresent, 3, 2), editor.LfProfiles.CurrentSwitchSettings);
+            Assert.False(editor.LfProfiles.HasStoredList);
+            Assert.False(editor.IsSlotEnabled);
+            Assert.False(editor.HasPendingChanges);
+            Assert.DoesNotContain(Command.LfSetSlotProfiles, transport.Requests);
+        }
+        finally { editor.Abandon(); }
+    }
+
+    [Fact]
     public async Task LegacyLfListMigratesOnEditAndCanGrowPastEightAndOnePage()
     {
         var transport = new ProfileTransport();
@@ -975,6 +1014,8 @@ public class StoredProfilesTests
         public bool Supported { get; init; } = true;
         public bool SupportsMode { get; init; }
         public bool SupportsMeta { get; init; }
+        public LfCycleCard? LegacyLfPrimary { get; init; }
+        public LfCardCycle? LegacyLfCycle { get; init; }
         public int? RuntimeIndex { get; set; }
         public bool FailNextMeta { get; set; }
         public Action<Command>? BeforeProcess { get; set; }
@@ -1017,10 +1058,21 @@ public class StoredProfilesTests
                     capabilities = [.. capabilities, Command.HfSetProfileMode, Command.HfGetProfileMode, Command.LfSetProfileMode, Command.LfGetProfileMode];
                 if (Supported && SupportsMeta)
                     capabilities = [.. capabilities, Command.HfGetProfileMeta, Command.HfSetProfileMeta, Command.LfGetProfileMeta, Command.LfSetProfileMeta];
+                if (LegacyLfCycle is not null)
+                    capabilities = [.. capabilities, Command.LfSetCycle, Command.LfGetCycle, Command.LfGetCyclePos,
+                        Command.LfSetCycleMode, Command.LfGetCycleMode, Command.LfSetFrequency, Command.LfGetFrequency];
                 if (NearlyFull || FailStorageStats) capabilities = [.. capabilities, Command.GetStorageStats];
                 var result = new byte[capabilities.Length * 2];
                 for (var i = 0; i < capabilities.Length; i++) Put16(result, i * 2, (int)capabilities[i]);
                 return (Status.Success, result);
+            }
+            if (LegacyLfPrimary is { } primary && command == Command.Em410xGetEmuId) return (Status.Success, primary.Id);
+            if (LegacyLfCycle is { } cycle)
+            {
+                if (command == Command.LfGetCycle) return (Status.Success, cycle.Encode());
+                if (command == Command.LfGetCycleMode) return (Status.Success, cycle.EncodeMode());
+                if (command == Command.LfGetFrequency) return (Status.Success, LfCardCycle.EncodeFrequencies(cycle.AllFrequenciesHz)[1..]);
+                if (command == Command.LfGetCyclePos) return (Status.Success, [(byte)(RuntimeIndex ?? 0), (byte)(cycle.Extras.Length + 1), 0]);
             }
             if (command is Command.HfGetProfileMode or Command.LfGetProfileMode)
             {
