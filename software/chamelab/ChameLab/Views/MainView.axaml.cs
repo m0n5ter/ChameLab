@@ -31,6 +31,11 @@ public partial class MainView : UserControl
     public MainView()
     {
         InitializeComponent();
+        SlotPickerDialog.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && SlotPickerDialog.IsVisible)
+                SlotCardPicker.FocusFilter();
+        };
         // React to size so the nav pane overlays on phones and docks on desktop.
         this.GetObservable(BoundsProperty).Subscribe(new AnonymousObserver(OnBoundsChanged));
         // Let view models reach the file dialogs through the hosting window.

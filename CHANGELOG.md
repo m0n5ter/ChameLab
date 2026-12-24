@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Dim the entire screen when choosing a saved card for a slot or confirming its removal.
+
 ## [v2.0.91][2026-12-24] · firmware v2.5.56-cl
 
 ### Summary

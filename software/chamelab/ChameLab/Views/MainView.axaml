@@ -49,7 +49,7 @@
 
     <!-- ==================== Top app bar ==================== -->
     <Border Grid.Row="0" Padding="10,8,12,8" Background="{actipro:ThemeResource Container1BackgroundBrush}"
-            IsEnabled="{Binding !IsLibraryDialogOpen}"
+            IsEnabled="{Binding !IsPageDialogOpen}"
             BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="0,0,0,1">
       <c:AppBarGrid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
         <Button Grid.Column="0" Classes="icon header-menu" Command="{Binding TogglePaneCommand}"
@@ -144,7 +144,7 @@
     <!-- ==================== Body ==================== -->
     <SplitView Grid.Row="1" x:Name="Shell"
                IsPaneOpen="{Binding IsPaneOpen}"
-               IsEnabled="{Binding !IsLibraryDialogOpen}"
+               IsEnabled="{Binding !IsPageDialogOpen}"
                DisplayMode="Inline" OpenPaneLength="260" CompactPaneLength="0"
                PaneBackground="{actipro:ThemeResource Container1BackgroundBrush}">
 
@@ -425,7 +425,7 @@
 
     <!-- ==================== Bottom tab bar ==================== -->
     <!-- Narrow layouts only: the pages a tap away. The card folders stay in the navigation pane. -->
-    <Panel Grid.Row="2" Classes="tabbar compact-only" IsEnabled="{Binding !IsLibraryDialogOpen}">
+    <Panel Grid.Row="2" Classes="tabbar compact-only" IsEnabled="{Binding !IsPageDialogOpen}">
       <Border Padding="4,4,4,6" Background="{actipro:ThemeResource Container1BackgroundBrush}"
               BorderBrush="{actipro:ThemeResource Container1BorderBrush}" BorderThickness="0,1,0,0">
         <c:NavigationListBox Classes="tabbar" ItemsSource="{Binding NavPages}" SelectedItem="{Binding SelectedNavPage}" IsEnabled="{Binding !IsNavigationLocked}"
@@ -535,6 +535,61 @@
           </c:ActionRow>
         </Grid>
       </Border>
+    </Panel>
+
+    <!-- ==================== Slot dialogs ==================== -->
+    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000" IsVisible="{Binding IsSlotsDialogOpen}">
+      <Panel DataContext="{Binding Slots}" x:DataType="vm:SlotsViewModel" KeyboardNavigation.TabNavigation="Cycle">
+        <!-- Choosing a saved card for a frequency: search, then click one. -->
+        <Border Name="SlotPickerDialog" Classes="card dialog" MaxWidth="440" MaxHeight="620" Margin="16"
+                HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                IsVisible="{Binding IsPicking}">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14"
+                DataContext="{Binding Editor}" x:DataType="vm:SlotEditorViewModel">
+            <c:DialogHeader Title="{Binding PickerTitle}" Icon="{StaticResource Icon.cards}" />
+            <c:CardPicker Grid.Row="1" Name="SlotCardPicker" MaxListHeight="Infinity" ItemsSource="{Binding PickerCards}"
+                    SelectedItem="{Binding PickerSelected}" EmptyText="{Binding PickerEmptyText}" />
+            <c:ActionRow Grid.Row="2" HorizontalAlignment="Right">
+              <Button Command="{Binding ClosePickerCommand}" b:DialogKeys.IsCancel="True" b:DialogKeys.IsDefault="True"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Close}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_Close}" c:ActionRow.Priority="2">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.close}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </Grid>
+        </Border>
+        <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center" IsVisible="{Binding IsConfirmingRemove}">
+          <StackPanel Spacing="14">
+            <c:DialogHeader Title="{x:Static loc:Strings.Common_Delete}" Icon="{StaticResource Icon.delete}" />
+            <TextBlock Text="{x:Static loc:Strings.Slots_RemoveTheCardFromThisSlot}" TextWrapping="Wrap" />
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding CardToRemove?.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding CardToRemove?.Subtitle}" Classes="caption" TextWrapping="Wrap" />
+            </StackPanel>
+            <c:ActionRow HorizontalAlignment="Right">
+              <Button Command="{Binding CancelRemoveCardCommand}" b:DialogKeys.IsCancel="True"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Cancel}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_Cancel}" c:ActionRow.Priority="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.close}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Cancel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+              <Button Classes="danger solid" Command="{Binding ConfirmRemoveCardCommand}" b:DialogKeys.IsDefault="True"
+                      ToolTip.Tip="{x:Static loc:Strings.Common_Delete}"
+                      AutomationProperties.Name="{x:Static loc:Strings.Common_Delete}" c:ActionRow.Priority="2">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource Icon.delete}" />
+                  <TextBlock Text="{x:Static loc:Strings.Common_Delete}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </c:ActionRow>
+          </StackPanel>
+        </Border>
+      </Panel>
     </Panel>
 
     <!-- ==================== Cards dialogs ==================== -->

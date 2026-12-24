@@ -170,15 +170,19 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (e.PropertyName == nameof(ToolsViewModel.IsConsoleRunning)) this.RaisePropertyChanged(nameof(IsNavigationLocked));
         };
+        Slots.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SlotsViewModel.IsAsking)) RaisePageDialogProperties();
+        };
         Cards.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(CardsViewModel.CurrentFolder)) RaiseNavSelection();
-            if (e.PropertyName == nameof(CardsViewModel.IsAsking)) RaiseLibraryDialogProperties();
+            if (e.PropertyName == nameof(CardsViewModel.IsAsking)) RaisePageDialogProperties();
         };
         Dictionaries.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(DictionariesViewModel.CurrentFolder)) RaiseNavSelection();
-            if (e.PropertyName == nameof(DictionariesViewModel.IsAsking)) RaiseLibraryDialogProperties();
+            if (e.PropertyName == nameof(DictionariesViewModel.IsAsking)) RaisePageDialogProperties();
         };
         NavPages.CollectionChanged += (_, _) => SyncNavItems();
         Cards.FolderTree.NavFolders.CollectionChanged += (_, _) => SyncNavItems();
@@ -354,7 +358,7 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (!ReferenceEquals(_currentPage, value)) DiagnosticLog.Record($"Page: {value.Icon}");
             this.RaiseAndSetIfChanged(ref _currentPage, value);
-            RaiseLibraryDialogProperties();
+            RaisePageDialogProperties();
             if (_device.LiveState is not null) _liveRefreshTimer.Start();
             RaiseNavSelectionProperties();
             UpdateWatching();
@@ -363,13 +367,15 @@ public sealed class MainViewModel : ViewModelBase
 
     public bool IsCardsDialogOpen => ReferenceEquals(CurrentPage, Cards) && Cards.IsAsking;
     public bool IsDictionariesDialogOpen => ReferenceEquals(CurrentPage, Dictionaries) && Dictionaries.IsAsking;
-    public bool IsLibraryDialogOpen => IsCardsDialogOpen || IsDictionariesDialogOpen;
+    public bool IsSlotsDialogOpen => ReferenceEquals(CurrentPage, Slots) && Slots.IsAsking;
+    public bool IsPageDialogOpen => IsCardsDialogOpen || IsDictionariesDialogOpen || IsSlotsDialogOpen;
 
-    private void RaiseLibraryDialogProperties()
+    private void RaisePageDialogProperties()
     {
         this.RaisePropertyChanged(nameof(IsCardsDialogOpen));
         this.RaisePropertyChanged(nameof(IsDictionariesDialogOpen));
-        this.RaisePropertyChanged(nameof(IsLibraryDialogOpen));
+        this.RaisePropertyChanged(nameof(IsSlotsDialogOpen));
+        this.RaisePropertyChanged(nameof(IsPageDialogOpen));
     }
 
     /// <summary>

@@ -44,12 +44,6 @@ public partial class SlotsView : UserControl
         // Opening slots with a click, and dropping one onto another to swap them.
         _ = new ListReorder(SlotList, ListScroll);
         ListScroll.LayoutUpdated += (_, _) => UpdateSlotLayout();
-        // The card picker opens ready to search.
-        PickerDialog.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == IsVisibleProperty && PickerDialog.IsVisible)
-                Picker.FocusFilter();
-        };
         // Suppress automatic BringIntoView requests while a newly opened slot performs its first layout pass.
         EditorContent.AddHandler(RequestBringIntoViewEvent, (_, e) =>
         {
