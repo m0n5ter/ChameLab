@@ -9,18 +9,19 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: Dim the entire screen when choosing a saved card for a slot or confirming its removal.
-
 ## [v2.0.91][2026-12-24] · firmware v2.5.56-cl
 
 ### Summary
 
  - ChameLab: **Firmware updates** - back up active slots with more than eight LF cards and retry failed Bluetooth transfers on Android and iOS.
+ - ChameLab: **Slots** - open the slot list in narrow layouts and dim the entire screen behind card selection and removal dialogs.
 
 ### Details
 
  - ChameLab: Skip the legacy LF cycle position check during backup and save the full list of stored LF profiles.
  - ChameLab: Retry a firmware block up to twice if the bootloader reports a size or checksum mismatch. Use 20-byte Bluetooth packets on the final attempt.
+ - ChameLab: Dim the entire screen when choosing a saved card for a slot or confirming its removal.
+ - ChameLab: Show the slot list when opening the Slots tab in narrow layouts.
 
 ## [v2.0.90][2026-12-23] · firmware v2.5.56-cl
 

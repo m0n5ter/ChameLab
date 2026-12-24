@@ -53,11 +53,13 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
         _keepListOpen = false;
     }
 
-    /// <summary>Open the device's active slot when the page loads, including in the single-pane layout.</summary>
+    /// <summary>Start on the list in single-pane mode, or open the active slot beside it.</summary>
     internal void RequestOpenActiveSlot()
     {
-        _openActiveOnLoad = true;
+        if (_requestedSlot is not null) return;
         _keepListOpen = false;
+        _openActiveOnLoad = !_isSinglePane;
+        if (_isSinglePane) SetSelected(null);
     }
 
     // Page margins 56 + list 280 + gap 18 + details 420 (see SlotsView).
@@ -498,17 +500,16 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             var explicitSlot = _requestedSlot is not null;
             _requestedSlot = null;
             _openActiveOnLoad = false;
-            _autoOpened = false;
             if (!explicitSlot && _editor?.HasPendingChanges == true) return;
             if (requested is not null && !ReferenceEquals(requested, _selected))
             {
-                Selected = requested;
+                SetSelected(requested, auto: !explicitSlot);
                 return;
             }
             if (_editor?.HasPendingChanges == true) return;
             if (requested is not null)
             {
-                QueueEditor(requested);
+                QueueEditor(requested, auto: !explicitSlot);
                 return;
             }
         }

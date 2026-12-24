@@ -157,7 +157,7 @@ public sealed class NavigationHistoryTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SlotsMenuOpensActiveSlotThenKeepsTheListOpen(bool singlePane)
+    public async Task SlotsMenuOpensActiveSlotOnlyBesideTheList(bool singlePane)
     {
         var main = CreateMain();
         main.Slots.IsSinglePane = singlePane;
@@ -167,8 +167,15 @@ public sealed class NavigationHistoryTests
         Assert.Same(main.Slots, main.CurrentPage);
         SlotInfo[] slots = [new() { Index = 1 }, new() { Index = 2, IsActive = true }];
         main.Slots.ApplyReadSlots(slots, reopen: true);
-        Assert.Equal(2, main.Slots.Selected?.Index);
+        Assert.Equal(singlePane ? null : 2, main.Slots.Selected?.Index);
 
+        main.Slots.Selected = main.Slots.Slots[0];
+        await NavigateAsync(main, main.Cards);
+        main.OpenTabCommand.Execute(main.Slots);
+        main.Slots.ApplyReadSlots(slots, reopen: true);
+        Assert.Equal(singlePane ? null : 2, main.Slots.Selected?.Index);
+
+        main.Slots.Selected = main.Slots.Slots[0];
         main.OpenTabCommand.Execute(main.Slots);
         Assert.Same(main.Slots, main.CurrentPage);
         Assert.Null(main.Slots.Selected);
@@ -177,10 +184,11 @@ public sealed class NavigationHistoryTests
         main.Slots.IsSinglePane = !singlePane;
         Assert.Null(main.Slots.Selected);
 
+        main.Slots.IsSinglePane = singlePane;
         await NavigateAsync(main, main.Cards);
         main.OpenTabCommand.Execute(main.Slots);
         main.Slots.ApplyReadSlots([new() { Index = 1, IsActive = true }, new() { Index = 2 }], reopen: true);
-        Assert.Equal(1, main.Slots.Selected?.Index);
+        Assert.Equal(singlePane ? null : 1, main.Slots.Selected?.Index);
 
         await NavigateAsync(main, main.Cards);
         main.OpenTabCommand.Execute(main.Slots);
@@ -193,6 +201,7 @@ public sealed class NavigationHistoryTests
     public async Task SlotsMenuReturnsToListEvenWhenSlotWasOpenedByShortcut()
     {
         var main = CreateMain();
+        main.Slots.IsSinglePane = true;
         await NavigateAsync(main, main.Chameleon);
         main.Slots.RequestOpenSlot(1);
         await main.NavigateToContentAsync(main.Slots);
