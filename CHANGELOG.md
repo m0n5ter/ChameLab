@@ -9,8 +9,16 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: firmware updates explain DFU rejections and report an unconfirmed installation if the final command times out. The installer checks for application-only ZIPs before entering DFU.
- - ChameLab: if a firmware update backup fails, you can retry the backup or install without it. If the device cannot connect, open Connect and install a DFU ZIP directly over USB or Bluetooth.
+## [v2.0.92][2026-12-24] · firmware v2.5.56-cl
+
+### Summary
+
+ - ChameLab: **Firmware updates** - clearer DFU error messages, retry or skip a failed backup, and install a DFU ZIP from Connect when the device cannot connect.
+
+### Details
+
+ - ChameLab: Explain DFU rejections and report an unconfirmed installation if the final command times out. Check for application-only ZIPs before entering DFU.
+ - ChameLab: If a firmware update backup fails, retry the backup or install without it. If the device cannot connect, open Connect and install a DFU ZIP directly over USB or Bluetooth.
 
 ## [v2.0.91][2026-12-24] · firmware v2.5.56-cl
 
