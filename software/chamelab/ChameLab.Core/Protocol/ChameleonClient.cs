@@ -343,7 +343,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// Reads the card cycle of every LF slot into <see cref="SlotInfo.LfCycle"/> in one
     /// command, without switching the active slot. Firmware without it has no card cycles.
     /// </summary>
-    public async Task ReadLfCyclesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default)
+    public Task ReadLfCyclesAsync(IReadOnlyList<SlotInfo> slots, CancellationToken ct = default) =>
+        ReadLfCyclesAsync(slots, includePosition: true, ct);
+
+    internal async Task ReadLfCyclesAsync(IReadOnlyList<SlotInfo> slots, bool includePosition, CancellationToken ct)
     {
         var lf = slots.Where(s => s.LfProfileCount == 0 && LfCycleCard.CanCycle(s.LfType)).ToList();
         if (lf.Count == 0) return;
@@ -357,7 +360,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 slot.LfFrequencyHz = slot.LfCycle?.EffectivePrimaryFrequencyHz ?? LfFrequencies.DefaultHz;
                 slot.LfCyclePosition = null;
             }
-            if (caps.Contains((ushort)Command.LfGetCyclePos) &&
+            if (includePosition && caps.Contains((ushort)Command.LfGetCyclePos) &&
                 lf.FirstOrDefault(s => s.IsActive && s.LfCycle is { Extras.Length: > 0 }) is { } active)
             {
                 try

@@ -540,6 +540,27 @@ public sealed class DeviceBackupTests
     }
 
     [Fact]
+    public async Task BackupSkipsLegacyPositionForActiveLfSlotWithMoreThanEightCards()
+    {
+        var transport = new FakeChameleonTransport { SupportsSlotScopedCommands = true };
+        var slot = transport.Slots[0];
+        slot.LfType = TagSpecificType.Em410x;
+        slot.LfEnabled = true;
+        slot.LfId = [1, 2, 3, 4, 5];
+        // The legacy view exposes only the first eight cards of the nine-card list.
+        slot.LfCycle = new LfCardCycle(Enumerable.Range(1, 7)
+            .Select(i => new LfCycleCard(TagSpecificType.Em410x, [1, 2, 3, 4, (byte)i])).ToArray());
+
+        await using var conn = new ChameleonConnection(transport);
+        await conn.OpenAsync();
+        var backup = await DeviceBackupService.ExportFromDeviceAsync(new ChameleonClient(conn));
+
+        Assert.DoesNotContain(Command.LfGetCyclePos, transport.SentCommands);
+        Assert.Equal(1, backup.ActiveSlot);
+        Assert.True(slot.LfCycle.SameAs(backup.Slots[0].LfCycle!));
+    }
+
+    [Fact]
     public async Task ExportAndImportUseSlotCommandsWithoutSwitchingActiveSlot()
     {
         var sourceTransport = new FakeChameleonTransport
@@ -852,7 +873,7 @@ public sealed class DeviceBackupTests
                     var capList = new List<Command>
                     {
                         Command.SetSlotColor, Command.GetAllSlotColors,
-                        Command.LfSetCycle, Command.LfGetCycle, Command.LfGetAllCycles,
+                        Command.LfSetCycle, Command.LfGetCycle, Command.LfGetAllCycles, Command.LfGetCyclePos,
                         Command.LfSetCycleMode, Command.LfGetCycleMode, Command.LfGetAllCycleModes,
                         Command.LfSetFrequency, Command.LfGetFrequency, Command.LfGetAllFrequencies,
                         Command.Mf1GetPrngType, Command.Mf1SetPrngType,
@@ -1076,6 +1097,9 @@ public sealed class DeviceBackupTests
                 case Command.Em410xSetEmuId:
                     active.LfId = req.Data.ToArray();
                     reply = Reply(req.Command);
+                    break;
+                case Command.LfGetCyclePos:
+                    reply = Reply(req.Command, data: [8, 9, 0]);
                     break;
                 case Command.LfGetAllCycles:
                     var allCyc = new byte[8 * LfCardCycle.AllCyclesEntrySize];

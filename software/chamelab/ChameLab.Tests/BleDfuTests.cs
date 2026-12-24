@@ -65,12 +65,13 @@ public class BleDfuTests
     }
 
     [Theory]
-    [InlineData(true, 244, 244)]
-    [InlineData(true, 180, 180)]
-    [InlineData(false, 247, 244)]
-    [InlineData(false, 185, 180)]
+    [InlineData(true, 244, 244, false)]
+    [InlineData(true, 180, 180, false)]
+    [InlineData(false, 247, 244, false)]
+    [InlineData(false, 185, 180, false)]
+    [InlineData(false, 247, 244, true)]
     public async Task OpenAsyncQueriesMtuAtPlatformOrderAndStreamsWordAlignedFirmwareChunks(
-        bool returnsPayloadLength, int reportedMtu, int expectedChunkSize)
+        bool returnsPayloadLength, int reportedMtu, int expectedChunkSize, bool dropTail)
     {
         var calls = new List<string>();
         var packetChunks = new List<byte[]>();
@@ -90,6 +91,7 @@ public class BleDfuTests
         uint crc = 0;
         var prn = 0;
         var sincePrn = 0;
+        var firstObjectAttempts = 0;
         const int maxObject = 4096;
 
         void Notify(byte[] payload)
@@ -126,6 +128,13 @@ public class BleDfuTests
                         currentObj = req[1];
                         sincePrn = 0;
                         if (currentObj == 0x01) { offset = 0; crc = 0; }
+                        else if (offset < maxObject)
+                        {
+                            firstObjectAttempts++;
+                            offset = 0;
+                            crc = 0;
+                            packetChunks.Clear();
+                        }
                         Notify(Ok(SecureDfu.OpCreate));
                         break;
                     case SecureDfu.OpCrc:
@@ -148,6 +157,9 @@ public class BleDfuTests
                 var data = (byte[])args[0]!;
                 if (currentObj == 0x02)
                 {
+                    // Lose the final 244 and 192 bytes after the last receipt on both large-packet attempts.
+                    if (dropTail && firstObjectAttempts <= 2 && offset == 3660)
+                        return Task.FromResult(0);
                     packetChunks.Add(data);
                     // Mirror nrf_fstorage_write(): reject non-word-aligned lengths by dropping the write.
                     if (data.Length % 4 != 0)
@@ -211,6 +223,8 @@ public class BleDfuTests
 
         await new SecureDfu(channel).FlashAsync(new DfuPackage(init, firmware));
 
+        Assert.Equal(dropTail ? 3 : 1, firstObjectAttempts);
+        Assert.Equal(dropTail ? 20 : expectedChunkSize, channel.MaxDataSize);
         Assert.NotEmpty(packetChunks);
         Assert.All(packetChunks, chunk => Assert.Equal(0, chunk.Length % 4));
         Assert.Equal(firmware.Length, packetChunks.Sum(c => c.Length));

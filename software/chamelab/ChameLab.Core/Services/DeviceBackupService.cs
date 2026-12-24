@@ -33,7 +33,8 @@ public static class DeviceBackupService
             var currentActive = initialActive;
             var slotCmds = await client.SupportsSlotScopedCommandsAsync(ct).ConfigureAwait(false);
             var slotInfos = await client.GetAllSlotsAsync(ct).ConfigureAwait(false);
-            await client.ReadLfCyclesAsync(slotInfos, ct).ConfigureAwait(false);
+            // The legacy position response cannot represent native lists with more than eight cards.
+            await client.ReadLfCyclesAsync(slotInfos, includePosition: false, ct).ConfigureAwait(false);
 
             var slotContents = new List<SlotContent>(DeviceBackup.SlotCount);
             try
@@ -83,6 +84,8 @@ public static class DeviceBackupService
                     var hfProfiles = await client.GetHfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
                     if (hfProfiles is not { IsStored: true }) hfProfiles = null;
                     var lfProfiles = await client.GetLfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
+                    // The legacy cycle is a truncated projection of a stored LF profile list.
+                    if (lfProfiles is not null) lfCycle = null;
                     slotContents.Add(new SlotContent(slot.Index, hf, lf, emulator, lfCycle, hfProfiles, lfProfiles));
                 }
             }

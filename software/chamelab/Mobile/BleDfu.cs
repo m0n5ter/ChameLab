@@ -166,11 +166,22 @@ public sealed class BleDfuChannel : IDfuChannel
 
     internal const int MaxRequestedMtu = 247;
     private const int MaxPayloadSize = MaxRequestedMtu - 3;
+    private const int MinPayloadSize = 20;
 
-    public int MaxDataSize { get; private set; } = 20;
+    public int MaxDataSize { get; private set; } = MinPayloadSize;
 
-    // Below the bootloader's 8 receive buffers (NRF_DFU_BLE_BUFFERS), so data writes never overrun it.
+    // Keep each burst below the bootloader's 8 receive buffers (NRF_DFU_BLE_BUFFERS).
     public int PacketReceiptInterval => 6;
+
+    public bool TryPrepareObjectRetry(int failedAttempts, Exception error)
+    {
+        if (error is not DfuChecksumException || _disconnected || failedAttempts > 2) return false;
+
+        // A write without response can be lost even when the platform reports success.
+        // Retry once at the negotiated size, then use the default ATT payload.
+        if (failedAttempts == 2) MaxDataSize = MinPayloadSize;
+        return true;
+    }
 
     /// <summary>
     /// Computes the DFU packet payload size from <see cref="IDevice.RequestMtuAsync"/>.
@@ -184,7 +195,7 @@ public sealed class BleDfuChannel : IDfuChannel
         var payload = returnsPayloadLength ? reportedMtu : reportedMtu - 3;
         if (payload > MaxPayloadSize) payload = MaxPayloadSize;
         payload &= ~3;
-        return payload >= 20 ? payload : 20;
+        return Math.Max(payload, MinPayloadSize);
     }
 
     public static Task<BleDfuChannel> OpenAsync(IAdapter adapter, IDevice device, CancellationToken ct) =>
@@ -266,7 +277,11 @@ public sealed class BleDfuChannel : IDfuChannel
     public async Task<byte[]> RequestAsync(byte[] request, CancellationToken ct)
     {
         await WriteCheckedAsync(_control, request, ct);
-        return await ReceiveAsync(ct);
+        var response = await ReceiveAsync(ct);
+        // A delayed packet receipt can arrive before the response to a retried Create.
+        while (request[0] == SecureDfu.OpCreate && response is [SecureDfu.OpResponse, SecureDfu.OpCrc, ..])
+            response = await ReceiveAsync(ct);
+        return response;
     }
 
     public async Task<byte[]> ReceiveAsync(CancellationToken ct)
