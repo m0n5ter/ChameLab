@@ -42,7 +42,7 @@ public sealed class MainViewModel : ViewModelBase
         _cards = cards;
 
         Firmware = new FirmwareUpdateViewModel(device, firmware, prepareDeviceForUpdate: PrepareDeviceForUpdateAsync);
-        _connect = new ConnectViewModel(device, AppServices.Sharing);
+        _connect = new ConnectViewModel(device, AppServices.Sharing, Firmware);
         Chameleon = new ChameleonViewModel(device, cards, Firmware);
         Cards = new CardsViewModel(device, cards, dictionaries);
         Slots = new SlotsViewModel(device, cards, dictionaries, () => Cards.FolderTree.Location);

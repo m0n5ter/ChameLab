@@ -5685,4 +5685,56 @@ B - 导入</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>仍然写入</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>备份失败。继续操作可能会丢失卡槽数据和设置。
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>不备份直接安装</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>在 DFU 模式下安装固件</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>按住 B 键并连接 USB。指示灯 4 和 5 闪烁时，选择连接方式和适用于设备型号的 DFU ZIP 文件。</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>要在 DFU 模式下直接安装固件而不备份吗？卡槽数据和设置可能会丢失。请确保只有一台设备处于 DFU 模式。</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>固件已安装。请在连接页面重新连接设备。</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>引导加载程序无法读取初始化包。请重新下载 DFU ZIP。</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>引导加载程序拒绝了固件版本。请检查设备要求的最低版本。</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>硬件版本不匹配。请检查固件包是否适用于 Ultra 或 Lite。</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>已安装的 SoftDevice 与此固件包不兼容。</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>无法验证签名。请确认设备制造商支持的固件包。</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>无法验证固件哈希。请重新下载固件包。</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>闪存空间不足，无法安装此固件。</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>引导加载程序不支持此 DFU 操作。</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>引导加载程序的传输资源不足。</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>引导加载程序拒绝了数据。请检查固件包及其兼容性。</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>引导加载程序未确认最后一步。重试前请重新连接设备并检查固件版本。</value>
+  </data>
 </root>

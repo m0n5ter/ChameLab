@@ -28,14 +28,16 @@ public sealed record DfuPackage(byte[] InitPacket, byte[] Firmware)
             }
 
             using var manifest = JsonDocument.Parse(Read("manifest.json"));
-            if (!manifest.RootElement.GetProperty("manifest").TryGetProperty("application", out var app))
+            var images = manifest.RootElement.GetProperty("manifest");
+            if (!images.TryGetProperty("application", out var app) || images.TryGetProperty("bootloader", out _)
+                || images.TryGetProperty("softdevice", out _) || images.TryGetProperty("softdevice_bootloader", out _))
                 throw new InvalidDataException(Strings.Dfu_AppOnly);
             var init = Read(app.GetProperty("dat_file").GetString()!);
             var fw = Read(app.GetProperty("bin_file").GetString()!);
             if (init.Length == 0 || fw.Length == 0) throw new InvalidDataException(Strings.Dfu_Empty);
             return new DfuPackage(init, fw);
         }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException or KeyNotFoundException)
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
         {
             throw new InvalidDataException(string.Format(Strings.Dfu_NotPackage, ex.Message), ex);
         }
@@ -47,6 +49,12 @@ public sealed class DfuLinkClosedException() : IOException(Strings.Dfu_LinkLost)
 
 /// <summary>The bootloader reported a different offset or CRC after receiving an object.</summary>
 public sealed class DfuChecksumException(string message) : IOException(message);
+
+/// <summary>The bootloader explicitly rejected an operation. Transport retries cannot fix the package.</summary>
+public sealed class DfuRejectedException(string message, bool canRetry) : IOException(message)
+{
+    public bool CanRetry => canRetry;
+}
 
 /// <summary>
 /// How Secure DFU requests and image data reach the bootloader: SLIP frames over
@@ -83,18 +91,20 @@ public sealed class SecureDfu(IDfuChannel channel)
     private const byte ObjCommand = 0x01, ObjData = 0x02;
 
     /// <summary>Uploads the package; <paramref name="progress"/> gets the fraction of the image written.</summary>
-    public async Task FlashAsync(DfuPackage package, IProgress<double>? progress = null, CancellationToken ct = default)
+    /// <returns>False if the final Execute timed out without an acknowledgement or a disconnect.</returns>
+    public async Task<bool> FlashAsync(DfuPackage package, IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var prn = (ushort)channel.PacketReceiptInterval;
         await RequestAsync(ct, OpSetPrn, (byte)prn, (byte)(prn >> 8));
 
-        await RequestAsync(ct, OpSelect, ObjCommand);
+        var maxCommand = await SelectAsync(ObjCommand, ct);
+        if (package.InitPacket.Length > maxCommand) throw new InvalidDataException(Strings.Dfu_InvalidInit);
         await SendObjectAsync(ObjCommand, package.InitPacket, 0, package.InitPacket.Length, ct);
         await RequestAsync(ct, OpExecute);
 
         var fw = package.Firmware;
-        var maxObject = (int)BitConverter.ToUInt32(await RequestAsync(ct, OpSelect, ObjData), 0);
-        for (var offset = 0; offset < fw.Length; offset += maxObject)
+        var maxObject = await SelectAsync(ObjData, ct);
+        for (var offset = 0; offset < fw.Length;)
         {
             var length = Math.Min(maxObject, fw.Length - offset);
             await SendObjectAsync(ObjData, fw, offset, length, ct);
@@ -104,9 +114,20 @@ public sealed class SecureDfu(IDfuChannel channel)
                 await RequestAsync(ct, OpExecute);
             }
             // Executing the last object activates the image; the bootloader may reset before it answers.
-            catch (Exception ex) when (last && ex is DfuLinkClosedException or TimeoutException) { }
-            progress?.Report((double)(offset + length) / fw.Length);
+            catch (DfuLinkClosedException) when (last) { }
+            catch (TimeoutException) when (last) { return false; }
+            offset += length;
+            progress?.Report((double)offset / fw.Length);
         }
+        return true;
+    }
+
+    private async Task<int> SelectAsync(byte type, CancellationToken ct)
+    {
+        var response = await RequestAsync(ct, OpSelect, type);
+        if (response.Length < 12 || BitConverter.ToUInt32(response, 0) is 0 or > int.MaxValue)
+            throw Unexpected(response);
+        return BitConverter.ToInt32(response, 0);
     }
 
     private async Task SendObjectAsync(byte type, byte[] data, int offset, int length, CancellationToken ct)
@@ -121,7 +142,7 @@ public sealed class SecureDfu(IDfuChannel channel)
                 await StreamAsync(data, offset, length, ct);
                 return;
             }
-            catch (Exception ex) when (ex is IOException or TimeoutException)
+            catch (Exception ex) when (ex is not DfuRejectedException && ex is (IOException or TimeoutException))
             {
                 ct.ThrowIfCancellationRequested();
                 if (!channel.TryPrepareObjectRetry(attempt, ex)) throw;
@@ -136,6 +157,7 @@ public sealed class SecureDfu(IDfuChannel channel)
     {
         var prn = channel.PacketReceiptInterval;
         var chunk = channel.MaxDataSize;
+        if (chunk <= 0) throw Unexpected([]);
         var sinceReceipt = 0;
         for (var i = 0; i < length; i += chunk)
         {
@@ -149,6 +171,7 @@ public sealed class SecureDfu(IDfuChannel channel)
         }
 
         var crc = await RequestAsync(ct, OpCrc);
+        if (crc.Length < 8) throw Unexpected(crc);
         uint deviceOffset = BitConverter.ToUInt32(crc, 0), deviceCrc = BitConverter.ToUInt32(crc, 4);
         var expected = Crc32(data, offset + length);
         if (deviceOffset != offset + length || deviceCrc != expected)
@@ -162,11 +185,37 @@ public sealed class SecureDfu(IDfuChannel channel)
     public static byte[] Check(byte[] r, byte op)
     {
         if (r.Length < 3 || r[0] != OpResponse || r[1] != op)
-            throw new IOException(string.Format(Strings.Dfu_Unexpected, Convert.ToHexString(r)));
+            throw Unexpected(r);
         if (r[2] != 0x01)
-            throw new IOException(string.Format(Strings.Dfu_Rejected, op, r[2], (r.Length > 3 ? $"/0x{r[3]:X2}" : "")));
+        {
+            var extended = r.Length > 3 ? $"/0x{r[3]:X2}" : "";
+            var message = string.Format(Strings.Dfu_Rejected, op, r[2], extended);
+            var reason = r[2] == 0x0B && r.Length > 3 ? r[3] switch
+            {
+                0x02 or 0x03 or 0x04 => Strings.Dfu_InvalidInit,
+                0x05 => Strings.Dfu_Version,
+                0x06 => Strings.Dfu_Model,
+                0x07 => Strings.Dfu_SoftDevice,
+                0x08 or 0x0B or 0x0C => Strings.Dfu_Signature,
+                0x09 or 0x0A => Strings.Dfu_Hash,
+                0x0D => Strings.Dfu_Space,
+                _ => null,
+            } : r[2] switch
+            {
+                0x02 or 0x07 => Strings.Dfu_Unsupported,
+                0x04 => Strings.Dfu_Resources,
+                0x05 when op == OpExecute => Strings.Dfu_InvalidObject,
+                0x06 => Strings.Dfu_Signature,
+                _ => null,
+            };
+            var canRetry = r[2] is 0x08 or 0x0A || (r[2] == 0x0B && r.Length > 3 && r[3] == 0x0A);
+            throw new DfuRejectedException(reason is null ? message : $"{message}\n{reason}", canRetry);
+        }
         return r[3..];
     }
+
+    internal static IOException Unexpected(byte[] response) =>
+        new(string.Format(Strings.Dfu_Unexpected, Convert.ToHexString(response)));
 
     private static uint Crc32(byte[] data, int length)
     {
@@ -201,14 +250,17 @@ public sealed class SerialDfuChannel : IDfuChannel
     public static async Task<SerialDfuChannel> OpenAsync(ITransport transport, CancellationToken ct)
     {
         await transport.ConnectAsync(ct);
-        await Task.Delay(200, ct);
         var channel = new SerialDfuChannel(transport);
         try
         {
+            await Task.Delay(200, ct);
             SecureDfu.Check(await channel.RequestAsync([SecureDfu.OpPing, 0x01], ct), SecureDfu.OpPing);
-            var mtu = BitConverter.ToUInt16(SecureDfu.Check(await channel.RequestAsync([SecureDfu.OpMtu], ct), SecureDfu.OpMtu), 0);
+            var response = SecureDfu.Check(await channel.RequestAsync([SecureDfu.OpMtu], ct), SecureDfu.OpMtu);
+            if (response.Length < 2) throw SecureDfu.Unexpected(response);
+            var mtu = BitConverter.ToUInt16(response, 0);
             // Every byte may need SLIP escaping, and the opcode rides along.
             channel.MaxDataSize = (mtu - 1) / 2 - 1;
+            if (channel.MaxDataSize <= 0) throw SecureDfu.Unexpected(response);
             return channel;
         }
         catch

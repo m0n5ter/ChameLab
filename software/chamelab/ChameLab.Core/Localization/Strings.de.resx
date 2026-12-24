@@ -5685,4 +5685,56 @@ B - importiert</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Trotzdem schreiben</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>Die Sicherung ist fehlgeschlagen. Wenn Sie fortfahren, können Slots und Einstellungen verloren gehen.
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>Ohne Sicherung installieren</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>Firmware im DFU-Modus installieren</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>Halten Sie B beim Anschließen des USB-Kabels gedrückt. Wenn LEDs 4 und 5 blinken, wählen Sie die Verbindung und die DFU-ZIP-Datei für Ihr Modell.</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>Firmware im DFU-Modus ohne Sicherung installieren? Slots und Einstellungen können verloren gehen. Lassen Sie nur ein Gerät im DFU-Modus.</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>Firmware installiert. Verbinden Sie das Gerät auf der Verbindungsseite erneut.</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>Der Bootloader kann das Initialisierungspaket nicht lesen. Laden Sie das DFU-ZIP erneut herunter.</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>Der Bootloader lehnt die Firmwareversion ab. Prüfen Sie die erforderliche Mindestversion.</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>Die Hardwareversion stimmt nicht überein. Prüfen Sie das Paket für Ultra oder Lite.</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>Das installierte SoftDevice ist mit diesem Paket inkompatibel.</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>Die Signatur konnte nicht geprüft werden. Prüfen Sie die vom Hersteller unterstützten Pakete.</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>Der Firmware-Hash konnte nicht geprüft werden. Laden Sie das Paket erneut herunter.</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>Zu wenig Flash-Speicher für diese Firmware.</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>Der Bootloader unterstützt diesen DFU-Vorgang nicht.</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>Der Bootloader hat zu wenig Ressourcen für die Übertragung.</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>Der Bootloader hat die Daten abgelehnt. Prüfen Sie das Paket und die Kompatibilität.</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>Der Bootloader hat den letzten Schritt nicht bestätigt. Verbinden Sie das Gerät erneut und prüfen Sie die Firmwareversion vor einem neuen Versuch.</value>
+  </data>
 </root>

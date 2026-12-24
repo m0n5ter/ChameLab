@@ -5685,4 +5685,56 @@ B - インポート</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>それでも書き込む</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>バックアップに失敗しました。続行するとスロットと設定が失われる可能性があります。
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>バックアップなしでインストール</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>DFUモードでファームウェアをインストール</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>Bボタンを押しながらUSBを接続します。LED 4と5が点滅したら、接続方法と機種に合ったDFU ZIPファイルを選択します。</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>DFUモードのデバイスにバックアップなしでインストールしますか？スロットと設定が失われる可能性があります。DFUモードのデバイスは1台だけにしてください。</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>ファームウェアをインストールしました。接続ページから再接続してください。</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>初期パケットを読み取れません。DFU ZIPを再度ダウンロードしてください。</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>ファームウェアのバージョンが拒否されました。必要な最低バージョンを確認してください。</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>ハードウェアのバージョンが一致しません。UltraまたはLite用のパッケージを確認してください。</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>インストール済みのSoftDeviceはこのパッケージと互換性がありません。</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>署名を検証できません。メーカーが対応するパッケージを確認してください。</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>ファームウェアのハッシュを検証できません。パッケージを再度ダウンロードしてください。</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>フラッシュメモリの空き容量が不足しています。</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>このブートローダーは要求されたDFU操作に対応していません。</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>転送に必要なリソースが不足しています。</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>データが拒否されました。パッケージと互換性を確認してください。</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>最終処理の確認がありません。再試行する前にデバイスを再接続してバージョンを確認してください。</value>
+  </data>
 </root>

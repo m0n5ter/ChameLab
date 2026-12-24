@@ -472,7 +472,7 @@
               <TextBlock Text="{Binding StepText}" TextWrapping="Wrap" IsVisible="{Binding IsDone}" />
               <StackPanel Spacing="10" IsVisible="{Binding IsFailed}">
                 <c:CopyableTextBlock Classes="danger" Text="{Binding Error}" TextWrapping="Wrap" />
-                <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding CanRetry}"
+                <TextBlock Classes="caption" TextWrapping="Wrap" IsVisible="{Binding ShowBootloaderRetryHint}"
                         Text="{x:Static loc:Strings.Main_IfTheDeviceStaysInIts}" />
               </StackPanel>
             </StackPanel>
@@ -522,6 +522,15 @@
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource Icon.close}" />
                 <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding InstallWithoutBackupCommand}" IsVisible="{Binding BackupFailed}"
+                    Classes="danger" c:ActionRow.Priority="2"
+                    ToolTip.Tip="{x:Static loc:Strings.Firmware_InstallWithoutBackup}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Firmware_InstallWithoutBackup}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <PathIcon Data="{StaticResource Icon.import}" />
+                <TextBlock Text="{x:Static loc:Strings.Firmware_InstallWithoutBackup}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" b:DialogKeys.IsDefault="True"

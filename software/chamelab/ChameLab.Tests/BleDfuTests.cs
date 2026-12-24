@@ -266,7 +266,7 @@ public class BleDfuTests
     [InlineData("disconnect_while_writing")]
     [InlineData("write_throws_before_disconnect")]
     [InlineData("write_hangs")]
-    public async Task FinalExecuteLinkLossOrHangStillCompletesFlash(string failureMode)
+    public async Task FinalExecuteDistinguishesLinkLossFromUnconfirmedTimeout(string failureMode)
     {
         var adapter = FakeProxy.Create<IAdapter>();
         var device = FakeProxy.Create<IDevice>();
@@ -397,11 +397,27 @@ public class BleDfuTests
             disconnectGrace: TimeSpan.FromMilliseconds(150)))
         {
             var package = new DfuPackage([1, 2, 3, 4], [5, 6, 7, 8, 9, 10, 11, 12]);
-            await new SecureDfu(channel).FlashAsync(package);
+            var completed = await new SecureDfu(channel).FlashAsync(package);
+            Assert.Equal(failureMode != "write_hangs", completed);
         }
 
         if (failureMode != "write_hangs")
             Assert.False(stopUpdatesCalled, "Should skip StopUpdatesAsync once the bootloader has already disconnected.");
+    }
+
+    [Theory]
+    [InlineData(0x05)]
+    [InlineData(0x06)]
+    [InlineData(0x07)]
+    [InlineData(0x0C)]
+    [InlineData(0x0D)]
+    public void IncompatiblePackageReportsExtendedCodeWithoutRetry(int code)
+    {
+        var error = Assert.Throws<DfuRejectedException>(() =>
+            SecureDfu.Check([SecureDfu.OpResponse, SecureDfu.OpExecute, 0x0B, (byte)code], SecureDfu.OpExecute));
+        Assert.False(error.CanRetry);
+        Assert.Contains($"0x0B/0x{code:X2}", error.Message);
+        Assert.Contains("\n", error.Message);
     }
 
     [Fact]

@@ -13,7 +13,7 @@
        then the hero shrinks and puts the device beside the title (code-behind); only after that
        does the page scroll. -->
   <ScrollViewer x:Name="Scroller" Classes="pagescroll" HorizontalScrollBarVisibility="Disabled">
-  <Grid x:Name="Page" Classes="page" MaxWidth="540" VerticalAlignment="Center" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+  <Grid x:Name="Page" Classes="page" MaxWidth="540" VerticalAlignment="Center" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
 
       <!-- Hero: device above the title, or beside it on short windows. The text's column takes
            only the width the page leaves, so the caption wraps within it. -->
@@ -135,6 +135,22 @@
           </StackPanel>
         </Grid>
       </Border>
+
+      <Expander Grid.Row="5" HorizontalAlignment="Stretch" CornerRadius="14"
+                IsVisible="{Binding ShowBootloaderInstall}" IsEnabled="{Binding !IsBusy}">
+        <Expander.Header>
+          <TextBlock Text="{x:Static loc:Strings.Firmware_BootloaderInstall}" TextWrapping="Wrap" />
+        </Expander.Header>
+        <StackPanel Spacing="10">
+          <TextBlock Text="{x:Static loc:Strings.Firmware_BootloaderHelp}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="USB" Command="{Binding Firmware.InstallUsbBootloaderCommand}"
+                    IsVisible="{Binding Firmware.CanInstallUsbBootloader}" />
+            <Button Content="Bluetooth" Command="{Binding Firmware.InstallBleBootloaderCommand}"
+                    IsVisible="{Binding Firmware.CanInstallBleBootloader}" />
+          </StackPanel>
+        </StackPanel>
+      </Expander>
 
       <!-- Manual TCP endpoint, tucked away as an advanced option. -->
       <Expander Grid.Row="2" HorizontalAlignment="Stretch" CornerRadius="14" IsVisible="{Binding !IsSharing}">

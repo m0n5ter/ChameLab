@@ -5685,4 +5685,56 @@ B - импортируемый объект</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Всё равно записать</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>Не удалось создать резервную копию. Если продолжить, слоты и настройки могут быть потеряны.
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>Установить без копии</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>Установка прошивки в режиме DFU</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>Удерживайте кнопку B при подключении USB. Когда заморгают светодиоды 4 и 5, выберите способ подключения и ZIP-архив DFU для вашей модели.</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>Установить прошивку на устройство в режиме DFU без резервной копии? Слоты и настройки могут быть потеряны. Оставьте в режиме DFU только одно устройство.</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>Прошивка установлена. Подключите устройство заново на странице «Подключение».</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>Загрузчик не смог прочитать параметры обновления. Скачайте ZIP-архив DFU для приложения заново.</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>Загрузчик отклонил версию прошивки. Уточните минимальную версию для этого устройства.</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>Аппаратная версия не совпадает. Проверьте, для какой модели предназначен пакет - Ultra или Lite.</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>Установленный SoftDevice несовместим с этим пакетом.</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>Загрузчик не смог проверить подпись. Уточните, какие пакеты поддерживает производитель устройства.</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>Не удалось проверить хеш прошивки. Скачайте пакет заново.</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>Во флеш-памяти не хватает места для этой прошивки.</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>Загрузчик не поддерживает эту операцию DFU.</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>Загрузчику не хватает ресурсов для передачи.</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>Загрузчик отклонил данные. Проверьте целостность и совместимость пакета.</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>Загрузчик не подтвердил последний шаг. Перед повторной установкой подключите устройство и проверьте версию прошивки.</value>
+  </data>
 </root>

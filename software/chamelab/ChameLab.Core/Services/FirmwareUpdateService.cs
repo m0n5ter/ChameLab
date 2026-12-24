@@ -22,7 +22,7 @@ public sealed record FirmwareRelease(
 
 public enum FirmwareUpdateStep { Downloading, Restarting, WaitingForBootloader, Flashing, Reconnecting }
 
-public enum FirmwareInstallResult { Reconnected, BootloaderOnly, NotReconnected }
+public enum FirmwareInstallResult { Reconnected, BootloaderOnly, NotReconnected, Unconfirmed }
 
 public readonly record struct FirmwareUpdateProgress(FirmwareUpdateStep Step, double Fraction = 0);
 
@@ -120,6 +120,13 @@ public sealed partial class FirmwareUpdateService(
         return locator.Prepare(device1);
     }
 
+    public IDfuTarget PrepareBootloader(TransportKind kind)
+    {
+        var locator = locators.FirstOrDefault(l => l.Kind == kind)
+            ?? throw new NotSupportedException(Strings.Firmware_NotSupportedHere);
+        return locator.Prepare(null);
+    }
+
     /// <summary>
     /// Flashes <paramref name="package"/>. A connected device is restarted into its bootloader first;
     /// otherwise a device already waiting in the bootloader (an earlier attempt failed) is flashed.
@@ -128,17 +135,27 @@ public sealed partial class FirmwareUpdateService(
     /// </summary>
     public async Task<FirmwareInstallResult> InstallAsync(
         DfuPackage package, IDfuTarget target,
-        IProgress<FirmwareUpdateProgress> progress, CancellationToken ct = default)
+        IProgress<FirmwareUpdateProgress> progress, CancellationToken ct = default, bool bootloaderOnly = false)
     {
         await using var awake = wakeLock is not null ? await wakeLock.AcquireAsync() : null;
-        var previous = device.Candidate;
+        var previous = bootloaderOnly ? null : device.Candidate;
 
+        if (bootloaderOnly && device.Client is not null)
+            throw new InvalidOperationException(Strings.Firmware_NotSupportedHere);
         if (device.Client is { } client)
         {
             progress.Report(new(FirmwareUpdateStep.Restarting));
-            client.EnterBootloader();
-            await Task.Delay(300, ct); // let the command go out before the port closes
-            await device.DisconnectAsync();
+            // A reboot usually drops the link before the reply. The bootloader probe confirms entry.
+            try { await client.EnterBootloaderAsync(ct); }
+            catch (Exception ex) when (ex is TimeoutException or System.IO.IOException)
+            {
+                Console.WriteLine($"[DFU] Device stopped responding during DFU entry: {ex.Message}");
+            }
+            try { await device.DisconnectAsync(); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Console.WriteLine($"[DFU] Closing the application port failed: {ex.Message}");
+            }
         }
 
         progress.Report(new(FirmwareUpdateStep.WaitingForBootloader));
@@ -150,8 +167,9 @@ public sealed partial class FirmwareUpdateService(
         progress.Report(new(FirmwareUpdateStep.Flashing));
         await using (channel)
         {
-            await new SecureDfu(channel).FlashAsync(package,
+            var completed = await new SecureDfu(channel).FlashAsync(package,
                 new Progress<double>(f => progress.Report(new(FirmwareUpdateStep.Flashing, f))), ct);
+            if (!completed) return FirmwareInstallResult.Unconfirmed;
         }
 
         progress.Report(new(FirmwareUpdateStep.Reconnecting));

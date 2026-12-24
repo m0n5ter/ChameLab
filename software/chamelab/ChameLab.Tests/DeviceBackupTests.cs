@@ -172,6 +172,52 @@ public sealed class DeviceBackupTests
     }
 
     [Fact]
+    public async Task FirmwareUpdateRequiresExplicitConsentAfterBackupFailure()
+    {
+        var oldTransport = new FakeChameleonTransport();
+        var flashed = false;
+        var device = new DeviceService([new FakeScanner(_ => flashed ? new FakeChameleonTransport() : oldTransport)]);
+        await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-1", "Chameleon", null));
+        var service = new FirmwareUpdateService(device, [new FakeDfuLocator(() => flashed = true)]);
+        var attempts = 0;
+        var vm = new FirmwareUpdateViewModel(device, service, new MemoryKeyValueStore(), () =>
+        {
+            attempts++;
+            throw new NotSupportedException("Unsupported slot command");
+        });
+
+        Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip()));
+        await vm.InstallAsync();
+        Assert.True(vm.BackupFailed);
+        Assert.False(oldTransport.EnteredBootloader);
+        await vm.InstallAsync();
+        Assert.Equal(2, attempts);
+        Assert.False(flashed);
+
+        await vm.InstallWithoutBackupAsync();
+        Assert.True(flashed);
+        Assert.Equal(2, attempts);
+        Assert.Equal(FirmwareDialog.Done, vm.Dialog);
+        await device.DisconnectAsync();
+    }
+
+    [Fact]
+    public async Task FirmwareUpdateCanFlashBootloaderWithoutApplicationConnection()
+    {
+        var flashed = false;
+        var device = new DeviceService([]);
+        var service = new FirmwareUpdateService(device, [new FakeDfuLocator(() => flashed = true)]);
+        var vm = new FirmwareUpdateViewModel(device, service, new MemoryKeyValueStore());
+
+        Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip(), TransportKind.Serial));
+        await vm.InstallAsync();
+
+        Assert.True(flashed);
+        Assert.Equal(FirmwareDialog.Done, vm.Dialog);
+        Assert.Null(device.Client);
+    }
+
+    [Fact]
     public async Task FirmwareUpdateExportsBeforeFlashAndRestoresAfterReconnect()
     {
         var acquired = 0;

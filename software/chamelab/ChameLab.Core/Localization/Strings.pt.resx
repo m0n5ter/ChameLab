@@ -5685,4 +5685,56 @@ B - importado</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Gravar mesmo assim</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>Falha ao criar o backup. Se continuar, poderá perder os slots e as configurações.
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>Instalar sem backup</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>Instalar firmware no modo DFU</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>Segure B ao conectar o cabo USB. Quando os LEDs 4 e 5 piscarem, escolha a conexão e o ZIP DFU do seu modelo.</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>Instalar o firmware no modo DFU sem backup? Os slots e as configurações podem ser perdidos. Deixe apenas um dispositivo no modo DFU.</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>Firmware instalado. Reconecte o dispositivo na página de conexão.</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>O bootloader não conseguiu ler o pacote inicial. Baixe novamente o ZIP DFU.</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>O bootloader rejeitou a versão do firmware. Verifique a versão mínima exigida.</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>A versão do hardware não corresponde. Verifique o pacote Ultra ou Lite.</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>O SoftDevice instalado é incompatível com este pacote.</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>O bootloader não conseguiu verificar a assinatura. Confira os pacotes aceitos pelo fabricante.</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>Não foi possível verificar o hash do firmware. Baixe novamente o pacote.</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>Memória flash insuficiente para este firmware.</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>O bootloader não aceita esta operação DFU.</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>O bootloader não tem recursos suficientes para a transferência.</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>O bootloader rejeitou os dados. Verifique o pacote e a compatibilidade.</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>O bootloader não confirmou a última etapa. Reconecte o dispositivo e verifique a versão antes de tentar novamente.</value>
+  </data>
 </root>

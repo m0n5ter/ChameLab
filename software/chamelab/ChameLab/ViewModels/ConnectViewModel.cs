@@ -18,8 +18,12 @@ public sealed class ConnectViewModel : PageViewModelBase
     private readonly DeviceService _device;
     private readonly DeviceSharingService _sharing;
 
-    public ConnectViewModel(DeviceService device, DeviceSharingService sharing) : base(() => Strings.Connect_Connect, "link")
+    public FirmwareUpdateViewModel? Firmware { get; }
+
+    public ConnectViewModel(DeviceService device, DeviceSharingService sharing, FirmwareUpdateViewModel? firmware = null)
+        : base(() => Strings.Connect_Connect, "link")
     {
+        Firmware = firmware;
         _device = device;
         _sharing = sharing;
         _sharing.Changed += () => Dispatcher.UIThread.Post(OnSharingChanged);
@@ -147,6 +151,7 @@ public sealed class ConnectViewModel : PageViewModelBase
 
     /// <summary>The join tile, hidden like the other tiles while this app shares its own device.</summary>
     public bool ShowJoinShared => CanJoinShared && !IsSharing;
+    public bool ShowBootloaderInstall => !IsSharing && Firmware?.CanInstallFromBootloader == true;
 
     /// <summary>The Share tile; while sharing, the sharing card takes its place.</summary>
     public bool ShowShareTile => CanShare && !IsSharing;
@@ -161,6 +166,7 @@ public sealed class ConnectViewModel : PageViewModelBase
         {
             this.RaiseAndSetIfChanged(ref field, value);
             this.RaisePropertyChanged(nameof(ShowJoinShared));
+            this.RaisePropertyChanged(nameof(ShowBootloaderInstall));
             this.RaisePropertyChanged(nameof(ShowShareTile));
             this.RaisePropertyChanged(nameof(CanAutoConnectSelected));
             this.RaisePropertyChanged(nameof(AutoConnectSelected));

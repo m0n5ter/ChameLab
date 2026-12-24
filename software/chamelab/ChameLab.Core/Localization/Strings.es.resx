@@ -5685,4 +5685,56 @@ B - importado</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Escribir de todos modos</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>No se pudo crear la copia de seguridad. Si continúas, podrías perder las ranuras y los ajustes.
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>Instalar sin copia</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>Instalar firmware en modo DFU</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>Mantén pulsado B al conectar el USB. Cuando parpadeen los LED 4 y 5, elige la conexión y el ZIP DFU para tu modelo.</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>¿Instalar el firmware en modo DFU sin copia de seguridad? Podrías perder las ranuras y los ajustes. Deja solo un dispositivo en modo DFU.</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>Firmware instalado. Vuelve a conectar el dispositivo desde la página de conexión.</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>El cargador no puede leer el paquete de inicio. Descarga de nuevo el ZIP DFU.</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>El cargador rechazó la versión del firmware. Comprueba la versión mínima requerida.</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>La versión del hardware no coincide. Comprueba si el paquete es para Ultra o Lite.</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>El SoftDevice instalado es incompatible con el paquete.</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>El cargador no pudo verificar la firma. Revisa los paquetes admitidos por el fabricante.</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>No se pudo verificar el hash del firmware. Descarga de nuevo el paquete.</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>No hay suficiente memoria flash para este firmware.</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>El cargador no admite esta operación DFU.</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>El cargador no tiene recursos suficientes para la transferencia.</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>El cargador rechazó los datos. Comprueba el paquete y su compatibilidad.</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>El cargador no confirmó el último paso. Vuelve a conectar el dispositivo y comprueba la versión antes de reintentar.</value>
+  </data>
 </root>

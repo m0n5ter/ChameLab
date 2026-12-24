@@ -5685,4 +5685,56 @@ B - 가져온 항목</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>그래도 쓰기</value>
   </data>
+  <data name="Firmware_BackupFailed" xml:space="preserve">
+    <value>백업에 실패했습니다. 계속하면 슬롯과 설정이 손실될 수 있습니다.
+{0}</value>
+  </data>
+  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
+    <value>백업 없이 설치</value>
+  </data>
+  <data name="Firmware_BootloaderInstall" xml:space="preserve">
+    <value>DFU 모드에서 펌웨어 설치</value>
+  </data>
+  <data name="Firmware_BootloaderHelp" xml:space="preserve">
+    <value>B 버튼을 누른 채 USB를 연결하세요. LED 4와 5가 깜박이면 연결 방식과 모델에 맞는 DFU ZIP 파일을 선택하세요.</value>
+  </data>
+  <data name="Firmware_BootloaderHint" xml:space="preserve">
+    <value>DFU 모드에서 백업 없이 펌웨어를 설치할까요? 슬롯과 설정이 손실될 수 있습니다. 한 대의 기기만 DFU 모드로 두세요.</value>
+  </data>
+  <data name="Firmware_BootloaderInstalled" xml:space="preserve">
+    <value>펌웨어를 설치했습니다. 연결 페이지에서 기기를 다시 연결하세요.</value>
+  </data>
+  <data name="Dfu_InvalidInit" xml:space="preserve">
+    <value>초기 패킷을 읽을 수 없습니다. DFU ZIP을 다시 다운로드하세요.</value>
+  </data>
+  <data name="Dfu_Version" xml:space="preserve">
+    <value>펌웨어 버전이 거부되었습니다. 필요한 최소 버전을 확인하세요.</value>
+  </data>
+  <data name="Dfu_Model" xml:space="preserve">
+    <value>하드웨어 버전이 일치하지 않습니다. Ultra 또는 Lite용 패키지를 확인하세요.</value>
+  </data>
+  <data name="Dfu_SoftDevice" xml:space="preserve">
+    <value>설치된 SoftDevice는 이 패키지와 호환되지 않습니다.</value>
+  </data>
+  <data name="Dfu_Signature" xml:space="preserve">
+    <value>서명을 확인할 수 없습니다. 제조업체에서 지원하는 패키지를 확인하세요.</value>
+  </data>
+  <data name="Dfu_Hash" xml:space="preserve">
+    <value>펌웨어 해시를 확인할 수 없습니다. 패키지를 다시 다운로드하세요.</value>
+  </data>
+  <data name="Dfu_Space" xml:space="preserve">
+    <value>플래시 메모리 공간이 부족합니다.</value>
+  </data>
+  <data name="Dfu_Unsupported" xml:space="preserve">
+    <value>부트로더가 해당 DFU 작업을 지원하지 않습니다.</value>
+  </data>
+  <data name="Dfu_Resources" xml:space="preserve">
+    <value>전송에 필요한 리소스가 부족합니다.</value>
+  </data>
+  <data name="Dfu_InvalidObject" xml:space="preserve">
+    <value>데이터가 거부되었습니다. 패키지와 호환성을 확인하세요.</value>
+  </data>
+  <data name="Dfu_Unconfirmed" xml:space="preserve">
+    <value>부트로더가 마지막 단계를 확인하지 않았습니다. 다시 시도하기 전에 기기를 재연결하고 버전을 확인하세요.</value>
+  </data>
 </root>

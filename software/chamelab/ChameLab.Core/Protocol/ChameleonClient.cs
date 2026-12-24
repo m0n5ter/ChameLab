@@ -3594,6 +3594,6 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public Task WipeFdsAsync(CancellationToken ct = default) =>
         conn.SendExpectAsync(Command.WipeFds, Status.Success, timeoutMs: 5000, ct: ct);
 
-    public void EnterBootloader() =>
-        _ = conn.SendAsync(Command.EnterBootloader, timeoutMs: 500);
+    public Task EnterBootloaderAsync(CancellationToken ct = default) =>
+        conn.SendAsync(Command.EnterBootloader, timeoutMs: 500, ct: ct);
 }
