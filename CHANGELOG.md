@@ -9,6 +9,17 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.0.91][2026-12-24] · firmware v2.5.56-cl
+
+### Summary
+
+ - ChameLab: **Firmware updates** - back up active slots with more than eight LF cards and retry failed Bluetooth transfers on Android and iOS.
+
+### Details
+
+ - ChameLab: Skip the legacy LF cycle position check during backup and save the full list of stored LF profiles.
+ - ChameLab: Retry a firmware block up to twice if the bootloader reports a size or checksum mismatch. Use 20-byte Bluetooth packets on the final attempt.
+
 ## [v2.0.90][2026-12-23] · firmware v2.5.56-cl
 
 ### Summary
