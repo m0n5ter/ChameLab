@@ -4543,9 +4543,12 @@ static data_frame_tx_t *cmd_processor_hf14a_4_reader_apdu(uint16_t cmd, uint16_t
         resp_chain_len += dlen;
     }
 
-    /* ISO14443-4 chaining: PCB bit5 (0x20) set means more blocks follow */
-    while (resp_pcb & 0x20) {
-        uint8_t rack = 0xA2 | (resp_pcb & 0x01); /* R(ACK) block_num matches received I-block */
+    /* A card that splits a long answer sets the chaining bit, 0x10 (PCB_CHAIN in
+     * nfc_14a_4.c), in every block but the last. */
+    while (resp_pcb & 0x10) {
+        /* An R(ACK) asks the card for its next block. The R(ACK) carries that
+         * block's number (the received block number, inverted). */
+        uint8_t rack = 0xA2 | ((resp_pcb & 0x01) ^ 1);
         uint8_t rack_frame[3];
         rack_frame[0] = rack;
         crc_14a_append(rack_frame, 1);
