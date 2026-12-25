@@ -5727,4 +5727,31 @@ B - importiert</value>
   <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
     <value>Der Kartenwechsel ist pausiert, solange die Nonce-Erfassung oder Passworterkennung aktiviert ist.</value>
   </data>
+  <data name="Cards_DesfireCannotLoadToSlot" xml:space="preserve">
+    <value>MIFARE DESFire-Snapshots können nicht in einen Emulationsslot geladen werden.</value>
+  </data>
+  <data name="Cards_DesfireHeader" xml:space="preserve">
+    <value>MIFARE DESFire</value>
+  </data>
+  <data name="Cards_ReadDesfire" xml:space="preserve">
+    <value>DESFire lesen</value>
+  </data>
+  <data name="Cards_DesfireReading" xml:space="preserve">
+    <value>MIFARE DESFire wird gelesen…</value>
+  </data>
+  <data name="Cards_DesfireReadingApp" xml:space="preserve">
+    <value>Lese DESFire AID {0} ({1}/{2})…</value>
+  </data>
+  <data name="Cards_DesfireFirmwareRequired" xml:space="preserve">
+    <value>Aktualisieren Sie die ChameleonUltra-Firmware, um MIFARE DESFire-Dateien zu lesen.</value>
+  </data>
+  <data name="Cards_DesfirePartial" xml:space="preserve">
+    <value>Teilweiser Snapshot (Karte beim Lesen verloren)</value>
+  </data>
+  <data name="Cards_DesfireSummary" xml:space="preserve">
+    <value>{0} - {1} App(s), {2}/{3} Datei(en) gelesen</value>
+  </data>
+  <data name="Cards_DesfireReadHint" xml:space="preserve">
+    <value>Chip-Version, Anwendungskatalog und offene Dateien einer ISO 14443-4 DESFire-Karte lesen.</value>
+  </data>
 </root>

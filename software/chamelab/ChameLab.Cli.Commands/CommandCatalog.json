@@ -5153,6 +5153,45 @@
     "scopedSlot": false
   },
   {
+    "name": "hf des read",
+    "description": "Read a MIFARE DESFire card (version, applications, file settings, and open files) into a ChameLab card snapshot.",
+    "options": [
+      {
+        "names": [
+          "-o",
+          "--out"
+        ],
+        "dest": "out",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Save the DESFire snapshot as a ChameLab JSON card file.",
+        "const": null
+      },
+      {
+        "names": [
+          "--catalog-only"
+        ],
+        "dest": "catalog_only",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Read only chip version, application IDs, and file settings without reading file contents.",
+        "const": true
+      }
+    ],
+    "groups": [],
+    "reader": true,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hf des chk",
     "description": "Check DESFire keys against a card (dictionary / pattern / single key). Tries DES, 2TDEA, and AES for each key. Iterates all AIDs on card unless --aid is specified.",
     "options": [

@@ -106,6 +106,7 @@ public enum Command : ushort
     Mf0UlcWrite = 2021,
     Mf0UlcSetKey = 2022,
     Mf1EncNestedWithKey = 2900,
+    Hf14a4Session = 2901,
     Hf14aGetConfig = 2200,
     Hf14aSetConfig = 2201,
 

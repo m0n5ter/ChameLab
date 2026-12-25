@@ -1613,6 +1613,9 @@ int main(void) {
         while (app_usbd_event_queue_process());
         usb_cdc_process();
         data_frame_process();
+#if defined(PROJECT_CHAMELEON_ULTRA)
+        hf14a_4_session_process();
+#endif
         device_state_process();
         // Log print process
         while (NRF_LOG_PROCESS());

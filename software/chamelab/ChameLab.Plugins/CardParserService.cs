@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using ChameLab.Models;
 
 namespace ChameLab.Plugins;
@@ -41,7 +43,7 @@ public sealed class CardParserService
             return true;
         }
         var lang = string.IsNullOrWhiteSpace(language) ? "en" : language;
-        var key = (card.ContentHash(), _manager.EnabledParsersFingerprint(), lang);
+        var key = (ParseCacheHash(card), _manager.EnabledParsersFingerprint(), lang);
         lock (_sync)
         {
             return _cache.TryGetValue(key, out results!);
@@ -52,7 +54,7 @@ public sealed class CardParserService
     {
         if (!_manager.HasEnabledParsers()) return [];
         var lang = string.IsNullOrWhiteSpace(language) ? "en" : language;
-        var key = (card.ContentHash(), _manager.EnabledParsersFingerprint(), lang);
+        var key = (ParseCacheHash(card), _manager.EnabledParsersFingerprint(), lang);
         lock (_sync)
         {
             if (_cache.TryGetValue(key, out var cached)) return cached;
@@ -77,5 +79,13 @@ public sealed class CardParserService
             _cache[key] = results;
         }
         return results;
+    }
+
+    private static string ParseCacheHash(CardSave card)
+    {
+        var baseHash = card.ContentHash();
+        if (card.Extra.Desfire is not { } desfire) return baseHash;
+        var bytes = Encoding.UTF8.GetBytes(baseHash + "|" + desfire.ToJson().ToJsonString());
+        return Convert.ToHexString(SHA256.HashData(bytes));
     }
 }

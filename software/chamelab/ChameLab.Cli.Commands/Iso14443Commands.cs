@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ChameLab.Crypto;
+using ChameLab.Models;
 using ChameLab.Protocol;
+using ChameLab.Services;
 
 namespace ChameLab.Cli;
 
@@ -71,22 +73,8 @@ public sealed partial class CliSession
                 var response = HexText(line); await Wire(6001, [.. U16(response.Length), .. response], ct);
             }
         });
-        Add("hf des info", async (_, ct) =>
-        {
-            var version = await DesExchange(0x60, [], ct);
-            Print("Hardware: " + Convert.ToHexString(version[..^1]));
-            if (version[^1] == 0xAF)
-            {
-                var sw = await DesExchange(0xAF, [], ct); Print("Software: " + Convert.ToHexString(sw[..^1]));
-                if (sw[^1] == 0xAF) Print("Manufacturing: " + Convert.ToHexString((await DesExchange(0xAF, [], ct))[..^1]));
-            }
-            foreach (var aid in await DesApplications(ct))
-            {
-                Print("AID: " + Convert.ToHexString(aid));
-                var selected = await DesExchange(0x5A, aid, ct);
-                if (selected[^1] == 0) Print("Key settings: " + Convert.ToHexString(await DesExchange(0x45, [], ct)));
-            }
-        });
+        Add("hf des info", DesInfoAsync);
+        Add("hf des read", DesReadAsync);
         Add("hf des chk", DesCheckAsync);
     }
 
@@ -193,6 +181,82 @@ public sealed partial class CliSession
             throw new ArgumentException("Firmware matches only the first 16 command bytes; this capture contains ambiguous APDU responses.");
     }
     internal static byte[] HexText(string text) => Convert.FromHexString(string.Concat(text.Where(c => !char.IsWhiteSpace(c))));
+
+    private async Task DesInfoAsync(CliArguments _, CancellationToken ct)
+    {
+        if (await Client.SupportsHf14a4SessionAsync(ct))
+        {
+            var card = await DesfireReader.ReadAsync(Client, new DesfireReadOptions { ReadOpenFiles = false }, ct: ct);
+            PrintDesfireSummary(card);
+            return;
+        }
+
+        Print("Note: update firmware for full ISO 14443-4 session and DESFire file reading.");
+        var version = await DesExchange(0x60, [], ct);
+        Print("Hardware: " + Convert.ToHexString(version[..^1]));
+        if (version[^1] == 0xAF)
+        {
+            var sw = await DesExchange(0xAF, [], ct); Print("Software: " + Convert.ToHexString(sw[..^1]));
+            if (sw[^1] == 0xAF) Print("Manufacturing: " + Convert.ToHexString((await DesExchange(0xAF, [], ct))[..^1]));
+        }
+        foreach (var aid in await DesApplications(ct))
+        {
+            Print("AID: " + Convert.ToHexString(aid));
+            var selected = await DesExchange(0x5A, aid, ct);
+            if (selected[^1] == 0) Print("Key settings: " + Convert.ToHexString(await DesExchange(0x45, [], ct)));
+        }
+    }
+
+    private async Task DesReadAsync(CliArguments a, CancellationToken ct)
+    {
+        if (!await Client.SupportsHf14a4SessionAsync(ct))
+            throw new NotSupportedException("Firmware update required to read DESFire files (ISO 14443-4 session command 2901 not supported).");
+
+        var options = new DesfireReadOptions { ReadOpenFiles = !a.Flag("catalog_only") };
+        var card = await DesfireReader.ReadAsync(Client, options, ct: ct);
+        PrintDesfireSummary(card);
+
+        if (!string.IsNullOrEmpty(a.Get("out")))
+        {
+            var path = FilePath(a.Text("out"));
+            var json = card.ToJson().ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(path, json, ct);
+            Print($"Saved DESFire snapshot to {path}");
+        }
+    }
+
+    private void PrintDesfireSummary(CardSave card)
+    {
+        var snap = card.Extra.Desfire;
+        if (snap is null) return;
+        Print($"Chip: {snap.Version.VariantName} ({snap.Version.StorageSizeBytes} B)");
+        Print($"UID: {card.UidHex}");
+        Print($"Hardware: {Convert.ToHexString(snap.Version.Hardware)}");
+        Print($"Software: {Convert.ToHexString(snap.Version.Software)}");
+        Print($"Manufacturing: {Convert.ToHexString(snap.Version.Manufacturing)}");
+        if (snap.MasterKeySettings.HasValue && snap.MasterMaxKeys.HasValue)
+            Print($"Master key settings: {snap.MasterKeySettings.Value:X2} {snap.MasterMaxKeys.Value:X2}");
+        if (snap.IsPartial)
+            Print("Warning: snapshot is partial (card lost during read).");
+        Print($"Directory: {snap.DirectoryStatus} ({snap.Applications.Count} application(s))");
+        foreach (var app in snap.Applications)
+        {
+            var ks = app.KeySettings.HasValue && app.MaxKeys.HasValue
+                ? $" (keys {app.KeySettings.Value:X2} {app.MaxKeys.Value:X2})"
+                : string.Empty;
+            Print($"  AID {app.Aid}{ks}: {app.FileListStatus}, {app.Files.Count} file(s)");
+            foreach (var file in app.Files)
+            {
+                var detail = file.FileType switch
+                {
+                    DesfireFileType.Value when file.Value.HasValue => $"value={file.Value.Value}",
+                    DesfireFileType.LinearRecord or DesfireFileType.CyclicRecord => $"{file.Records.Count}/{file.CurrentRecords} rec x {file.Size}B",
+                    _ => $"{file.Data.Length}/{file.Size}B",
+                };
+                Print($"    File 0x{file.FileId:X2} ({file.FileType}, {file.CommMode}, AR={file.AccessRights:X4}): {file.Status} [{detail}]");
+            }
+        }
+    }
 
     private async Task<byte[]> DesExchange(byte ins, byte[] data, CancellationToken ct)
     {

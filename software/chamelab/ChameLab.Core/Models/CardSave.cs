@@ -14,6 +14,7 @@ namespace ChameLab.Models;
 public sealed class CardSaveExtra
 {
     public MifareCardInfo? MifareInfo { get; set; }
+    public DesfireSnapshot? Desfire { get; set; }
     public byte[] UltralightVersion { get; set; } = [];
     public byte[] UltralightSignature { get; set; } = [];
     public List<int> UltralightCounters { get; set; } = [];
@@ -57,6 +58,8 @@ public sealed class CardSave
     public string Folder { get; set; } = string.Empty;
 
     public TagSenseType Sense => Tag.SenseType();
+
+    public bool IsDesfireSnapshot => Extra.Desfire is not null;
 
     public string UidHex => Uid.Length == 0 ? "-" : Hex.Spaced(Uid);
 
@@ -188,6 +191,7 @@ public sealed class CardSave
 
         var extra = new JsonObject();
         if (Extra.MifareInfo is { } info) extra["mifareInfo"] = info.ToJson();
+        if (Extra.Desfire is { } desfire) extra["desfire"] = desfire.ToJson();
         if (Extra.UltralightSignature.Length > 0) extra["ultralightSignature"] = ToArray(Extra.UltralightSignature);
         if (Extra.UltralightVersion.Length > 0) extra["ultralightVersion"] = ToArray(Extra.UltralightVersion);
         if (Extra.UltralightCounters.Count > 0)
@@ -197,6 +201,18 @@ public sealed class CardSave
         if (Extra.UnknownKeyB.Count > 0) extra["unknownKeyB"] = ToSectors(Extra.UnknownKeyB);
         o["extra"] = extra;
         if (Folder.Length > 0) o["folder"] = Folder;
+        return o;
+    }
+
+    /// <summary>
+    /// Serializes the card for automatic cross-device sync, omitting sensitive
+    /// DESFire transit/application snapshots.
+    /// </summary>
+    public JsonObject ToSyncJson()
+    {
+        var o = ToJson();
+        if (o["extra"] is JsonObject extra)
+            extra.Remove("desfire");
         return o;
     }
 
@@ -226,6 +242,7 @@ public sealed class CardSave
         if (o["extra"] is JsonObject extra)
         {
             card.Extra.MifareInfo = MifareCardInfo.FromJson(extra["mifareInfo"]);
+            card.Extra.Desfire = DesfireSnapshot.FromJson(extra["desfire"]);
             card.Extra.UltralightSignature = FromArray(extra["ultralightSignature"]);
             card.Extra.UltralightVersion = FromArray(extra["ultralightVersion"]);
             if (extra["ultralightCounters"] is JsonArray counters)

@@ -1,7 +1,7 @@
 # Third-Party Notices
 
 This plugin contains Lua ports of card parsers derived from **Metrodroid**
-(<https://github.com/metrodroid/metrodroid>).
+(<https://github.com/metrodroid/metrodroid>, revision `b910c1806fd86aa545223baf1d21fc5afe68eee2`).
 
 Copyright (C) Metrodroid contributors (including Eric Butler, Michael Farrell,
 Vladimir Serbinenko, Google, and other upstream authors).

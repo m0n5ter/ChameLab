@@ -2,6 +2,7 @@
 #include "app_timer.h"
 #include "nrfx_power.h"
 #include "rfid_main.h"
+#include "app_cmd.h"
 #include "rgb_marquee.h"
 
 //The current mode of the device
@@ -44,6 +45,7 @@ void tag_mode_enter(void) {
         rfid_state = DEVICE_MODE_TAG;
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
+        hf14a_4_session_reset(false);
         // Safety check: turn off field if it's on
         if (m_is_field_on) {
             pcd_14a_reader_antenna_off();

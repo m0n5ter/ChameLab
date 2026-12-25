@@ -27,6 +27,8 @@
 #include "lf_em4x05_data.h"
 #include "lf_125khz_radio.h"
 #include "rc522.h"
+#include "hf14a_tcl.h"
+#include "app_timer.h"
 #include "mf1_crapto1.h"
 #include "parity.h"
 #endif
@@ -3568,6 +3570,7 @@ static data_frame_tx_t *before_reader_run(uint16_t cmd, uint16_t status, uint16_
 static data_frame_tx_t *before_hf_reader_run(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     data_frame_tx_t *ret = before_reader_run(cmd, status, length, data);
     if (ret == NULL) {
+        hf14a_4_session_reset(false);
         pcd_14a_reader_reset();
         pcd_14a_reader_antenna_on();
         bsp_delay_ms(8);
@@ -4567,108 +4570,223 @@ static data_frame_tx_t *cmd_processor_hf14a_4_reader_apdu(uint16_t cmd, uint16_t
 }
 
 /* -----------------------------------------------------------------------
+ * Shared RC522 T=CL adapter + persistent ISO 14443-4 session (cmd 2901)
+ * ----------------------------------------------------------------------- */
+#define HF14A_4_SESSION_VERSION     1u
+#define HF14A_4_SESSION_OP_OPEN     1u
+#define HF14A_4_SESSION_OP_EXCHANGE 2u
+#define HF14A_4_SESSION_OP_CLOSE    3u
+#define HF14A_4_SESSION_IDLE_MS     15000u
+
+typedef enum {
+    HF14A_4_TRANSPORT_NONE = 0,
+    HF14A_4_TRANSPORT_USB  = 1,
+    HF14A_4_TRANSPORT_BLE  = 2,
+} hf14a_4_transport_t;
+
+static struct {
+    bool                 active;
+    uint8_t              session_id;
+    uint8_t              next_session_id;
+    hf14a_4_transport_t  owner;
+    uint32_t             last_activity_ticks;
+    hf14a_tcl_state_t    tcl;
+} m_hf14a_4_session = { .next_session_id = 1u };
+
+static hf14a_4_transport_t current_transport_owner(void) {
+    if (is_usb_working()) return HF14A_4_TRANSPORT_USB;
+    if (is_nus_working()) return HF14A_4_TRANSPORT_BLE;
+    return HF14A_4_TRANSPORT_NONE;
+}
+
+static uint8_t rc522_tcl_xfer_(
+    void *ctx,
+    const uint8_t *tx, uint8_t tx_len,
+    uint8_t *rx, uint16_t rx_max, uint16_t *rx_len,
+    uint16_t timeout_ms) {
+    (void)ctx;
+    write_register_single(ComIrqReg, 0x7F);
+    pcd_14a_reader_timeout_set(timeout_ms);
+    uint16_t rbits = 0;
+    uint8_t st = pcd_14a_reader_bytes_transfer(
+        PCD_TRANSCEIVE, (uint8_t *)tx, tx_len, rx, &rbits, (uint16_t)(rx_max * 8u));
+    pcd_14a_reader_timeout_set(DEF_COM_TIMEOUT);
+    if (st != STATUS_HF_TAG_OK) {
+        *rx_len = 0u;
+        return st;
+    }
+    if ((rbits & 7u) != 0u) {
+        *rx_len = 0u;
+        return STATUS_HF_ERR_STAT;
+    }
+    *rx_len = rbits / 8u;
+    return STATUS_HF_TAG_OK;
+}
+
+static void rc522_tcl_crc_(const uint8_t *data, uint16_t len, uint8_t out_crc[2]) {
+    crc_14a_calculate((uint8_t *)data, len, out_crc);
+}
+
+void hf14a_4_session_reset(bool turn_off_field) {
+    if (m_hf14a_4_session.active) {
+        if (turn_off_field && get_device_mode() == DEVICE_MODE_READER) {
+            hf14a_tcl_deselect(rc522_tcl_xfer_, rc522_tcl_crc_, NULL);
+            pcd_14a_reader_antenna_off();
+        }
+        m_hf14a_4_session.active = false;
+        m_hf14a_4_session.session_id = 0u;
+        m_hf14a_4_session.owner = HF14A_4_TRANSPORT_NONE;
+    }
+}
+
+void hf14a_4_session_process(void) {
+    if (!m_hf14a_4_session.active) {
+        return;
+    }
+    if (get_device_mode() != DEVICE_MODE_READER) {
+        hf14a_4_session_reset(false);
+        return;
+    }
+    hf14a_4_transport_t current = current_transport_owner();
+    if (current == HF14A_4_TRANSPORT_NONE || current != m_hf14a_4_session.owner) {
+        hf14a_4_session_reset(true);
+        return;
+    }
+    uint32_t now = app_timer_cnt_get();
+    if (app_timer_cnt_diff_compute(now, m_hf14a_4_session.last_activity_ticks) >= APP_TIMER_TICKS(HF14A_4_SESSION_IDLE_MS)) {
+        hf14a_4_session_reset(true);
+    }
+}
+
+static data_frame_tx_t *cmd_processor_hf14a_4_session(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    static uint8_t resp_buf[NETDATA_MAX_DATA_LENGTH];
+
+    if (length < 2u || data[0] != HF14A_4_SESSION_VERSION) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+
+    uint8_t op = data[1];
+    hf14a_4_transport_t owner = current_transport_owner();
+
+    if (op == HF14A_4_SESSION_OP_OPEN) {
+        hf14a_4_session_reset(false);
+        pcd_14a_reader_antenna_off();
+        bsp_delay_ms(5);
+        pcd_14a_reader_reset();
+        pcd_14a_reader_antenna_on();
+        bsp_delay_ms(8);
+
+        pcd_14a_reader_timeout_set(200);
+        picc_14a_tag_t taginfo;
+        memset(&taginfo, 0, sizeof(taginfo));
+        uint8_t st = pcd_14a_reader_scan_auto(&taginfo);
+        pcd_14a_reader_timeout_set(DEF_COM_TIMEOUT);
+        if (st != STATUS_HF_TAG_OK) {
+            pcd_14a_reader_antenna_off();
+            return data_frame_make(cmd, st, 0, NULL);
+        }
+        if ((taginfo.sak & 0x20u) == 0u || taginfo.ats_len == 0u) {
+            pcd_14a_reader_antenna_off();
+            return data_frame_make(cmd, STATUS_HF_ERR_ATS, 0, NULL);
+        }
+
+        uint8_t sid = m_hf14a_4_session.next_session_id++;
+        if (m_hf14a_4_session.next_session_id == 0u) {
+            m_hf14a_4_session.next_session_id = 1u;
+        }
+        m_hf14a_4_session.active = true;
+        m_hf14a_4_session.session_id = sid;
+        m_hf14a_4_session.owner = owner;
+        m_hf14a_4_session.last_activity_ticks = app_timer_cnt_get();
+        hf14a_tcl_init(&m_hf14a_4_session.tcl, taginfo.ats, taginfo.ats_len, HF14A_TCL_RC522_FIFO_MAX);
+
+        uint16_t pos = 0u;
+        resp_buf[pos++] = HF14A_4_SESSION_VERSION;
+        resp_buf[pos++] = sid;
+        resp_buf[pos++] = taginfo.uid_len;
+        memcpy(&resp_buf[pos], taginfo.uid, taginfo.uid_len);
+        pos += taginfo.uid_len;
+        resp_buf[pos++] = taginfo.atqa[0];
+        resp_buf[pos++] = taginfo.atqa[1];
+        resp_buf[pos++] = taginfo.sak;
+        resp_buf[pos++] = taginfo.ats_len;
+        memcpy(&resp_buf[pos], taginfo.ats, taginfo.ats_len);
+        pos += taginfo.ats_len;
+        return data_frame_make(cmd, STATUS_HF_TAG_OK, pos, resp_buf);
+    }
+
+    if (op == HF14A_4_SESSION_OP_EXCHANGE) {
+        if (length < 4u) {
+            return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        }
+        uint8_t sid = data[2];
+        if (!m_hf14a_4_session.active || m_hf14a_4_session.session_id != sid ||
+            (m_hf14a_4_session.owner != HF14A_4_TRANSPORT_NONE && m_hf14a_4_session.owner != owner)) {
+            return data_frame_make(cmd, STATUS_STATE_CONFLICT, 0, NULL);
+        }
+
+        uint16_t apdu_len = length - 3u;
+        uint16_t out_len = 0u;
+        resp_buf[0] = HF14A_4_SESSION_VERSION;
+        resp_buf[1] = sid;
+        uint8_t st = hf14a_tcl_transceive(
+            &m_hf14a_4_session.tcl,
+            rc522_tcl_xfer_,
+            rc522_tcl_crc_,
+            NULL,
+            &data[3], apdu_len,
+            &resp_buf[2], (uint16_t)(sizeof(resp_buf) - 2u), &out_len);
+        if (st != STATUS_HF_TAG_OK) {
+            hf14a_4_session_reset(false);
+            pcd_14a_reader_antenna_off();
+            return data_frame_make(cmd, st, 0, NULL);
+        }
+        m_hf14a_4_session.last_activity_ticks = app_timer_cnt_get();
+        return data_frame_make(cmd, STATUS_HF_TAG_OK, (uint16_t)(out_len + 2u), resp_buf);
+    }
+
+    if (op == HF14A_4_SESSION_OP_CLOSE) {
+        if (length < 3u) {
+            return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+        }
+        uint8_t sid = data[2];
+        if (m_hf14a_4_session.active && (sid == 0u || m_hf14a_4_session.session_id == sid)) {
+            hf14a_4_session_reset(true);
+        } else if (sid == 0u) {
+            pcd_14a_reader_antenna_off();
+        }
+        return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+    }
+
+    return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+}
+
+/* -----------------------------------------------------------------------
  * tcl_apdu_: ISO 14443-4 APDU helper used by cmd_processor_hf14a_4_emv_scan.
- * Sends one I-block, receives full response handling card-side chaining.
+ * Delegates to the shared hf14a_tcl_transceive implementation.
  * ----------------------------------------------------------------------- */
 static bool tcl_apdu_(
     const uint8_t *apdu, uint8_t apdu_sz,
     uint8_t **rdata_ptr, uint16_t *rlen_ptr,
     uint8_t *abuf, uint8_t *rbuf, uint8_t *chain_buf,
     uint16_t *rbits_p, uint8_t *blk_p) {
-    /* Build I-block: PCB + APDU + CRC */
-    abuf[0] = 0x02 | (*blk_p & 0x01);
-    memcpy(&abuf[1], apdu, apdu_sz);
-    crc_14a_append(abuf, apdu_sz + 1);
-    uint8_t frame_len = apdu_sz + 3;   /* PCB + APDU + CRC */
-
-    /* Clear stale RxIRq before transmit.
-     * bytes_transfer only clears ComIrqReg bit7 (Set1).
-     * RxIRq (bit4) stays set from the previous receive and causes the
-     * wait-loop to exit instantly, returning garbage from FIFO. */
-    write_register_single(ComIrqReg, 0x7F);
-    pcd_14a_reader_timeout_set(600);
-    uint16_t rbits = 0;
-    uint8_t st = pcd_14a_reader_bytes_transfer(
-                     PCD_TRANSCEIVE, abuf, frame_len, rbuf, &rbits, 270u * 8u);
-    if (st != STATUS_HF_TAG_OK || rbits < 24u) return false;
-
-    uint16_t rb = rbits / 8u;
-    uint8_t crc[2];
-    crc_14a_calculate(rbuf, rb - 2u, crc);
-    if (rbuf[rb - 2] != crc[0] || rbuf[rb - 1] != crc[1]) return false;
-
-    *blk_p ^= 1;
-    uint8_t  resp_pcb  = rbuf[0];
-    uint16_t chain_len = 0;
-    uint8_t  dlen      = (uint8_t)(rb - 3u);
-    if (dlen > 0 && dlen < 512u) {
-        memcpy(chain_buf, &rbuf[1], dlen);
-        chain_len = dlen;
-    }
-
-    /* Handle card-side chaining ---------------------------------------- */
-    uint16_t chain_rbits = 0;   /* hoisted: used in both WTX and R(ACK) paths */
-    uint8_t  chain_st    = STATUS_HF_TAG_OK;
-    while (resp_pcb & 0x20u) {
-        if ((resp_pcb & 0xC0u) != 0x00u) {
-            /* S-block: handle S(WTX), reject others.
-             * Some Visa/MC cards send WTX (PCB=0xF2) before their FCI,
-             * requesting more processing time. We must echo it back.
-             * The WTXM byte was spuriously added to chain_buf - undo it. */
-            if ((resp_pcb & 0xF0u) == 0xF0u) {
-                chain_len -= dlen;       /* remove spurious WTXM byte(s) */
-                uint8_t wtx_r[4];
-                wtx_r[0] = resp_pcb;    /* mirror the S(WTX) PCB */
-                wtx_r[1] = rbuf[1];     /* WTXM from last received frame */
-                crc_14a_append(wtx_r, 2);
-                write_register_single(ComIrqReg, 0x7F);
-                pcd_14a_reader_timeout_set(600);
-                chain_rbits = 0;
-                chain_st = pcd_14a_reader_bytes_transfer(
-                               PCD_TRANSCEIVE, wtx_r, 4, rbuf, &chain_rbits, 270u * 8u);
-                if (chain_st != STATUS_HF_TAG_OK || chain_rbits < 24u) break;
-                rb = chain_rbits / 8u;
-                crc_14a_calculate(rbuf, rb - 2u, crc);
-                if (rbuf[rb - 2] != crc[0] || rbuf[rb - 1] != crc[1]) break;
-                resp_pcb = rbuf[0];
-                dlen = (uint8_t)(rb - 3u);
-                if (dlen > 0u && chain_len + dlen < 512u) {
-                    memcpy(&chain_buf[chain_len], &rbuf[1], dlen);
-                    chain_len += dlen;
-                }
-                continue; /* re-check while with new resp_pcb */
-            }
-            break; /* other S-blocks (DESELECT etc.): stop */
-        }
-
-        /* R(ACK) block_num must match the received I-block's block_num */
-        uint8_t rf[3];
-        rf[0] = 0xA2u | (resp_pcb & 0x01u);
-        crc_14a_append(rf, 1);
-
-        /* Use bytes_transfer for chain R(ACK) - clear stale RxIRq first */
-        write_register_single(ComIrqReg, 0x7F);
-        pcd_14a_reader_timeout_set(600);
-        chain_rbits = 0;
-        chain_st = pcd_14a_reader_bytes_transfer(
-                       PCD_TRANSCEIVE, rf, 3, rbuf, &chain_rbits, 270u * 8u);
-        if (chain_st != STATUS_HF_TAG_OK || chain_rbits < 24u) break;
-        rb = chain_rbits / 8u;   /* bytes_transfer returns BIT count */
-
-        crc_14a_calculate(rbuf, rb - 2u, crc);
-        if (rbuf[rb - 2] != crc[0] || rbuf[rb - 1] != crc[1]) break;
-
-        resp_pcb = rbuf[0];
-        dlen = (uint8_t)(rb - 3u);
-        if (dlen > 0u && chain_len + dlen < 512u) {
-            memcpy(&chain_buf[chain_len], &rbuf[1], dlen);
-            chain_len += dlen;
-        }
-    }
-
+    (void)abuf;
+    (void)rbuf;
+    (void)rbits_p;
+    hf14a_tcl_state_t st = {
+        .block_num = (uint8_t)(*blk_p & 0x01u),
+        .max_tx_inf = HF14A_TCL_RC522_FIFO_MAX - 3u,
+        .fsc = HF14A_TCL_RC522_FIFO_MAX,
+    };
+    uint16_t out_len = 0u;
+    uint8_t rc = hf14a_tcl_transceive(
+        &st, rc522_tcl_xfer_, rc522_tcl_crc_, NULL,
+        apdu, apdu_sz, chain_buf, 512u, &out_len);
+    *blk_p = st.block_num;
     *rdata_ptr = chain_buf;
-    *rlen_ptr  = chain_len;
-    return chain_len > 0u;
+    *rlen_ptr = out_len;
+    return rc == STATUS_HF_TAG_OK && out_len > 0u;
 }
 
 /**
@@ -5243,6 +5361,7 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_HF14A_4_SLOT_STATIC_RESP,       NULL,                        cmd_processor_hf14a_4_slot_static_resp,      NULL                   },
     {    DATA_CMD_HF14A_4_READER_APDU,            before_hf_reader_run,        cmd_processor_hf14a_4_reader_apdu,           NULL                   },
     {    DATA_CMD_HF14A_4_EMV_SCAN,               before_hf_reader_run,        cmd_processor_hf14a_4_emv_scan,              NULL                   },
+    {    DATA_CMD_HF14A_4_SESSION,                before_reader_run,           cmd_processor_hf14a_4_session,               NULL                   },
     {    6010,                                     NULL,                        cmd_processor_hf14a_4_debug_counters,        NULL                   },
     /* HF14A scan keeping field alive */
     {    DATA_CMD_HF14A_SCAN_KEEP,                before_hf_reader_run,        cmd_processor_hf14a_scan_keep,               NULL                   },

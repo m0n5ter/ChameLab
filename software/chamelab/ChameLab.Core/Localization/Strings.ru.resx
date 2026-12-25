@@ -5727,4 +5727,31 @@ B - импортируемый объект</value>
   <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
     <value>Перебор карт приостановлен, пока включён сбор нонсов или перехват паролей.</value>
   </data>
+  <data name="Cards_DesfireCannotLoadToSlot" xml:space="preserve">
+    <value>Снимки MIFARE DESFire нельзя загрузить в слот эмуляции.</value>
+  </data>
+  <data name="Cards_DesfireHeader" xml:space="preserve">
+    <value>MIFARE DESFire</value>
+  </data>
+  <data name="Cards_ReadDesfire" xml:space="preserve">
+    <value>Прочитать DESFire</value>
+  </data>
+  <data name="Cards_DesfireReading" xml:space="preserve">
+    <value>Чтение MIFARE DESFire…</value>
+  </data>
+  <data name="Cards_DesfireReadingApp" xml:space="preserve">
+    <value>Чтение DESFire AID {0} ({1}/{2})…</value>
+  </data>
+  <data name="Cards_DesfireFirmwareRequired" xml:space="preserve">
+    <value>Обновите прошивку ChameleonUltra для чтения файлов MIFARE DESFire.</value>
+  </data>
+  <data name="Cards_DesfirePartial" xml:space="preserve">
+    <value>Частичный снимок (карта потеряна во время чтения)</value>
+  </data>
+  <data name="Cards_DesfireSummary" xml:space="preserve">
+    <value>{0} - прил.: {1}, прочитано файлов: {2}/{3}</value>
+  </data>
+  <data name="Cards_DesfireReadHint" xml:space="preserve">
+    <value>Прочитать версию чипа, каталог приложений и открытые файлы карты ISO 14443-4 DESFire.</value>
+  </data>
 </root>

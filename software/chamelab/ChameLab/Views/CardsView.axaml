@@ -1372,6 +1372,69 @@
             </StackPanel>
           </Border>
 
+          <!-- MIFARE DESFire reader & snapshot viewer (available even without plugins). -->
+          <Panel>
+            <Panel.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="ShowEditor" />
+                <Binding Path="Form?.ShowDesfireSection" TargetNullValue="False" />
+              </MultiBinding>
+            </Panel.IsVisible>
+            <Border Classes="card">
+              <StackPanel Spacing="10">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Classes="theme-solid accent"
+                          Command="{Binding ReadDesfireCommand}"
+                          IsVisible="{Binding Form?.CanReadDesfire, TargetNullValue=False}"
+                          Content="{x:Static loc:Strings.Cards_ReadDesfire}" />
+                  <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Static loc:Strings.Cards_DesfireHeader}" Classes="overline" />
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="{x:Static loc:Strings.Cards_DesfireReadHint}"
+                               IsVisible="{Binding !Form?.HasDesfireSnapshot, TargetNullValue=True}" />
+                    <TextBlock Classes="caption" TextWrapping="Wrap"
+                               Text="{Binding Form?.DesfireSummaryText}"
+                               IsVisible="{Binding Form?.HasDesfireSnapshot, TargetNullValue=False}" />
+                  </StackPanel>
+                </DockPanel>
+
+                <TextBlock Classes="caption" Foreground="{DynamicResource WarningForegroundBrush}" TextWrapping="Wrap"
+                           Text="{x:Static loc:Strings.Cards_DesfirePartial}"
+                           IsVisible="{Binding Form?.DesfireIsPartial, TargetNullValue=False}" />
+
+                <ItemsControl ItemsSource="{Binding Form?.DesfireApplications}"
+                              IsVisible="{Binding Form?.HasDesfireSnapshot, TargetNullValue=False}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CardEditorViewModel+DesfireAppDisplayItem">
+                      <Border Padding="8" Margin="0,2" CornerRadius="6" BorderThickness="1"
+                              BorderBrush="{DynamicResource CardBorderBrush}">
+                        <StackPanel Spacing="4">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Classes="caption" Text="{Binding StatusText}" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding Header}" />
+                          </DockPanel>
+                          <ItemsControl ItemsSource="{Binding Files}">
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:CardEditorViewModel+DesfireFileDisplayItem">
+                                <Grid ColumnDefinitions="*,Auto" Margin="8,2,0,2">
+                                  <StackPanel Grid.Column="0" Spacing="1">
+                                    <TextBlock Classes="caption" FontFamily="{StaticResource MonoFont}" Text="{Binding Header}" />
+                                    <TextBlock Classes="caption" Opacity="0.8" FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap" Text="{Binding DetailText}" />
+                                  </StackPanel>
+                                  <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Top" Margin="8,0,0,0" Text="{Binding StatusText}" />
+                                </Grid>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </Panel>
+
           <!-- Parsed card info from enabled card parser plugins (saved, scanned, and imported cards). -->
           <Panel>
             <Panel.IsVisible>

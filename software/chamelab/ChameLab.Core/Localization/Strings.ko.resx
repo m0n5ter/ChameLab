@@ -5727,4 +5727,31 @@ B - 가져온 항목</value>
   <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
     <value>논스 수집 또는 비밀번호 감지가 활성화된 동안에는 카드 전환이 일시 중지됩니다.</value>
   </data>
+  <data name="Cards_DesfireCannotLoadToSlot" xml:space="preserve">
+    <value>MIFARE DESFire 스냅샷은 에뮬레이션 슬롯에 로드할 수 없습니다.</value>
+  </data>
+  <data name="Cards_DesfireHeader" xml:space="preserve">
+    <value>MIFARE DESFire</value>
+  </data>
+  <data name="Cards_ReadDesfire" xml:space="preserve">
+    <value>DESFire 읽기</value>
+  </data>
+  <data name="Cards_DesfireReading" xml:space="preserve">
+    <value>MIFARE DESFire 읽는 중…</value>
+  </data>
+  <data name="Cards_DesfireReadingApp" xml:space="preserve">
+    <value>DESFire AID {0} ({1}/{2}) 읽는 중…</value>
+  </data>
+  <data name="Cards_DesfireFirmwareRequired" xml:space="preserve">
+    <value>MIFARE DESFire 파일을 읽으려면 ChameleonUltra 펌웨어를 업데이트하세요.</value>
+  </data>
+  <data name="Cards_DesfirePartial" xml:space="preserve">
+    <value>부분 스냅샷 (읽기 중 카드가 이탈됨)</value>
+  </data>
+  <data name="Cards_DesfireSummary" xml:space="preserve">
+    <value>{0} - 앱 {1}개, 파일 {2}/{3}개 읽음</value>
+  </data>
+  <data name="Cards_DesfireReadHint" xml:space="preserve">
+    <value>ISO 14443-4 DESFire 카드에서 칩 버전, 앱 목록 및 공개 파일을 읽습니다.</value>
+  </data>
 </root>

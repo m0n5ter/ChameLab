@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Add persistent ISO 14443-4 T=CL session support (command `2901`) on ChameleonUltra with PCD/PICC chaining, WTX handling, and connection-scoped lifecycle cleanup.
+ - ChameLab: Add MIFARE DESFire reading (`hf des read`, updated `hf des info`, and GUI "Read DESFire"), versioned `CardSaveExtra.Desfire` snapshots with built-in application/file inspection, `card.desfire` Lua plugin bridge, and Metrodroid DESFire transit card parsing (ORCA, Clipper, Opal, Myki, HSL, IstanbulKart, Leap, Hop Fastpass, and more).
+
  - ChameLab: Remove automatic device backup and restore around firmware updates so flashing goes straight to DFU. Manual device export and import on the Chameleon page remain available.
 
  - Store each card's LED color in slot profile metadata and follow the active card's color on the slot LED and in the ChameLab UI when "Card" LED color mode is selected (commands `1908`/`1909`).

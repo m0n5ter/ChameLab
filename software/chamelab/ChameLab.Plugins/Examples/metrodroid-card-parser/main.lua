@@ -1,6 +1,7 @@
--- Metrodroid card parser for ChameLab (MIFARE Classic & Ultralight)
--- Ported from Metrodroid (GPL-3.0-or-later).
+-- Metrodroid card parser for ChameLab (MIFARE Classic, Ultralight & DESFire)
+-- Ported from Metrodroid (revision b910c180, GPL-3.0-or-later).
 local cardlib = require("core.card")
+local desfire = require("core.desfire")
 
 local CLASSIC_MODULES = {
     "classic.oyster",
@@ -22,16 +23,26 @@ local ULTRALIGHT_MODULES = {
     "ultralight.asia_ul",
 }
 
+local DESFIRE_MODULES = {
+    "desfire.orca",
+    "desfire.clipper",
+    "desfire.oceania_desfire",
+    "desfire.europe_desfire",
+    "desfire.americas_mena_desfire",
+}
+
 local matched_parser = nil
 
 local function find_parser(card)
-    if not card or not card.blocks then
+    if not card then
         return nil
     end
     local modules = nil
-    if cardlib.is_classic(card) then
+    if desfire.is_desfire(card) then
+        modules = DESFIRE_MODULES
+    elseif card.blocks and cardlib.is_classic(card) then
         modules = CLASSIC_MODULES
-    elseif cardlib.is_ultralight(card) then
+    elseif card.blocks and cardlib.is_ultralight(card) then
         modules = ULTRALIGHT_MODULES
     else
         return nil

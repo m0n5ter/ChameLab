@@ -380,4 +380,159 @@ public sealed class MetrodroidCardParserPluginTests
         Assert.Equal("MRT Ultralight", mrtMatch.Result?.Title);
         Assert.Equal("0001 0000 1234 5678", mrtMatch.Result?.CardNumber);
     }
+
+    private static CardSave MakeDesfireCard(params DesfireApplicationSnapshot[] apps) => new()
+    {
+        Id = "desfire-test",
+        Name = "DESFire Test",
+        Tag = TagSpecificType.Hf14a4,
+        Uid = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66],
+        Sak = 0x20,
+        Atqa = [0x44, 0x03],
+        Ats = [0x06, 0x75, 0x77, 0x81, 0x02, 0x80],
+        Extra = new CardSaveExtra
+        {
+            Desfire = new DesfireSnapshot
+            {
+                Version = new DesfireChipVersion
+                {
+                    Hardware = [0x04, 0x01, 0x01, 0x01, 0x00, 0x18, 0x05],
+                    Software = [0x04, 0x01, 0x01, 0x01, 0x04, 0x18, 0x05],
+                    Manufacturing = new byte[14],
+                },
+                DirectoryStatus = apps.Length == 0 ? DesfireReadStatus.Empty : DesfireReadStatus.Ok,
+                Applications = [.. apps],
+            },
+        },
+    };
+
+    [Fact]
+    public async Task ParsesOrcaDesfireCard()
+    {
+        var (manager, _) = LoadPlugin();
+
+        var serialData = new byte[8];
+        BinaryPrimitives.WriteUInt32BigEndian(serialData.AsSpan(4, 4), 12345678u);
+
+        var balData = new byte[48];
+        BinaryPrimitives.WriteUInt16BigEndian(balData.AsSpan(41, 2), 1525); // $15.25
+
+        var tripRec = new byte[48];
+        // agency=0x06 (Sound Transit) at bit 24..27, ts=1700000000 at bit 28..59
+        // Bits 24..31: [agency:4][ts_top4:4]
+        const uint ts = 1700000000u;
+        tripRec[3] = (byte)((0x06 << 4) | (int)((ts >> 28) & 0x0F));
+        tripRec[4] = (byte)((ts >> 20) & 0xFF);
+        tripRec[5] = (byte)((ts >> 12) & 0xFF);
+        tripRec[6] = (byte)((ts >> 4) & 0xFF);
+        tripRec[7] = (byte)((ts & 0x0F) << 4);
+        // fare = 275 ($2.75) at bit 120..134 -> byte 15..16 top 15 bits
+        tripRec[15] = (byte)((275 >> 7) & 0xFF);
+        tripRec[16] = (byte)((275 & 0x7F) << 1);
+
+        var card = MakeDesfireCard(
+            new DesfireApplicationSnapshot
+            {
+                Aid = "FFFFFF",
+                Files =
+                [
+                    new DesfireFileSnapshot { FileId = 0x0F, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 8, Data = serialData },
+                ],
+            },
+            new DesfireApplicationSnapshot
+            {
+                Aid = "3010F2",
+                Files =
+                [
+                    new DesfireFileSnapshot { FileId = 0x04, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 48, Data = balData },
+                    new DesfireFileSnapshot { FileId = 0x02, FileType = DesfireFileType.CyclicRecord, Status = DesfireReadStatus.Ok, Size = 48, Records = [tripRec] },
+                ],
+            });
+
+        var matches = await manager.ParseCardAsync(card, "en");
+        var match = Assert.Single(matches);
+        Assert.Null(match.Error);
+        Assert.NotNull(match.Result);
+        Assert.Equal("ORCA", match.Result.Title);
+        Assert.Equal("12345678", match.Result.CardNumber);
+        Assert.Contains(match.Result.Balances, b => b.Value == "15.25 USD");
+        var trip = Assert.Single(match.Result.Trips);
+        Assert.Equal("Sound Transit", trip.Agency);
+        Assert.Equal("2.75 USD", trip.Fare);
+    }
+
+    [Fact]
+    public async Task ParsesClipperDesfireCard()
+    {
+        var (manager, _) = LoadPlugin();
+
+        var idData = new byte[8];
+        BinaryPrimitives.WriteUInt32BigEndian(idData.AsSpan(1, 4), 1098765432u);
+
+        var balData = new byte[24];
+        BinaryPrimitives.WriteInt16BigEndian(balData.AsSpan(18, 2), -250); // -$2.50
+
+        var tripData = new byte[32];
+        BinaryPrimitives.WriteUInt16BigEndian(tripData.AsSpan(2, 2), 0x04); // BART
+        BinaryPrimitives.WriteUInt16BigEndian(tripData.AsSpan(6, 2), 450);  // $4.50
+        BinaryPrimitives.WriteUInt32BigEndian(tripData.AsSpan(12, 4), 2208988800u + 1700000000u);
+
+        var card = MakeDesfireCard(new DesfireApplicationSnapshot
+        {
+            Aid = "9011F2",
+            Files =
+            [
+                new DesfireFileSnapshot { FileId = 0x08, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 8, Data = idData },
+                new DesfireFileSnapshot { FileId = 0x02, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 24, Data = balData },
+                new DesfireFileSnapshot { FileId = 0x0E, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 32, Data = tripData },
+            ],
+        });
+
+        var matches = await manager.ParseCardAsync(card, "en");
+        var match = Assert.Single(matches);
+        Assert.Null(match.Error);
+        Assert.Equal("Clipper", match.Result?.Title);
+        Assert.Equal("1098765432", match.Result?.CardNumber);
+        Assert.Contains(match.Result!.Balances, b => b.Value == "-2.50 USD");
+        var trip = Assert.Single(match.Result.Trips);
+        Assert.Equal("BART", trip.Agency);
+        Assert.Equal("4.50 USD", trip.Fare);
+    }
+
+    [Fact]
+    public async Task ParsesAdditionalDesfireCardsAndAvoidsEmvFalsePositive()
+    {
+        var (manager, _) = LoadPlugin();
+
+        // Plain Hf14a4 (e.g. EMV) without Desfire snapshot must NOT match
+        var emv = new CardSave { Id = "emv", Tag = TagSpecificType.Hf14a4, Uid = [1, 2, 3, 4], Sak = 0x20, Atqa = [0x04, 0x00] };
+        Assert.Empty(await manager.ParseCardAsync(emv, "en"));
+
+        // Myki (0011F2 / 0x0F)
+        var mykiFile = new byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(mykiFile.AsSpan(0, 4), 308425u);
+        BinaryPrimitives.WriteUInt32LittleEndian(mykiFile.AsSpan(4, 4), 12345678u);
+        var myki = MakeDesfireCard(new DesfireApplicationSnapshot
+        {
+            Aid = "0011F2",
+            Files = [new DesfireFileSnapshot { FileId = 0x0F, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 8, Data = mykiFile }],
+        });
+        var mykiMatch = Assert.Single(await manager.ParseCardAsync(myki, "en"));
+        Assert.Equal("Myki", mykiMatch.Result?.Title);
+        Assert.StartsWith("30842512345678", mykiMatch.Result?.CardNumber);
+
+        // Blank DESFire
+        var blank = MakeDesfireCard();
+        var blankMatch = Assert.Single(await manager.ParseCardAsync(blank, "en"));
+        Assert.Equal("Blank MIFARE DESFire", blankMatch.Result?.Title);
+
+        // Unauthorized DESFire
+        var locked = MakeDesfireCard(new DesfireApplicationSnapshot
+        {
+            Aid = "AABBCC",
+            Files = [new DesfireFileSnapshot { FileId = 0x01, Status = DesfireReadStatus.Unauthorized }],
+        });
+        var lockedMatch = Assert.Single(await manager.ParseCardAsync(locked, "en"));
+        Assert.Equal("Locked MIFARE DESFire", lockedMatch.Result?.Title);
+    }
 }

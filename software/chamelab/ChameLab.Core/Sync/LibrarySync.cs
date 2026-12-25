@@ -63,17 +63,17 @@ public sealed class CardLibrarySync(CardLibrary library) : ISqliteSyncedLibrary
     async Task<(string Folder, JsonObject Json)?> ISqliteSyncedLibrary.GetItemAsync(string id, CancellationToken ct)
     {
         var card = await library.GetCardAsync(id, ct).ConfigureAwait(false);
-        return card is null ? null : (card.Folder, card.ToJson());
+        return card is null ? null : (card.Folder, card.ToSyncJson());
     }
 
     async Task<IReadOnlyList<(string Id, string Folder, JsonObject Json)>> ISqliteSyncedLibrary.GetAllItemsAsync(CancellationToken ct)
     {
         var all = await library.Store.GetAllCardsAsync(ct).ConfigureAwait(false);
-        return all.Select(c => (c.Id, c.Folder, c.ToJson())).ToArray();
+        return all.Select(c => (c.Id, c.Folder, c.ToSyncJson())).ToArray();
     }
 
     public IEnumerable<(string Id, string Folder, JsonObject Json)> Items() =>
-        library.Cards.Select(c => (c.Id, c.Folder, c.ToJson()));
+        library.Cards.Select(c => (c.Id, c.Folder, c.ToSyncJson()));
 
     public void Replace(IReadOnlyList<JsonObject> items, IReadOnlyList<string> folders, Action<string> unreadable)
     {

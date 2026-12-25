@@ -228,6 +228,10 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
         ScanHfCommand = ReactiveCommand.CreateFromTask(ScanHfAsync, connected);
         ScanLfCommand = ReactiveCommand.CreateFromTask(ScanLfAsync, connected);
+        ReadDesfireCommand = ReactiveCommand.CreateFromTask(ReadDesfireAsync,
+            connected.CombineLatest(
+                this.WhenAnyValue(x => x.IsBusy, x => x.Form, (busy, form) => !busy && form?.CanReadDesfire == true),
+                (online, can) => online && can));
         var canStartContinuous = connected.CombineLatest(this.WhenAnyValue(x => x.IsBusy), (online, busy) => online && !busy);
         OpenHfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => StartContinuousScanAsync(CardBand.Hf), canStartContinuous);
         OpenLfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => StartContinuousScanAsync(CardBand.Lf), canStartContinuous);
@@ -1513,6 +1517,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // ---- Add a card ----------------------------------------------------
 
     public ICommand ScanHfCommand { get; }
+    public ICommand ReadDesfireCommand { get; }
     public ICommand ScanLfCommand { get; }
     public ICommand OpenHfContinuousScanCommand { get; }
     public ICommand OpenLfContinuousScanCommand { get; }
@@ -2183,6 +2188,44 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         });
 
         Notify(Loc.Plural(Strings.Plural_FoundHfTags, tags.Count));
+    });
+
+    private Task ReadDesfireAsync() => RunAsync(async () =>
+    {
+        var client = _device.Client;
+        if (client is null || Form is not { } form) return;
+        if (!await client.SupportsHf14a4SessionAsync())
+            throw new NotSupportedException(Strings.Cards_DesfireFirmwareRequired);
+
+        var cts = new CancellationTokenSource();
+        _dumpCts = cts;
+        var progress = new Progress<DesfireReadProgress>(p =>
+        {
+            ProgressText = p.CurrentAid is not null
+                ? string.Format(Strings.Cards_DesfireReadingApp, p.CurrentAid, p.CompletedSteps + 1, Math.Max(1, p.TotalSteps))
+                : Strings.Cards_DesfireReading;
+        });
+
+        try
+        {
+            ProgressText = Strings.Cards_DesfireReading;
+            var card = await DesfireReader.ReadAsync(client, progress: progress, ct: cts.Token);
+            await InvokeOnUiAsync(() =>
+            {
+                if (!ReferenceEquals(Form, form)) return;
+                form.ReplaceContent(card);
+                FormSource = string.Format(Strings.Cards_SourceTypeUid,
+                    card.Extra.Desfire?.Version.VariantName ?? card.Tag.DisplayName(),
+                    Convert.ToHexString(card.Uid));
+            });
+            Notify(card.Extra.Desfire?.IsPartial == true ? Strings.Cards_DesfirePartial : form.DesfireSummaryText);
+        }
+        finally
+        {
+            if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
+            cts.Dispose();
+            ProgressText = null;
+        }
     });
 
     private Task ScanLfAsync() => RunAsync(async () =>

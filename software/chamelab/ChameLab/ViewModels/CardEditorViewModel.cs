@@ -88,6 +88,67 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
     public string Id => _source.Id;
     public CardParserResultsViewModel ParserResults { get; } = new();
 
+    public sealed record DesfireFileDisplayItem(string Header, string StatusText, string DetailText);
+    public sealed record DesfireAppDisplayItem(string Header, string StatusText, IReadOnlyList<DesfireFileDisplayItem> Files);
+
+    public DesfireSnapshot? DesfireSnapshot => _source.Extra.Desfire;
+    public bool HasDesfireSnapshot => _source.Extra.Desfire is not null;
+    public bool CanReadDesfire => _tag == TagSpecificType.Hf14a4;
+    public bool ShowDesfireSection => CanReadDesfire || HasDesfireSnapshot;
+    public bool DesfireIsPartial => _source.Extra.Desfire?.IsPartial == true;
+    public string DesfireSummaryText => _source.Extra.Desfire is { } d
+        ? string.Format(Strings.Cards_DesfireSummary, d.Version.VariantName, d.Applications.Count, d.ReadableFiles, d.TotalFiles)
+        : string.Empty;
+    public IReadOnlyList<DesfireAppDisplayItem> DesfireApplications => BuildDesfireDisplay(_source.Extra.Desfire);
+
+    private static IReadOnlyList<DesfireAppDisplayItem> BuildDesfireDisplay(DesfireSnapshot? snap)
+    {
+        if (snap is null || snap.Applications.Count == 0) return [];
+        var list = new List<DesfireAppDisplayItem>(snap.Applications.Count);
+        foreach (var app in snap.Applications)
+        {
+            var ks = app.KeySettings.HasValue && app.MaxKeys.HasValue
+                ? $" (keys {app.KeySettings.Value:X2} {app.MaxKeys.Value:X2})"
+                : string.Empty;
+            var files = new List<DesfireFileDisplayItem>(app.Files.Count);
+            foreach (var f in app.Files)
+            {
+                var detail = f.FileType switch
+                {
+                    DesfireFileType.Value when f.Value.HasValue => $"Value: {f.Value.Value}",
+                    DesfireFileType.LinearRecord or DesfireFileType.CyclicRecord when f.Records.Count > 0 =>
+                        $"{f.Records.Count} record(s) x {f.Size} B - {PreviewHex(f.Records[0])}",
+                    _ when f.Data.Length > 0 => $"{f.Data.Length} B - {PreviewHex(f.Data)}",
+                    _ => $"{f.Size} B",
+                };
+                files.Add(new DesfireFileDisplayItem(
+                    $"0x{f.FileId:X2} ({f.FileType}, {f.CommMode}, AR {f.AccessRights:X4})",
+                    f.Status.ToString(),
+                    detail));
+            }
+            list.Add(new DesfireAppDisplayItem($"AID {app.Aid}{ks}", app.FileListStatus.ToString(), files));
+        }
+        return list;
+    }
+
+    private static string PreviewHex(byte[] bytes)
+    {
+        var take = Math.Min(bytes.Length, 24);
+        var hex = Convert.ToHexString(bytes.AsSpan(0, take));
+        return bytes.Length > take ? hex + "…" : hex;
+    }
+
+    private void RaiseDesfireProperties()
+    {
+        this.RaisePropertyChanged(nameof(DesfireSnapshot));
+        this.RaisePropertyChanged(nameof(HasDesfireSnapshot));
+        this.RaisePropertyChanged(nameof(CanReadDesfire));
+        this.RaisePropertyChanged(nameof(ShowDesfireSection));
+        this.RaisePropertyChanged(nameof(DesfireIsPartial));
+        this.RaisePropertyChanged(nameof(DesfireSummaryText));
+        this.RaisePropertyChanged(nameof(DesfireApplications));
+    }
+
     // SEOS is left out: a slot needs its data and keys, which only the CLI (hf seos eload/keys) uploads.
     private static readonly IReadOnlyList<TagSpecificType> AllTagTypes =
         TagTypeExtensions.All().Where(t => t is not (TagSpecificType.Undefined or TagSpecificType.Seos)).ToArray();
@@ -148,6 +209,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(HasPasswordConfig));
         this.RaisePropertyChanged(nameof(LfFields));
         this.RaisePropertyChanged(nameof(HasLfFields));
+        RaiseDesfireProperties();
         this.RaisePropertyChanged(nameof(HasLfFacilityFields));
         this.RaisePropertyChanged(nameof(LfFacilityFormatHint));
         RaiseLfFacilityFields();
@@ -1117,6 +1179,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             RebuildRows();
             Touch();
         }
+        RaiseDesfireProperties();
     }
 
     // ---- Dirty tracking ------------------------------------------------
@@ -1140,6 +1203,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         if (IsHf) sb.Append('|').Append(N(_sak)).Append('|').Append(N(_atqa)).Append('|').Append(N(_ats));
         foreach (var row in _data) sb.Append('|').Append(Convert.ToHexString(row));
         sb.Append('|').Append(_mifareInfo?.ToJson().ToJsonString())
+          .Append('|').Append(_source.Extra.Desfire?.ToJson().ToJsonString())
           .Append('|').Append(_sectorKeyADraft)
           .Append('|').Append(_sectorAccessBitsDraft)
           .Append('|').Append(_sectorKeyBDraft);

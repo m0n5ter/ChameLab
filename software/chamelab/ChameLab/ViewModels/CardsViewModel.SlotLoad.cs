@@ -33,6 +33,8 @@ public sealed partial class CardsViewModel
         {
             if (card.Sense == TagSenseType.Undefined)
                 throw new NotSupportedException(Strings.Device_PickTagType);
+            if (card.IsDesfireSnapshot)
+                throw new NotSupportedException(Strings.Cards_DesfireCannotLoadToSlot);
             load = await client.WithSlotLockAsync(() => ReadSlotLoadAsync(client, card, target.Index));
         }
         catch
