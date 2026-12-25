@@ -5740,4 +5740,10 @@ B - imported</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>The bootloader did not confirm the final step. Reconnect and check the firmware version before retrying.</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>The card will be added to the selected slot's HF list.</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>Keep card in slot</value>
+  </data>
 </root>

@@ -5737,4 +5737,10 @@ B - 导入</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>引导加载程序未确认最后一步。重试前请重新连接设备并检查固件版本。</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>卡片将被添加到所选槽位的 HF 列表中。</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>在槽位中保留卡片</value>
+  </data>
 </root>

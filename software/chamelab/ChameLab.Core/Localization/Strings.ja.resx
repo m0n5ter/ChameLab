@@ -5737,4 +5737,10 @@ B - インポート</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>最終処理の確認がありません。再試行する前にデバイスを再接続してバージョンを確認してください。</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>カードは選択したスロットのHFリストに追加されます。</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>カードをスロットに残す</value>
+  </data>
 </root>

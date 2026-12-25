@@ -200,6 +200,7 @@ public sealed partial class ToolsViewModel
 
     private void InitPlugins()
     {
+        PluginDialogs.Library = _cards;
         var idle = this.WhenAnyValue(x => x.IsBusy, x => x.IsPluginRunning, (busy, running) => !busy && !running);
         _pluginIdle = idle;
         _pluginOutputTimer.Tick += (_, _) => PublishPluginOutput();

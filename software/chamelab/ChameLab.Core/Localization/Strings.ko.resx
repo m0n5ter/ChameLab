@@ -5737,4 +5737,10 @@ B - 가져온 항목</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>부트로더가 마지막 단계를 확인하지 않았습니다. 다시 시도하기 전에 기기를 재연결하고 버전을 확인하세요.</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>카드가 선택한 슬롯의 HF 목록에 추가됩니다.</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>슬롯에 카드 유지</value>
+  </data>
 </root>

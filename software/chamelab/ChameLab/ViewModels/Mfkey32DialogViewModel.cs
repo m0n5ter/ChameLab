@@ -70,6 +70,8 @@ public sealed class Mfkey32RecoveredKeyViewModel
 /// </summary>
 public sealed class Mfkey32DialogViewModel : ViewModelBase
 {
+    private const string KeepCardSettingKey = "mfkey32KeepCardInSlot";
+
     private readonly Func<ChameleonClient?> _client;
     private readonly Func<bool> _isConnected;
     private readonly Func<bool> _isHostBusy;
@@ -81,6 +83,9 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
     private readonly Action _onKeysSaved;
     private readonly Action<string> _reportError;
     private readonly TimeSpan _pollInterval;
+    private readonly Func<bool> _getKeepCardInSlot;
+    private readonly Action<bool> _setKeepCardInSlot;
+    private readonly CardLibrary? _library;
 
     private CardSave? _card;
     private Mfkey32Session? _session;
@@ -88,6 +93,7 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
     private CancellationTokenSource? _opCts;
     private Task? _activeOpTask;
     private bool _isClosing;
+    private bool _keepCardInSlot;
 
     public Mfkey32DialogViewModel(
         Func<ChameleonClient?> client,
@@ -100,7 +106,10 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         Action onKeysSaved,
         Action<string> reportError,
         IKeyRecoveryEngine? engine = null,
-        TimeSpan? pollInterval = null)
+        TimeSpan? pollInterval = null,
+        Func<bool>? getKeepCardInSlot = null,
+        Action<bool>? setKeepCardInSlot = null,
+        CardLibrary? library = null)
     {
         _client = client;
         _isConnected = isConnected;
@@ -113,6 +122,10 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         _reportError = reportError;
         _engine = engine ?? AppServices.KeyRecovery;
         _pollInterval = pollInterval ?? TimeSpan.FromMilliseconds(350);
+        _getKeepCardInSlot = getKeepCardInSlot ?? (() => AppSettings.GetBool(KeepCardSettingKey, false));
+        _setKeepCardInSlot = setKeepCardInSlot ?? (v => AppSettings.Set(KeepCardSettingKey, v));
+        _library = library;
+        _keepCardInSlot = _getKeepCardInSlot();
 
         SelectSlotCommand = ReactiveCommand.CreateFromTask<SlotTargetViewModel>(
             SelectSlotAsync,
@@ -224,6 +237,34 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
     public bool CanSelectSlot => IsSelectSlotStep && !IsLoadingSlots && !IsPreparingSlot && !_isClosing && _isConnected();
 
+    public bool KeepCardInSlot
+    {
+        get => _keepCardInSlot;
+        set
+        {
+            if (_keepCardInSlot == value) return;
+            _keepCardInSlot = value;
+            this.RaisePropertyChanged();
+            _setKeepCardInSlot(value);
+        }
+    }
+
+    public bool SupportsProfileAppend
+    {
+        get;
+        private set
+        {
+            if (field == value) return;
+            field = value;
+            this.RaisePropertyChanged();
+            this.RaisePropertyChanged(nameof(SelectSlotHintText));
+        }
+    }
+
+    public string SelectSlotHintText => SupportsProfileAppend
+        ? Strings.Mfkey32_SelectSlotAppendHint
+        : Strings.Cards_TheCardReplacesTheSlotsCurrent;
+
     public string SelectedSlotText
     {
         get;
@@ -287,6 +328,10 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
         _card = card;
         _session = null;
+        _keepCardInSlot = _getKeepCardInSlot();
+        this.RaisePropertyChanged(nameof(KeepCardInSlot));
+        var client = _client();
+        SupportsProfileAppend = client?.Capabilities?.Contains((ushort)Command.HfSelectProfile) ?? false;
         CardTitle = string.IsNullOrWhiteSpace(card.Name) ? card.Tag.DisplayName() : card.Name;
         CardUidHex = card.UidHex;
         ErrorText = null;
@@ -306,7 +351,6 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         IsOpen = true;
         RefreshAvailability();
 
-        var client = _client();
         if (client is null || !_isConnected())
         {
             ErrorText = Strings.Common_ConnectFirst;
@@ -334,16 +378,17 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
             if (_session is not null)
             {
-                var uploaded = _session.SlotUploaded;
-                var restored = await _session.RestoreAsync();
+                var shouldRefresh = _session.SlotUploaded || _session.HasPendingAddedCardCleanup;
+                var restored = await _session.RestoreAsync(removeAddedCard: true);
                 if (!restored && _isConnected())
                     _reportError(Strings.Mfkey32_RestoreFailed);
 
-                if (uploaded && _client() is { } client && _isConnected())
+                if (shouldRefresh && _client() is { } client && _isConnected())
                 {
                     try
                     {
                         var updatedSlots = await client.GetAllSlotsAsync();
+                        await client.ReadHfProfileSummariesAsync(updatedSlots);
                         _slots = updatedSlots;
                         _onSlotsUpdated(updatedSlots);
                     }
@@ -385,20 +430,27 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
     {
         var ct = cts.Token;
         SlotTargetViewModel? autoTarget = null;
+        int? autoProfileIndex = null;
         var completed = false;
 
         try
         {
             var latest = await client.GetAllSlotsAsync(ct);
+            await client.ReadHfProfileSummariesAsync(latest, ct);
+            var supportsProfiles = await client.SupportsManualHfProfilesAsync(ct);
             if (!ct.IsCancellationRequested)
             {
+                SupportsProfileAppend = supportsProfiles;
                 _slots = latest;
                 _onSlotsUpdated(latest);
                 RebuildSlotTargets();
 
-                var matched = Mfkey32Wizard.FindSlot(latest, card);
-                if (matched is not null)
-                    autoTarget = SlotTargets.FirstOrDefault(t => t.Index == matched.Index);
+                var matched = await Mfkey32Session.FindCardInSlotsAsync(client, latest, card, ct);
+                if (matched is { } found)
+                {
+                    autoTarget = SlotTargets.FirstOrDefault(t => t.Index == found.SlotIndex);
+                    autoProfileIndex = found.ProfileIndex;
+                }
 
                 completed = true;
             }
@@ -418,7 +470,7 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
         if (completed && autoTarget is not null && !ct.IsCancellationRequested && !_isClosing && IsOpen)
         {
-            await PrepareSlotAndStartCollectAsync(autoTarget, card, client, cts);
+            await PrepareSlotAndStartCollectAsync(autoTarget, card, client, cts, autoProfileIndex);
             return;
         }
 
@@ -433,7 +485,7 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         var sense = _card?.Tag.SenseType() ?? TagSenseType.Hf;
         if (sense == TagSenseType.Undefined) sense = TagSenseType.Hf;
         foreach (var info in _slots)
-            SlotTargets.Add(new SlotTargetViewModel(info, sense));
+            SlotTargets.Add(new SlotTargetViewModel(info, sense, _library));
     }
 
     private async Task SelectSlotAsync(SlotTargetViewModel target)
@@ -459,7 +511,8 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         SlotTargetViewModel target,
         CardSave card,
         ChameleonClient client,
-        CancellationTokenSource cts)
+        CancellationTokenSource cts,
+        int? existingProfileIndex = null)
     {
         var ct = cts.Token;
 
@@ -482,11 +535,18 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         var prepared = false;
         try
         {
-            await session.PrepareSlotAsync(target.Index, _slots, progress, ct);
+            await session.PrepareSlotAsync(
+                target.Index,
+                _slots,
+                progress,
+                ct,
+                existingProfileIndex: existingProfileIndex,
+                keepCardInSlot: KeepCardInSlot);
             prepared = !ct.IsCancellationRequested;
             if (prepared && session.SlotUploaded)
             {
                 var updated = await client.GetAllSlotsAsync(ct);
+                await client.ReadHfProfileSummariesAsync(updated, ct);
                 _slots = updated;
                 _onSlotsUpdated(updated);
                 RebuildSlotTargets();
@@ -496,13 +556,13 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
         {
             if (!_isClosing)
             {
-                await session.RestoreAsync();
+                await session.RestoreAsync(removeAddedCard: true);
                 if (ReferenceEquals(_session, session)) _session = null;
             }
         }
         catch (Exception ex)
         {
-            await session.RestoreAsync();
+            await session.RestoreAsync(removeAddedCard: true);
             if (ReferenceEquals(_session, session)) _session = null;
             ErrorText = ex.Message;
         }
@@ -623,6 +683,25 @@ public sealed class Mfkey32DialogViewModel : ViewModelBase
 
         if (finished && RecoveredKeys.Count > 0 && !_isClosing && IsOpen)
         {
+            if (_session is { HasPendingAddedCardCleanup: true } session)
+            {
+                await session.CleanupAddedCardAsync();
+                if (_client() is { } client && _isConnected())
+                {
+                    try
+                    {
+                        var updated = await client.GetAllSlotsAsync();
+                        await client.ReadHfProfileSummariesAsync(updated);
+                        _slots = updated;
+                        _onSlotsUpdated(updated);
+                    }
+                    catch
+                    {
+                        // Non-fatal: keep cached slots if refresh fails.
+                    }
+                }
+            }
+
             Step = Mfkey32WizardStep.WaitForCard;
             StartWaitingForCard(card);
         }

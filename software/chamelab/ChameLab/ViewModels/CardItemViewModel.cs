@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Media;
 using ChameLab.Converters;
 using ChameLab.Models;
 using ChameLab.Protocol;
+using ChameLab.Services;
 using ChameLab.Localization;
 using ReactiveUI;
 
@@ -93,31 +95,31 @@ public sealed class CardItemViewModel : ViewModelBase
 /// <summary>A slot as a target for "emulate this card", labelled for the card's frequency.</summary>
 public sealed class SlotTargetViewModel : ViewModelBase
 {
-    public SlotTargetViewModel(SlotInfo info, TagSenseType sense)
+    public SlotTargetViewModel(SlotInfo info, TagSenseType sense, CardLibrary? library = null)
     {
         Index = info.Index;
         IsActive = info.IsActive;
-        var (type, enabled, nick) = sense == TagSenseType.Lf
-            ? (info.LfType, info.LfEnabled, info.LfNick)
-            : (info.HfType, info.HfEnabled, info.HfNick);
-        IsEmpty = type == TagSpecificType.Undefined || !enabled;
-        Label = type == TagSpecificType.Undefined ? Strings.Common_Empty : (string.IsNullOrEmpty(nick) ? type.DisplayName() : nick);
+        var isLf = sense == TagSenseType.Lf;
+        var item = new SlotItemViewModel(info, library);
+        var (hasCard, enabled) = isLf ? (item.HasLf, info.LfEnabled) : (item.HasHf, info.HfEnabled);
+        IsEmpty = !hasCard || !enabled;
+        CardItems = hasCard ? (isLf ? item.LfCardItems : item.HfCardItems) : [];
+        Label = hasCard ? (isLf ? item.LfNames : item.HfNames) : Strings.Common_Empty;
 
-        var hasHf = info.HfType != TagSpecificType.Undefined;
-        var hasLf = info.LfType != TagSpecificType.Undefined;
-        IsSlotEmpty = !hasHf && !hasLf;
-        IsSlotEnabled = (hasHf && info.HfEnabled) || (hasLf && info.LfEnabled);
-        var (hfLed, lfLed) = SlotColors.Effective(info, hasHf, hasLf);
-        LedLeft = hfLed ?? lfLed;
-        LedRight = lfLed ?? hfLed;
+        IsSlotEmpty = item.IsEmpty;
+        IsSlotEnabled = item.IsEnabled;
+        LedLeft = item.LedLeft;
+        LedRight = item.LedRight;
     }
 
     public int Index { get; }
     public bool IsActive { get; }
     public bool IsEmpty { get; }
+    public bool HasCards => CardItems.Count > 0;
     public bool IsSlotEmpty { get; }
     public bool IsSlotEnabled { get; }
     public string? LedLeft { get; }
     public string? LedRight { get; }
     public string Label { get; }
+    public IReadOnlyList<SlotCardNameItem> CardItems { get; }
 }

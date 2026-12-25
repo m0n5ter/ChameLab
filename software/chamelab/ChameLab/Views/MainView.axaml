@@ -1350,6 +1350,12 @@
           <Setter Property="Padding" Value="8,5" />
           <Setter Property="MinHeight" Value="0" />
         </Style>
+        <Style Selector="ProgressBar.slotbusy">
+          <Setter Property="Opacity" Value="0" />
+        </Style>
+        <Style Selector="ProgressBar.slotbusy.active">
+          <Setter Property="Opacity" Value="1" />
+        </Style>
       </Panel.Styles>
       <!-- Keep the step size stable, bounded by the viewport inside the dialog margins. -->
       <Grid Margin="16">
@@ -1368,17 +1374,26 @@
               <TextBlock Classes="caption danger" Text="{Binding ErrorText}" TextWrapping="Wrap" />
             </Border>
             <!-- Step 1: Select slot -->
-            <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="{Binding IsSelectSlotStep}">
+            <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="8" IsVisible="{Binding IsSelectSlotStep}">
               <StackPanel Spacing="2">
                 <TextBlock Text="{x:Static loc:Strings.Mfkey32_SelectSlotPrompt}" TextWrapping="Wrap" />
                 <TextBlock Classes="caption" TextWrapping="Wrap"
-                        Text="{x:Static loc:Strings.Cards_TheCardReplacesTheSlotsCurrent}" />
+                        Text="{Binding SelectSlotHintText}" />
               </StackPanel>
               <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                 <!-- Natural row height: stretching UniformGrid to the viewport rounds each row
                      independently and can clip the last row at the scroll viewport's edge. -->
                 <c:SlotPicker ItemsSource="{Binding SlotTargets}" SelectCommand="{Binding SelectSlotCommand}" />
               </ScrollViewer>
+              <Border Grid.Row="2" Classes="inset" Padding="10,6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Text="{x:Static loc:Strings.Mfkey32_KeepCardInSlot}" VerticalAlignment="Center"
+                             TextWrapping="Wrap" />
+                  <ToggleSwitch Grid.Column="1" IsChecked="{Binding KeepCardInSlot}"
+                                IsEnabled="{Binding CanSelectSlot}"
+                                OnContent="" OffContent="" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
             </Grid>
             <!-- Step 2: Collect nonces -->
             <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" RowSpacing="10" IsVisible="{Binding IsCollectNoncesStep}">
@@ -1481,10 +1496,11 @@
             </Grid>
             <!-- Footer actions -->
             <StackPanel Grid.Row="3" Spacing="10">
-              <StackPanel VerticalAlignment="Center" Spacing="4" IsVisible="{Binding ShowSlotBusy}">
+              <StackPanel VerticalAlignment="Center" Spacing="4">
                 <TextBlock Classes="caption" Text="{Binding SlotStatusText}" TextTrimming="CharacterEllipsis"
                         IsVisible="{Binding SlotStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                <ProgressBar IsIndeterminate="True" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
+                <ProgressBar Classes="slotbusy" Classes.active="{Binding ShowSlotBusy}"
+                        IsIndeterminate="{Binding ShowSlotBusy}" Height="3" MinHeight="3" HorizontalAlignment="Stretch" />
               </StackPanel>
               <c:ActionRow HorizontalAlignment="Right">
                 <Button Command="{Binding CloseCommand}" b:DialogKeys.IsCancel="True"

@@ -5737,4 +5737,10 @@ B - importado</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>O bootloader não confirmou a última etapa. Reconecte o dispositivo e verifique a versão antes de tentar novamente.</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>O cartão será adicionado à lista HF do slot selecionado.</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>Manter cartão no slot</value>
+  </data>
 </root>

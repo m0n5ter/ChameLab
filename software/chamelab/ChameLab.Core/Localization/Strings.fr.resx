@@ -5737,4 +5737,10 @@ B - importé</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>Le chargeur n’a pas confirmé la dernière étape. Reconnectez l’appareil et vérifiez la version avant de réessayer.</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>La carte sera ajoutée à la liste HF de l'emplacement sélectionné.</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>Conserver la carte dans l'emplacement</value>
+  </data>
 </root>

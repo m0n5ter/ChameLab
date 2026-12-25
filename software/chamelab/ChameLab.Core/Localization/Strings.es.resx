@@ -5737,4 +5737,10 @@ B - importado</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>El cargador no confirmó el último paso. Vuelve a conectar el dispositivo y comprueba la versión antes de reintentar.</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>La tarjeta se añadirá a la lista HF de la ranura seleccionada.</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>Mantener la tarjeta en la ranura</value>
+  </data>
 </root>

@@ -2023,6 +2023,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         if (sense == TagSenseType.Undefined)
             throw new NotSupportedException(Strings.Device_PickTagType);
         var tag = SlotTypeFor(card.Tag);
+        if (await TryLoadCardViaProfilesAsync(card, sense, tag, slot1Based, progress, ct, activateSlot))
+            return;
+
         var useSlotCmds = await SupportsSlotLoadAsync(sense, tag, ct);
 
         if (activateSlot || !useSlotCmds)
@@ -2078,6 +2081,61 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         try { await SetSlotColorAsync(slot1Based, sense, card.Color, ct); }
         catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
         await SaveSlotConfigAsync(ct);
+    }
+
+    /// <summary>
+    /// Firmware rejects legacy SetSlotTagType/SetSlotDataDefault on slots backed by a stored
+    /// profile list; replace the stored list directly so callers like mfkey32 continue to work.
+    /// </summary>
+    private async Task<bool> TryLoadCardViaProfilesAsync(
+        CardSave card, TagSenseType sense, TagSpecificType tag, int slot1Based,
+        IProgress<MifareProgress>? progress, CancellationToken ct, bool activateSlot)
+    {
+        var hf = sense == TagSenseType.Hf;
+        if (hf ? !await SupportsManualHfProfilesAsync(ct) : !await SupportsManualLfProfilesAsync(ct))
+            return false;
+
+        return await WithSlotLockAsync(async () =>
+        {
+            var page = await ReadProfilePageAsync(slot1Based, hf, 0, ct);
+            if (!page.Stored)
+                return false;
+
+            if (hf)
+            {
+                var entry = new StoredHfCard(0, HfCompactCodec.FromCardSave(card), ProfileMetadata.FromCard(card));
+                await SetHfProfilesAsync(slot1Based,
+                    new HfCardList([entry], SelectedIndex: 0, Revision: page.Revision, IsStored: true), ct);
+                var total = tag.IsMifareClassic() ? Math.Min(card.Data.Count, tag.MifareClassicBlocks())
+                    : tag.IsUltralight() ? Math.Min(card.Data.Count, tag.UltralightPages())
+                    : 0;
+                if (total > 0) progress?.Report(new MifareProgress(total, total, total));
+            }
+            else
+            {
+                var entry = new LfCycleCard(tag, card.Uid);
+                await SetLfProfilesAsync(slot1Based,
+                    new LfCardList([entry], SelectedIndex: 0, Revision: page.Revision,
+                        Metadata: [ProfileMetadata.FromCard(card)]), ct);
+            }
+
+            if (activateSlot)
+            {
+                await SetDeviceModeAsync(DeviceMode.Tag, ct);
+                await SetSlotEnableAsync(slot1Based, sense, enabled: true, ct);
+                await SetActiveSlotAsync(slot1Based, ct);
+            }
+            else
+            {
+                await SetSlotEnableAsync(slot1Based, sense, enabled: true, ct);
+            }
+
+            await SetSlotNickAsync(slot1Based, sense, SlotNickFor(card), ct);
+            try { await SetSlotColorAsync(slot1Based, sense, card.Color, ct); }
+            catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
+            await SaveSlotConfigAsync(ct);
+            return true;
+        }, ct);
     }
 
     private async Task<bool> SupportsSlotLoadAsync(TagSenseType sense, TagSpecificType tag, CancellationToken ct)

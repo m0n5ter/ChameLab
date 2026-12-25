@@ -644,8 +644,39 @@ static void hf_cycle_load_card(uint16_t target_index, bool keep_silent) {
     CRITICAL_REGION_EXIT();
 }
 
+static bool hf_cycle_is_detection_paused(void) {
+    switch (m_hf_cycle.loaded_type) {
+        case TAG_TYPE_MIFARE_Mini:
+        case TAG_TYPE_MIFARE_1024:
+        case TAG_TYPE_MIFARE_2048:
+        case TAG_TYPE_MIFARE_4096:
+            return nfc_tag_mf1_is_detection_enable();
+        case TAG_TYPE_NTAG_210:
+        case TAG_TYPE_NTAG_212:
+        case TAG_TYPE_NTAG_213:
+        case TAG_TYPE_NTAG_215:
+        case TAG_TYPE_NTAG_216:
+        case TAG_TYPE_MF0ICU1:
+        case TAG_TYPE_MF0ICU2:
+        case TAG_TYPE_MF0UL11:
+        case TAG_TYPE_MF0UL21:
+            return nfc_tag_mf0_ntag_is_detection_enable();
+        default:
+            return false;
+    }
+}
+
 void tag_emulation_on_hf_field_detected(void) {
     m_hf_cycle.field_present = true;
+    if (hf_cycle_is_detection_paused()) {
+        m_hf_cycle.phase = HF_CYCLE_IDLE;
+        m_hf_cycle.field_saw_activity = false;
+        m_hf_cycle.start_dwell_pending = false;
+        m_hf_cycle.start_tap_debounce_pending = false;
+        m_hf_cycle.timer_expired = false;
+        m_hf_cycle.stop_timer_pending = true;
+        return;
+    }
     if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_PER_FIELD) {
         if (m_hf_cycle.phase == HF_CYCLE_TAP_DEBOUNCE) {
             // Field returned within the debounce window: treat as the same tap.
@@ -678,7 +709,8 @@ void tag_emulation_on_hf_field_lost(void) {
     if (!m_hf_cycle.loading) {
         nfc_tag_14a_set_silent(false);
     }
-    if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_PER_FIELD && m_hf_cycle.field_saw_activity) {
+    if (m_hf_cycle.active && m_hf_cycle.mode == PROFILE_MODE_PER_FIELD &&
+        m_hf_cycle.field_saw_activity && !hf_cycle_is_detection_paused()) {
         m_hf_cycle.phase = HF_CYCLE_TAP_DEBOUNCE;
         m_hf_cycle.stop_timer_pending = false;
         m_hf_cycle.start_tap_debounce_pending = true;
@@ -691,6 +723,25 @@ void tag_emulation_on_hf_field_lost(void) {
 
 void tag_emulation_cycle_process(void) {
     lf_tag_profile_process();
+
+    if (hf_cycle_is_detection_paused()) {
+        if (m_hf_cycle.phase != HF_CYCLE_IDLE || m_hf_cycle.start_dwell_pending ||
+            m_hf_cycle.start_tap_debounce_pending || m_hf_cycle.timer_expired || m_hf_cycle.stop_timer_pending) {
+            if (m_hf_cycle_timer_created) {
+                app_timer_stop(m_hf_cycle_timer);
+            }
+            CRITICAL_REGION_ENTER();
+            m_hf_cycle.phase = HF_CYCLE_IDLE;
+            m_hf_cycle.field_saw_activity = false;
+            m_hf_cycle.start_dwell_pending = false;
+            m_hf_cycle.start_tap_debounce_pending = false;
+            m_hf_cycle.stop_timer_pending = false;
+            m_hf_cycle.timer_expired = false;
+            nfc_tag_14a_set_silent(false);
+            CRITICAL_REGION_EXIT();
+        }
+        return;
+    }
 
     if (m_hf_cycle.stop_timer_pending) {
         m_hf_cycle.stop_timer_pending = false;

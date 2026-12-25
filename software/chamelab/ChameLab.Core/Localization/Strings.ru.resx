@@ -5737,4 +5737,10 @@ B - импортируемый объект</value>
   <data name="Dfu_Unconfirmed" xml:space="preserve">
     <value>Загрузчик не подтвердил последний шаг. Перед повторной установкой подключите устройство и проверьте версию прошивки.</value>
   </data>
+  <data name="Mfkey32_SelectSlotAppendHint" xml:space="preserve">
+    <value>Карта будет добавлена в HF-список выбранного слота.</value>
+  </data>
+  <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
+    <value>Оставить карту в слоте</value>
+  </data>
 </root>

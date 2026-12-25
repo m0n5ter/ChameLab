@@ -985,6 +985,181 @@ public class StoredProfilesTests
         Assert.Equal($"{TagSpecificType.HidProx.DisplayName()} · {LfFrequencies.FormatKHz(134200)}", legacyItem.LfTypeLabel);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadCardToSlotReplacesStoredProfileListWithoutLegacyTagReset(bool hf)
+    {
+        var transport = new ProfileTransport { SupportsMode = true, SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        if (hf)
+            await client.SetHfProfilesAsync(1, new HfCardList([Hf(0), Hf(1)]));
+        else
+            await client.SetLfProfilesAsync(1, new LfCardList([Lf(0), Lf(1)]));
+
+        transport.Requests.Clear();
+        var replacement = hf
+            ? new CardSave
+            {
+                Id = Guid.NewGuid().ToString(),
+                Name = "Mfkey32 Target",
+                Tag = TagSpecificType.Mifare1024,
+                Uid = [0x12, 0x34, 0x56, 0x78],
+                Atqa = [0x04, 0x00],
+                Sak = 0x08,
+            }
+            : new CardSave
+            {
+                Id = Guid.NewGuid().ToString(),
+                Name = "Office Badge",
+                Tag = TagSpecificType.Em410x,
+                Uid = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE],
+            };
+
+        await client.LoadCardToSlotAsync(replacement, 1);
+
+        Assert.DoesNotContain(transport.Requests, c => c is Command.SetSlotTagType or Command.SetSlotDataDefault);
+        if (hf)
+        {
+            var stored = (await client.GetHfProfilesAsync(1))!;
+            var single = Assert.Single(stored.Cards);
+            Assert.Equal(replacement.Uid, single.Card.Uid);
+            Assert.Equal("Mfkey32 Target", single.Meta?.Name);
+        }
+        else
+        {
+            var stored = (await client.GetLfProfilesAsync(1))!;
+            var single = Assert.Single(stored.Cards);
+            Assert.Equal(replacement.Uid, single.Id);
+            Assert.Equal("Office Badge", stored.Metadata?[0].Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Mfkey32SessionAppendsToProfileListPausesCyclingAndHonorsKeepToggle(bool keepCardInSlot)
+    {
+        var transport = new ProfileTransport { SupportsMode = true, SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        var existingCard = new CardSave
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "Existing Card",
+            Tag = TagSpecificType.Mifare1024,
+            Uid = [0x01, 0x02, 0x03, 0x04],
+            Atqa = [0x04, 0x00],
+            Sak = 0x08,
+        };
+        var cyclingMode = CardSwitchSettings.DefaultHf with { Mode = CardSwitchMode.PerField };
+        await client.SetHfProfilesAsync(1, new HfCardList(
+            [new StoredHfCard(0, HfCompactCodec.FromCardSave(existingCard), ProfileMetadata.FromCard(existingCard))],
+            SelectedIndex: 0,
+            Switch: cyclingMode));
+
+        var targetCard = new CardSave
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "New Mfkey32 Card",
+            Tag = TagSpecificType.Mifare1024,
+            Uid = [0x12, 0x34, 0x56, 0x78],
+            Atqa = [0x04, 0x00],
+            Sak = 0x08,
+        };
+
+        var slotInfo = new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024, HfEnabled = true, HfNick = "Existing Card" };
+        await client.ReadHfProfileSummariesAsync([slotInfo]);
+        Assert.Null(await Mfkey32Session.FindCardInSlotsAsync(client, [slotInfo], targetCard));
+
+        var session = new Mfkey32Session(client, targetCard);
+        await session.PrepareSlotAsync(1, [slotInfo], keepCardInSlot: keepCardInSlot);
+
+        Assert.True(session.CardAdded);
+        var duringCapture = (await client.GetHfProfilesAsync(1))!;
+        Assert.Equal(2, duringCapture.Cards.Length);
+        Assert.Equal(1, duringCapture.SelectedIndex);
+        Assert.Equal(existingCard.Uid, duringCapture.Cards[0].Card.Uid);
+        Assert.Equal(targetCard.Uid, duringCapture.Cards[1].Card.Uid);
+        Assert.Equal(CardSwitchMode.Manual, (await client.GetHfProfileModeAsync(1))!.Value.Settings.Mode);
+
+        Assert.True(await session.RestoreAsync(removeAddedCard: true));
+
+        Assert.Equal(CardSwitchMode.PerField, (await client.GetHfProfileModeAsync(1))!.Value.Settings.Mode);
+        var afterRestore = (await client.GetHfProfilesAsync(1))!;
+        if (keepCardInSlot)
+        {
+            Assert.Equal(2, afterRestore.Cards.Length);
+            Assert.Equal(targetCard.Uid, afterRestore.Cards[1].Card.Uid);
+        }
+        else
+        {
+            var remaining = Assert.Single(afterRestore.Cards);
+            Assert.Equal(existingCard.Uid, remaining.Card.Uid);
+            Assert.Equal(0, afterRestore.SelectedIndex);
+        }
+    }
+
+    [Fact]
+    public async Task Mfkey32SessionFindsAndActivatesExistingCardInProfileListWithoutRemovingIt()
+    {
+        var transport = new ProfileTransport { SupportsMode = true, SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+
+        var otherCard = new CardSave
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "Other Card",
+            Tag = TagSpecificType.Mifare1024,
+            Uid = [0x01, 0x02, 0x03, 0x04],
+            Atqa = [0x04, 0x00],
+            Sak = 0x08,
+        };
+        var targetCard = new CardSave
+        {
+            Id = Guid.NewGuid().ToString(),
+            Name = "Target Card",
+            Tag = TagSpecificType.Mifare1024,
+            Uid = [0x12, 0x34, 0x56, 0x78],
+            Atqa = [0x04, 0x00],
+            Sak = 0x08,
+        };
+        await client.SetHfProfilesAsync(1, new HfCardList(
+            [
+                new StoredHfCard(0, HfCompactCodec.FromCardSave(otherCard), ProfileMetadata.FromCard(otherCard)),
+                new StoredHfCard(0, HfCompactCodec.FromCardSave(targetCard), ProfileMetadata.FromCard(targetCard)),
+            ],
+            SelectedIndex: 0,
+            Switch: CardSwitchSettings.DefaultHf with { Mode = CardSwitchMode.WhilePresent }));
+
+        var slotInfo = new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024, HfEnabled = true, HfNick = "Other Card" };
+        await client.ReadHfProfileSummariesAsync([slotInfo]);
+
+        var match = await Mfkey32Session.FindCardInSlotsAsync(client, [slotInfo], targetCard);
+        Assert.NotNull(match);
+        Assert.Equal(1, match.Value.SlotIndex);
+        Assert.Equal(1, match.Value.ProfileIndex);
+
+        var session = new Mfkey32Session(client, targetCard);
+        await session.PrepareSlotAsync(match.Value.SlotIndex, [slotInfo], existingProfileIndex: match.Value.ProfileIndex, keepCardInSlot: false);
+
+        Assert.False(session.CardAdded);
+        Assert.Equal(1, (await client.GetHfProfilesAsync(1))!.SelectedIndex);
+        Assert.Equal(CardSwitchMode.Manual, (await client.GetHfProfileModeAsync(1))!.Value.Settings.Mode);
+
+        Assert.True(await session.RestoreAsync(removeAddedCard: true));
+
+        Assert.Equal(CardSwitchMode.WhilePresent, (await client.GetHfProfileModeAsync(1))!.Value.Settings.Mode);
+        Assert.Equal(2, (await client.GetHfProfilesAsync(1))!.Cards.Length);
+    }
+
     private static DeviceBackup Backup() => new(DateTimeOffset.UtcNow, "test", DeviceModel.Ultra, "dev", 1, DeviceMode.Tag,
         new DeviceSettingsBackup(AnimationMode.Symmetric, 30, ButtonPressFunction.NextSlot, ButtonPressFunction.PrevSlot,
             ButtonPressFunction.Battery, ButtonPressFunction.FieldGen),
@@ -1047,9 +1222,12 @@ public class StoredProfilesTests
         {
             if (command is Command.SetSlotEnable or Command.SlotDataConfigSave or Command.SetSlotTagNick or Command.DeleteSlotTagNick
                 or Command.DeleteSlotSenseType or Command.SetActiveSlot or Command.SetAnimationMode or Command.SetSleepTimeout
-                or Command.SetButtonPressConfig or Command.SetLongButtonPressConfig or Command.SaveSettings or Command.ChangeDeviceMode)
+                or Command.SetButtonPressConfig or Command.SetLongButtonPressConfig or Command.SaveSettings or Command.ChangeDeviceMode
+                or Command.SetSlotColor or Command.Mf1SetWriteMode or Command.Mf1SetDetectionEnable)
                 return (Status.Success, []);
             if (command == Command.GetActiveSlot) return (Status.Success, [0]);
+            if (command == Command.GetDeviceMode) return (Status.Success, [(byte)DeviceMode.Reader]);
+            if (command == Command.Mf1GetEmulatorConfig) return (Status.Success, [0, 0, 0, 0, 0]);
             if (command == Command.GetDeviceCapabilities)
             {
                 Command[] capabilities = Supported ? [Command.DiscardProfileStaging, Command.HfSelectProfile, Command.LfSelectProfile,

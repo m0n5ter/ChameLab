@@ -266,7 +266,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             dictionaries: _dictionaries,
             onStartAuto: StartAutoFromMfkey32Async,
             onKeysSaved: RebuildKeySources,
-            reportError: ReportError);
+            reportError: ReportError,
+            library: _library);
         this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy).Subscribe(_ => RaiseMfkey32Availability());
         Mfkey32Command = ReactiveCommand.CreateFromTask(OpenMfkey32Async,
             this.WhenAnyValue(x => x.CanRunMfkey32));
@@ -3074,7 +3075,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             Avalonia.Threading.Dispatcher.UIThread.Post(() => ProgressText = null);
         }
 
-        var slots = await client.GetAllSlotsAsync();
+        var slots = await ReadSlotsWithSummariesAsync(client);
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { _slotInfos = slots; RebuildTargets(); });
         Notify(update.Slots.Count == 1
             ? string.Format(Strings.Cards_UpdatedSlot, update.Slots[0], update.Card.Name)
@@ -3815,11 +3816,20 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private static string SafeFileName(string name) =>
         string.Concat(name.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
 
+    private static async Task<IReadOnlyList<SlotInfo>> ReadSlotsWithSummariesAsync(ChameleonClient client)
+    {
+        var slots = await client.GetAllSlotsAsync();
+        await client.ReadHfProfileSummariesAsync(slots);
+        await client.ReadLfProfileSummariesAsync(slots);
+        await client.ReadLfCyclesAsync(slots);
+        return slots;
+    }
+
     private Task RefreshSlotsAsync() => RunAsync(async () =>
     {
         var client = _device.Client;
         if (client is null) return;
-        var slots = await client.GetAllSlotsAsync();
+        var slots = await ReadSlotsWithSummariesAsync(client);
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { _slotInfos = slots; RebuildTargets(); });
     });
 
@@ -3829,7 +3839,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         SlotTargets.Clear();
         if (ActionTag is not { } tag) return;
         var sense = tag.SenseType() == TagSenseType.Lf ? TagSenseType.Lf : TagSenseType.Hf;
-        foreach (var info in _slotInfos) SlotTargets.Add(new SlotTargetViewModel(info, sense));
+        foreach (var info in _slotInfos) SlotTargets.Add(new SlotTargetViewModel(info, sense, _library));
     }
 
     private Task WriteAsync() => _writeTask = RunAwakeAsync(async () =>

@@ -97,7 +97,17 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
             var options = context.HasArgument(0) && context.GetArgument(0).Type != LuaValueType.Nil ? context.GetArgument<LuaTable>(0) : new LuaTable();
             var sense = OptionalText(options, "sense", 2);
             if (sense is not ("" or "hf" or "lf")) throw new ArgumentException("Slot sense must be hf or lf.");
-            var slots = await device(PluginPermissions.DeviceRead).GetAllSlotsAsync(ct).ConfigureAwait(false);
+            var client = device(PluginPermissions.DeviceRead);
+            var slots = await client.GetAllSlotsAsync(ct).ConfigureAwait(false);
+            if (sense == "lf")
+            {
+                await client.ReadLfProfileSummariesAsync(slots, ct).ConfigureAwait(false);
+                await client.ReadLfCyclesAsync(slots, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                await client.ReadHfProfileSummariesAsync(slots, ct).ConfigureAwait(false);
+            }
             var choices = slots.Select(slot => new PluginDialogOption(slot.Index.ToString(CultureInfo.InvariantCulture),
                 slot.Index.ToString(CultureInfo.InvariantCulture) + ". " + (sense == "lf" ? slot.LfNick : slot.HfNick),
                 (sense == "lf" ? slot.LfType : slot.HfType).DisplayName())).ToArray();

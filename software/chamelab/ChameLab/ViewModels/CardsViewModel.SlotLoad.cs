@@ -178,7 +178,7 @@ public sealed partial class CardsViewModel
             Avalonia.Threading.Dispatcher.UIThread.Post(() => ProgressText = null);
         }
 
-        var slots = await client.GetAllSlotsAsync();
+        var slots = await ReadSlotsWithSummariesAsync(client);
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { _slotInfos = slots; RebuildTargets(); });
         Notify(string.Format(append ? Strings.Cards_SlotCardAdded : Strings.Cards_NowEmulated, card.Name, slot));
     }

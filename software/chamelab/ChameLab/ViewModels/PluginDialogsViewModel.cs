@@ -24,6 +24,8 @@ public sealed class PluginDialogsViewModel : ViewModelBase, IPluginDialogs
     private string? _writeCardRequest;
     private bool _fileDialogOpen;
 
+    public CardLibrary? Library { get; set; }
+
     public Task<PluginDumpFile?> OpenDumpAsync(string title, CancellationToken ct) =>
         DoFileDialogAsync<PluginDumpFile?>(async () =>
         {
@@ -148,7 +150,7 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
         var step = FolderViewModel.IndentStepForMaxDepth(request.Folders.Count == 0 ? 0 : request.Folders.Max(FolderPath.Depth));
         foreach (var folder in request.Folders) Folders.Add(new(folder, FolderPath.Name(folder), Step: step));
         SelectedFolder = RootFolders.Concat(Folders).FirstOrDefault(f => f.Path == request.DefaultValue);
-        foreach (var slot in request.Slots) Slots.Add(new(slot, request.Sense));
+        foreach (var slot in request.Slots) Slots.Add(new(slot, request.Sense, owner.Library));
         foreach (var dictionary in request.Dictionaries)
         {
             var source = new DumpKeySourceViewModel(dictionary.Id, dictionary.Name, dictionary.KeyCount,

@@ -32,6 +32,10 @@ public static class AppSettings
     public static string? GetString(string name) =>
         Get(name) is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 
+    /// <summary>The saved value when it is a boolean, else <paramref name="fallback"/>.</summary>
+    public static bool GetBool(string name, bool fallback = false) =>
+        Get(name) is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : fallback;
+
     /// <summary>Remembers a value and saves every preference at once (best effort).</summary>
     public static void Set(string name, JsonNode? value) => Update(name, _ => value);
 
