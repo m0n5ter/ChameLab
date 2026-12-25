@@ -95,6 +95,7 @@ static void reader_mode_enter(void) {
 static void lf_125khz_radio_uninit(void) { reader_owns_pwm = false; }
 static void pcd_14a_reader_uninit(void) { }
 static void pcd_14a_reader_antenna_off(void) { }
+static void hf14a_4_session_reset(bool send_deselect) { (void)send_deselect; }
 static void nrf_gpio_cfg_output(uint32_t pin) { (void)pin; }
 static void nrf_gpio_pin_set(uint32_t pin) { (void)pin; }
 static void nrf_gpio_pin_clear(uint32_t pin) { (void)pin; }
