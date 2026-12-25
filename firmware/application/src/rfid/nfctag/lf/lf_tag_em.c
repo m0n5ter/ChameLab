@@ -11,6 +11,7 @@
 #include "profile_store.h"
 #include "nrf_drv_clock.h"
 #include "nrf_gpio.h"
+#include "nrf_sdh.h"
 #include "nrf_soc.h"
 #include "nrfx_lpcomp.h"
 #include "nrfx_pwm.h"
@@ -145,7 +146,11 @@ static uint16_t playback_burst_frames(void) {
 
 static void lf_cycle_pos_get(uint8_t *slot, uint8_t *index) {
     uint32_t v = 0;
-    sd_power_gpregret_get(0, &v);
+    if (nrf_sdh_is_enabled()) {
+        sd_power_gpregret_get(0, &v);
+    } else {
+        v = NRF_POWER->GPREGRET;
+    }
     *slot = (v & LF_POS_SLOT_Msk) >> LF_POS_SLOT_Pos;
     *index = (v & LF_POS_INDEX_Msk) >> LF_POS_INDEX_Pos;
 }
@@ -169,9 +174,15 @@ void lf_tag_get_cycle_pos(uint8_t slot, uint8_t count, uint8_t *index_out, bool 
 }
 
 static void lf_cycle_pos_set(uint8_t slot, uint8_t index) {
-    sd_power_gpregret_clr(0, LF_POS_SLOT_Msk | LF_POS_INDEX_Msk);
-    sd_power_gpregret_set(0, (((uint32_t)slot << LF_POS_SLOT_Pos) & LF_POS_SLOT_Msk) |
-                                 (((uint32_t)index << LF_POS_INDEX_Pos) & LF_POS_INDEX_Msk));
+    uint32_t mask = LF_POS_SLOT_Msk | LF_POS_INDEX_Msk;
+    uint32_t val = (((uint32_t)slot << LF_POS_SLOT_Pos) & LF_POS_SLOT_Msk) |
+                   (((uint32_t)index << LF_POS_INDEX_Pos) & LF_POS_INDEX_Msk);
+    if (nrf_sdh_is_enabled()) {
+        sd_power_gpregret_clr(0, mask);
+        sd_power_gpregret_set(0, val);
+    } else {
+        NRF_POWER->GPREGRET = (NRF_POWER->GPREGRET & ~mask) | val;
+    }
 }
 
 static tag_specific_type_t lf_cycle_entry_type(const uint8_t *data, uint8_t index) {
@@ -331,6 +342,10 @@ static void lpcomp_event_handler(nrf_lpcomp_event_t event) {
     if (m_is_lf_emulating || event != NRF_LPCOMP_EVENT_UP) {
         return;
     }
+    // No tag data loaded yet (a new slot before its default data is written)
+    if (m_pwm_seq == NULL) {
+        return;
+    }
 
     sleep_timer_stop();  // turn off dormant delay
     // Disable LPCOMP during emulation - LF_RSSI fluctuates during load
@@ -470,6 +485,7 @@ static void pwm_init(void) {
 }
 
 static bool m_lf_hfclk_requested = false;
+static bool m_lf_hfclk_pre_sd = false;
 static volatile bool m_lf_hfclk_started = false;
 
 static void lf_hfclk_started_cb(nrf_drv_clock_evt_type_t event) {
@@ -486,6 +502,7 @@ static void lf_hfclk_request_sync(void) {
         .event_handler = lf_hfclk_started_cb,
     };
     m_lf_hfclk_requested = true;
+    m_lf_hfclk_pre_sd = !nrf_sdh_is_enabled();
     m_lf_hfclk_started = false;
     CRITICAL_REGION_ENTER();
     nrf_drv_clock_hfclk_request(&clock_handler_item);
@@ -499,8 +516,23 @@ static void lf_hfclk_release(void) {
         return;
     }
     m_lf_hfclk_requested = false;
+    m_lf_hfclk_pre_sd = false;
     nrf_drv_clock_hfclk_release();
 }
+
+// The SoftDevice now owns the clock: transfer the pre-SoftDevice request to it
+// so it keeps HFXO running and pairs with nrf_drv_clock_hfclk_release().
+static void lf_sdh_state_handler(nrf_sdh_state_evt_t state, void *p_context) {
+    (void)p_context;
+    if (state == NRF_SDH_EVT_STATE_ENABLED && m_lf_hfclk_pre_sd) {
+        m_lf_hfclk_pre_sd = false;
+        sd_clock_hfclk_request();
+    }
+}
+
+NRF_SDH_STATE_OBSERVER(m_lf_sdh_state_observer, 0) = {
+    .handler = lf_sdh_state_handler,
+};
 
 static void lf_sense_enable(void) {
     if (!m_gap_timer_created) {

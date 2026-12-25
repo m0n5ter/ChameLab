@@ -17,7 +17,10 @@
 #include "nrf_drv_rng.h"
 #include "nfc_14a.h"
 #include "nfc_mf1.h"         // for nfc_tag_mf1_prng_seed
+#include "nrf_clock.h"
 #include "nrf_power.h"
+#include "nrf_rng.h"
+#include "nrf_sdh.h"
 #include "nrf_pwr_mgmt.h"
 #include "nrfx_nfct.h"
 #include "nrfx_power.h"
@@ -99,7 +102,13 @@ typedef enum {
 static early_wake_result_t m_early_wake_result = EARLY_WAKE_NORMAL;
 
 #define GPREGRET_CLEAR_VALUE_DEFAULT (0xFFFFFFFFUL)
-#define RESET_ON_LF_FIELD_EXISTS_Msk (1UL)
+
+// Bit 2: bit 0 is cleared by BOOTLOADER_SKIP_CRC and bit 1 is RESET_ON_WAKE_LOCK_HELD_Msk.
+#define RESET_ON_LF_FIELD_EXISTS_Msk (1UL << 2)
+
+// SDK BOOTLOADER_DFU_SKIP_CRC: skip CRC on the next boot.
+// Without this set the bootloader only skips CRC for a wake caused by a button press.
+#define BOOTLOADER_SKIP_CRC          (0xA9UL)
 
 static uint8_t read_button_mask(void) {
     uint8_t mask = 0;
@@ -207,14 +216,13 @@ static void early_system_off_enter(bool hf_en, bool lf_en) {
         if (nrf_lpcomp_result_get() == 1) {
             nrf_lpcomp_disable();
             NRF_POWER->RESETREAS = NRF_POWER->RESETREAS;
-            NRF_POWER->GPREGRET2 = RESET_ON_LF_FIELD_EXISTS_Msk;
+            NRF_POWER->GPREGRET2 = RESET_ON_LF_FIELD_EXISTS_Msk | BOOTLOADER_SKIP_CRC;
             NVIC_SystemReset();
         }
     }
 
     // Clear cumulative reset reasons so the next wake sees only its own trigger.
     NRF_POWER->RESETREAS = NRF_POWER->RESETREAS;
-    NRF_POWER->GPREGRET2 = 0;
 
     bool any_btn_held = false;
     if (nrf_gpio_pin_read(BUTTON_1) == 1) {
@@ -229,9 +237,12 @@ static void early_system_off_enter(bool hf_en, bool lf_en) {
     } else {
         nrf_gpio_cfg_sense_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
     }
+    // Set the bootloader to skip the CRC because the flash cannot change while in System OFF.
+    uint32_t gpregret2 = BOOTLOADER_SKIP_CRC;
     if (any_btn_held) {
-        NRF_POWER->GPREGRET2 = RESET_ON_WAKE_LOCK_HELD_Msk;
+        gpregret2 |= RESET_ON_WAKE_LOCK_HELD_Msk;
     }
+    NRF_POWER->GPREGRET2 = gpregret2;
 
     NRF_POWER->SYSTEMOFF = 1;
     __DSB();
@@ -731,7 +742,7 @@ static void system_off_enter(void) {
         nrf_drv_lpcomp_disable();
         // Set the reason for Reset. After restarting, you need to get this reason to avoid misjudgment from the source of wake up.
         sd_power_gpregret_clr(1, GPREGRET_CLEAR_VALUE_DEFAULT);
-        sd_power_gpregret_set(1, RESET_ON_LF_FIELD_EXISTS_Msk);
+        sd_power_gpregret_set(1, RESET_ON_LF_FIELD_EXISTS_Msk | BOOTLOADER_SKIP_CRC);
         // Trigger the RESET awakening system, restart the emulation process
         nrf_pwr_mgmt_shutdown(NRF_PWR_MGMT_SHUTDOWN_RESET);
         return;
@@ -755,9 +766,13 @@ static void system_off_enter(void) {
     } else {
         nrf_gpio_cfg_sense_input(BUTTON_2, NRF_GPIO_PIN_PULLDOWN, NRF_GPIO_PIN_SENSE_HIGH);
     }
+    // Set the bootloader to skip the CRC because the flash cannot change while in System OFF.
+    uint32_t gpregret2 = BOOTLOADER_SKIP_CRC;
     if (settings_get_button_wake_lock() && any_btn_held) {
-        sd_power_gpregret_set(1, RESET_ON_WAKE_LOCK_HELD_Msk);
+        gpregret2 |= RESET_ON_WAKE_LOCK_HELD_Msk;
     }
+    sd_power_gpregret_clr(1, GPREGRET_CLEAR_VALUE_DEFAULT);
+    sd_power_gpregret_set(1, gpregret2);
 
     // Last call, gate is closing
     NRF_LOG_FLUSH();
@@ -778,6 +793,49 @@ static void system_off_enter(void) {
     // jlink connection, power consumption will rise, and hibernation will also be stuck in this step.
     while (1)
         NRF_LOG_PROCESS();
+}
+
+/**
+ * @brief Start the LFXO early. The SoftDevice waits for the LFXO when it is enabled.
+ */
+static void lfclk_start(void) {
+    nrf_clock_lf_src_set((nrf_clock_lfclk_t)NRF_SDH_CLOCK_LF_SRC);
+    nrf_clock_task_trigger(NRF_CLOCK_TASK_LFCLKSTART);
+}
+
+/**
+ * @brief Wait until the LFXO drives LFCLK, instead of the RC oscillator it runs from while the LFXO starts,
+ * so that enabling the SoftDevice doesn't block the emulation interrupt handlers while it waits. Max 1 second.
+ */
+static void lfclk_wait(void) {
+    for (uint32_t i = 0; i < 10000; i++) {
+        uint32_t stat = NRF_CLOCK->LFCLKSTAT;
+        if ((stat & CLOCK_LFCLKSTAT_STATE_Msk) &&
+            ((stat & CLOCK_LFCLKSTAT_SRC_Msk) >> CLOCK_LFCLKSTAT_SRC_Pos) == NRF_SDH_CLOCK_LF_SRC) {
+            return;
+        }
+        nrf_delay_us(100);
+    }
+}
+
+/**
+ * @brief Seed rand() and the MIFARE Classic nonces before emulating, so an early reader doesn't get the same nonces
+ * every wake. This reads the RNG directly, which is only allowed before the SoftDevice is enabled.
+ * rng_drv_and_srand_init() re-seeds later.
+ */
+static void rng_seed_early(void) {
+    uint32_t seed = 0;
+    nrf_rng_event_clear(NRF_RNG_EVENT_VALRDY);
+    nrf_rng_task_trigger(NRF_RNG_TASK_START);
+    for (int i = 0; i < 4; i++) {
+        while (!nrf_rng_event_get(NRF_RNG_EVENT_VALRDY)) {
+        }
+        nrf_rng_event_clear(NRF_RNG_EVENT_VALRDY);
+        seed = (seed << 8) | nrf_rng_random_value_get();
+    }
+    nrf_rng_task_trigger(NRF_RNG_TASK_STOP);
+    srand(seed);
+    nfc_tag_mf1_prng_seed(seed);
 }
 
 /**
@@ -846,8 +904,7 @@ static void check_wakeup_src(void) {
             }
         }
 
-        // It is currently the wake-up system of the emulation card event, we can make the strong lights on the field first
-        TAG_FIELD_LED_ON();
+        // The LF and HF field handlers turn on the field LED if they detect a field
 
         uint8_t animation_config = settings_get_animation_config();
         if (animation_config == SettingsAnimationModeFull) {
@@ -1554,9 +1611,9 @@ int main(void) {
         APP_ERROR_CHECK(nrf_drv_clock_init());
     }
     usb_cdc_init();           // USB cdc emulation initialization
-    ble_slave_init();         // Bluetooth protocol stack initialization
+    lfclk_start();            // Start the LFXO; the SoftDevice waits for it
 
-    rng_drv_and_srand_init(); // Random number generator initialization
+    rng_seed_early();         // Seed rand() and the MIFARE Classic nonces before emulating
     bsp_timer_init();         // Initialize timeout timer
     bsp_timer_start();        // Start BSP TIMER and prepare it for processing business logic
     button_init();            // Button initialization for handling business logic
@@ -1564,13 +1621,17 @@ int main(void) {
     tag_emulation_init();     // Analog card initialization
     rgb_marquee_init();       // Light effect initialization
 
+    tag_mode_enter();         // Enter card emulation mode by default, before Bluetooth starts as a reader may be waiting
+    lfclk_wait();             // Must come before ble_slave_init(), see lfclk_wait()
+
+    ble_slave_init();         // Bluetooth protocol stack initialization
+    rng_drv_and_srand_init(); // Random number generator initialization
     ble_passkey_init();       // init ble connect key.
 
     // cmd callback register
     on_data_frame_complete(on_data_frame_received);
 
     check_wakeup_src();       // Detect wake-up source and decide BLE broadcast and subsequent hibernation action according to the wake-up source
-    tag_mode_enter();         // Enter card emulation mode by default
     // Refresh battery reading once power rails, boot animations, and radios have settled.
     battery_level_refresh_and_notify();
 
