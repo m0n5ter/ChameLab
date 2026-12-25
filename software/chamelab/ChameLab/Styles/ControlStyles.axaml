@@ -116,7 +116,7 @@
     <Setter Property="MinWidth" Value="30" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="Border.chip > TextBlock">
+  <Style Selector="Border.chip > TextBlock, Border.chip > StackPanel > TextBlock">
     <Setter Property="FontSize" Value="10" />
     <Setter Property="FontWeight" Value="Bold" />
     <Setter Property="HorizontalAlignment" Value="Center" />
@@ -140,6 +140,43 @@
   <Style Selector="Border.chip.active">
     <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSolidSuccess}" />
     <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSolidSuccess}" />
+  </Style>
+  <Style Selector="Border.chip.neutral">
+    <Setter Property="Background" Value="{actipro:ThemeResource Container3BackgroundBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource DefaultForegroundBrushSecondary}" />
+  </Style>
+  <Style Selector="Border.chip.ok">
+    <Setter Property="Background" Value="{actipro:ThemeResource InfoBarBackgroundBrushSuccess}" />
+    <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineSuccess}" />
+  </Style>
+  <Style Selector="Border.chip.locked, Border.chip.warn">
+    <Setter Property="Background" Value="{DynamicResource BrandAmberSoftBrush}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource BrandAmberBrush}" />
+  </Style>
+  <Style Selector="Border.chip.error">
+    <Setter Property="Background" Value="#2EE5484D" />
+    <Setter Property="TextElement.Foreground" Value="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}" />
+  </Style>
+
+  <!-- Nested DESFire application and file containers inside Expander.card. -->
+  <Style Selector="Expander.desfire-app">
+    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="12,8,12,12" />
+  </Style>
+  <Style Selector="Expander.desfire-app /template/ ToggleButton#ExpanderHeader,
+                   Expander.desfire-app /template/ ToggleButton#headerButton">
+    <Setter Property="Padding" Value="12,9" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.desfire-file">
+    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="10,8" />
   </Style>
 
   <!-- ==================== Typography ==================== -->

@@ -5754,4 +5754,151 @@ B - 导入</value>
   <data name="Cards_DesfireReadHint" xml:space="preserve">
     <value>从 ISO 14443-4 DESFire 卡片读取芯片版本、应用目录和公开文件。</value>
   </data>
+  <data name="Cards_DesfireChip" xml:space="preserve">
+    <value>芯片</value>
+  </data>
+  <data name="Cards_DesfireMemory" xml:space="preserve">
+    <value>容量</value>
+  </data>
+  <data name="Cards_DesfireVersion" xml:space="preserve">
+    <value>HW / SW 版本</value>
+  </data>
+  <data name="Cards_DesfireProduction" xml:space="preserve">
+    <value>生产日期</value>
+  </data>
+  <data name="Cards_DesfireProductionWeekYear" xml:space="preserve">
+    <value>第{0:00}周 / {1}</value>
+  </data>
+  <data name="Cards_DesfirePiccKeys" xml:space="preserve">
+    <value>PICC 密钥</value>
+  </data>
+  <data name="Cards_DesfireRandomUid" xml:space="preserve">
+    <value>随机 UID</value>
+  </data>
+  <data name="Cards_DesfireRandomUidTip" xml:space="preserve">
+    <value>以 08 开头的 4 字节 UID 表示随机 UID。真实的 7 字节 UID 需要认证后读取。</value>
+  </data>
+  <data name="Cards_DesfireFreeList" xml:space="preserve">
+    <value>允许列出</value>
+  </data>
+  <data name="Cards_DesfireAuthList" xml:space="preserve">
+    <value>列出需认证</value>
+  </data>
+  <data name="Cards_DesfireFreeCreateDelete" xml:space="preserve">
+    <value>允许创建/删除</value>
+  </data>
+  <data name="Cards_DesfireConfigLocked" xml:space="preserve">
+    <value>配置已锁定</value>
+  </data>
+  <data name="Cards_DesfireAppKeys" xml:space="preserve">
+    <value>{0} x {1}</value>
+  </data>
+  <data name="Cards_DesfireFilterAll" xml:space="preserve">
+    <value>全部</value>
+  </data>
+  <data name="Cards_DesfireFilterReadable" xml:space="preserve">
+    <value>可读</value>
+  </data>
+  <data name="Cards_DesfireDirEmpty" xml:space="preserve">
+    <value>此卡片上没有应用。</value>
+  </data>
+  <data name="Cards_DesfireDirLocked" xml:space="preserve">
+    <value>应用列表受 PICC 主密钥保护。</value>
+  </data>
+  <data name="Cards_DesfireDirError" xml:space="preserve">
+    <value>无法读取应用列表 ({0})。</value>
+  </data>
+  <data name="Cards_DesfireAppEmpty" xml:space="preserve">
+    <value>此应用中没有文件。</value>
+  </data>
+  <data name="Cards_DesfireAppLocked" xml:space="preserve">
+    <value>文件列表需要认证。</value>
+  </data>
+  <data name="Cards_DesfireFilesReadCount" xml:space="preserve">
+    <value>{0}/{1} 个文件</value>
+  </data>
+  <data name="Cards_DesfireStatusOk" xml:space="preserve">
+    <value>已读</value>
+  </data>
+  <data name="Cards_DesfireStatusEmpty" xml:space="preserve">
+    <value>空</value>
+  </data>
+  <data name="Cards_DesfireStatusLocked" xml:space="preserve">
+    <value>已锁定</value>
+  </data>
+  <data name="Cards_DesfireStatusUnsupported" xml:space="preserve">
+    <value>不支持</value>
+  </data>
+  <data name="Cards_DesfireStatusLimit" xml:space="preserve">
+    <value>超出限制</value>
+  </data>
+  <data name="Cards_DesfireStatusInterrupted" xml:space="preserve">
+    <value>已中断</value>
+  </data>
+  <data name="Cards_DesfireStatusError" xml:space="preserve">
+    <value>错误</value>
+  </data>
+  <data name="Cards_DesfireFileTypeStandard" xml:space="preserve">
+    <value>标准</value>
+  </data>
+  <data name="Cards_DesfireFileTypeBackup" xml:space="preserve">
+    <value>备份</value>
+  </data>
+  <data name="Cards_DesfireFileTypeValue" xml:space="preserve">
+    <value>数值</value>
+  </data>
+  <data name="Cards_DesfireFileTypeLinear" xml:space="preserve">
+    <value>线性记录</value>
+  </data>
+  <data name="Cards_DesfireFileTypeCyclic" xml:space="preserve">
+    <value>循环记录</value>
+  </data>
+  <data name="Cards_DesfireFileTypeUnknown" xml:space="preserve">
+    <value>未知</value>
+  </data>
+  <data name="Cards_DesfireAccessFree" xml:space="preserve">
+    <value>公开</value>
+  </data>
+  <data name="Cards_DesfireAccessNever" xml:space="preserve">
+    <value>禁止</value>
+  </data>
+  <data name="Cards_DesfireAccessKey" xml:space="preserve">
+    <value>密钥 {0}</value>
+  </data>
+  <data name="Cards_DesfireValueLabel" xml:space="preserve">
+    <value>数值</value>
+  </data>
+  <data name="Cards_DesfireValueLimits" xml:space="preserve">
+    <value>范围: {0} .. {1}</value>
+  </data>
+  <data name="Cards_DesfireLimitedCredit" xml:space="preserve">
+    <value>限额充值: {0}</value>
+  </data>
+  <data name="Cards_DesfireRecordsCount" xml:space="preserve">
+    <value>{0}/{1} 条记录 (每条 {2} B)</value>
+  </data>
+  <data name="Cards_DesfireRecordIndex" xml:space="preserve">
+    <value>记录 #{0}</value>
+  </data>
+  <data name="Cards_DesfireViewHex" xml:space="preserve">
+    <value>Hex 视图</value>
+  </data>
+  <data name="Cards_DesfireHideHex" xml:space="preserve">
+    <value>隐藏 Hex</value>
+  </data>
+  <data name="Cards_DesfireCopyData" xml:space="preserve">
+    <value>复制 Hex</value>
+  </data>
+  <data name="Cards_DesfireNoReadableFiles" xml:space="preserve">
+    <value>没有符合此筛选条件的可读文件。</value>
+  </data>
+  <data name="Cards_DesfireReadingFile" xml:space="preserve">
+    <value>正在读取 AID {0}，文件 0x{1:X2} ({2}/{3})…</value>
+  </data>
+  <data name="Cards_DesfireReadAgain" xml:space="preserve">
+    <value>重新读取 DESFire</value>
+  </data>
+  <data name="Cards_DesfireProbedHint" xml:space="preserve">
+    <value>检测到 DESFire 芯片。读取应用目录和公开文件。</value>
+  </data>
 </root>

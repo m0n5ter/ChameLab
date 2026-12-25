@@ -219,15 +219,15 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         }
     }
 
-    public void ScheduleParse(CardSave? card, int debounceMs = 0)
+    public void ScheduleParse(CardSave? card, int debounceMs = 0, bool force = false)
     {
-        _ = StartParseAsync(card, debounceMs, showParsingIndicator: true, CancellationToken.None);
+        _ = StartParseAsync(card, debounceMs, showParsingIndicator: true, force, CancellationToken.None);
     }
 
     internal Task ParseAsync(CardSave? card, CancellationToken ct = default) =>
-        StartParseAsync(card, debounceMs: 0, showParsingIndicator: false, ct);
+        StartParseAsync(card, debounceMs: 0, showParsingIndicator: false, force: false, ct);
 
-    private async Task StartParseAsync(CardSave? card, int debounceMs, bool showParsingIndicator, CancellationToken ct)
+    private async Task StartParseAsync(CardSave? card, int debounceMs, bool showParsingIndicator, bool force, CancellationToken ct)
     {
         _lastCard = card;
         if (card is null || !CardParserService.Shared.HasEnabledParsers)
@@ -241,10 +241,10 @@ public sealed class CardParserResultsViewModel : ViewModelBase
             return;
         }
 
-        var hash = card.ContentHash();
+        var hash = CardParserService.ParseCacheHash(card);
         var fingerprint = PluginManager.Shared.EnabledParsersFingerprint();
         var language = LocalizationService.LoadLanguage();
-        if (hash == _lastHash && fingerprint == _lastFingerprint && language == _lastLanguage)
+        if (!force && hash == _lastHash && fingerprint == _lastFingerprint && language == _lastLanguage)
         {
             var running = _currentTask;
             if (!running.IsCompleted)
@@ -255,7 +255,7 @@ public sealed class CardParserResultsViewModel : ViewModelBase
             return;
         }
 
-        if (CardParserService.Shared.TryGetCached(card, language, out var cached))
+        if (!force && CardParserService.Shared.TryGetCached(card, language, out var cached))
         {
             CancelPending();
             _lastHash = hash;
@@ -275,7 +275,7 @@ public sealed class CardParserResultsViewModel : ViewModelBase
             ? CancellationTokenSource.CreateLinkedTokenSource(ct)
             : new CancellationTokenSource();
         _cts = cts;
-        var task = RunAsync(card, language, debounceMs, showParsingIndicator, cts);
+        var task = RunAsync(card, language, debounceMs, showParsingIndicator, bypassCache: force, cts);
         _currentTask = task;
         await task;
     }
@@ -298,13 +298,13 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         _cts = null;
     }
 
-    private async Task RunAsync(CardSave card, string language, int debounceMs, bool showParsingIndicator, CancellationTokenSource cts)
+    private async Task RunAsync(CardSave card, string language, int debounceMs, bool showParsingIndicator, bool bypassCache, CancellationTokenSource cts)
     {
         var token = cts.Token;
         try
         {
             if (debounceMs > 0) await Task.Delay(debounceMs, token).ConfigureAwait(false);
-            var parseTask = Task.Run(() => CardParserService.Shared.ParseAsync(card, language, token), token);
+            var parseTask = Task.Run(() => CardParserService.Shared.ParseAsync(card, language, token, bypassCache), token);
             if (showParsingIndicator && !parseTask.IsCompleted)
             {
                 using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(token);

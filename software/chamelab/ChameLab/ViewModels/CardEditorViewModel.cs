@@ -20,6 +20,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 {
     private CardSave _source;
     private MifareCardInfo? _mifareInfo;
+    private DesfireChipVersion? _probedDesfireVersion;
     private string _baseline = string.Empty;
     private string _name;
     private string _color;
@@ -72,6 +73,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         _data = source.Data.Select(d => (byte[])d.Clone()).ToList();
         Ndef = new NdefEditorViewModel(() => (_data, _tag), WriteNdef);
         RebuildRows();
+        RefreshDesfireViewModel();
         _baseline = Fingerprint();
         if (!deferParse) ParserResults.ScheduleParse(Draft());
         ClearSectorCommand = ReactiveCommand.Create(() =>
@@ -89,55 +91,27 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
 
     public string Id => _source.Id;
     public CardParserResultsViewModel ParserResults { get; } = new(ParserResultsExpandedSetting);
-
-    public sealed record DesfireFileDisplayItem(string Header, string StatusText, string DetailText);
-    public sealed record DesfireAppDisplayItem(string Header, string StatusText, IReadOnlyList<DesfireFileDisplayItem> Files);
+    public DesfireViewModel Desfire { get; } = new();
 
     public DesfireSnapshot? DesfireSnapshot => _source.Extra.Desfire;
     public bool HasDesfireSnapshot => _source.Extra.Desfire is not null;
     public bool CanReadDesfire => _tag == TagSpecificType.Hf14a4;
     public bool ShowDesfireSection => CanReadDesfire || HasDesfireSnapshot;
     public bool DesfireIsPartial => _source.Extra.Desfire?.IsPartial == true;
-    public string DesfireSummaryText => _source.Extra.Desfire is { } d
-        ? string.Format(Strings.Cards_DesfireSummary, d.Version.VariantName, d.Applications.Count, d.ReadableFiles, d.TotalFiles)
-        : string.Empty;
-    public IReadOnlyList<DesfireAppDisplayItem> DesfireApplications => BuildDesfireDisplay(_source.Extra.Desfire);
+    public string DesfireSummaryText => Desfire.SummaryText;
 
-    private static IReadOnlyList<DesfireAppDisplayItem> BuildDesfireDisplay(DesfireSnapshot? snap)
+    internal void SetProbedDesfireVersion(DesfireChipVersion? version)
     {
-        if (snap is null || snap.Applications.Count == 0) return [];
-        var list = new List<DesfireAppDisplayItem>(snap.Applications.Count);
-        foreach (var app in snap.Applications)
-        {
-            var ks = app.KeySettings.HasValue && app.MaxKeys.HasValue
-                ? $" (keys {app.KeySettings.Value:X2} {app.MaxKeys.Value:X2})"
-                : string.Empty;
-            var files = new List<DesfireFileDisplayItem>(app.Files.Count);
-            foreach (var f in app.Files)
-            {
-                var detail = f.FileType switch
-                {
-                    DesfireFileType.Value when f.Value.HasValue => $"Value: {f.Value.Value}",
-                    DesfireFileType.LinearRecord or DesfireFileType.CyclicRecord when f.Records.Count > 0 =>
-                        $"{f.Records.Count} record(s) x {f.Size} B - {PreviewHex(f.Records[0])}",
-                    _ when f.Data.Length > 0 => $"{f.Data.Length} B - {PreviewHex(f.Data)}",
-                    _ => $"{f.Size} B",
-                };
-                files.Add(new DesfireFileDisplayItem(
-                    $"0x{f.FileId:X2} ({f.FileType}, {f.CommMode}, AR {f.AccessRights:X4})",
-                    f.Status.ToString(),
-                    detail));
-            }
-            list.Add(new DesfireAppDisplayItem($"AID {app.Aid}{ks}", app.FileListStatus.ToString(), files));
-        }
-        return list;
+        if (ReferenceEquals(_probedDesfireVersion, version)) return;
+        _probedDesfireVersion = version;
+        RefreshDesfireViewModel();
     }
 
-    private static string PreviewHex(byte[] bytes)
+    private void RefreshDesfireViewModel()
     {
-        var take = Math.Min(bytes.Length, 24);
-        var hex = Convert.ToHexString(bytes.AsSpan(0, take));
-        return bytes.Length > take ? hex + "…" : hex;
+        var (uid, _, _) = IdentityBytes();
+        Desfire.Update(_source.Extra.Desfire, _tag == TagSpecificType.Hf14a4 ? _probedDesfireVersion : null, uid);
+        RaiseDesfireProperties();
     }
 
     private void RaiseDesfireProperties()
@@ -148,7 +122,6 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(ShowDesfireSection));
         this.RaisePropertyChanged(nameof(DesfireIsPartial));
         this.RaisePropertyChanged(nameof(DesfireSummaryText));
-        this.RaisePropertyChanged(nameof(DesfireApplications));
     }
 
     // SEOS is left out: a slot needs its data and keys, which only the CLI (hf seos eload/keys) uploads.
@@ -211,7 +184,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(HasPasswordConfig));
         this.RaisePropertyChanged(nameof(LfFields));
         this.RaisePropertyChanged(nameof(HasLfFields));
-        RaiseDesfireProperties();
+        if (value != TagSpecificType.Hf14a4) _probedDesfireVersion = null;
+        RefreshDesfireViewModel();
         this.RaisePropertyChanged(nameof(HasLfFacilityFields));
         this.RaisePropertyChanged(nameof(LfFacilityFormatHint));
         RaiseLfFacilityFields();
@@ -379,6 +353,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             SetMifareInfo(null);
             this.RaiseAndSetIfChanged(ref _uid, value);
             IdentityChanged();
+            if (ShowDesfireSection) RefreshDesfireViewModel();
             if (!IsHf)
             {
                 this.RaisePropertyChanged(nameof(LfFields));
@@ -1181,7 +1156,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             RebuildRows();
             Touch();
         }
-        RaiseDesfireProperties();
+        if (card.Extra.Desfire is not null) _probedDesfireVersion = null;
+        RefreshDesfireViewModel();
     }
 
     // ---- Dirty tracking ------------------------------------------------

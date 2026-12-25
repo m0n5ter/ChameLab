@@ -17,6 +17,7 @@ public sealed record DesfireReadOptions
     public int MaxContinuationFrames { get; init; } = 64;
     public int ApduTimeoutMs { get; init; } = 5000;
     public bool ReadOpenFiles { get; init; } = true;
+    public bool ReturnPartialOnCancel { get; init; }
 }
 
 public sealed record DesfireReadProgress(
@@ -139,6 +140,34 @@ public static class DesfireReader
 {
     private const int ReadChunkBytes = 256;
 
+    /// <summary>
+    /// Quick probe via GetVersion to identify a MIFARE DESFire chip without enumerating applications or files.
+    /// Returns null if the tag does not answer with a valid 3-frame DESFire version response.
+    /// </summary>
+    public static async Task<DesfireChipVersion?> ProbeVersionAsync(
+        ChameleonClient client,
+        int timeoutMs = 2000,
+        CancellationToken ct = default)
+    {
+        if (!await client.SupportsHf14a4SessionAsync(ct).ConfigureAwait(false))
+            return null;
+
+        try
+        {
+            return await client.RunIso14443SessionAsync(async session =>
+            {
+                var des = new DesfireNativeClient(session, timeoutMs);
+                var version = await ReadVersionAsync(des, ct).ConfigureAwait(false);
+                return version.IsValid ? version : null;
+            }, timeoutMs, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static async Task<CardSave> ReadAsync(
         ChameleonClient client,
         DesfireReadOptions? options = null,
@@ -246,14 +275,11 @@ public static class DesfireReader
             }
             catch (ChameleonException ex) when (IsCardLostStatus(ex.Status))
             {
-                snapshot.IsPartial = true;
-                var lastApp = snapshot.Applications.LastOrDefault();
-                if (lastApp is not null)
-                {
-                    var lastFile = lastApp.Files.LastOrDefault();
-                    if (lastFile is not null && lastFile.Status == DesfireReadStatus.Error)
-                        lastFile.Status = DesfireReadStatus.Interrupted;
-                }
+                MarkInterrupted(snapshot);
+            }
+            catch (OperationCanceledException) when (options.ReturnPartialOnCancel && ct.IsCancellationRequested)
+            {
+                MarkInterrupted(snapshot);
             }
 
             var card = new CardSave
@@ -569,6 +595,16 @@ public static class DesfireReader
         DesfireNativeClient.StatusIllegalCommand => DesfireReadStatus.Unsupported,
         _ => DesfireReadStatus.Error,
     };
+
+    private static void MarkInterrupted(DesfireSnapshot snapshot)
+    {
+        snapshot.IsPartial = true;
+        var lastApp = snapshot.Applications.LastOrDefault();
+        if (lastApp is null) return;
+        var lastFile = lastApp.Files.LastOrDefault();
+        if (lastFile is not null && lastFile.Status == DesfireReadStatus.Error)
+            lastFile.Status = DesfireReadStatus.Interrupted;
+    }
 
     private static bool IsCardLostStatus(Status status) =>
         status is Status.HfTagNo or Status.HfErrStat or Status.HfErrCrc or Status.HfErrParity or Status.StateConflict;

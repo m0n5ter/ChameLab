@@ -1,0 +1,315 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:ChameLab.Localization"
+             xmlns:vm="using:ChameLab.ViewModels"
+             xmlns:b="using:ChameLab.Behaviors"
+             xmlns:c="using:ChameLab.Controls"
+             xmlns:actipro="http://schemas.actiprosoftware.com/avaloniaui"
+             x:Class="ChameLab.Controls.DesfirePanel"
+             x:DataType="vm:CardsViewModel">
+
+  <Expander Classes="card" HorizontalAlignment="Stretch"
+            IsExpanded="{Binding DesfireExpanded, Mode=TwoWay}">
+    <Expander.Header>
+      <StackPanel Spacing="2" VerticalAlignment="Center" Margin="0,0,8,0">
+        <TextBlock Text="{x:Static loc:Strings.Cards_DesfireHeader}" Classes="overline" />
+        <TextBlock Classes="caption" TextWrapping="Wrap"
+                   Text="{Binding Form?.Desfire.SummaryText}"
+                   IsVisible="{Binding Form?.Desfire.HasSummaryText, TargetNullValue=False}" />
+      </StackPanel>
+    </Expander.Header>
+
+    <StackPanel Spacing="12">
+      <!-- Action / filter bar (idle) -->
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding !IsDesfireReading}">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Classes="accent"
+                  Command="{Binding ReadDesfireCommand}"
+                  IsVisible="{Binding Form?.CanReadDesfire, TargetNullValue=False}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.scan}" />
+              <TextBlock Text="{Binding Form?.Desfire.ReadButtonLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <Border Grid.Column="1" Classes="segmented compact" VerticalAlignment="Center"
+                DataContext="{Binding Form?.Desfire}" x:DataType="vm:DesfireViewModel"
+                IsVisible="{Binding ShowFilter, FallbackValue=False}">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Classes="segment" GroupName="DesfireFileFilter"
+                         IsChecked="{Binding IsFilterAll}">
+              <TextBlock Text="{x:Static loc:Strings.Cards_DesfireFilterAll}" FontWeight="SemiBold" />
+            </RadioButton>
+            <RadioButton Classes="segment" GroupName="DesfireFileFilter"
+                         IsChecked="{Binding IsFilterReadable}">
+              <TextBlock Text="{x:Static loc:Strings.Cards_DesfireFilterReadable}" FontWeight="SemiBold" />
+            </RadioButton>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- Live reading progress + Stop button -->
+      <Border Classes="inset" Padding="12,10" IsVisible="{Binding IsDesfireReading}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Classes="caption" Text="{Binding DesfireProgressText}" TextWrapping="Wrap" />
+            <ProgressBar Height="6" Minimum="0"
+                         Maximum="{Binding DesfireProgressMax}"
+                         Value="{Binding DesfireProgressValue}"
+                         IsIndeterminate="{Binding IsDesfireProgressIndeterminate}" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="danger" VerticalAlignment="Center"
+                  Command="{Binding CancelDesfireCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <PathIcon Data="{StaticResource Icon.stop}" />
+              <TextBlock Text="{x:Static loc:Strings.Common_Stop}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- Hint before full read -->
+      <TextBlock Classes="caption" TextWrapping="Wrap"
+                 Text="{Binding Form?.Desfire.ReadHintText}"
+                 IsVisible="{Binding !Form?.Desfire.HasSnapshot, TargetNullValue=True}" />
+
+      <!-- Partial read warning -->
+      <Border Classes="inset" Padding="10,8"
+              IsVisible="{Binding Form?.Desfire.IsPartial, TargetNullValue=False}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Data="{StaticResource Icon.info}" Width="16" Height="16" VerticalAlignment="Center"
+                    Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineWarning}" />
+          <TextBlock Classes="caption warning" TextWrapping="Wrap" VerticalAlignment="Center"
+                     Text="{x:Static loc:Strings.Cards_DesfirePartial}" />
+        </StackPanel>
+      </Border>
+
+      <!-- Chip & PICC metadata grid (shown for full snapshot or probed version) -->
+      <ItemsControl ItemsSource="{Binding Form?.Desfire.InfoCells}"
+                    IsVisible="{Binding Form?.Desfire.HasInfoCells, TargetNullValue=False}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <c:FlowGrid MinItemWidth="130" ColumnSpacing="8" RowSpacing="8" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DesfireInfoCell">
+            <Button Classes="copycell" b:CopyToClipboard.Text="{Binding CopyText}"
+                    ToolTip.Tip="{Binding Tip}">
+              <StackPanel Spacing="2">
+                <TextBlock Text="{Binding Label}" Classes="caption" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Value}" FontSize="13" FontWeight="SemiBold"
+                           Classes.mono="{Binding IsMono}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Button>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- PICC capability / Random UID badges -->
+      <ItemsControl ItemsSource="{Binding Form?.Desfire.Badges}"
+                    IsVisible="{Binding Form?.Desfire.HasBadges, TargetNullValue=False}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel ItemSpacing="6" LineSpacing="6" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DesfireBadgeItem">
+            <Border Classes="chip neutral" Classes.warn="{Binding IsWarning}"
+                    ToolTip.Tip="{Binding Tip}">
+              <TextBlock Text="{Binding Text}" />
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- Empty / locked directory state -->
+      <Border Classes="inset" Padding="12,10"
+              IsVisible="{Binding Form?.Desfire.HasDirectoryMessage, TargetNullValue=False}">
+        <TextBlock Classes="caption" Classes.warning="{Binding Form?.Desfire.DirectoryMessageIsWarning, TargetNullValue=False}"
+                   Text="{Binding Form?.Desfire.DirectoryMessage}" TextWrapping="Wrap" />
+      </Border>
+
+      <!-- Filter produced no matches -->
+      <TextBlock Classes="caption" TextWrapping="Wrap"
+                 Text="{x:Static loc:Strings.Cards_DesfireNoReadableFiles}"
+                 IsVisible="{Binding Form?.Desfire.ShowNoFilterMatches, TargetNullValue=False}" />
+
+      <!-- Applications -->
+      <ItemsControl ItemsSource="{Binding Form?.Desfire.VisibleApplications}"
+                    IsVisible="{Binding Form?.Desfire.HasVisibleApplications, TargetNullValue=False}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="8" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:DesfireAppViewModel">
+            <Expander Classes="desfire-app" HorizontalAlignment="Stretch"
+                      IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+              <Expander.Header>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,6,0">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <WrapPanel ItemSpacing="6" LineSpacing="2">
+                      <TextBlock Text="{Binding AidHeader}" Classes="mono" FontSize="13" FontWeight="SemiBold"
+                                 VerticalAlignment="Center" />
+                      <Border Classes="chip neutral" IsVisible="{Binding HasKeysText}"
+                              ToolTip.Tip="{Binding KeysTip}">
+                        <TextBlock Text="{Binding KeysText}" />
+                      </Border>
+                      <Border Classes="chip neutral" IsVisible="{Binding HasFilesCount}">
+                        <TextBlock Text="{Binding FilesCountText}" />
+                      </Border>
+                    </WrapPanel>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="icon small"
+                            b:CopyToClipboard.Text="{Binding RawAid}"
+                            ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}"
+                            AutomationProperties.Name="{Binding AidHeader}">
+                      <PathIcon Data="{StaticResource Icon.copy}" />
+                    </Button>
+                    <Border Classes="chip"
+                            Classes.ok="{Binding IsStatusOk}"
+                            Classes.locked="{Binding IsStatusLocked}"
+                            Classes.neutral="{Binding IsStatusEmpty}"
+                            Classes.warn="{Binding IsStatusWarn}"
+                            Classes.error="{Binding IsStatusError}"
+                            ToolTip.Tip="{Binding StatusTip}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource Icon.lock}" Width="10" Height="10"
+                                  IsVisible="{Binding IsStatusLocked}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding StatusText}" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                </Grid>
+              </Expander.Header>
+
+              <StackPanel Spacing="8">
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="{Binding EmptyMessage}"
+                           IsVisible="{Binding HasEmptyMessage}" />
+
+                <ItemsControl ItemsSource="{Binding VisibleFiles}" IsVisible="{Binding HasVisibleFiles}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="6" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DesfireFileViewModel">
+                      <Border Classes="desfire-file">
+                        <StackPanel Spacing="6">
+                          <!-- File header row: ID, type, comm mode, size, status chip -->
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <WrapPanel Grid.Column="0" ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                              <TextBlock Text="{Binding FileIdText}" Classes="mono" FontSize="13" FontWeight="SemiBold"
+                                         VerticalAlignment="Center" />
+                              <Border Classes="chip hf">
+                                <TextBlock Text="{Binding FileTypeText}" />
+                              </Border>
+                              <Border Classes="chip neutral">
+                                <TextBlock Text="{Binding CommModeText}" />
+                              </Border>
+                              <TextBlock Text="{Binding SizeText}" Classes="caption" VerticalAlignment="Center" />
+                            </WrapPanel>
+                            <Border Grid.Column="1" Classes="chip" VerticalAlignment="Top"
+                                    Classes.ok="{Binding IsStatusOk}"
+                                    Classes.locked="{Binding IsStatusLocked}"
+                                    Classes.neutral="{Binding IsStatusEmpty}"
+                                    Classes.warn="{Binding IsStatusWarn}"
+                                    Classes.error="{Binding IsStatusError}"
+                                    ToolTip.Tip="{Binding StatusTip}">
+                              <StackPanel Orientation="Horizontal" Spacing="4">
+                                <PathIcon Data="{StaticResource Icon.lock}" Width="10" Height="10"
+                                          IsVisible="{Binding IsStatusLocked}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StatusText}" />
+                              </StackPanel>
+                            </Border>
+                          </Grid>
+
+                          <!-- Decoded access rights -->
+                          <TextBlock Classes="caption" Text="{Binding AccessRightsSummary}"
+                                     ToolTip.Tip="{Binding AccessRightsTip}" TextWrapping="Wrap" />
+
+                          <!-- Value file details -->
+                          <StackPanel Spacing="2" IsVisible="{Binding HasValueDetails}">
+                            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasValue}">
+                              <TextBlock Text="{x:Static loc:Strings.Cards_DesfireValueLabel}" Classes="caption"
+                                         VerticalAlignment="Center" />
+                              <TextBlock Text="{Binding ValueText}" Classes="mono" FontSize="16" FontWeight="SemiBold"
+                                         VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Classes="caption" Text="{Binding ValueLimitsText}"
+                                       IsVisible="{Binding ValueLimitsText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Classes="caption" Text="{Binding LimitedCreditText}"
+                                       IsVisible="{Binding LimitedCreditText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                          </StackPanel>
+
+                          <!-- Standard / Backup preview -->
+                          <TextBlock Classes="caption mono" Text="{Binding PreviewHex}" TextWrapping="Wrap"
+                                     IsVisible="{Binding HasData}" />
+
+                          <!-- Record list -->
+                          <ItemsControl ItemsSource="{Binding Records}" IsVisible="{Binding HasRecords}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate>
+                                <StackPanel Spacing="4" />
+                              </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="vm:DesfireRecordDisplayItem">
+                                <Button Classes="copycell" Padding="8,5"
+                                        b:CopyToClipboard.Text="{Binding CopyHex}"
+                                        ToolTip.Tip="{x:Static loc:Strings.Cards_ClickToCopy}">
+                                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                    <TextBlock Grid.Column="0" Text="{Binding IndexText}" Classes="caption"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding PreviewHex}" Classes="caption mono"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                  </Grid>
+                                </Button>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+
+                          <!-- Hex view / Copy actions -->
+                          <WrapPanel ItemSpacing="6" LineSpacing="6" IsVisible="{Binding CanInspectHex}">
+                            <Button Classes="theme-outline" Padding="10,4" MinHeight="0"
+                                    Command="{Binding ToggleHexCommand}">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource Icon.hex}" Width="14" Height="14" />
+                                <TextBlock Text="{Binding HexToggleLabel}" FontSize="12" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
+                            <Button Classes="theme-outline" Padding="10,4" MinHeight="0"
+                                    b:CopyToClipboard.Text="{Binding CopyHexText}">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource Icon.copy}" Width="14" Height="14" />
+                                <TextBlock Text="{x:Static loc:Strings.Cards_DesfireCopyData}" FontSize="12" VerticalAlignment="Center" />
+                              </StackPanel>
+                            </Button>
+                          </WrapPanel>
+
+                          <!-- Full read-only HexEditor (Hex + ASCII) -->
+                          <Border Classes="inset" Padding="8,6" IsVisible="{Binding IsHexExpanded}">
+                            <ScrollViewer MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+                              <c:HexEditor Buffer="{Binding HexBuffer}" ShowGroupHeaders="False" />
+                            </ScrollViewer>
+                          </Border>
+                        </StackPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Expander>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </Expander>
+</UserControl>

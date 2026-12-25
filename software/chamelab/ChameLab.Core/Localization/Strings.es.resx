@@ -5754,4 +5754,151 @@ B - importado</value>
   <data name="Cards_DesfireReadHint" xml:space="preserve">
     <value>Leer versión del chip, catálogo de aplicaciones y archivos abiertos de una tarjeta ISO 14443-4 DESFire.</value>
   </data>
+  <data name="Cards_DesfireChip" xml:space="preserve">
+    <value>Chip</value>
+  </data>
+  <data name="Cards_DesfireMemory" xml:space="preserve">
+    <value>Memoria</value>
+  </data>
+  <data name="Cards_DesfireVersion" xml:space="preserve">
+    <value>Versión HW / SW</value>
+  </data>
+  <data name="Cards_DesfireProduction" xml:space="preserve">
+    <value>Fabricado</value>
+  </data>
+  <data name="Cards_DesfireProductionWeekYear" xml:space="preserve">
+    <value>S{0:00} / {1}</value>
+  </data>
+  <data name="Cards_DesfirePiccKeys" xml:space="preserve">
+    <value>Claves PICC</value>
+  </data>
+  <data name="Cards_DesfireRandomUid" xml:space="preserve">
+    <value>UID aleatorio</value>
+  </data>
+  <data name="Cards_DesfireRandomUidTip" xml:space="preserve">
+    <value>Un UID de 4 bytes que empieza por 08 indica un UID aleatorio. El UID real de 7 bytes requiere autenticación.</value>
+  </data>
+  <data name="Cards_DesfireFreeList" xml:space="preserve">
+    <value>Listado libre</value>
+  </data>
+  <data name="Cards_DesfireAuthList" xml:space="preserve">
+    <value>Listado con autenticación</value>
+  </data>
+  <data name="Cards_DesfireFreeCreateDelete" xml:space="preserve">
+    <value>Crear/eliminar libre</value>
+  </data>
+  <data name="Cards_DesfireConfigLocked" xml:space="preserve">
+    <value>Configuración bloqueada</value>
+  </data>
+  <data name="Cards_DesfireAppKeys" xml:space="preserve">
+    <value>{0} x {1}</value>
+  </data>
+  <data name="Cards_DesfireFilterAll" xml:space="preserve">
+    <value>Todos</value>
+  </data>
+  <data name="Cards_DesfireFilterReadable" xml:space="preserve">
+    <value>Legibles</value>
+  </data>
+  <data name="Cards_DesfireDirEmpty" xml:space="preserve">
+    <value>No hay aplicaciones en esta tarjeta.</value>
+  </data>
+  <data name="Cards_DesfireDirLocked" xml:space="preserve">
+    <value>La lista de aplicaciones está protegida por la clave maestra PICC.</value>
+  </data>
+  <data name="Cards_DesfireDirError" xml:space="preserve">
+    <value>No se pudo leer la lista de aplicaciones ({0}).</value>
+  </data>
+  <data name="Cards_DesfireAppEmpty" xml:space="preserve">
+    <value>No hay archivos en esta aplicación.</value>
+  </data>
+  <data name="Cards_DesfireAppLocked" xml:space="preserve">
+    <value>La lista de archivos requiere autenticación.</value>
+  </data>
+  <data name="Cards_DesfireFilesReadCount" xml:space="preserve">
+    <value>{0}/{1} archivos</value>
+  </data>
+  <data name="Cards_DesfireStatusOk" xml:space="preserve">
+    <value>Leído</value>
+  </data>
+  <data name="Cards_DesfireStatusEmpty" xml:space="preserve">
+    <value>Vacío</value>
+  </data>
+  <data name="Cards_DesfireStatusLocked" xml:space="preserve">
+    <value>Bloqueado</value>
+  </data>
+  <data name="Cards_DesfireStatusUnsupported" xml:space="preserve">
+    <value>No compatible</value>
+  </data>
+  <data name="Cards_DesfireStatusLimit" xml:space="preserve">
+    <value>Límite</value>
+  </data>
+  <data name="Cards_DesfireStatusInterrupted" xml:space="preserve">
+    <value>Interrumpido</value>
+  </data>
+  <data name="Cards_DesfireStatusError" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="Cards_DesfireFileTypeStandard" xml:space="preserve">
+    <value>Estándar</value>
+  </data>
+  <data name="Cards_DesfireFileTypeBackup" xml:space="preserve">
+    <value>Respaldo</value>
+  </data>
+  <data name="Cards_DesfireFileTypeValue" xml:space="preserve">
+    <value>Valor</value>
+  </data>
+  <data name="Cards_DesfireFileTypeLinear" xml:space="preserve">
+    <value>Lineal</value>
+  </data>
+  <data name="Cards_DesfireFileTypeCyclic" xml:space="preserve">
+    <value>Cíclico</value>
+  </data>
+  <data name="Cards_DesfireFileTypeUnknown" xml:space="preserve">
+    <value>Desconocido</value>
+  </data>
+  <data name="Cards_DesfireAccessFree" xml:space="preserve">
+    <value>Libre</value>
+  </data>
+  <data name="Cards_DesfireAccessNever" xml:space="preserve">
+    <value>Nunca</value>
+  </data>
+  <data name="Cards_DesfireAccessKey" xml:space="preserve">
+    <value>Clave {0}</value>
+  </data>
+  <data name="Cards_DesfireValueLabel" xml:space="preserve">
+    <value>Valor</value>
+  </data>
+  <data name="Cards_DesfireValueLimits" xml:space="preserve">
+    <value>Límites: {0} .. {1}</value>
+  </data>
+  <data name="Cards_DesfireLimitedCredit" xml:space="preserve">
+    <value>Crédito limitado: {0}</value>
+  </data>
+  <data name="Cards_DesfireRecordsCount" xml:space="preserve">
+    <value>{0}/{1} registros ({2} B c/u)</value>
+  </data>
+  <data name="Cards_DesfireRecordIndex" xml:space="preserve">
+    <value>Registro #{0}</value>
+  </data>
+  <data name="Cards_DesfireViewHex" xml:space="preserve">
+    <value>Vista hex</value>
+  </data>
+  <data name="Cards_DesfireHideHex" xml:space="preserve">
+    <value>Ocultar hex</value>
+  </data>
+  <data name="Cards_DesfireCopyData" xml:space="preserve">
+    <value>Copiar hex</value>
+  </data>
+  <data name="Cards_DesfireNoReadableFiles" xml:space="preserve">
+    <value>No hay archivos legibles para este filtro.</value>
+  </data>
+  <data name="Cards_DesfireReadingFile" xml:space="preserve">
+    <value>Leyendo AID {0}, archivo 0x{1:X2} ({2}/{3})…</value>
+  </data>
+  <data name="Cards_DesfireReadAgain" xml:space="preserve">
+    <value>Volver a leer DESFire</value>
+  </data>
+  <data name="Cards_DesfireProbedHint" xml:space="preserve">
+    <value>Chip DESFire detectado. Lee el catálogo de aplicaciones y los archivos abiertos.</value>
+  </data>
 </root>

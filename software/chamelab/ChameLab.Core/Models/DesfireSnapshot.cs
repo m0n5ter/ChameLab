@@ -34,6 +34,41 @@ public enum DesfireCommMode : byte
     Unknown = 0xFF,
 }
 
+public readonly record struct DesfireKeySettingsInfo(
+    byte KeySettings,
+    byte MaxKeys,
+    string KeyType,
+    int KeyCount,
+    bool AllowChangeMasterKey,
+    bool FreeDirectoryList,
+    bool FreeCreateDelete,
+    bool ConfigChangeable)
+{
+    public static DesfireKeySettingsInfo? Decode(byte? keySettings, byte? maxKeys)
+    {
+        if (!keySettings.HasValue || !maxKeys.HasValue) return null;
+        var ks = keySettings.Value;
+        var mk = maxKeys.Value;
+        var keyType = (mk & 0xC0) switch
+        {
+            0x00 => "DES / 2K3DES",
+            0x40 => "3K3DES",
+            0x80 => "AES",
+            _ => $"0x{mk & 0xC0:X2}",
+        };
+        var count = mk & 0x0F;
+        return new DesfireKeySettingsInfo(
+            ks,
+            mk,
+            keyType,
+            count,
+            AllowChangeMasterKey: (ks & 0x01) != 0,
+            FreeDirectoryList: (ks & 0x02) != 0,
+            FreeCreateDelete: (ks & 0x04) != 0,
+            ConfigChangeable: (ks & 0x08) != 0);
+    }
+}
+
 public sealed class DesfireChipVersion
 {
     public byte[] Hardware { get; set; } = [];
@@ -52,6 +87,56 @@ public sealed class DesfireChipVersion
             if (exp is < 6 or > 20) return 0;
             return 1 << exp;
         }
+    }
+
+    /// <summary>False when the storage size byte's LSB is 1 (exact capacity lies between this power of two and the next).</summary>
+    public bool StorageSizeIsExact => Hardware.Length >= 6 && (Hardware[5] & 1) == 0;
+
+    public string StorageSizeText
+    {
+        get
+        {
+            var bytes = StorageSizeBytes;
+            if (bytes <= 0) return string.Empty;
+            var prefix = StorageSizeIsExact ? string.Empty : ">";
+            return bytes >= 1024 && bytes % 1024 == 0
+                ? $"{prefix}{bytes / 1024} KiB"
+                : $"{prefix}{bytes} B";
+        }
+    }
+
+    public string? HardwareVersionText => Hardware.Length >= 5 ? $"{Hardware[3]}.{Hardware[4]}" : null;
+    public string? SoftwareVersionText => Software.Length >= 5 ? $"{Software[3]}.{Software[4]}" : null;
+
+    public string? VendorName => Hardware.Length >= 1
+        ? Hardware[0] == 0x04 ? "NXP" : $"0x{Hardware[0]:X2}"
+        : null;
+
+    public int? ProductionWeek => Manufacturing.Length >= 13 && TryDecodeBcd(Manufacturing[12], out var w) && w is >= 1 and <= 53
+        ? w : null;
+
+    public int? ProductionYear => Manufacturing.Length >= 14 && TryDecodeBcd(Manufacturing[13], out var y)
+        ? 2000 + y : null;
+
+    public string? BatchHex => Manufacturing.Length >= 12
+        ? Convert.ToHexString(Manufacturing.AsSpan(7, 5))
+        : null;
+
+    public string RawHex => IsValid
+        ? $"{Convert.ToHexString(Hardware)} {Convert.ToHexString(Software)} {Convert.ToHexString(Manufacturing)}"
+        : string.Empty;
+
+    private static bool TryDecodeBcd(byte b, out int value)
+    {
+        var hi = b >> 4;
+        var lo = b & 0x0F;
+        if (hi > 9 || lo > 9)
+        {
+            value = 0;
+            return false;
+        }
+        value = hi * 10 + lo;
+        return true;
     }
 
     public string VariantName

@@ -50,14 +50,21 @@ public sealed class CardParserService
         }
     }
 
-    public async Task<IReadOnlyList<CardParserMatch>> ParseAsync(CardSave card, string? language = null, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CardParserMatch>> ParseAsync(
+        CardSave card,
+        string? language = null,
+        CancellationToken ct = default,
+        bool bypassCache = false)
     {
         if (!_manager.HasEnabledParsers()) return [];
         var lang = string.IsNullOrWhiteSpace(language) ? "en" : language;
         var key = (ParseCacheHash(card), _manager.EnabledParsersFingerprint(), lang);
-        lock (_sync)
+        if (!bypassCache)
         {
-            if (_cache.TryGetValue(key, out var cached)) return cached;
+            lock (_sync)
+            {
+                if (_cache.TryGetValue(key, out var cached)) return cached;
+            }
         }
 
         var results = await _manager.ParseCardAsync(card, lang, ct: ct).ConfigureAwait(false);
@@ -81,7 +88,7 @@ public sealed class CardParserService
         return results;
     }
 
-    private static string ParseCacheHash(CardSave card)
+    public static string ParseCacheHash(CardSave card)
     {
         var baseHash = card.ContentHash();
         if (card.Extra.Desfire is not { } desfire) return baseHash;

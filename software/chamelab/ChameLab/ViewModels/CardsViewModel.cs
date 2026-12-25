@@ -142,6 +142,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     // The card being added is entered by hand: there is no physical card to read or recover keys from.
     private bool _isManual;
     private CancellationTokenSource? _dumpCts;
+    private CancellationTokenSource? _desfireCts;
     private IReadOnlyList<MifareBlockState> _dumpBlockStates = [];
     private string? _writeProgressText;
     private CancellationTokenSource? _writeCts;
@@ -233,6 +234,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             connected.CombineLatest(
                 this.WhenAnyValue(x => x.IsBusy, x => x.Form, (busy, form) => !busy && form?.CanReadDesfire == true),
                 (online, can) => online && can));
+        CancelDesfireCommand = ReactiveCommand.Create(CancelDesfire,
+            this.WhenAnyValue(x => x.IsDesfireReading));
         var canStartContinuous = connected.CombineLatest(this.WhenAnyValue(x => x.IsBusy), (online, busy) => online && !busy);
         OpenHfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => StartContinuousScanAsync(CardBand.Hf), canStartContinuous);
         OpenLfContinuousScanCommand = ReactiveCommand.CreateFromTask(() => StartContinuousScanAsync(CardBand.Lf), canStartContinuous);
@@ -299,7 +302,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         SaveKeysToMetrodroidCommand = ReactiveCommand.CreateFromTask(SaveKeysToMetrodroidAsync, actionable);
         SaveWriteT55xxKeyToNewDictionaryCommand = AsyncCommand(SaveWriteT55xxKeyToNewDictionaryAsync);
         SaveWriteT55xxKeyToFileCommand = ReactiveCommand.CreateFromTask(SaveWriteT55xxKeyToFileAsync);
-        AssignCommand = ReactiveCommand.Create(() => Toggle(CardAction.Slots), actionableOnline);
+        AssignCommand = ReactiveCommand.Create(() => Toggle(CardAction.Slots),
+            actionableOnline.CombineLatest(this.WhenAnyValue(x => x.CanAssignSelected), (ok, can) => ok && can));
         WriteCommand = ReactiveCommand.Create(() => Toggle(CardAction.Write),
             actionableOnline.CombineLatest(this.WhenAnyValue(x => x.CanWriteSelected), (ok, can) => ok && can));
         DeleteCommand = ReactiveCommand.Create(() => Toggle(CardAction.Delete), this.WhenAnyValue(x => x.Selected).Select(s => s is not null));
@@ -927,6 +931,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             InitializeDumpFromForm();
             RaiseMemoryView();
         }
+        else if (e.PropertyName == nameof(CardEditorViewModel.HasDesfireSnapshot))
+        {
+            this.RaisePropertyChanged(nameof(CanAssignSelected));
+            this.RaisePropertyChanged(nameof(AssignTip));
+        }
         else if (e.PropertyName == nameof(CardEditorViewModel.HasData))
         {
             this.RaisePropertyChanged(nameof(CanExportDump));
@@ -1551,6 +1560,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     public ICommand ScanHfCommand { get; }
     public ICommand ReadDesfireCommand { get; }
+    public ICommand CancelDesfireCommand { get; }
     public ICommand ScanLfCommand { get; }
     public ICommand OpenHfContinuousScanCommand { get; }
     public ICommand OpenLfContinuousScanCommand { get; }
@@ -1850,9 +1860,50 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private Action IfKept(CancellationTokenSource cts, Action apply) =>
         () => { if (!ReferenceEquals(_discardedDump, cts)) apply(); };
 
+    public bool IsDesfireReading
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public string? DesfireProgressText
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public double DesfireProgressValue
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
+    public double DesfireProgressMax
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = 1;
+
+    public bool IsDesfireProgressIndeterminate
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    } = true;
+
+    private void CancelDesfire()
+    {
+        if (_desfireCts is not { } cts) return;
+        try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        DesfireProgressText = Strings.Common_Stopping;
+    }
+
     /// <summary>Stops a running dump (dropping its result) and empties the grid, strip and summary.</summary>
     private void ClearDump(bool keepSectors = false, bool keepBlocks = false)
     {
+        if (_desfireCts is { } desfireCts)
+        {
+            try { desfireCts.Cancel(); } catch (ObjectDisposedException) { }
+        }
         if (_dumpCts is { } cts)
         {
             _discardedDump = cts;
@@ -2183,12 +2234,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         // The SAK only says “Ultralight family”; GET_VERSION tells the exact model.
         TagSpecificType? ultralight = null;
         MifareCardInfo? inspection = null;
+        DesfireChipVersion? desfireVersion = null;
         if (tags.Count == 1 && CardFormats.GuessHfType(tags[0].Sak, tags[0].Atqa).IsMifareClassic())
             inspection = await client.InspectMifareClassicAsync(tags[0]);
         if (tags.Count > 0 && CardFormats.GuessHfType(tags[0].Sak, tags[0].Atqa).IsUltralight())
         {
             try { ultralight = await client.IdentifyUltralightAsync(); }
             catch (ChameleonException) { /* keep the guess */ }
+        }
+        if (tags.Count > 0 && CardFormats.GuessHfType(tags[0].Sak, tags[0].Atqa) == TagSpecificType.Hf14a4)
+        {
+            desfireVersion = await DesfireReader.ProbeVersionAsync(client);
         }
 
         CardSave? scannedCard = null;
@@ -2200,6 +2256,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             scannedCard = CardFormats.FromHf14a(t);
             if (ultralight is { } exact) scannedCard.Tag = exact;
             if (inspection?.Type is { } classicType) scannedCard.Tag = MifareClassic.ToSlotTagType(classicType);
+            if (desfireVersion is not null) scannedCard.Name = desfireVersion.VariantName;
             if (_library.IsReady) scannedCard.Name = await _library.FreeNameAsync(scannedCard.Name);
             (scanMatch, scanByDump) = await ResolveScanMatchAsync(scannedCard, CancellationToken.None);
         }
@@ -2214,10 +2271,14 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 return;
             }
             _scannedAts = scannedCard.Ats;
-            Form = new CardEditorViewModel(scannedCard, sameFrequency: true);
+            var form = new CardEditorViewModel(scannedCard, sameFrequency: true);
+            if (desfireVersion is not null) form.SetProbedDesfireVersion(desfireVersion);
+            Form = form;
+            if (desfireVersion is not null) ExpandDesfireTemporarily();
             if (inspection is not null) ApplyCardInspection(inspection, live: true);
             ApplyScanMatch(scannedCard, scanMatch, scanByDump);
-            FormSource = string.Format(Strings.Cards_SourceTypeUid, scannedCard.Tag.DisplayName(), tags[0].UidHex);
+            FormSource = string.Format(Strings.Cards_SourceTypeUid,
+                desfireVersion?.VariantName ?? scannedCard.Tag.DisplayName(), tags[0].UidHex);
         });
 
         Notify(Loc.Plural(Strings.Plural_FoundHfTags, tags.Count));
@@ -2226,7 +2287,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private Task ReadDesfireAsync()
     {
         ExpandDesfireTemporarily();
-        return RunAsync(async () =>
+        return RunAwakeAsync(async () =>
         {
             var client = _device.Client;
             if (client is null || Form is not { } form) return;
@@ -2234,33 +2295,67 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 throw new NotSupportedException(Strings.Cards_DesfireFirmwareRequired);
 
             var cts = new CancellationTokenSource();
-            _dumpCts = cts;
-            var progress = new Progress<DesfireReadProgress>(p =>
+            _desfireCts = cts;
+            var progress = new PostedProgress<DesfireReadProgress>(p =>
             {
-                ProgressText = p.CurrentAid is not null
-                    ? string.Format(Strings.Cards_DesfireReadingApp, p.CurrentAid, p.CompletedSteps + 1, Math.Max(1, p.TotalSteps))
-                    : Strings.Cards_DesfireReading;
+                if (!ReferenceEquals(_desfireCts, cts)) return;
+                var total = Math.Max(1, p.TotalSteps);
+                DesfireProgressText = p.CurrentAid is not null && p.CurrentFileId is { } fid
+                    ? string.Format(Strings.Cards_DesfireReadingFile, p.CurrentAid, fid, p.CompletedSteps + 1, total)
+                    : p.CurrentAid is not null
+                        ? string.Format(Strings.Cards_DesfireReadingApp, p.CurrentAid, p.CompletedSteps + 1, total)
+                        : Strings.Cards_DesfireReading;
+                if (p.Stage is "Application" or "File" or "Done" && p.TotalSteps > 0)
+                {
+                    IsDesfireProgressIndeterminate = false;
+                    DesfireProgressMax = p.TotalSteps;
+                    DesfireProgressValue = p.Stage == "Done" ? p.TotalSteps : p.CompletedSteps;
+                }
+                else
+                {
+                    IsDesfireProgressIndeterminate = true;
+                }
+            });
+
+            await InvokeOnUiAsync(() =>
+            {
+                IsDesfireReading = true;
+                IsDesfireProgressIndeterminate = true;
+                DesfireProgressValue = 0;
+                DesfireProgressMax = 1;
+                DesfireProgressText = Strings.Cards_DesfireReading;
             });
 
             try
             {
-                ProgressText = Strings.Cards_DesfireReading;
-                var card = await DesfireReader.ReadAsync(client, progress: progress, ct: cts.Token);
+                var options = new DesfireReadOptions { ReturnPartialOnCancel = true };
+                var card = await WithMissFeedback(DesfireReader.ReadAsync(client, options, progress: progress, ct: cts.Token));
+                if (!cts.IsCancellationRequested) ScanFeedback.Found();
                 await InvokeOnUiAsync(() =>
                 {
                     if (!ReferenceEquals(Form, form)) return;
                     form.ReplaceContent(card);
+                    form.ParserResults.ScheduleParse(form.Draft(), debounceMs: 0, force: true);
                     FormSource = string.Format(Strings.Cards_SourceTypeUid,
                         card.Extra.Desfire?.Version.VariantName ?? card.Tag.DisplayName(),
                         Convert.ToHexString(card.Uid));
                 });
                 Notify(card.Extra.Desfire?.IsPartial == true ? Strings.Cards_DesfirePartial : form.DesfireSummaryText);
             }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+                Notify(Strings.Cards_DumpCanceled);
+            }
             finally
             {
-                if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
+                if (ReferenceEquals(_desfireCts, cts)) _desfireCts = null;
                 cts.Dispose();
-                ProgressText = null;
+                await InvokeOnUiAsync(() =>
+                {
+                    IsDesfireReading = false;
+                    DesfireProgressText = null;
+                    IsDesfireProgressIndeterminate = true;
+                });
             }
         });
     }
@@ -3413,6 +3508,12 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public bool CanExportDump => _pane is CardsPane.Card or CardsPane.Add
         && _form is { IsMifareClassic: true, HasData: true };
 
+    public bool CanAssignSelected => _form?.HasDesfireSnapshot != true;
+
+    public string AssignTip => CanAssignSelected
+        ? Strings.Cards_EmulateThisCardInOneOf
+        : Strings.Cards_DesfireCannotLoadToSlot;
+
     public bool CanWriteSelected => ActionTag?.CanWriteToTag() == true;
 
     /// <summary>The writer targets a MIFARE Classic card, so the Gen1/2/3 choice applies.</summary>
@@ -3694,6 +3795,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(SelectedCardFolder));
         this.RaisePropertyChanged(nameof(CardFolderLabel));
         this.RaisePropertyChanged(nameof(CanExportDump));
+        this.RaisePropertyChanged(nameof(CanAssignSelected));
+        this.RaisePropertyChanged(nameof(AssignTip));
         this.RaisePropertyChanged(nameof(CanSaveKeys));
         this.RaisePropertyChanged(nameof(CanSaveMetrodroidKeys));
         this.RaisePropertyChanged(nameof(CanWriteSelected));

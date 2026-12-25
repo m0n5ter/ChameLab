@@ -5754,4 +5754,151 @@ B - インポート</value>
   <data name="Cards_DesfireReadHint" xml:space="preserve">
     <value>ISO 14443-4 DESFire カードからチップバージョン、アプリ一覧、公開ファイルを読み取ります。</value>
   </data>
+  <data name="Cards_DesfireChip" xml:space="preserve">
+    <value>チップ</value>
+  </data>
+  <data name="Cards_DesfireMemory" xml:space="preserve">
+    <value>メモリ</value>
+  </data>
+  <data name="Cards_DesfireVersion" xml:space="preserve">
+    <value>HW / SW バージョン</value>
+  </data>
+  <data name="Cards_DesfireProduction" xml:space="preserve">
+    <value>製造時期</value>
+  </data>
+  <data name="Cards_DesfireProductionWeekYear" xml:space="preserve">
+    <value>W{0:00} / {1}</value>
+  </data>
+  <data name="Cards_DesfirePiccKeys" xml:space="preserve">
+    <value>PICC キー</value>
+  </data>
+  <data name="Cards_DesfireRandomUid" xml:space="preserve">
+    <value>ランダム UID</value>
+  </data>
+  <data name="Cards_DesfireRandomUidTip" xml:space="preserve">
+    <value>08 で始まる 4 バイト UID はランダム UID です。本来の 7 バイト UID には認証が必要です。</value>
+  </data>
+  <data name="Cards_DesfireFreeList" xml:space="preserve">
+    <value>一覧取得可</value>
+  </data>
+  <data name="Cards_DesfireAuthList" xml:space="preserve">
+    <value>一覧には認証が必要</value>
+  </data>
+  <data name="Cards_DesfireFreeCreateDelete" xml:space="preserve">
+    <value>作成/削除可</value>
+  </data>
+  <data name="Cards_DesfireConfigLocked" xml:space="preserve">
+    <value>設定ロック</value>
+  </data>
+  <data name="Cards_DesfireAppKeys" xml:space="preserve">
+    <value>{0} x {1}</value>
+  </data>
+  <data name="Cards_DesfireFilterAll" xml:space="preserve">
+    <value>すべて</value>
+  </data>
+  <data name="Cards_DesfireFilterReadable" xml:space="preserve">
+    <value>読み取り可</value>
+  </data>
+  <data name="Cards_DesfireDirEmpty" xml:space="preserve">
+    <value>このカードにアプリケーションはありません。</value>
+  </data>
+  <data name="Cards_DesfireDirLocked" xml:space="preserve">
+    <value>アプリケーション一覧は PICC マスターキーで保護されています。</value>
+  </data>
+  <data name="Cards_DesfireDirError" xml:space="preserve">
+    <value>アプリケーション一覧を読み取れませんでした（{0}）。</value>
+  </data>
+  <data name="Cards_DesfireAppEmpty" xml:space="preserve">
+    <value>このアプリケーションにファイルはありません。</value>
+  </data>
+  <data name="Cards_DesfireAppLocked" xml:space="preserve">
+    <value>ファイル一覧の取得には認証が必要です。</value>
+  </data>
+  <data name="Cards_DesfireFilesReadCount" xml:space="preserve">
+    <value>{0}/{1} ファイル</value>
+  </data>
+  <data name="Cards_DesfireStatusOk" xml:space="preserve">
+    <value>読取済</value>
+  </data>
+  <data name="Cards_DesfireStatusEmpty" xml:space="preserve">
+    <value>空</value>
+  </data>
+  <data name="Cards_DesfireStatusLocked" xml:space="preserve">
+    <value>ロック</value>
+  </data>
+  <data name="Cards_DesfireStatusUnsupported" xml:space="preserve">
+    <value>非対応</value>
+  </data>
+  <data name="Cards_DesfireStatusLimit" xml:space="preserve">
+    <value>サイズ上限</value>
+  </data>
+  <data name="Cards_DesfireStatusInterrupted" xml:space="preserve">
+    <value>中断</value>
+  </data>
+  <data name="Cards_DesfireStatusError" xml:space="preserve">
+    <value>エラー</value>
+  </data>
+  <data name="Cards_DesfireFileTypeStandard" xml:space="preserve">
+    <value>標準</value>
+  </data>
+  <data name="Cards_DesfireFileTypeBackup" xml:space="preserve">
+    <value>バックアップ</value>
+  </data>
+  <data name="Cards_DesfireFileTypeValue" xml:space="preserve">
+    <value>バリュー</value>
+  </data>
+  <data name="Cards_DesfireFileTypeLinear" xml:space="preserve">
+    <value>リニア</value>
+  </data>
+  <data name="Cards_DesfireFileTypeCyclic" xml:space="preserve">
+    <value>サイクリック</value>
+  </data>
+  <data name="Cards_DesfireFileTypeUnknown" xml:space="preserve">
+    <value>不明</value>
+  </data>
+  <data name="Cards_DesfireAccessFree" xml:space="preserve">
+    <value>自由</value>
+  </data>
+  <data name="Cards_DesfireAccessNever" xml:space="preserve">
+    <value>不可</value>
+  </data>
+  <data name="Cards_DesfireAccessKey" xml:space="preserve">
+    <value>キー {0}</value>
+  </data>
+  <data name="Cards_DesfireValueLabel" xml:space="preserve">
+    <value>値</value>
+  </data>
+  <data name="Cards_DesfireValueLimits" xml:space="preserve">
+    <value>範囲: {0} .. {1}</value>
+  </data>
+  <data name="Cards_DesfireLimitedCredit" xml:space="preserve">
+    <value>制限クレジット: {0}</value>
+  </data>
+  <data name="Cards_DesfireRecordsCount" xml:space="preserve">
+    <value>{0}/{1} 件（各 {2} B）</value>
+  </data>
+  <data name="Cards_DesfireRecordIndex" xml:space="preserve">
+    <value>レコード #{0}</value>
+  </data>
+  <data name="Cards_DesfireViewHex" xml:space="preserve">
+    <value>Hex 表示</value>
+  </data>
+  <data name="Cards_DesfireHideHex" xml:space="preserve">
+    <value>Hex を隠す</value>
+  </data>
+  <data name="Cards_DesfireCopyData" xml:space="preserve">
+    <value>Hex をコピー</value>
+  </data>
+  <data name="Cards_DesfireNoReadableFiles" xml:space="preserve">
+    <value>このフィルターに一致する読み取り可能なファイルはありません。</value>
+  </data>
+  <data name="Cards_DesfireReadingFile" xml:space="preserve">
+    <value>AID {0}、ファイル 0x{1:X2} ({2}/{3}) を読み取り中…</value>
+  </data>
+  <data name="Cards_DesfireReadAgain" xml:space="preserve">
+    <value>DESFire を再読み取り</value>
+  </data>
+  <data name="Cards_DesfireProbedHint" xml:space="preserve">
+    <value>DESFire チップを検出しました。アプリ一覧と公開ファイルを読み取ります。</value>
+  </data>
 </root>
