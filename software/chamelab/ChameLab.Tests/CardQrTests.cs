@@ -137,9 +137,9 @@ public sealed class CardQrTests
     [Theory]
     [InlineData("https://example.com/")]
     [InlineData("hello")]
-    [InlineData("https://m0n5ter.github.io/ChameLab/app/#card=2.1.1.0011aabb.AAAA")]
-    [InlineData("https://m0n5ter.github.io/ChameLab/app/#card=1.2.1.0011aabb.AAAA")]
-    [InlineData("https://m0n5ter.github.io/ChameLab/app/#card=1.1.1.0011aabb.AA+A")]
+    [InlineData("https://chamelab.net/app/#card=2.1.1.0011aabb.AAAA")]
+    [InlineData("https://chamelab.net/app/#card=1.2.1.0011aabb.AAAA")]
+    [InlineData("https://chamelab.net/app/#card=1.1.1.0011aabb.AA+A")]
     public void TryParse_RejectsOtherCodes(string text)
     {
         Assert.False(CardQr.TryParse(text, out _));

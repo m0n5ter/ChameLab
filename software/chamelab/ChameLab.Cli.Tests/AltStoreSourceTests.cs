@@ -114,7 +114,7 @@ public class AltStoreSourceTests
         using var doc = JsonDocument.Parse(inputJson);
         var (releases, dev) = AltStoreSourceGenerator.ParseInput(doc.RootElement);
 
-        var stableSource = AltStoreSourceGenerator.BuildSource(releases, null, changelog, meta, "https://m0n5ter.github.io/ChameLab/", isDevFeed: false);
+        var stableSource = AltStoreSourceGenerator.BuildSource(releases, null, changelog, meta, "https://chamelab.net/", isDevFeed: false);
         var stableVersions = stableSource["apps"]![0]!["versions"]!.AsArray();
         Assert.Equal(2, stableVersions.Count);
         Assert.Equal("1.8.1001", stableVersions[0]!["version"]!.GetValue<string>());
@@ -125,8 +125,8 @@ public class AltStoreSourceTests
         Assert.Equal("81c3dedcba906edf76265ec44c2dcb2a92d22dafc943d7d0e0f7dadd0e3f68a5", stableVersions[1]!["sha256"]!.GetValue<string>());
         Assert.Contains("Firmware v2.4.27-cl", stableVersions[0]!["localizedDescription"]!.GetValue<string>());
 
-        var devSource = AltStoreSourceGenerator.BuildSource(releases, dev, changelog, meta, "https://m0n5ter.github.io/ChameLab/", isDevFeed: true);
-        Assert.Equal("https://m0n5ter.github.io/ChameLab/altstore-dev.json", devSource["sourceURL"]!.GetValue<string>());
+        var devSource = AltStoreSourceGenerator.BuildSource(releases, dev, changelog, meta, "https://chamelab.net/", isDevFeed: true);
+        Assert.Equal("https://chamelab.net/altstore-dev.json", devSource["sourceURL"]!.GetValue<string>());
         var devVersions = devSource["apps"]![0]!["versions"]!.AsArray();
         Assert.Equal(3, devVersions.Count);
         Assert.Equal("1.8.1004", devVersions[0]!["version"]!.GetValue<string>());
@@ -137,7 +137,7 @@ public class AltStoreSourceTests
         // When dev has 0 commits after v1.8.61, the stable entry wins without duplicating.
         using var sameCommitDoc = JsonDocument.Parse(inputJson.Replace("1.8.61-dev.2", "1.8.61").Replace("1.8.1004", "1.8.1001"));
         var (sameReleases, sameDev) = AltStoreSourceGenerator.ParseInput(sameCommitDoc.RootElement);
-        var deduped = AltStoreSourceGenerator.BuildSource(sameReleases, sameDev, changelog, meta, "https://m0n5ter.github.io/ChameLab/", isDevFeed: true);
+        var deduped = AltStoreSourceGenerator.BuildSource(sameReleases, sameDev, changelog, meta, "https://chamelab.net/", isDevFeed: true);
         var dedupedVersions = deduped["apps"]![0]!["versions"]!.AsArray();
         Assert.Equal(2, dedupedVersions.Count);
         Assert.Equal("https://example.test/v1.8.61/chamelab-1.8.61-ios.ipa", dedupedVersions[0]!["downloadURL"]!.GetValue<string>());

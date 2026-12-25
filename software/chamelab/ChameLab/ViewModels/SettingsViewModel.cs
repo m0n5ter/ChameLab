@@ -310,7 +310,7 @@ public sealed class SettingsViewModel : PageViewModelBase
         new("MAX", "https://max.ru/channel_ChameLab", "max", 0),
     ];
 
-    public const string WebsiteUrl = "https://m0n5ter.github.io/ChameLab/";
+    public const string WebsiteUrl = "https://chamelab.net/";
 
     // Boosty takes Russian cards, Patreon the rest of the world
     private static readonly SocialLink Boosty = new("Boosty", "https://boosty.to/chamelab", "heart", 5, Accent: true);

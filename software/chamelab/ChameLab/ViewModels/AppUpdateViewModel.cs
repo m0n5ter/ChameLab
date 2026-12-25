@@ -181,8 +181,8 @@ public sealed class AppUpdateViewModel : ViewModelBase
             return;
         }
         var url = Latest?.IsDevelopment == true
-            ? "https://m0n5ter.github.io/ChameLab/download/#dev"
-            : "https://m0n5ter.github.io/ChameLab/download/#stable";
+            ? "https://chamelab.net/download/#dev"
+            : "https://chamelab.net/download/#stable";
         try
         {
             if (StorageService.TopLevelAccessor?.Invoke()?.Launcher is { } launcher)

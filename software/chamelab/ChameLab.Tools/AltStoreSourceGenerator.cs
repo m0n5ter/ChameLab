@@ -388,11 +388,11 @@ internal static partial class AltStoreSourceGenerator
     {
         var repo = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY");
         if (string.IsNullOrWhiteSpace(repo) || repo.Equals(DefaultRepository, StringComparison.OrdinalIgnoreCase))
-            return "https://m0n5ter.github.io/ChameLab/";
+            return "https://chamelab.net/";
         var parts = repo.Split('/', 2, StringSplitOptions.RemoveEmptyEntries);
         return parts.Length == 2
             ? $"https://{parts[0].ToLowerInvariant()}.github.io/{parts[1]}/"
-            : "https://m0n5ter.github.io/ChameLab/";
+            : "https://chamelab.net/";
     }
 
     private static string? GetString(JsonElement obj, string name) =>

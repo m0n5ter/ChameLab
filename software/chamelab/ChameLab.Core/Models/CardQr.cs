@@ -17,7 +17,7 @@ public readonly record struct CardQrPart(int Index, int Count, string Id, string
 
 /// <summary>
 /// Cards shared as QR codes. Each code is a link to the web app,
-/// <c>https://m0n5ter.github.io/ChameLab/app/#card=1.&lt;i&gt;.&lt;n&gt;.&lt;id&gt;.&lt;data&gt;</c>, so a phone's
+/// <c>https://chamelab.net/app/#card=1.&lt;i&gt;.&lt;n&gt;.&lt;id&gt;.&lt;data&gt;</c>, so a phone's
 /// own camera opens the web app with the card, and ChameLab's scanner reads the same codes.
 /// The card is its JSON (without the library id and folder) with byte arrays as hex, deflated and
 /// base64url encoded; a card too big for one readable code is split evenly over several.
@@ -26,7 +26,7 @@ public readonly record struct CardQrPart(int Index, int Count, string Id, string
 public static class CardQr
 {
     /// <summary>The stable web app the links open.</summary>
-    public const string WebAppUrl = "https://m0n5ter.github.io/ChameLab/app/";
+    public const string WebAppUrl = "https://chamelab.net/app/";
 
     /// <summary>Most base64 characters per code: with the link around them a version ~17 code, easy to scan off a screen.</summary>
     public const int MaxPartChars = 600;

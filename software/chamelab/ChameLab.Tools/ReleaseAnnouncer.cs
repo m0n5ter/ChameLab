@@ -79,7 +79,7 @@ internal static class ReleaseAnnouncer
         var russian = Section("CHANGELOG.ru.md", tag);
         var repo = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? "m0n5ter/ChameLab";
         // The posts carry the summary and link to the full changelog
-        const string site = "https://m0n5ter.github.io/ChameLab/download/";
+        const string site = "https://chamelab.net/download/";
         var enChangelog = $"https://github.com/{repo}/blob/main/CHANGELOG.md";
         var ruChangelog = $"https://github.com/{repo}/blob/main/CHANGELOG.ru.md";
         var enTitle = $"ChameLab {tag} is out" + (english.Firmware is { } fw ? " · firmware " + fw : "");

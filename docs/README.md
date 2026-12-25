@@ -1,7 +1,7 @@
 # ChameLab docs
 
 The overview, firmware updates and downloads are in the [main README](../README.md) and
-on the [website](https://m0n5ter.github.io/ChameLab/).
+on the [website](https://chamelab.net/).
 
 - [Authorized use](authorized-use.md) ([на русском](authorized-use.ru.md))
 - [Building and flashing firmware locally](firmware-build-flash.md)

@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://m0n5ter.github.io/ChameLab/"><b>Open in the browser</b></a> ·
-  <a href="https://m0n5ter.github.io/ChameLab/download/">Download</a> ·
+  <a href="https://chamelab.net/"><b>Open in the browser</b></a> ·
+  <a href="https://chamelab.net/download/">Download</a> ·
   <a href="CHANGELOG.md">Changelog</a> (<a href="CHANGELOG.ru.md">на русском</a>)
 </p>
 
@@ -75,7 +75,7 @@ Sources, architecture and build steps: [software/chamelab](software/chamelab).
 
 ### Desktop installation and updates
 
-The [download page](https://m0n5ter.github.io/ChameLab/download/) offers one universal
+The [download page](https://chamelab.net/download/) offers one universal
 Windows EXE. Without an existing installation it offers **Just run** or **Install**;
 when an installed copy exists it updates that installation. The wizard uses your saved
 appearance, or the system theme on first use, and ends with links to the website,
@@ -126,7 +126,7 @@ with the app: features are added on both sides and shipped in the same release.
   card alternates between their two colors.
 - **Fixes** - for example, saving no longer fails after many slot switches.
 
-The full list is on the [website](https://m0n5ter.github.io/ChameLab/#firmware) and in
+The full list is on the [website](https://chamelab.net/#firmware) and in
 the [changelog](CHANGELOG.md).
 
 ### Updating

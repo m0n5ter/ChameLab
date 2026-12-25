@@ -238,7 +238,7 @@ internal static partial class DesktopPackaging
             Priority: optional
             Architecture: amd64
             Maintainer: m0n5ter <chamelab@users.noreply.github.com>
-            Homepage: https://m0n5ter.github.io/ChameLab/
+            Homepage: https://chamelab.net/
             Depends: libc6 (>= {{glibc}}), libgcc-s1, libstdc++6, zlib1g, libssl3t64 | libssl3, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libfontconfig1, libx11-6, libice6, libsm6, libxcb1, libxext6, libxrender1, libxrandr2, libxi6, libxcursor1, libglib2.0-0t64 | libglib2.0-0, libudev1, pkexec
             Description: ChameleonUltra and ChameleonLite RFID/NFC tools
              Read, emulate and manage cards, dictionaries and device firmware.
@@ -267,7 +267,7 @@ internal static partial class DesktopPackaging
             License: GPL-3.0-or-later
             Vendor: m0n5ter
             Packager: m0n5ter
-            URL: https://m0n5ter.github.io/ChameLab/
+            URL: https://chamelab.net/
             BuildArch: x86_64
             AutoProv: no
             Requires: fontconfig, libX11, libICE, libSM, libxcb, libXext, libXrender, libXrandr, libXi, libXcursor, glib2, libicu, openssl-libs, systemd-libs, zlib, polkit

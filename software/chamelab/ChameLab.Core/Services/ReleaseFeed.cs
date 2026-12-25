@@ -17,7 +17,7 @@ namespace ChameLab.Services;
 internal static class ReleaseFeed
 {
     /// <summary>The website's manifest the deploy workflow refreshes after every release.</summary>
-    public const string ManifestUrl = "https://m0n5ter.github.io/ChameLab/version.json";
+    public const string ManifestUrl = "https://chamelab.net/version.json";
 
     private const string ApiUrl = "https://api.github.com/repos/" + FirmwareUpdateService.Repository + "/releases";
 
