@@ -430,15 +430,16 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
     {
         if (!_capturePageActive || !IsConnected || IsBusy || IsAsking || _capturePoll is not null
             || _editor is not { IsBusy: false } editor || editor.HasPendingChanges || editor.HasActivity || editor.IsApplying) return;
-        var capture = editor.ShowMfcSettings ? editor.MfcCapture : editor.ShowUlSettings ? editor.UlCapture : null;
-        var canRefreshCapture = capture?.RefreshCommand.CanExecute(null) == true;
+        var canRefreshMfc = editor.ShowMfcSettings && editor.MfcCapture.RefreshCommand.CanExecute(null);
+        var canRefreshUl = editor.ShowUlSettings && editor.UlCapture.RefreshCommand.CanExecute(null);
         var canRefreshCyclePos = editor.CanRefreshCyclePosition;
-        if (!canRefreshCapture && !canRefreshCyclePos) return;
+        if (!canRefreshMfc && !canRefreshUl && !canRefreshCyclePos) return;
         using var poll = new CancellationTokenSource();
         _capturePoll = poll;
         try
         {
-            if (canRefreshCapture) await capture!.RefreshAsync(poll.Token, activate: false);
+            if (canRefreshMfc) await editor.MfcCapture.RefreshAsync(poll.Token, activate: false);
+            if (canRefreshUl && !poll.IsCancellationRequested) await editor.UlCapture.RefreshAsync(poll.Token, activate: false);
             if (canRefreshCyclePos && !poll.IsCancellationRequested) await editor.RefreshCyclePositionAsync(poll.Token);
         }
         finally { _capturePoll = null; }

@@ -5746,4 +5746,7 @@ B - imported</value>
   <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
     <value>Keep card in slot</value>
   </data>
+  <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
+    <value>Card switching is paused while nonce collection or password detection is enabled.</value>
+  </data>
 </root>

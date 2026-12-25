@@ -5743,4 +5743,7 @@ B - 导入</value>
   <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
     <value>在槽位中保留卡片</value>
   </data>
+  <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
+    <value>启用随机数收集或密码检测时，卡片切换将暂停。</value>
+  </data>
 </root>

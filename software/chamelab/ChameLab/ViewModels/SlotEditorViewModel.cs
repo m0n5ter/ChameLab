@@ -61,9 +61,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private enum EmulatorKind { None, Mfc, Ul }
 
     private Emulator _savedEmulator = Emulator.Defaults;
-    // The kind of HF card the saved settings were read from, and of the one the fields are for.
-    private EmulatorKind _savedKind;
-    private EmulatorKind _fieldsKind;
+    // Which HF emulator families have saved settings and which are currently shown in the fields.
+    private bool _hasSavedMfc, _hasFieldsMfc;
+    private bool _hasSavedUl, _hasFieldsUl;
+    private bool _switchToTagAfterProfileSave;
 
     private bool _gen1a, _gen2, _blockAntiColl, _mfcDetection, _fieldOffReset;
     private EmulatorWriteMode _mfcWriteMode;
@@ -245,7 +246,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
         LoadCycle(LfCycleCard.CanCycle(info.LfType) ? info.LfCycle ?? new LfCardCycle([]) : new LfCardCycle([]));
         SetEmulator(Emulator.Defaults);
-        _savedKind = _fieldsKind = TypeKind;
+        _hasSavedMfc = _hasFieldsMfc = HasMfcCard;
+        _hasSavedUl = _hasFieldsUl = HasUlCard;
 
         ClosePickerCommand = ReactiveCommand.Create(ClosePicker);
         _autoSaveSuppression--;
@@ -338,7 +340,17 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         }
     }
 
-    private bool IsEmulatorDirty => ShownKind != EmulatorKind.None && CurrentEmulator != _savedEmulator;
+    private bool IsMfcEmulatorDirty => ShowMfcSettings && (
+        _gen1a != _savedEmulator.Gen1a || _gen2 != _savedEmulator.Gen2 ||
+        _blockAntiColl != _savedEmulator.BlockAntiColl || _mfcDetection != _savedEmulator.MfcDetection ||
+        _fieldOffReset != _savedEmulator.FieldOffReset || _mfcWriteMode != _savedEmulator.MfcWriteMode ||
+        _prng != _savedEmulator.Prng || ParsedStaticNonce != _savedEmulator.StaticNonce);
+
+    private bool IsUlEmulatorDirty => ShowUlSettings && (
+        _ulUidMagic != _savedEmulator.UlUidMagic || _ulDetection != _savedEmulator.UlDetection ||
+        _ulWriteMode != _savedEmulator.UlWriteMode);
+
+    private bool IsEmulatorDirty => IsMfcEmulatorDirty || IsUlEmulatorDirty;
 
     private void RaiseDirty()
     {
@@ -390,17 +402,61 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     } = AppSettings.Get(UlExpandedSetting) is JsonValue savedUl
         && savedUl.TryGetValue<bool>(out var expandedUl) && expandedUl;
 
-    /// <summary>The emulator settings the HF card's type has.</summary>
-    private EmulatorKind TypeKind =>
+    /// <summary>The emulator settings the active HF card's type has.</summary>
+    private EmulatorKind ActiveTypeKind =>
         Hf.Type.IsMifareClassic() ? EmulatorKind.Mfc
         : Hf.Type.IsUltralight() ? EmulatorKind.Ul
         : EmulatorKind.None;
 
-    /// <summary>The settings shown (and saved) for the HF card.</summary>
-    private EmulatorKind ShownKind => TypeKind;
+    private bool HasMfcCard => HfProfiles.Supported
+        ? HfProfiles.Cards.Any(r => r.Hf?.Card.Type.IsMifareClassic() == true)
+        : Hf.Type.IsMifareClassic();
 
-    public bool ShowMfcSettings => ShownKind == EmulatorKind.Mfc;
-    public bool ShowUlSettings => ShownKind == EmulatorKind.Ul;
+    private bool HasUlCard => HfProfiles.Supported
+        ? HfProfiles.Cards.Any(r => r.Hf?.Card.Type.IsUltralight() == true)
+        : Hf.Type.IsUltralight();
+
+    public bool ShowMfcSettings => HasMfcCard;
+    public bool ShowUlSettings => HasUlCard;
+
+    private void UpdateHfSwitchModePaused() =>
+        HfProfiles.SwitchModePaused = _device.DeviceInfo?.SupportsDetectionCyclingPause == true
+            && ((ShowMfcSettings && _mfcDetection) || (ShowUlSettings && _ulDetection));
+
+    private Mf1EmulatorSettings? ReadMfcFromProfiles()
+    {
+        var card = HfProfiles.ActiveCard?.Hf?.Card is { } active && active.Type.IsMifareClassic()
+            ? active
+            : HfProfiles.Cards.FirstOrDefault(r => r.Hf?.Card.Type.IsMifareClassic() == true)?.Hf?.Card;
+        return card is null ? null : HfCompactCodec.ReadMf1Settings(card);
+    }
+
+    private Mf0EmulatorSettings? ReadUlFromProfiles()
+    {
+        var card = HfProfiles.ActiveCard?.Hf?.Card is { } active && active.Type.IsUltralight()
+            ? active
+            : HfProfiles.Cards.FirstOrDefault(r => r.Hf?.Card.Type.IsUltralight() == true)?.Hf?.Card;
+        return card is null ? null : HfCompactCodec.ReadMf0Settings(card);
+    }
+
+    private static Emulator WithMfc(Emulator e, Mf1EmulatorSettings m) => e with
+    {
+        Gen1a = m.Gen1a,
+        Gen2 = m.Gen2,
+        BlockAntiColl = m.BlockAntiColl,
+        MfcDetection = m.Detection,
+        FieldOffReset = m.FieldOffReset ?? e.FieldOffReset,
+        MfcWriteMode = m.WriteMode,
+        Prng = m.Prng ?? e.Prng,
+        StaticNonce = m.StaticNonce ?? e.StaticNonce,
+    };
+
+    private static Emulator WithUl(Emulator e, Mf0EmulatorSettings u) => e with
+    {
+        UlUidMagic = u.UidMagic,
+        UlDetection = u.Detection ?? e.UlDetection,
+        UlWriteMode = u.WriteMode,
+    };
 
     private void UpdateSlotEnabledForCardChange()
     {
@@ -445,16 +501,72 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             this.RaisePropertyChanged(nameof(CanToggleSlotEnabled));
             if (ReferenceEquals(side, Hf))
             {
-                var kind = TypeKind;
-                if (kind != _fieldsKind)
+                var hasMfc = HasMfcCard;
+                var hasUl = HasUlCard;
+                if (hasMfc)
                 {
-                    _fieldsKind = kind;
-                    SetEmulator(kind == _savedKind ? _savedEmulator : Emulator.Defaults);
+                    var profileMfc = ReadMfcFromProfiles();
+                    if (!_hasFieldsMfc)
+                    {
+                        _hasFieldsMfc = true;
+                        var mfcEmulator = profileMfc is not null ? WithMfc(_savedEmulator, profileMfc) : Emulator.Defaults;
+                        if (!profiles.IsDirty || !_hasSavedMfc)
+                        {
+                            _savedEmulator = WithMfc(_savedEmulator, profileMfc ?? new Mf1EmulatorSettings(
+                                Emulator.Defaults.Gen1a, Emulator.Defaults.Gen2, Emulator.Defaults.BlockAntiColl,
+                                Emulator.Defaults.MfcDetection, Emulator.Defaults.MfcWriteMode, Emulator.Defaults.Prng,
+                                Emulator.Defaults.FieldOffReset, Emulator.Defaults.StaticNonce));
+                            _hasSavedMfc = !profiles.IsDirty;
+                        }
+                        SetMfcEmulator(mfcEmulator);
+                    }
+                    else if (!profiles.IsDirty && !IsMfcEmulatorDirty && profileMfc is not null)
+                    {
+                        _savedEmulator = WithMfc(_savedEmulator, profileMfc);
+                        _hasSavedMfc = true;
+                        SetMfcEmulator(_savedEmulator);
+                    }
                 }
+                else
+                {
+                    _hasFieldsMfc = false;
+                    _hasSavedMfc = false;
+                }
+
+                if (hasUl)
+                {
+                    var profileUl = ReadUlFromProfiles();
+                    if (!_hasFieldsUl)
+                    {
+                        _hasFieldsUl = true;
+                        var ulEmulator = profileUl is not null ? WithUl(_savedEmulator, profileUl) : Emulator.Defaults;
+                        if (!profiles.IsDirty || !_hasSavedUl)
+                        {
+                            _savedEmulator = WithUl(_savedEmulator, profileUl ?? new Mf0EmulatorSettings(
+                                Emulator.Defaults.UlUidMagic, Emulator.Defaults.UlWriteMode, Emulator.Defaults.UlDetection));
+                            _hasSavedUl = !profiles.IsDirty;
+                        }
+                        SetUlEmulator(ulEmulator);
+                    }
+                    else if (!profiles.IsDirty && !IsUlEmulatorDirty && profileUl is not null)
+                    {
+                        _savedEmulator = WithUl(_savedEmulator, profileUl);
+                        _hasSavedUl = true;
+                        SetUlEmulator(_savedEmulator);
+                    }
+                }
+                else
+                {
+                    _hasFieldsUl = false;
+                    _hasSavedUl = false;
+                }
+
+                UpdateSavedCollection(_hasSavedMfc, _hasSavedUl, _savedEmulator);
+                UpdateHfSwitchModePaused();
                 this.RaisePropertyChanged(nameof(ShowMfcSettings));
                 RaisePrngShown();
                 this.RaisePropertyChanged(nameof(ShowUlSettings));
-                if (changed && !profiles.IsDirty && kind != EmulatorKind.None)
+                if (changed && !profiles.IsDirty && ActiveTypeKind != EmulatorKind.None)
                     reloadEmulator = true;
             }
         }
@@ -509,23 +621,30 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         if (HfProfiles is not { Supported: true }) HfCards.Sync();
         UpdateSlotEnabledForCardChange();
         // Another kind of card starts from the firmware's defaults; the saved kind gets the slot's settings back.
-        var kind = TypeKind;
-        if (kind != _fieldsKind)
+        var hasMfc = HasMfcCard;
+        var hasUl = HasUlCard;
+        if (hasMfc != _hasFieldsMfc)
         {
-            _fieldsKind = kind;
-            SetEmulator(kind == _savedKind ? _savedEmulator : Emulator.Defaults);
+            _hasFieldsMfc = hasMfc;
+            if (hasMfc) SetMfcEmulator(_hasSavedMfc ? _savedEmulator : Emulator.Defaults);
+        }
+        if (hasUl != _hasFieldsUl)
+        {
+            _hasFieldsUl = hasUl;
+            if (hasUl) SetUlEmulator(_hasSavedUl ? _savedEmulator : Emulator.Defaults);
         }
         if (!ReferenceEquals(_prngCard, Hf.PendingCard))
         {
             _prngCard = Hf.PendingCard;
-            if (_prngCard is { } card && kind == EmulatorKind.Mfc && _supportsPrng)
+            if (_prngCard is { } card && hasMfc && _supportsPrng)
             {
-                var fallback = kind == _savedKind ? _savedEmulator : Emulator.Defaults;
+                var fallback = _hasSavedMfc ? _savedEmulator : Emulator.Defaults;
                 Prng = card.Extra.MifareInfo?.Prng ?? fallback.Prng;
                 StaticNonce = ((_supportsStaticNonce ? card.Extra.MifareInfo?.StaticNonce : null)
                     ?? fallback.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce).ToString("X8");
             }
         }
+        UpdateHfSwitchModePaused();
         this.RaisePropertyChanged(nameof(ShowMfcSettings));
         RaisePrngShown();
         this.RaisePropertyChanged(nameof(ShowUlSettings));
@@ -536,12 +655,22 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         _gen1a, _gen2, _blockAntiColl, _mfcDetection, _fieldOffReset, _mfcWriteMode, _prng,
         _ulUidMagic, _ulDetection, _ulWriteMode, ParsedStaticNonce);
 
-    private void SetEmulator(Emulator e)
+    private void SetMfcEmulator(Emulator e)
     {
         Gen1a = e.Gen1a; Gen2 = e.Gen2; BlockAntiColl = e.BlockAntiColl; MfcDetection = e.MfcDetection;
         FieldOffReset = e.FieldOffReset; MfcWriteMode = e.MfcWriteMode; Prng = e.Prng;
         StaticNonce = (e.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce).ToString("X8");
+    }
+
+    private void SetUlEmulator(Emulator e)
+    {
         UlUidMagic = e.UlUidMagic; UlDetection = e.UlDetection; UlWriteMode = e.UlWriteMode;
+    }
+
+    private void SetEmulator(Emulator e)
+    {
+        SetMfcEmulator(e);
+        SetUlEmulator(e);
     }
 
     private void SetField<T>(ref T field, T value, string name)
@@ -554,7 +683,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public bool Gen1a { get => _gen1a; set => SetField(ref _gen1a, value, nameof(Gen1a)); }
     public bool Gen2 { get => _gen2; set => SetField(ref _gen2, value, nameof(Gen2)); }
     public bool BlockAntiColl { get => _blockAntiColl; set => SetField(ref _blockAntiColl, value, nameof(BlockAntiColl)); }
-    public bool MfcDetection { get => _mfcDetection; set => SetField(ref _mfcDetection, value, nameof(MfcDetection)); }
+    public bool MfcDetection
+    {
+        get => _mfcDetection;
+        set
+        {
+            if (_mfcDetection == value) return;
+            SetField(ref _mfcDetection, value, nameof(MfcDetection));
+            UpdateHfSwitchModePaused();
+        }
+    }
     public bool FieldOffReset { get => _fieldOffReset; set => SetField(ref _fieldOffReset, value, nameof(FieldOffReset)); }
     public EmulatorWriteMode MfcWriteMode { get => _mfcWriteMode; set => SetField(ref _mfcWriteMode, value, nameof(MfcWriteMode)); }
     public MifareClassicPrngType Prng
@@ -588,7 +726,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     public string? StaticNonceError => ShowStaticNonce && ParsedStaticNonce is null ? Strings.Slots_StaticNonceInvalid : null;
 
     public bool UlUidMagic { get => _ulUidMagic; set => SetField(ref _ulUidMagic, value, nameof(UlUidMagic)); }
-    public bool UlDetection { get => _ulDetection; set => SetField(ref _ulDetection, value, nameof(UlDetection)); }
+    public bool UlDetection
+    {
+        get => _ulDetection;
+        set
+        {
+            if (_ulDetection == value) return;
+            SetField(ref _ulDetection, value, nameof(UlDetection));
+            UpdateHfSwitchModePaused();
+        }
+    }
     public EmulatorWriteMode UlWriteMode { get => _ulWriteMode; set => SetField(ref _ulWriteMode, value, nameof(UlWriteMode)); }
 
     public override Task OnActivatedAsync() => _loadTask = LoadAsync(activate: true);
@@ -681,17 +828,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 LfProfiles.SetStorageStats(stats);
             }
             if (_closed) return;
-            if (TypeKind != _savedKind && TypeKind != EmulatorKind.None)
+            var activeKind = ActiveTypeKind;
+            if ((activeKind == EmulatorKind.Mfc && !_hasSavedMfc) || (activeKind == EmulatorKind.Ul && !_hasSavedUl))
                 await ReloadEmulatorForProfileAsync(client);
             if (_closed) return;
-            var capture = TypeKind switch
-            {
-                EmulatorKind.Mfc => MfcCapture,
-                EmulatorKind.Ul => UlCapture,
-                _ => null,
-            };
             // Refresh acquires the slot lock itself; run it after loading the slot has released it.
-            if (activate && capture is not null) await capture.RefreshAsync();
+            if (activate)
+            {
+                if (ShowMfcSettings) await MfcCapture.RefreshAsync();
+                if (ShowUlSettings && !_closed) await UlCapture.RefreshAsync();
+            }
             if (!_closed)
             {
                 await Task.WhenAll(
@@ -770,12 +916,13 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             else
                 SetCurrentCyclePosition(snapshot._shownCycleIndex);
             _savedEmulator = snapshot._savedEmulator;
-            _savedKind = _fieldsKind = snapshot._savedKind;
+            _hasSavedMfc = _hasFieldsMfc = snapshot._hasSavedMfc;
+            _hasSavedUl = _hasFieldsUl = snapshot._hasSavedUl;
             SetEmulator(_savedEmulator);
             _savedSlotEnabled = snapshot._savedSlotEnabled;
             IsSlotEnabled = _savedSlotEnabled;
             _hadAnyCard = HasAnyCard;
-            UpdateSavedCollection(_savedKind, _savedEmulator);
+            UpdateSavedCollection(_hasSavedMfc, _hasSavedUl, _savedEmulator);
             if (!MfcCapture.CollectionEnabled) MfcCapture.Clear();
             if (!UlCapture.CollectionEnabled) UlCapture.Clear();
             _refreshingLive = false;
@@ -890,15 +1037,23 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     private async Task LoadEmulatorAsync(ChameleonClient client)
     {
         // Read whether or not the card is enabled, so enabling it shows what the slot holds.
-        var kind = TypeKind;
-        var e = Emulator.Defaults;
+        var kind = ActiveTypeKind;
+        var hasMfc = HasMfcCard;
+        var hasUl = HasUlCard;
+        var e = _savedEmulator;
+        if (!hasMfc) e = WithMfc(e, new Mf1EmulatorSettings(
+            Emulator.Defaults.Gen1a, Emulator.Defaults.Gen2, Emulator.Defaults.BlockAntiColl,
+            Emulator.Defaults.MfcDetection, Emulator.Defaults.MfcWriteMode, Emulator.Defaults.Prng,
+            Emulator.Defaults.FieldOffReset, Emulator.Defaults.StaticNonce));
+        if (!hasUl) e = WithUl(e, new Mf0EmulatorSettings(
+            Emulator.Defaults.UlUidMagic, Emulator.Defaults.UlWriteMode, Emulator.Defaults.UlDetection));
         try
         {
             if (kind == EmulatorKind.Mfc)
             {
                 var cfg = await client.GetMf1EmulatorConfigAsync();
-                var prng = e.Prng;
-                var staticNonce = e.StaticNonce;
+                var prng = Emulator.Defaults.Prng;
+                var staticNonce = Emulator.Defaults.StaticNonce;
                 var fieldReset = false;
                 var caps = client.Capabilities;
                 var supportsPrng = caps is { Count: > 0 }
@@ -929,14 +1084,18 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     MfcDetection = cfg.Detection, MfcWriteMode = cfg.WriteMode, Prng = prng, FieldOffReset = fieldReset,
                     StaticNonce = staticNonce,
                 };
-                UpdateSavedCollection(kind, e);
+                if (HfProfiles.Supported && hasUl && ReadUlFromProfiles() is { } profileUl)
+                    e = WithUl(e, profileUl);
+                UpdateSavedCollection(hasMfc, hasUl, e);
                 await OnUiAsync(() =>
                 {
                     _supportsPrng = supportsPrng;
                     _supportsStaticNonce = supportsStaticNonce;
                     _savedEmulator = e;
-                    _savedKind = _fieldsKind = kind;
-                    SetEmulator(e);
+                    _hasSavedMfc = _hasFieldsMfc = hasMfc;
+                    _hasSavedUl = _hasFieldsUl = hasUl;
+                    SetMfcEmulator(e);
+                    if (hasUl && !IsUlEmulatorDirty) SetUlEmulator(e);
                     RaisePrngShown();
                     RaiseDirty();
                 });
@@ -949,26 +1108,42 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 var det = false;
                 try { det = await client.GetMf0DetectionEnableAsync(); } catch (ChameleonException) { }
                 e = e with { UlUidMagic = uid, UlWriteMode = wm, UlDetection = det };
+                if (HfProfiles.Supported && hasMfc && ReadMfcFromProfiles() is { } profileMfc)
+                    e = WithMfc(e, profileMfc);
+            }
+            else if (HfProfiles.Supported)
+            {
+                if (hasMfc && ReadMfcFromProfiles() is { } profileMfc) e = WithMfc(e, profileMfc);
+                if (hasUl && ReadUlFromProfiles() is { } profileUl) e = WithUl(e, profileUl);
             }
         }
         catch (ChameleonException) { /* the firmware defaults are shown */ }
 
-        UpdateSavedCollection(kind, e);
+        UpdateSavedCollection(hasMfc, hasUl, e);
         await OnUiAsync(() =>
         {
             _savedEmulator = e;
-            _savedKind = _fieldsKind = kind;
-            SetEmulator(e);
+            _hasSavedMfc = _hasFieldsMfc = hasMfc;
+            _hasSavedUl = _hasFieldsUl = hasUl;
+            if (kind == EmulatorKind.Ul)
+            {
+                SetUlEmulator(e);
+                if (hasMfc && !IsMfcEmulatorDirty) SetMfcEmulator(e);
+            }
+            else
+            {
+                SetEmulator(e);
+            }
             RaiseDirty();
         });
     }
 
     // ---- Saving --------------------------------------------------------
 
-    private void UpdateSavedCollection(EmulatorKind kind, Emulator emulator)
+    private void UpdateSavedCollection(bool hasMfc, bool hasUl, Emulator emulator)
     {
-        MfcCapture.CollectionEnabled = kind == EmulatorKind.Mfc && emulator.MfcDetection;
-        UlCapture.CollectionEnabled = kind == EmulatorKind.Ul && emulator.UlDetection;
+        MfcCapture.CollectionEnabled = hasMfc && emulator.MfcDetection;
+        UlCapture.CollectionEnabled = hasUl && emulator.UlDetection;
     }
 
     private void CancelDebounce()
@@ -1020,6 +1195,22 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 WriteError = profiles.LastSaveError;
                 return false;
             }
+        if (_switchToTagAfterProfileSave)
+        {
+            _switchToTagAfterProfileSave = false;
+            if (_client is { } client && !client.Connection.IsClosed && ReferenceEquals(_device.Client, client))
+            {
+                try
+                {
+                    await client.WithSlotLockAsync(async () =>
+                    {
+                        await client.SetActiveSlotAsync(_slot);
+                        await client.SetDeviceModeAsync(DeviceMode.Tag);
+                    });
+                }
+                catch (Exception ex) { DiagnosticLog.Record("Switch to tag mode after profile save failed", ex); }
+            }
+        }
         return true;
     }
 
@@ -1067,68 +1258,98 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var client = _client;
             var hf = Hf.CaptureWrite();
             var lf = Lf.CaptureWrite();
-            var kind = ShownKind;
+            var hasMfc = HasMfcCard;
+            var hasUl = HasUlCard;
             var emulator = CurrentEmulator;
-            var writeEmulator = IsEmulatorDirty || hf.ReplacesCard;
-            var switchToCapture = writeEmulator && kind == EmulatorKind.Mfc && emulator.MfcDetection;
+            var mfcDirty = hasMfc && (IsMfcEmulatorDirty || (!HfProfiles.Supported && hf.ReplacesCard));
+            var ulDirty = hasUl && (IsUlEmulatorDirty || (!HfProfiles.Supported && hf.ReplacesCard));
+            bool mfcViaSlotCmd, ulViaSlotCmd, mfcViaProfiles, ulViaProfiles;
+            if (HfProfiles.Supported)
+            {
+                var activeIsMfc = HfProfiles.ActiveCard?.Hf?.Card.Type.IsMifareClassic() == true
+                    || (!HfProfiles.HasStoredList && Hf.Type.IsMifareClassic());
+                var activeIsUl = HfProfiles.ActiveCard?.Hf?.Card.Type.IsUltralight() == true
+                    || (!HfProfiles.HasStoredList && Hf.Type.IsUltralight());
+                var mfcCount = HfProfiles.Cards.Count(r => r.Hf?.Card.Type.IsMifareClassic() == true);
+                var ulCount = HfProfiles.Cards.Count(r => r.Hf?.Card.Type.IsUltralight() == true);
+                mfcViaSlotCmd = mfcDirty && !HfProfiles.IsDirty && activeIsMfc && mfcCount <= 1;
+                ulViaSlotCmd = ulDirty && !HfProfiles.IsDirty && activeIsUl && ulCount <= 1;
+                mfcViaProfiles = mfcDirty && !mfcViaSlotCmd;
+                ulViaProfiles = ulDirty && !ulViaSlotCmd;
+            }
+            else
+            {
+                mfcViaSlotCmd = mfcDirty;
+                ulViaSlotCmd = ulDirty;
+                mfcViaProfiles = false;
+                ulViaProfiles = false;
+            }
+            var mf1Settings = mfcDirty
+                ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
+                    emulator.MfcDetection, emulator.MfcWriteMode,
+                    _supportsPrng ? emulator.Prng : null,
+                    emulator.FieldOffReset,
+                    _supportsPrng && _supportsStaticNonce && emulator.Prng == MifareClassicPrngType.Static
+                        ? emulator.StaticNonce : null)
+                : null;
+            var mf0Settings = ulDirty
+                ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
+                : null;
+            var switchToCapture = mfcViaSlotCmd && emulator.MfcDetection;
             var captureModeActivated = false;
             var writeEnabled = IsSlotEnabled != _savedSlotEnabled;
             var enabled = IsSlotEnabled;
             var cycle = _supportsLfCycle && LfCycleCard.CanCycle(lf.Type) && (IsCycleDirty || (!LfProfiles.Supported && lf.ReplacesCard))
                 ? EditedCycle() : null;
             var lfCards = LfCards.CaptureSnapshot();
+            var hasSlotWrites = hf.Changed || lf.Changed || cycle is not null || mfcViaSlotCmd || ulViaSlotCmd || writeEnabled;
             _applying = true;
             WriteError = null;
             ClearError();
             int? writtenCyclePos = null;
-            await client.WithSlotLockAsync(async () =>
+            if (hasSlotWrites)
             {
-                var slotCmds = await client.SupportsSlotScopedCommandsAsync();
-                var previous = await client.GetActiveSlotAsync();
-                var switchedForLegacy = !slotCmds && previous != _slot;
-                if (switchedForLegacy) await client.SetActiveSlotAsync(_slot);
-                try
+                await client.WithSlotLockAsync(async () =>
                 {
-                    await Hf.WriteSnapshotAsync(hf, client, _slot);
-                    await Lf.WriteSnapshotAsync(lf, client, _slot);
-                    if (cycle is not null) await client.SetLfCycleAsync(_slot, cycle);
-                    if (writeEmulator && kind != EmulatorKind.None)
-                        await client.ApplyEmulatorSettingsAsync(_slot, new SlotEmulatorSettings(
-                            kind == EmulatorKind.Mfc
-                                ? new Mf1EmulatorSettings(emulator.Gen1a, emulator.Gen2, emulator.BlockAntiColl,
-                                    emulator.MfcDetection, emulator.MfcWriteMode,
-                                    _supportsPrng ? emulator.Prng : null,
-                                    emulator.FieldOffReset,
-                                    _supportsPrng && _supportsStaticNonce && emulator.Prng == MifareClassicPrngType.Static
-                                        ? emulator.StaticNonce : null)
-                                : null,
-                            kind == EmulatorKind.Ul
-                                ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
-                                : null));
-                    if (switchToCapture)
+                    var slotCmds = await client.SupportsSlotScopedCommandsAsync();
+                    var previous = await client.GetActiveSlotAsync();
+                    var switchedForLegacy = !slotCmds && previous != _slot;
+                    if (switchedForLegacy) await client.SetActiveSlotAsync(_slot);
+                    try
                     {
-                        if (slotCmds && previous != _slot) await client.SetActiveSlotAsync(_slot);
-                        await client.SetDeviceModeAsync(DeviceMode.Tag);
-                        captureModeActivated = true;
+                        await Hf.WriteSnapshotAsync(hf, client, _slot);
+                        await Lf.WriteSnapshotAsync(lf, client, _slot);
+                        if (cycle is not null) await client.SetLfCycleAsync(_slot, cycle);
+                        if (mfcViaSlotCmd || ulViaSlotCmd)
+                            await client.ApplyEmulatorSettingsAsync(_slot, new SlotEmulatorSettings(
+                                mfcViaSlotCmd ? mf1Settings : null,
+                                ulViaSlotCmd ? mf0Settings : null));
+                        if (switchToCapture)
+                        {
+                            if (slotCmds && previous != _slot) await client.SetActiveSlotAsync(_slot);
+                            await client.SetDeviceModeAsync(DeviceMode.Tag);
+                            captureModeActivated = true;
+                        }
+                        if (hf.HasCard && (writeEnabled || hf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, enabled);
+                        if (lf.HasCard && (writeEnabled || lf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, enabled);
+                        if (_supportsCyclePos && cycle is { Extras.Length: > 0 }
+                            && (captureModeActivated || previous == _slot || switchedForLegacy))
+                        {
+                            var pos = await client.GetLfCyclePositionAsync();
+                            writtenCyclePos = pos.Count > 1 ? pos.Index : null;
+                        }
                     }
-                    if (hf.HasCard && (writeEnabled || hf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Hf, enabled);
-                    if (lf.HasCard && (writeEnabled || lf.ReplacesCard)) await client.SetSlotEnableAsync(_slot, TagSenseType.Lf, enabled);
-                    if (_supportsCyclePos && cycle is { Extras.Length: > 0 }
-                        && (captureModeActivated || previous == _slot || switchedForLegacy))
+                    finally
                     {
-                        var pos = await client.GetLfCyclePositionAsync();
-                        writtenCyclePos = pos.Count > 1 ? pos.Index : null;
+                        if (!captureModeActivated && switchedForLegacy && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
                     }
-                }
-                finally
-                {
-                    if (!captureModeActivated && switchedForLegacy && previous is >= 1 and <= 8) await client.SetActiveSlotAsync(previous);
-                }
-                await client.SaveSlotConfigAsync();
-            });
-            await RefreshStorageStatsAsync(client);
-            if (writeEmulator && kind != EmulatorKind.None && HfProfiles.Supported && !HfProfiles.IsDirty)
-                await HfProfiles.LoadAsync();
+                    await client.SaveSlotConfigAsync();
+                });
+                await RefreshStorageStatsAsync(client);
+                if ((mfcViaSlotCmd || ulViaSlotCmd) && !mfcViaProfiles && !ulViaProfiles && HfProfiles.Supported && !HfProfiles.IsDirty)
+                    await HfProfiles.LoadAsync();
+            }
+            if (mfcViaProfiles && emulator.MfcDetection) _switchToTagAfterProfileSave = true;
             // Acknowledge the values actually sent; edits made while awaiting I/O stay pending.
             await OnUiAsync(() =>
             {
@@ -1148,16 +1369,36 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         Lf.SetSavedLfFrequency(cycle.EffectivePrimaryFrequencyHz);
                         SetCurrentCyclePosition(writtenCyclePos);
                     }
-                    _savedEmulator = emulator;
-                    _savedKind = kind;
-                    UpdateSavedCollection(kind, emulator);
-                    if (kind == EmulatorKind.Mfc && !emulator.MfcDetection) MfcCapture.Clear();
-                    if (kind == EmulatorKind.Ul && !emulator.UlDetection) UlCapture.Clear();
+                    if (mfcViaProfiles || ulViaProfiles)
+                        HfProfiles.ApplyHfEmulatorSettings(mfcViaProfiles ? mf1Settings : null, ulViaProfiles ? mf0Settings : null);
+                    if (mfcDirty)
+                    {
+                        _savedEmulator = _savedEmulator with
+                        {
+                            Gen1a = emulator.Gen1a, Gen2 = emulator.Gen2, BlockAntiColl = emulator.BlockAntiColl,
+                            MfcDetection = emulator.MfcDetection, FieldOffReset = emulator.FieldOffReset,
+                            MfcWriteMode = emulator.MfcWriteMode, Prng = emulator.Prng, StaticNonce = emulator.StaticNonce,
+                        };
+                        _hasSavedMfc = true;
+                    }
+                    else if (!hasMfc) _hasSavedMfc = false;
+                    if (ulDirty)
+                    {
+                        _savedEmulator = _savedEmulator with
+                        {
+                            UlUidMagic = emulator.UlUidMagic, UlDetection = emulator.UlDetection, UlWriteMode = emulator.UlWriteMode,
+                        };
+                        _hasSavedUl = true;
+                    }
+                    else if (!hasUl) _hasSavedUl = false;
+                    UpdateSavedCollection(_hasSavedMfc, _hasSavedUl, _savedEmulator);
+                    if (mfcDirty && !emulator.MfcDetection) MfcCapture.Clear();
+                    if (ulDirty && !emulator.UlDetection) UlCapture.Clear();
                     RaiseDirty();
                 }
                 finally { _autoSaveSuppression--; }
             });
-            _onChanged();
+            if (hasSlotWrites) _onChanged();
             return true;
         }
         catch (Exception ex)

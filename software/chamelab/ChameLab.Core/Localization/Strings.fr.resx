@@ -5743,4 +5743,7 @@ B - importé</value>
   <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
     <value>Conserver la carte dans l'emplacement</value>
   </data>
+  <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
+    <value>Le changement de carte est suspendu tant que la collecte de nonces ou la détection de mots de passe est activée.</value>
+  </data>
 </root>

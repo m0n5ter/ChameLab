@@ -421,7 +421,9 @@
     <!-- 3-mode card switching panel shared by Multi-HF and Multi-LF profile lists -->
     <DataTemplate x:Key="ProfileSwitchMode" x:DataType="vm:StoredProfilesViewModel">
       <StackPanel Spacing="12" IsVisible="{Binding ShowSwitchMode}">
-        <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True">
+        <c:SettingRow Spacing="10" MinTextWidth="0" FitTitle="True"
+                      IsEnabled="{Binding !SwitchModePaused}"
+                      ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding SwitchModePausedHint}">
           <Panel IsVisible="False" />
           <TextBlock Text="{x:Static loc:Strings.Slots_SwitchCards}" VerticalAlignment="Center" TextWrapping="Wrap" />
           <Panel IsVisible="False" />
@@ -441,15 +443,19 @@
         </c:SettingRow>
         <StackPanel Margin="20,0,0,0" Spacing="12">
           <Panel>
+            <TextBlock Text="{x:Static loc:Strings.Slots_CyclePausedByDetectionHint}" Classes="caption" TextWrapping="Wrap"
+                       IsVisible="{Binding SwitchModePaused}" />
             <TextBlock Text="{x:Static loc:Strings.Slots_CyclePerFieldHint}" Classes="caption" TextWrapping="Wrap"
-                       IsVisible="{Binding ModePerField}" />
+                       IsVisible="{Binding ShowModePerFieldHint}" />
             <TextBlock Text="{x:Static loc:Strings.Slots_CycleWhilePresentHint}" Classes="caption" TextWrapping="Wrap"
-                       IsVisible="{Binding ModeWhilePresent}" />
+                       IsVisible="{Binding ShowModeWhilePresentHint}" />
             <TextBlock Text="{x:Static loc:Strings.Slots_CycleManualHint}" Classes="caption" TextWrapping="Wrap"
-                       IsVisible="{Binding ModeManual}" />
+                       IsVisible="{Binding ShowModeManualHint}" />
           </Panel>
           <!-- HF dwell time (0.1-10.0 s) -->
-          <c:SettingRow Classes="setting compact" Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowSwitchTiming}">
+          <c:SettingRow Classes="setting compact" Spacing="10" MinTextWidth="0" FitTitle="True"
+                        IsVisible="{Binding ShowSwitchTiming}" IsEnabled="{Binding !SwitchModePaused}"
+                        ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding SwitchModePausedHint}">
             <Panel IsVisible="False" />
             <Panel>
               <TextBlock Text="{x:Static loc:Strings.Slots_TimePerCardSeconds}" TextWrapping="Wrap" IsVisible="{Binding IsHf}" />
@@ -464,7 +470,9 @@
                              FormatString="0" Value="{Binding Bursts}" IsVisible="{Binding IsLf}" />
             </Panel>
           </c:SettingRow>
-          <c:SettingRow Classes="setting compact" Spacing="10" MinTextWidth="0" FitTitle="True" IsVisible="{Binding ShowSwitchTiming}">
+          <c:SettingRow Classes="setting compact" Spacing="10" MinTextWidth="0" FitTitle="True"
+                        IsVisible="{Binding ShowSwitchTiming}" IsEnabled="{Binding !SwitchModePaused}"
+                        ToolTip.ShowOnDisabled="True" ToolTip.Tip="{Binding SwitchModePausedHint}">
             <Panel IsVisible="False" />
             <TextBlock Text="{x:Static loc:Strings.Slots_SilenceBetweenCardsS}" TextWrapping="Wrap" />
             <Panel IsVisible="False" />
@@ -714,6 +722,15 @@
                   <TextBlock Text="{x:Static loc:Strings.Slots_UltralightNtagEmulatorHeader}" Classes="overline" />
                 </Expander.Header>
                 <StackPanel Spacing="10" Margin="10,0,10,10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                      <TextBlock Text="{x:Static loc:Strings.Slots_WriteMode}" VerticalAlignment="Center" />
+                      <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                ItemsSource="{x:Static vm:SlotEditorViewModel.WriteModes}" SelectedItem="{Binding UlWriteMode}">
+                        <ComboBox.ItemTemplate>
+                          <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                      </ComboBox>
+                    </Grid>
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <TextBlock Text="{x:Static loc:Strings.Slots_UIDMagicMode}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent=""
@@ -726,15 +743,6 @@
                     </Grid>
                     <Border Classes="inset" IsVisible="{Binding UlDetection}">
                       <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                          <TextBlock Text="{x:Static loc:Strings.Slots_WriteMode}" VerticalAlignment="Center" />
-                          <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
-                                    ItemsSource="{x:Static vm:SlotEditorViewModel.WriteModes}" SelectedItem="{Binding UlWriteMode}">
-                            <ComboBox.ItemTemplate>
-                              <DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:EnumLabelConverter.Instance}}" /></DataTemplate>
-                            </ComboBox.ItemTemplate>
-                          </ComboBox>
-                        </Grid>
                         <c:EmulatorCapturePanel DataContext="{Binding UlCapture}" />
                       </StackPanel>
                     </Border>

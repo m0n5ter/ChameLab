@@ -346,6 +346,8 @@ public sealed partial class ChameleonClient
     public async Task ApplyEmulatorSettingsAsync(int slot1Based, SlotEmulatorSettings settings, CancellationToken ct = default)
     {
         if (settings == SlotEmulatorSettings.None) return;
+        var appliedMf1 = false;
+        var appliedMf0 = false;
         if (settings.Mf1 is { } m && await HasCommandAsync(Command.Mf1SetSlotEmulatorConfig, ct))
         {
             byte mask = 0x1F;
@@ -364,7 +366,7 @@ public sealed partial class ChameleonClient
                 prng: m.Prng ?? MifareClassicPrngType.Weak,
                 staticNonce: m.StaticNonce ?? Mf1PrngConfig.DefaultStaticNonce,
                 ct: ct);
-            return;
+            appliedMf1 = true;
         }
         if (settings.Mf0 is { } u && await HasCommandAsync(Command.Mf0NtagSetSlotEmulatorConfig, ct))
         {
@@ -377,10 +379,12 @@ public sealed partial class ChameleonClient
                 uidMagic: u.UidMagic,
                 writeMode: u.WriteMode,
                 ct: ct);
-            return;
+            appliedMf0 = true;
         }
+        var remaining = new SlotEmulatorSettings(appliedMf1 ? null : settings.Mf1, appliedMf0 ? null : settings.Mf0);
+        if (remaining == SlotEmulatorSettings.None) return;
         await SetActiveSlotAsync(slot1Based, ct);
-        await ApplyEmulatorSettingsAsync(settings, ct);
+        await ApplyEmulatorSettingsAsync(remaining, ct);
     }
 
     public async Task SetMf1PrngConfigAsync(int slot1Based, MifareClassicPrngType prng, uint? staticNonce, CancellationToken ct = default)

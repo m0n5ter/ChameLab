@@ -677,6 +677,14 @@ public class StoredProfilesTests
         var client = new ChameleonClient(connection);
         var device = new DeviceService([]);
         typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.DeviceInfo))!.SetValue(device, new DeviceInfo
+        {
+            FirmwareVersion = "2.5",
+            GitVersion = "2.5.56-cl.dev.1",
+            Model = DeviceModel.Ultra,
+            ChipId = "0000",
+            Address = "00:00:00:00:00:00",
+        });
         var editor = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()), new SlotInfo { Index = 1 },
             () => { }, _ => { }) { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
         try
@@ -700,6 +708,97 @@ public class StoredProfilesTests
             Assert.False(editor.Hf.HasCard);
             Assert.False(editor.ShowMfcSettings);
             Assert.True(await editor.FlushAsync());
+        }
+        finally { editor.Abandon(); }
+    }
+
+    [Fact]
+    public async Task SlotEditorShowsBothMfcAndUlSettingsWhenBothFamiliesPresent()
+    {
+        var transport = new ProfileTransport { SupportsMode = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.DeviceInfo))!.SetValue(device, new DeviceInfo
+        {
+            FirmwareVersion = "2.5",
+            GitVersion = "2.5.56-cl.dev.1",
+            Model = DeviceModel.Ultra,
+            ChipId = "0000",
+            Address = "00:00:00:00:00:00",
+        });
+        var editor = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()), new SlotInfo { Index = 1 },
+            () => { }, _ => { }) { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            await editor.HfProfiles.LoadAsync();
+            await editor.LfProfiles.LoadAsync();
+
+            // Add MIFARE Classic (active) and NTAG216 (inactive): both settings panels must be visible.
+            editor.HfProfiles.Add(StoredCardLists.ToCardSave(Hf(0).Card));
+            editor.HfProfiles.Add(StoredCardLists.ToCardSave(Hf(1).Card));
+            Assert.True(editor.ShowMfcSettings);
+            Assert.True(editor.ShowUlSettings);
+            Assert.True(await editor.FlushAsync());
+
+            // Editing Ultralight settings while MIFARE Classic is active saves to the NTAG profile record.
+            Assert.False(editor.HfProfiles.SwitchModePaused);
+            editor.UlUidMagic = true;
+            editor.UlDetection = true;
+            Assert.True(editor.HfProfiles.SwitchModePaused);
+            editor.UlWriteMode = EmulatorWriteMode.Denied;
+            Assert.True(await editor.FlushAsync());
+
+            var savedList = await client.GetHfProfilesAsync(1);
+            Assert.NotNull(savedList);
+            var ntagSettings = HfCompactCodec.ReadMf0Settings(savedList!.Cards[1].Card);
+            Assert.True(ntagSettings.UidMagic);
+            Assert.True(ntagSettings.Detection);
+            Assert.Equal(EmulatorWriteMode.Denied, ntagSettings.WriteMode);
+
+            // Reopening the slot restores both MIFARE and Ultralight settings and paused cycling state.
+            var reopened = new SlotEditorViewModel(device, new CardLibrary(new MemoryKeyValueStore()),
+                new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024 }, () => { }, _ => { })
+                { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+            try
+            {
+                await reopened.HfProfiles.LoadAsync();
+                Assert.True(reopened.ShowMfcSettings);
+                Assert.True(reopened.ShowUlSettings);
+                Assert.True(reopened.UlUidMagic);
+                Assert.True(reopened.UlDetection);
+                Assert.True(reopened.HfProfiles.SwitchModePaused);
+                Assert.Equal(EmulatorWriteMode.Denied, reopened.UlWriteMode);
+            }
+            finally { reopened.Abandon(); }
+
+            // Disabling detection unpauses card switching; enabling MIFARE nonce collection pauses it again.
+            editor.UlDetection = false;
+            Assert.False(editor.HfProfiles.SwitchModePaused);
+            editor.MfcDetection = true;
+            Assert.True(editor.HfProfiles.SwitchModePaused);
+
+            // Removing the MIFARE Classic card hides MIFARE settings and unpauses switching when UL detection is off.
+            editor.HfProfiles.Remove(editor.HfProfiles.Cards[0]);
+            Assert.False(editor.ShowMfcSettings);
+            Assert.True(editor.ShowUlSettings);
+            Assert.False(editor.HfProfiles.SwitchModePaused);
+            Assert.True(await editor.FlushAsync());
+
+            // Older firmware (before 2.5.56-cl.dev.1 / 2.5.57-cl) does not pause HF cycling on detection.
+            var oldInfo = new DeviceInfo
+            {
+                FirmwareVersion = "2.5", GitVersion = "2.5.56-cl",
+                Model = DeviceModel.Ultra, ChipId = "0000", Address = "00:00:00:00:00:00",
+            };
+            Assert.False(oldInfo.SupportsDetectionCyclingPause);
+            Assert.True((oldInfo with { GitVersion = "2.5.56-cl.dev.1" }).SupportsDetectionCyclingPause);
+            Assert.True((oldInfo with { GitVersion = "2.5.57-cl" }).SupportsDetectionCyclingPause);
+            typeof(DeviceService).GetProperty(nameof(DeviceService.DeviceInfo))!.SetValue(device, oldInfo);
+            editor.UlDetection = true;
+            Assert.False(editor.HfProfiles.SwitchModePaused);
         }
         finally { editor.Abandon(); }
     }

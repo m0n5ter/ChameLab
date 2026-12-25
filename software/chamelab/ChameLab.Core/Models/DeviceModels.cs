@@ -21,6 +21,19 @@ public sealed record DeviceInfo
     /// <summary>The firmware takes per-card slot LED colors (ChameLab firmware, not the original one).</summary>
     public bool SupportsSlotColors { get; init; }
 
+    /// <summary>True when the firmware pauses HF card cycling while nonce collection or password detection is enabled (v2.5.56-cl.dev.1 / v2.5.57-cl+).</summary>
+    public bool SupportsDetectionCyclingPause
+    {
+        get
+        {
+            if (global::ChameLab.Protocol.FirmwareVersion.OfDevice(GitVersion, FirmwareVersion) is not { } version)
+                return false;
+            if (version.CompareTo(new FirmwareVersion(2, 5, 57, 0)) >= 0) return true;
+            return version is { Major: 2, Minor: 5, Patch: 56 }
+                && (version.Commits > 0 || version.Label?.Contains(".dev.", StringComparison.OrdinalIgnoreCase) == true);
+        }
+    }
+
     /// <summary>The full firmware version for display (<c>v2.3.2-cl</c>), not just <c>major.minor</c>.</summary>
     public string FullFirmwareVersion => global::ChameLab.Protocol.FirmwareVersion.Describe(GitVersion, FirmwareVersion);
 

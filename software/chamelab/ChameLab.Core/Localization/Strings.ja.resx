@@ -5743,4 +5743,7 @@ B - インポート</value>
   <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
     <value>カードをスロットに残す</value>
   </data>
+  <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
+    <value>ノンス収集またはパスワード検出が有効な間、カードの切り替えは一時停止されます。</value>
+  </data>
 </root>

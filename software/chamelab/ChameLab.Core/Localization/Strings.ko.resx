@@ -5743,4 +5743,7 @@ B - 가져온 항목</value>
   <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
     <value>슬롯에 카드 유지</value>
   </data>
+  <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
+    <value>논스 수집 또는 비밀번호 감지가 활성화된 동안에는 카드 전환이 일시 중지됩니다.</value>
+  </data>
 </root>

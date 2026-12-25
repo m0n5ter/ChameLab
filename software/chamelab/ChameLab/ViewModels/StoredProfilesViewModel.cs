@@ -66,6 +66,15 @@ public sealed class StoredProfileRow : ViewModelBase
     internal string ContentKey => _contentKey ??= Hf is { } hf ? Convert.ToBase64String(HfCompactCodec.Encode(hf.Card))
         : $"{(ushort)Lf!.Type}:{Convert.ToHexString(Lf.Id)}:{Lf.EffectiveFrequencyHz}";
 
+    internal bool UpdateHfCard(HfCompactCard updated)
+    {
+        if (Hf is null || ReferenceEquals(Hf.Card, updated)) return false;
+        Hf = Hf with { Key = 0, Card = updated };
+        _encodedLength = null;
+        _contentKey = null;
+        return true;
+    }
+
     internal void AdoptStorageKey(StoredProfileRow saved)
     {
         // An upload assigns a key to a pending card; its editor and contents stay the same.
@@ -156,7 +165,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         }));
         UseCommand = ReactiveCommand.CreateFromTask(() => RunAsync(UseAsync));
         RemoveCommand = ReactiveCommand.Create(() => { if (Selected is { } row) Remove(row); });
-        ClearCommand = ReactiveCommand.Create(() => { _active = null; Selected = null; Cards.Clear(); MarkListDirty(); });
+        ClearCommand = ReactiveCommand.Create(() => { _active = null; Selected = null; Cards.Clear(); MarkListDirty(); ActiveCardChanged?.Invoke(); });
         OpenCommand = ReactiveCommand.Create(() => { if (Selected is { } row) open(row.Card()); });
         PropertyChanged += (_, args) =>
         {
@@ -187,6 +196,23 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     }
     public bool ShowSwitchMode => Supported && SupportsSwitchMode && Cards.Count > 1;
     public bool ShowSwitchTiming => ShowSwitchMode && _switchMode == CardSwitchMode.WhilePresent;
+    public bool SwitchModePaused
+    {
+        get;
+        internal set
+        {
+            if (field == value) return;
+            this.RaiseAndSetIfChanged(ref field, value);
+            this.RaisePropertyChanged(nameof(SwitchModePausedHint));
+            this.RaisePropertyChanged(nameof(ShowModePerFieldHint));
+            this.RaisePropertyChanged(nameof(ShowModeWhilePresentHint));
+            this.RaisePropertyChanged(nameof(ShowModeManualHint));
+        }
+    }
+    public string? SwitchModePausedHint => SwitchModePaused ? Strings.Slots_CyclePausedByDetectionHint : null;
+    public bool ShowModePerFieldHint => !SwitchModePaused && ModePerField;
+    public bool ShowModeWhilePresentHint => !SwitchModePaused && ModeWhilePresent;
+    public bool ShowModeManualHint => !SwitchModePaused && ModeManual;
     public CardSwitchMode SwitchMode => _switchMode;
     public bool ModePerField
     {
@@ -276,6 +302,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         foreach (var name in new[]
         {
             nameof(SwitchMode), nameof(ModePerField), nameof(ModeWhilePresent), nameof(ModeManual),
+            nameof(ShowModePerFieldHint), nameof(ShowModeWhilePresentHint), nameof(ShowModeManualHint),
             nameof(DwellSeconds), nameof(Bursts), nameof(SilenceSeconds),
             nameof(ShowSwitchMode), nameof(ShowSwitchTiming),
         }) this.RaisePropertyChanged(name);
@@ -431,6 +458,25 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         Cards.RemoveAt(index);
         MarkListDirty();
         ActiveCardChanged?.Invoke();
+    }
+
+    internal bool ApplyHfEmulatorSettings(Mf1EmulatorSettings? mf1, Mf0EmulatorSettings? mf0)
+    {
+        if (!_hf || (mf1 is null && mf0 is null)) return false;
+        var changed = false;
+        foreach (var row in Cards)
+        {
+            if (row.Hf is not { } stored) continue;
+            var card = stored.Card;
+            var updated = card.Type.IsMifareClassic() && mf1 is not null
+                ? HfCompactCodec.WithMf1Settings(card, mf1)
+                : card.Type.IsUltralight() && mf0 is not null
+                    ? HfCompactCodec.WithMf0Settings(card, mf0)
+                    : card;
+            if (row.UpdateHfCard(updated)) changed = true;
+        }
+        if (changed) MarkListDirty();
+        return changed;
     }
 
     private void AdoptStorageKeysOnly(IEnumerable<StoredProfileRow> incoming)

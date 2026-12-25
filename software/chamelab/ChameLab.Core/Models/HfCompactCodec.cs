@@ -23,6 +23,86 @@ public static class HfCompactCodec
     private static bool Classic(TagSpecificType type) => (ushort)type is >= 1000 and <= 1003;
     private static bool Ntag(TagSpecificType type) => (ushort)type is >= 1100 and <= 1108;
 
+    public static Mf1EmulatorSettings ReadMf1Settings(HfCompactCard card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (!Classic(card.Type) || card.Configuration.Length != 4 || card.StaticNonce.Length != 4)
+            throw new ArgumentException("Not a MIFARE Classic HF profile.", nameof(card));
+        var rawWrite = card.Configuration[0];
+        var writeMode = (EmulatorWriteMode)(rawWrite == 4 ? 3 : Math.Clamp(rawWrite, (byte)0, (byte)3));
+        var flags = card.Configuration[1];
+        var rawPrng = (flags >> 5) & 0x03;
+        var prng = rawPrng <= 2 ? (MifareClassicPrngType)rawPrng : MifareClassicPrngType.Weak;
+        var staticNonce = BinaryPrimitives.ReadUInt32BigEndian(card.StaticNonce);
+        return new Mf1EmulatorSettings(
+            Gen1a: (flags & 0x02) != 0,
+            Gen2: (flags & 0x08) != 0,
+            BlockAntiColl: (flags & 0x01) != 0,
+            Detection: (flags & 0x04) != 0,
+            WriteMode: writeMode,
+            Prng: prng,
+            FieldOffReset: (flags & 0x10) != 0,
+            StaticNonce: staticNonce);
+    }
+
+    public static HfCompactCard WithMf1Settings(HfCompactCard card, Mf1EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Classic(card.Type) || card.Configuration.Length != 4 || card.StaticNonce.Length != 4)
+            return card;
+        var cfg = card.Configuration.ToArray();
+        var nonce = card.StaticNonce.ToArray();
+        cfg[0] = (byte)settings.WriteMode;
+        var prng = settings.Prng ?? (MifareClassicPrngType)Math.Clamp((card.Configuration[1] >> 5) & 0x03, 0, 2);
+        var fieldOff = settings.FieldOffReset ?? ((card.Configuration[1] & 0x10) != 0);
+        cfg[1] = (byte)(
+            (settings.BlockAntiColl ? 0x01 : 0) |
+            (settings.Gen1a ? 0x02 : 0) |
+            (settings.Detection ? 0x04 : 0) |
+            (settings.Gen2 ? 0x08 : 0) |
+            (fieldOff ? 0x10 : 0) |
+            (((int)prng & 0x03) << 5));
+        if (settings.StaticNonce is { } staticNonce)
+            BinaryPrimitives.WriteUInt32BigEndian(nonce, staticNonce);
+        if (cfg.SequenceEqual(card.Configuration) && nonce.SequenceEqual(card.StaticNonce))
+            return card;
+        return card with { Configuration = cfg, StaticNonce = nonce };
+    }
+
+    public static Mf0EmulatorSettings ReadMf0Settings(HfCompactCard card)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        if (!Ntag(card.Type) || card.Configuration.Length != 4)
+            throw new ArgumentException("Not an Ultralight / NTAG HF profile.", nameof(card));
+        var flags = card.Configuration[0];
+        var rawWrite = (flags >> 1) & 0x07;
+        var writeMode = (EmulatorWriteMode)(rawWrite == 4 ? 3 : Math.Clamp(rawWrite, 0, 3));
+        return new Mf0EmulatorSettings(
+            UidMagic: (flags & 0x01) != 0,
+            WriteMode: writeMode,
+            Detection: (flags & 0x10) != 0);
+    }
+
+    public static HfCompactCard WithMf0Settings(HfCompactCard card, Mf0EmulatorSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(card);
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!Ntag(card.Type) || card.Configuration.Length != 4)
+            return card;
+        var cfg = card.Configuration.ToArray();
+        var detection = settings.Detection ?? ((card.Configuration[0] & 0x10) != 0);
+        cfg[0] = (byte)(
+            (settings.UidMagic ? 0x01 : 0) |
+            (((int)settings.WriteMode & 0x07) << 1) |
+            (detection ? 0x10 : 0) |
+            (card.Configuration[0] & 0xE0));
+        cfg[3] = 0;
+        if (cfg.SequenceEqual(card.Configuration))
+            return card;
+        return card with { Configuration = cfg };
+    }
+
     public static int MemorySize(TagSpecificType type)
     {
         if (Classic(type)) return ((ushort)type - 1000) switch { 0 => 320, 1 => 1024, 2 => 2048, _ => 4096 };

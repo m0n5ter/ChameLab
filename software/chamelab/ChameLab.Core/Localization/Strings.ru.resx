@@ -5743,4 +5743,7 @@ B - импортируемый объект</value>
   <data name="Mfkey32_KeepCardInSlot" xml:space="preserve">
     <value>Оставить карту в слоте</value>
   </data>
+  <data name="Slots_CyclePausedByDetectionHint" xml:space="preserve">
+    <value>Перебор карт приостановлен, пока включён сбор нонсов или перехват паролей.</value>
+  </data>
 </root>
