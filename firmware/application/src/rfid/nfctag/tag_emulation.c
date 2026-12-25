@@ -907,12 +907,14 @@ void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
             slotConfig.slots[slot].tag_hf = TAG_TYPE_UNDEFINED;
             slotConfig.slots[slot].enabled_hf = false;
             slotConfig.slots[slot].color_hf = 0;
+            slotConfig.color_from_card_hf &= (uint8_t)~(1u << slot);
         }
         break;
         case TAG_SENSE_LF: {
             slotConfig.slots[slot].tag_lf = TAG_TYPE_UNDEFINED;
             slotConfig.slots[slot].enabled_lf = false;
             slotConfig.slots[slot].color_lf = 0;
+            slotConfig.color_from_card_lf &= (uint8_t)~(1u << slot);
         }
         break;
         default:
@@ -1044,6 +1046,14 @@ static void tag_emulation_migrate_slot_config_v8_to_v9(void) {
     slotConfig.version = TAG_SLOT_CONFIG_CURRENT_VERSION;
 }
 
+static void tag_emulation_migrate_slot_config_v9_to_v10(void) {
+    NRF_LOG_INFO("Migrating slotConfig v9...");
+    // Bytes 2..3 were unused alignment padding before v10
+    slotConfig.color_from_card_hf = 0;
+    slotConfig.color_from_card_lf = 0;
+    slotConfig.version = TAG_SLOT_CONFIG_CURRENT_VERSION;
+}
+
 static void tag_emulation_migrate_slot_config(void) {
     switch (slotConfig.version) {
         case 0:
@@ -1057,6 +1067,8 @@ static void tag_emulation_migrate_slot_config(void) {
             tag_emulation_migrate_slot_config_v0_to_v8();
         case 8:
             tag_emulation_migrate_slot_config_v8_to_v9();
+        case 9:
+            tag_emulation_migrate_slot_config_v9_to_v10();
 
             /*
              * Add new migration steps ABOVE THIS COMMENT
@@ -1235,10 +1247,44 @@ void tag_emulation_slot_set_enable(uint8_t slot, tag_sense_type_t sense_type, bo
     }
 }
 
+static uint16_t rgb888_to_rgb555(uint32_t rgb) {
+    // RGB888 -> RGB555, rounding to the nearest level
+    uint16_t r = ((((rgb >> 16) & 0xFF) * 31) + 127) / 255;
+    uint16_t g = ((((rgb >> 8) & 0xFF) * 31) + 127) / 255;
+    uint16_t b = (((rgb & 0xFF) * 31) + 127) / 255;
+    return (uint16_t)((r << 10) | (g << 5) | b);
+}
+
+static bool slot_color_from_card(uint8_t slot, tag_sense_type_t sense_type) {
+    if (slot >= TAG_MAX_SLOT_NUM) return false;
+    uint8_t mask = (uint8_t)(1u << slot);
+    if (sense_type == TAG_SENSE_HF) return (slotConfig.color_from_card_hf & mask) != 0;
+    if (sense_type == TAG_SENSE_LF) return (slotConfig.color_from_card_lf & mask) != 0;
+    return false;
+}
+
+static void slot_set_color_from_card(uint8_t slot, tag_sense_type_t sense_type, bool enable) {
+    if (slot >= TAG_MAX_SLOT_NUM) return;
+    uint8_t mask = (uint8_t)(1u << slot);
+    if (sense_type == TAG_SENSE_HF) {
+        if (enable) slotConfig.color_from_card_hf |= mask;
+        else slotConfig.color_from_card_hf &= (uint8_t)~mask;
+    } else if (sense_type == TAG_SENSE_LF) {
+        if (enable) slotConfig.color_from_card_lf |= mask;
+        else slotConfig.color_from_card_lf &= (uint8_t)~mask;
+    }
+}
+
 /**
  * Get the LED color of the card in the slot as 0xRRGGBB, 0 if not set
  */
 uint32_t tag_emulation_slot_get_color(uint8_t slot, tag_sense_type_t sense_type) {
+    if (slot_color_from_card(slot, sense_type)) {
+        uint32_t card_rgb = profile_active_color(slot, sense_type);
+        if (card_rgb != 0) {
+            return card_rgb;
+        }
+    }
     uint16_t c = 0;
     if (sense_type == TAG_SENSE_HF) {
         c = slotConfig.slots[slot].color_hf;
@@ -1257,11 +1303,28 @@ uint32_t tag_emulation_slot_get_color(uint8_t slot, tag_sense_type_t sense_type)
  * Set the LED color (0xRRGGBB) of the card in the slot, 0 resets it to the legacy HF/LF color
  */
 void tag_emulation_slot_set_color(uint8_t slot, tag_sense_type_t sense_type, uint32_t rgb) {
-    // RGB888 -> RGB555, rounding to the nearest level
-    uint16_t r = ((((rgb >> 16) & 0xFF) * 31) + 127) / 255;
-    uint16_t g = ((((rgb >> 8) & 0xFF) * 31) + 127) / 255;
-    uint16_t b = (((rgb & 0xFF) * 31) + 127) / 255;
-    uint16_t c = (r << 10) | (g << 5) | b;
+    slot_set_color_from_card(slot, sense_type, false);
+    uint16_t c = rgb888_to_rgb555(rgb);
+    if (sense_type == TAG_SENSE_HF) {
+        slotConfig.slots[slot].color_hf = c;
+    } else if (sense_type == TAG_SENSE_LF) {
+        slotConfig.slots[slot].color_lf = c;
+    }
+}
+
+tag_slot_color_mode_t tag_emulation_slot_get_color_mode(uint8_t slot, tag_sense_type_t sense_type) {
+    if (slot_color_from_card(slot, sense_type)) {
+        return SLOT_COLOR_MODE_CARD;
+    }
+    uint16_t c = 0;
+    if (sense_type == TAG_SENSE_HF) c = slotConfig.slots[slot].color_hf;
+    else if (sense_type == TAG_SENSE_LF) c = slotConfig.slots[slot].color_lf;
+    return c != 0 ? SLOT_COLOR_MODE_CUSTOM : SLOT_COLOR_MODE_DEFAULT;
+}
+
+void tag_emulation_slot_set_color_mode(uint8_t slot, tag_sense_type_t sense_type, tag_slot_color_mode_t mode, uint32_t rgb) {
+    uint16_t c = (mode == SLOT_COLOR_MODE_DEFAULT) ? 0 : rgb888_to_rgb555(rgb);
+    slot_set_color_from_card(slot, sense_type, mode == SLOT_COLOR_MODE_CARD);
     if (sense_type == TAG_SENSE_HF) {
         slotConfig.slots[slot].color_hf = c;
     } else if (sense_type == TAG_SENSE_LF) {

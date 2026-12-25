@@ -17,6 +17,8 @@ public sealed partial class ChameleonClient
         HasCommandAsync(hf ? Command.HfSetProfileMode : Command.LfSetProfileMode, ct);
     public Task<bool> SupportsProfileMetaAsync(bool hf, CancellationToken ct = default) =>
         HasCommandAsync(hf ? Command.HfSetProfileMeta : Command.LfSetProfileMeta, ct);
+    public Task<bool> SupportsSlotColorModesAsync(CancellationToken ct = default) =>
+        HasCommandAsync(Command.SetSlotColorMode, ct);
 
     public Task<CardProfilePosition?> GetHfProfilePositionAsync(int slot, CancellationToken ct = default) =>
         GetProfilePositionAsync(slot, Command.HfGetProfilePosition, ct);
@@ -268,12 +270,13 @@ public sealed partial class ChameleonClient
     private async Task WriteProfileMetaPagesAsync(int slot, bool hf, uint revision, IReadOnlyList<ProfileMetadata> metadata, CancellationToken ct)
     {
         ValidateProfileSlot(slot);
+        var includeColor = await HasCommandAsync(Command.SetSlotColorMode, ct);
         var total = metadata.Count;
         for (var start = 0; start < Math.Max(1, total); start += StoredCardLists.PageCards)
         {
             var size = Math.Min(StoredCardLists.PageCards, total - start);
             var slice = size == 0 ? [] : metadata.Skip(start).Take(size).ToArray();
-            var packed = ProfileMetadata.EncodePage(slice);
+            var packed = ProfileMetadata.EncodePage(slice, includeColor);
             var request = new byte[10 + packed.Length];
             request[0] = (byte)(slot - 1);
             BinaryPrimitives.WriteUInt32BigEndian(request.AsSpan(1), revision);

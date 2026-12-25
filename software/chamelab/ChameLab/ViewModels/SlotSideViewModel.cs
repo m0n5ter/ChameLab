@@ -40,6 +40,8 @@ public sealed class SlotSideViewModel : ViewModelBase
     private CardSave? _savedCard;
     private int _savedFrequencyHz;
     private string? _deviceColor;
+    private DeviceSlotColorMode? _deviceColorMode;
+    private string? _profileCardColor;
     private SlotColorMode _savedMode;
     private string _savedCustom;
 
@@ -71,6 +73,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         FindMatch();
 
         _deviceColor = (hf ? info.HfColor : info.LfColor) is { } c ? SlotColors.SnapToPalette(c) : null;
+        _deviceColorMode = hf ? info.HfColorMode : info.LfColorMode;
         (_savedMode, _savedCustom) = InferColor(_deviceColor);
         (_colorMode, _customColor) = (_savedMode, _savedCustom);
 
@@ -205,12 +208,16 @@ public sealed class SlotSideViewModel : ViewModelBase
             : snapshot._savedCard is { } card && CardSave.ContentEquals(_savedCard, card);
         if (_savedType == snapshot._savedType && _savedNick == snapshot._savedNick
             && _savedFrequencyHz == snapshot._savedFrequencyHz
-            && _deviceColor == snapshot._deviceColor && sameCard) return false;
+            && _deviceColor == snapshot._deviceColor
+            && _deviceColorMode == snapshot._deviceColorMode
+            && _profileCardColor == snapshot._profileCardColor && sameCard) return false;
         _savedType = snapshot._savedType;
         _savedNick = snapshot._savedNick;
         _savedCard = snapshot._savedCard;
         _savedFrequencyHz = snapshot._savedFrequencyHz;
         _deviceColor = snapshot._deviceColor;
+        _deviceColorMode = snapshot._deviceColorMode;
+        _profileCardColor = snapshot._profileCardColor;
         _savedMode = _colorMode = snapshot._savedMode;
         _savedCustom = _customColor = snapshot._savedCustom;
         _match = snapshot._match;
@@ -323,8 +330,8 @@ public sealed class SlotSideViewModel : ViewModelBase
 
     // ---- LED color ----------------------------------------------------
 
-    /// <summary>The card's own color can be used: our firmware and a saved card to take it from.</summary>
-    public bool CanUseCardColor => SupportsColors && HasMatch;
+    /// <summary>The card's own color can be used: our firmware and a saved card or stored metadata color to take it from.</summary>
+    public bool CanUseCardColor => SupportsColors && (HasMatch || _profileCardColor is not null);
 
     public SlotColorMode ColorMode
     {
@@ -372,17 +379,36 @@ public sealed class SlotSideViewModel : ViewModelBase
 
     private string? ColorOf(SlotColorMode mode, string custom) => mode switch
     {
-        SlotColorMode.Card => _match?.Card.Color ?? _cardColor,
+        SlotColorMode.Card => _match?.Card.Color ?? _profileCardColor ?? _cardColor,
         SlotColorMode.Custom => custom,
         _ => null,
+    };
+
+    private static DeviceSlotColorMode ToDeviceMode(SlotColorMode mode) => mode switch
+    {
+        SlotColorMode.Card => DeviceSlotColorMode.Card,
+        SlotColorMode.Custom => DeviceSlotColorMode.Custom,
+        _ => DeviceSlotColorMode.Default,
     };
 
     /// <summary>Which choice the color read from the device stands for.</summary>
     private (SlotColorMode, string) InferColor(string? color)
     {
-        var custom = color ?? _match?.Card.Color ?? SlotColors.Palette[0];
-        if (!SupportsColors || color is null) return (SlotColorMode.Default, custom);
-        if (_match is { } m && SlotColors.SameLed(color, m.Card.Color)) return (SlotColorMode.Card, custom);
+        var cardColor = _match?.Card.Color ?? _profileCardColor;
+        var custom = color ?? cardColor ?? SlotColors.Palette[0];
+        if (!SupportsColors) return (SlotColorMode.Default, custom);
+        if (_deviceColorMode is { } explicitMode)
+        {
+            return explicitMode switch
+            {
+                DeviceSlotColorMode.Default => (SlotColorMode.Default, custom),
+                DeviceSlotColorMode.Card => (SlotColorMode.Card, custom),
+                DeviceSlotColorMode.Custom => (SlotColorMode.Custom, color ?? custom),
+                _ => (SlotColorMode.Default, custom),
+            };
+        }
+        if (color is null) return (SlotColorMode.Default, custom);
+        if (cardColor is not null && SlotColors.SameLed(color, cardColor)) return (SlotColorMode.Card, custom);
         return (SlotColorMode.Custom, custom);
     }
 
@@ -422,7 +448,7 @@ public sealed class SlotSideViewModel : ViewModelBase
         }
         if (!state.HasCard) return;
         if (state.Card is not null) await client.LoadCardToSlotAsync(state.Card, slot, progress);
-        if (SupportsColors) await client.SetSlotColorAsync(slot, Sense, state.Color);
+        if (SupportsColors) await client.SetSlotColorModeAsync(slot, Sense, ToDeviceMode(state.Mode), state.Color);
     }
 
     internal void AcknowledgeWrite(WriteSnapshot state)
@@ -436,6 +462,8 @@ public sealed class SlotSideViewModel : ViewModelBase
         _savedMode = state.HasCard ? state.Mode : SlotColorMode.Default;
         _savedCustom = state.Custom;
         _deviceColor = state.Color;
+        if (_deviceColorMode is not null)
+            _deviceColorMode = state.HasCard ? ToDeviceMode(state.Mode) : DeviceSlotColorMode.Default;
         if (ReferenceEquals(_pending, state.Original) && _cleared == state.Cleared)
         {
             _pending = null;
@@ -455,12 +483,14 @@ public sealed class SlotSideViewModel : ViewModelBase
     }
 
     /// <summary>Synchronizes committed card metadata with the active card of a stored profile list.</summary>
-    internal bool SyncFromProfile(CardSave? card, string? nick = null)
+    internal bool SyncFromProfile(CardSave? card, string? nick = null, string? profileColor = null)
     {
         var type = card is null ? TagSpecificType.Undefined : ChameleonClient.SlotTypeFor(card.Tag);
         var resolvedNick = card is null ? string.Empty : (!string.IsNullOrEmpty(nick) ? nick : ChameleonClient.SlotNickFor(card));
+        var normalizedProfileColor = ProfileMetadata.NormalizeColor(profileColor);
         var sameCard = _savedCard is null ? card is null : card is not null && CardSave.ContentEquals(_savedCard, card);
         if (_savedType == type && _pending is null && !_cleared && sameCard &&
+            _profileCardColor == normalizedProfileColor &&
             (string.IsNullOrEmpty(nick) || _savedNick == resolvedNick))
             return false;
         _pending = null;
@@ -469,6 +499,8 @@ public sealed class SlotSideViewModel : ViewModelBase
         if (!string.IsNullOrEmpty(nick) || card is null || string.IsNullOrEmpty(_savedNick))
             _savedNick = resolvedNick;
         _savedCard = card;
+        _profileCardColor = normalizedProfileColor;
+        if (normalizedProfileColor is not null) _cardColor = normalizedProfileColor;
         FindMatch();
         if (_colorMode == _savedMode && _customColor == _savedCustom)
             (_savedMode, _savedCustom) = (_colorMode, _customColor) = InferColor(_deviceColor);
@@ -481,6 +513,8 @@ public sealed class SlotSideViewModel : ViewModelBase
     public void MarkSaved()
     {
         _deviceColor = EffectiveColor;
+        if (_deviceColorMode is not null)
+            _deviceColorMode = IsEmpty ? DeviceSlotColorMode.Default : ToDeviceMode(_colorMode);
         if (_pending is { } card) _savedCard = card;
         else if (_cleared) _savedCard = null;
         _savedType = Type;

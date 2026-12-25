@@ -21,6 +21,9 @@ public sealed record DeviceInfo
     /// <summary>The firmware takes per-card slot LED colors (ChameLab firmware, not the original one).</summary>
     public bool SupportsSlotColors { get; init; }
 
+    /// <summary>The firmware supports dynamic per-card LED color mode (1908/1909) and color in profile metadata.</summary>
+    public bool SupportsSlotColorModes { get; init; }
+
     /// <summary>True when the firmware pauses HF card cycling while nonce collection or password detection is enabled (v2.5.56-cl.dev.1 / v2.5.57-cl+).</summary>
     public bool SupportsDetectionCyclingPause
     {
@@ -66,6 +69,14 @@ public enum BatteryCondition : byte
     Excellent = 4,
 }
 
+/// <summary>Firmware-level slot LED color source (commands 1908/1909).</summary>
+public enum DeviceSlotColorMode : byte
+{
+    Default = 0,
+    Card = 1,
+    Custom = 2,
+}
+
 /// <summary>Per-slot summary used to render the slot grid.</summary>
 public sealed class SlotInfo
 {
@@ -79,6 +90,9 @@ public sealed class SlotInfo
     /// <summary>LED color of the HF / LF card as #RRGGBB, null = the firmware's default HF/LF color.</summary>
     public string? HfColor { get; set; }
     public string? LfColor { get; set; }
+    /// <summary>Firmware LED color mode for HF / LF, null on older firmware without 1909.</summary>
+    public DeviceSlotColorMode? HfColorMode { get; set; }
+    public DeviceSlotColorMode? LfColorMode { get; set; }
     /// <summary>The LF cards the LF card cycles through after its own (filled by ReadLfCyclesAsync).</summary>
     public LfCardCycle? LfCycle { get; set; }
     public int LfFrequencyHz { get; set; } = LfFrequencies.DefaultHz;
@@ -114,7 +128,7 @@ public sealed record SlotEmulatorSettings(Mf1EmulatorSettings? Mf1, Mf0EmulatorS
 }
 
 /// <summary>One frequency of a slot, read back so it can be put into another slot.</summary>
-public sealed record SlotSide(CardSave Card, string Nick, string? Color, bool Enabled);
+public sealed record SlotSide(CardSave Card, string Nick, string? Color, bool Enabled, DeviceSlotColorMode? ColorMode = null);
 
 /// <summary>Everything a slot holds: its HF and LF cards (null when empty) and the HF emulator settings.</summary>
 public sealed record SlotContent(int Index, SlotSide? Hf, SlotSide? Lf, SlotEmulatorSettings Emulator, LfCardCycle? LfCycle = null,

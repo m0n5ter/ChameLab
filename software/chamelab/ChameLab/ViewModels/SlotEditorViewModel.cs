@@ -482,7 +482,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var sideRow = !profiles.IsHf && !profiles.HasStoredList && !profiles.IsDirty
                 ? profiles.Cards.FirstOrDefault()
                 : profiles.ActiveCard;
-            var changed = side.SyncFromProfile(sideRow?.Card(), sideRow?.PreferredName);
+            var changed = side.SyncFromProfile(sideRow?.Card(), sideRow?.PreferredName, sideRow?.PreferredColor);
             Hf.RaiseLed();
             Lf.RaiseLed();
             var hasAny = HasAnyCard;
@@ -1554,7 +1554,12 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             {
                 await parseTask;
             }
-            if (!_closed) profiles.Add(card, initialMatch);
+            if (!_closed)
+            {
+                var wasEmpty = profiles.Cards.Count == 0;
+                profiles.Add(card, initialMatch);
+                if (wasEmpty && side.SupportsColors) side.ColorMode = SlotColorMode.Card;
+            }
             return;
         }
         if (side.IsHf) await WarmParserCacheAsync(card);

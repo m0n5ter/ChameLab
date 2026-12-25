@@ -6,8 +6,10 @@
 
 #define PROFILE_PAGE_CARDS          32
 #define PROFILE_LF_ENTRY_SIZE       22
+#define PROFILE_META_FLAG_GUID      0x01u
+#define PROFILE_META_FLAG_COLOR     0x02u
 #define PROFILE_META_MAX_NAME       32
-#define PROFILE_META_ENTRY_MAX      (1 + 16 + 1 + PROFILE_META_MAX_NAME)
+#define PROFILE_META_ENTRY_MAX      (1 + 16 + 3 + 1 + PROFILE_META_MAX_NAME)
 #define PROFILE_META_PAGE_MAX       (PROFILE_PAGE_CARDS * PROFILE_META_ENTRY_MAX)
 
 #define PROFILE_MODE_PER_FIELD      0
@@ -51,6 +53,8 @@ bool profile_meta_page_read(uint8_t slot, tag_sense_type_t sense, uint16_t start
     uint8_t *out, uint16_t out_capacity, uint16_t *out_len, uint8_t *returned_out, profile_list_info_t *info_out);
 ret_code_t profile_meta_page_write(uint8_t slot, tag_sense_type_t sense, uint32_t revision,
     uint16_t total, uint16_t start, uint8_t count, const uint8_t *packed, uint16_t packed_len);
+bool profile_meta_color(uint8_t slot, tag_sense_type_t sense, uint16_t index, uint32_t *rgb_out);
+uint32_t profile_active_color(uint8_t slot, tag_sense_type_t sense);
 ret_code_t profile_lf_update_selected(uint8_t slot, tag_specific_type_t type, const uint8_t *id, uint32_t frequency);
 ret_code_t profile_hf_upload(uint8_t slot, uint16_t *key, uint16_t total, uint16_t offset,
     uint16_t length, const uint8_t *data);

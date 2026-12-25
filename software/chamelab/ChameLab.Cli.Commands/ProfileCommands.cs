@@ -164,7 +164,11 @@ public sealed partial class CliSession
                     {
                         metaJson = new JsonArray();
                         foreach (var c in list.Cards)
-                            metaJson.Add((JsonNode)new JsonObject { ["id"] = c.Meta?.CardId?.ToString(), ["name"] = c.Meta?.Name });
+                        {
+                            var mo = new JsonObject { ["id"] = c.Meta?.CardId?.ToString(), ["name"] = c.Meta?.Name };
+                            if (ProfileMetadata.NormalizeColor(c.Meta?.Color) is { } color) mo["color"] = color;
+                            metaJson.Add((JsonNode)mo);
+                        }
                     }
                 }
                 else
@@ -178,7 +182,11 @@ public sealed partial class CliSession
                     {
                         metaJson = new JsonArray();
                         foreach (var m in lms)
-                            metaJson.Add((JsonNode)new JsonObject { ["id"] = m.CardId?.ToString(), ["name"] = m.Name });
+                        {
+                            var mo = new JsonObject { ["id"] = m.CardId?.ToString(), ["name"] = m.Name };
+                            if (ProfileMetadata.NormalizeColor(m.Color) is { } color) mo["color"] = color;
+                            metaJson.Add((JsonNode)mo);
+                        }
                     }
                 }
                 var root = new JsonObject
@@ -213,7 +221,8 @@ public sealed partial class CliSession
                         if (i < ma.Count && ma[i] is JsonObject mo)
                         {
                             var id = Guid.TryParse((string?)mo["id"], out var g) && g != Guid.Empty ? g : Guid.NewGuid();
-                            return new ProfileMetadata(id, ProfileMetadata.ClampName((string?)mo["name"]));
+                            var color = ProfileMetadata.NormalizeColor((string?)mo["color"]);
+                            return new ProfileMetadata(id, ProfileMetadata.ClampName((string?)mo["name"]), color);
                         }
                         return ProfileMetadata.EnsureGuid(null);
                     }).ToArray();

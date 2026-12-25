@@ -238,7 +238,13 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         try { mode = await GetDeviceModeAsync(ct); }
         catch (ChameleonException ex) when (ex.IsUnsupportedCommand) { mode = DeviceMode.Tag; }
         var colors = false;
-        try { colors = (await GetCapabilitiesAsync(ct)).Contains((ushort)Command.SetSlotColor); }
+        var colorModes = false;
+        try
+        {
+            var caps = await GetCapabilitiesAsync(ct);
+            colors = caps.Contains((ushort)Command.SetSlotColor);
+            colorModes = caps.Contains((ushort)Command.SetSlotColorMode);
+        }
         catch { /* older firmware */ }
         return new DeviceInfo
         {
@@ -249,6 +255,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             Address = addr,
             Mode = mode,
             SupportsSlotColors = colors,
+            SupportsSlotColorModes = colorModes,
         };
     }
 
@@ -325,6 +332,20 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             {
                 slots[i].HfColor = SlotColorFromBytes(colors.Data.AsSpan(i * 6, 3));
                 slots[i].LfColor = SlotColorFromBytes(colors.Data.AsSpan(i * 6 + 3, 3));
+            }
+        }
+        catch { /* older firmware */ }
+
+        try
+        {
+            if (await HasCommandAsync(Command.GetAllSlotColorModes, ct))
+            {
+                var modes = await conn.SendExpectAsync(Command.GetAllSlotColorModes, Status.Success, ct: ct);
+                for (var i = 0; i < 8 && (i * 2 + 1) < modes.Data.Length; i++)
+                {
+                    slots[i].HfColorMode = ParseColorMode(modes.Data[i * 2]);
+                    slots[i].LfColorMode = ParseColorMode(modes.Data[i * 2 + 1]);
+                }
             }
         }
         catch { /* older firmware */ }
@@ -471,6 +492,31 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return conn.SendExpectAsync(Command.SetSlotColor, Status.Success,
             [(byte)(slot1Based - 1), (byte)sense, rgb[0], rgb[1], rgb[2]], ct: ct);
     }
+
+    /// <summary>
+    /// Sets the LED color mode (Default, Card, or Custom) and fallback/custom RGB for a slot band.
+    /// Falls back to <see cref="SetSlotColorAsync"/> on firmware without command 1908.
+    /// </summary>
+    public async Task SetSlotColorModeAsync(int slot1Based, TagSenseType sense, DeviceSlotColorMode mode,
+        string? color, CancellationToken ct = default)
+    {
+        if (await HasCommandAsync(Command.SetSlotColorMode, ct))
+        {
+            var rgb = new byte[3];
+            if (mode != DeviceSlotColorMode.Default && color is not null)
+            {
+                var hex = CardSave.NormalizeColor(color);
+                rgb = Convert.FromHexString(hex.AsSpan(1));
+            }
+            await conn.SendExpectAsync(Command.SetSlotColorMode, Status.Success,
+                [(byte)(slot1Based - 1), (byte)sense, (byte)mode, rgb[0], rgb[1], rgb[2]], ct: ct);
+            return;
+        }
+        await SetSlotColorAsync(slot1Based, sense, mode == DeviceSlotColorMode.Default ? null : color, ct);
+    }
+
+    private static DeviceSlotColorMode? ParseColorMode(byte value) =>
+        value <= (byte)DeviceSlotColorMode.Custom ? (DeviceSlotColorMode)value : null;
 
     private static string? SlotColorFromBytes(ReadOnlySpan<byte> rgb) =>
         rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 0 ? null : "#" + Convert.ToHexString(rgb);
@@ -2078,7 +2124,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         }
 
         await SetSlotNickAsync(slot1Based, sense, SlotNickFor(card), ct);
-        try { await SetSlotColorAsync(slot1Based, sense, card.Color, ct); }
+        try { await SetSlotColorModeAsync(slot1Based, sense, DeviceSlotColorMode.Card, card.Color, ct); }
         catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
         await SaveSlotConfigAsync(ct);
     }
@@ -2131,7 +2177,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             }
 
             await SetSlotNickAsync(slot1Based, sense, SlotNickFor(card), ct);
-            try { await SetSlotColorAsync(slot1Based, sense, card.Color, ct); }
+            try { await SetSlotColorModeAsync(slot1Based, sense, DeviceSlotColorMode.Card, card.Color, ct); }
             catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
             await SaveSlotConfigAsync(ct);
             return true;
@@ -2526,12 +2572,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     {
         async Task<SlotSide?> Side(TagSenseType sense)
         {
-            var (type, nick, color, enabled) = sense == TagSenseType.Hf
-                ? (slot.HfType, slot.HfNick, slot.HfColor, slot.HfEnabled)
-                : (slot.LfType, slot.LfNick, slot.LfColor, slot.LfEnabled);
+            var (type, nick, color, enabled, colorMode) = sense == TagSenseType.Hf
+                ? (slot.HfType, slot.HfNick, slot.HfColor, slot.HfEnabled, slot.HfColorMode)
+                : (slot.LfType, slot.LfNick, slot.LfColor, slot.LfEnabled, slot.LfColorMode);
             if (type == TagSpecificType.Undefined) return null;
             var card = await ReadCardFromSlotAsync(slot, sense, progress, ct);
-            return new SlotSide(card, nick, color, enabled);
+            return new SlotSide(card, nick, color, enabled, colorMode);
         }
 
         var hf = await Side(TagSenseType.Hf);
@@ -2581,7 +2627,13 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
                 try { await DeleteSlotNickAsync(slot1Based, sense, ct); } catch (ChameleonException) { }
             else
                 await SetSlotNickAsync(slot1Based, sense, side.Nick, ct);
-            try { await SetSlotColorAsync(slot1Based, sense, side.Color, ct); }
+            try
+            {
+                if (side.ColorMode is { } mode)
+                    await SetSlotColorModeAsync(slot1Based, sense, mode, side.Color, ct);
+                else
+                    await SetSlotColorAsync(slot1Based, sense, side.Color, ct);
+            }
             catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
             if (!side.Enabled) await SetSlotEnableAsync(slot1Based, sense, enabled: false, ct);
         }

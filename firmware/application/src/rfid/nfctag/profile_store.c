@@ -35,6 +35,8 @@ static uint8_t m_root[ROOT_CAPACITY] __attribute__((aligned(4)));
 static uint8_t m_upload[HF_COMPACT_MAX_RECORD] __attribute__((aligned(4)));
 static uint8_t m_meta_page[PROFILE_META_PAGE_MAX] __attribute__((aligned(4)));
 static uint8_t m_references[2048];
+static uint32_t m_active_color[8][2];
+static volatile bool m_active_color_valid[8][2];
 static bool m_keep_legacy;
 static struct {
     bool active, complete;
@@ -106,6 +108,15 @@ uint16_t profile_runtime_pos_get(tag_sense_type_t sense, uint8_t slot, uint16_t 
     return fallback;
 }
 
+static void invalidate_active_color(tag_sense_type_t sense, uint8_t slot) {
+    unsigned s = sense == TAG_SENSE_HF ? 0 : 1;
+    if (slot < 8) {
+        m_active_color_valid[slot][s] = false;
+    } else {
+        for (unsigned i = 0; i < 8; i++) m_active_color_valid[i][s] = false;
+    }
+}
+
 void profile_runtime_pos_set(tag_sense_type_t sense, uint8_t slot, uint16_t index) {
     retention_init_if_needed();
     if (sense == TAG_SENSE_HF) {
@@ -116,6 +127,7 @@ void profile_runtime_pos_set(tag_sense_type_t sense, uint8_t slot, uint16_t inde
         m_cycle_retention.lf_index = index;
     }
     m_cycle_retention.checksum = retention_checksum(&m_cycle_retention);
+    invalidate_active_color(sense, slot);
 }
 
 void profile_runtime_pos_clear(tag_sense_type_t sense) {
@@ -128,6 +140,7 @@ void profile_runtime_pos_clear(tag_sense_type_t sense) {
         m_cycle_retention.lf_index = 0;
     }
     m_cycle_retention.checksum = retention_checksum(&m_cycle_retention);
+    invalidate_active_color(sense, 0xFF);
 }
 
 void profile_default_timing(tag_sense_type_t sense, uint8_t *timing_primary, uint8_t *timing_silence) {
@@ -454,6 +467,7 @@ void profile_list_forget(uint8_t slot, tag_sense_type_t sense) {
             (sense == TAG_SENSE_LF && m_cycle_retention.lf_slot == slot))) {
         profile_runtime_pos_clear(sense);
     }
+    invalidate_active_color(sense, slot);
     profile_discard_staging(slot, sense);
 }
 
@@ -547,15 +561,27 @@ static void write_root_header(uint8_t *buf, uint8_t version, tag_sense_type_t se
     buf[15] = 0;
 }
 
+static uint16_t meta_entry_skip(const uint8_t *p, uint16_t off) {
+    uint8_t fl = p[off++];
+    if (fl & PROFILE_META_FLAG_GUID) off += 16u;
+    if (fl & PROFILE_META_FLAG_COLOR) off += 3u;
+    off += (uint16_t)(1u + p[off]);
+    return off;
+}
+
 static bool validate_meta_packed(const uint8_t *buf, uint16_t len, uint8_t expected_count, bool allow_pad, uint16_t *exact_len_out) {
     uint16_t off = 0;
     for (unsigned i = 0; i < expected_count; i++) {
         if (off >= len) return false;
         uint8_t flags = buf[off++];
-        if (flags > 1u) return false;
-        if (flags & 1u) {
+        if ((flags & ~(PROFILE_META_FLAG_GUID | PROFILE_META_FLAG_COLOR)) != 0) return false;
+        if (flags & PROFILE_META_FLAG_GUID) {
             if ((unsigned)(len - off) < 16u) return false;
             off += 16u;
+        }
+        if (flags & PROFILE_META_FLAG_COLOR) {
+            if ((unsigned)(len - off) < 3u) return false;
+            off += 3u;
         }
         if (off >= len) return false;
         uint8_t name_len = buf[off++];
@@ -714,7 +740,11 @@ ret_code_t profile_list_set_mode(uint8_t slot, tag_sense_type_t sense, uint32_t 
         timing_primary, timing_silence, has_meta ? ROOT_FLAG_META : 0);
     m_transaction.active = false;
     m_meta_tx.active = false;
-    return fds_write_sync_result(SLOT_FILE(slot), root_key(sense), root_size, m_root);
+    ret_code_t result = fds_write_sync_result(SLOT_FILE(slot), root_key(sense), root_size, m_root);
+    if (result == NRF_SUCCESS) {
+        invalidate_active_color(sense, slot);
+    }
+    return result;
 }
 
 bool profile_meta_page_read(uint8_t slot, tag_sense_type_t sense, uint16_t start, uint8_t max_entries,
@@ -754,15 +784,11 @@ bool profile_meta_page_read(uint8_t slot, tag_sense_type_t sense, uint16_t start
             if (ok) {
                 uint16_t off = 0;
                 for (unsigned i = 0; i < in_page; i++) {
-                    uint8_t fl = p[off++];
-                    if (fl & 1u) off += 16u;
-                    off += (uint16_t)(1u + p[off]);
+                    off = meta_entry_skip(p, off);
                 }
                 uint16_t copy_start = off;
                 for (unsigned i = 0; i < take; i++) {
-                    uint8_t fl = p[off++];
-                    if (fl & 1u) off += 16u;
-                    off += (uint16_t)(1u + p[off]);
+                    off = meta_entry_skip(p, off);
                 }
                 uint16_t slice_len = (uint16_t)(off - copy_start);
                 if (out_capacity - written < slice_len) ok = false;
@@ -843,9 +869,65 @@ ret_code_t profile_meta_page_write(uint8_t slot, tag_sense_type_t sense, uint32_
     ret_code_t result = fds_write_sync_result(SLOT_FILE(slot), root_key(sense), ROOT_HEADER_V2 + pages * 4u, m_root);
     if (result == NRF_SUCCESS) {
         m_meta_tx.complete = true;
+        invalidate_active_color(sense, slot);
         cleanup(slot, sense);
     }
     return result;
+}
+
+bool profile_meta_color(uint8_t slot, tag_sense_type_t sense, uint16_t index, uint32_t *rgb_out) {
+    *rgb_out = 0;
+    if (slot >= 8 || (sense != TAG_SENSE_HF && sense != TAG_SENSE_LF)) return false;
+    profile_list_info_t info = {0};
+    if (!profile_list_info(slot, sense, &info) || index >= info.count) return false;
+    unsigned page_idx = index / PROFILE_PAGE_CARDS;
+    unsigned in_page = index % PROFILE_PAGE_CARDS;
+    unsigned page_total = info.count - page_idx * PROFILE_PAGE_CARDS;
+    if (page_total > PROFILE_PAGE_CARDS) page_total = PROFILE_PAGE_CARDS;
+    uint16_t mkey = 0;
+    if (!get_meta_page_key(slot, sense, page_idx, &mkey) || mkey == 0) return false;
+    fds_record_desc_t desc;
+    fds_flash_record_t record;
+    if (!open_record(slot, mkey, &desc, &record)) return false;
+    const uint8_t *p = record.p_data;
+    uint16_t plen = (uint16_t)(record.p_header->length_words * 4u);
+    uint16_t exact_len = 0;
+    bool found = false;
+    if (validate_meta_packed(p, plen, (uint8_t)page_total, true, &exact_len)) {
+        uint16_t off = 0;
+        for (unsigned i = 0; i < in_page; i++) {
+            off = meta_entry_skip(p, off);
+        }
+        uint8_t fl = p[off++];
+        if (fl & PROFILE_META_FLAG_GUID) off += 16u;
+        if (fl & PROFILE_META_FLAG_COLOR) {
+            uint32_t rgb = ((uint32_t)p[off] << 16) | ((uint32_t)p[off + 1] << 8) | p[off + 2];
+            if (rgb != 0) {
+                *rgb_out = rgb;
+                found = true;
+            }
+        }
+    }
+    return fds_record_close(&desc) == NRF_SUCCESS && found;
+}
+
+uint32_t profile_active_color(uint8_t slot, tag_sense_type_t sense) {
+    if (slot >= 8 || (sense != TAG_SENSE_HF && sense != TAG_SENSE_LF)) return 0;
+    unsigned s = sense == TAG_SENSE_HF ? 0 : 1;
+    if (!m_active_color_valid[slot][s]) {
+        uint32_t rgb = 0;
+        profile_list_info_t info = {0};
+        if (profile_list_info(slot, sense, &info) && info.count > 0) {
+            uint16_t index = info.selected;
+            if (info.mode != PROFILE_MODE_MANUAL && info.count > 1) {
+                index = profile_runtime_pos_get(sense, slot, info.count, info.selected);
+            }
+            profile_meta_color(slot, sense, index, &rgb);
+        }
+        m_active_color[slot][s] = rgb;
+        m_active_color_valid[slot][s] = true;
+    }
+    return m_active_color[slot][s];
 }
 
 ret_code_t profile_lf_update_selected(uint8_t slot, tag_specific_type_t type, const uint8_t *id, uint32_t frequency) {

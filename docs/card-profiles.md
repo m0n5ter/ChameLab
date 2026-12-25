@@ -128,10 +128,13 @@ All numbers in roots, pages and command payloads are big-endian. A version 3 roo
 | `16 + 2 * pages` | `2 * pages` (when flag `0x01`) | Immutable metadata page record keys (`0` = none) |
 
 Each metadata page packs up to 32 variable-length records:
-`flags:u8 (bit 0 = has 16-byte GUID), [guid:16], nameLen:u8 (0-32), nameUtf8[nameLen]`.
+`flags:u8 (bit 0 = has 16-byte GUID, bit 1 = has 3-byte RGB color), [guid:16], [rgb:3], nameLen:u8 (0-32), nameUtf8[nameLen]`.
 When a card has a stored GUID, ChameLab identifies it strictly by `Id == guid` without
-content/UID fallback, showing the name stored on the Chameleon if the card is absent
+content/UID fallback, showing the name and color stored on the Chameleon if the card is absent
 from the local library. Cards missing or having an invalid GUID are assigned a new GUID.
+When a slot band uses Card LED color mode (`1908`/`1909`), the firmware displays the active
+card's stored metadata color on the slot LED (falling back to the slot's static color or default
+band color when no metadata color is present).
 
 Each page contains up to 32 entries. HF entries are two-byte record keys pointing
 to [complete compact records](hf-compact-record.md). LF entries are 22 bytes:
@@ -168,6 +171,8 @@ on success. All payload sizes fit the existing 4096-byte frame limit.
 | Command | ID | Request | Response |
 | --- | --- | --- | --- |
 | DiscardProfileStaging | 1905 | `slot0:u8, sense:u8` | Empty |
+| SetSlotColorMode | 1908 | `slot0:u8, sense:u8, mode:u8, rgb:3` | Empty |
+| GetAllSlotColorModes | 1909 | Empty | 16 bytes (8 slots x HF/LF mode) |
 | HfGetSlotProfiles | 4914 | `slot0:u8, start:u16, max:u8` | List page below |
 | HfSetSlotProfiles | 4915 | List write below | Empty |
 | HfReadProfile | 4916 | `slot0:u8, key:u16, offset:u16, length:u16` | `total:u16, bytes` |

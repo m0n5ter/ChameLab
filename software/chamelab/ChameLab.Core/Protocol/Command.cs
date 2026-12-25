@@ -60,6 +60,8 @@ public enum Command : ushort
     DiscardProfileStaging = 1905,
     GetButtonWakeLock = 1906,
     SetButtonWakeLock = 1907,
+    SetSlotColorMode = 1908,
+    GetAllSlotColorModes = 1909,
     HfGetSlotProfiles = 4914,
     HfSetSlotProfiles = 4915,
     HfReadProfile = 4916,

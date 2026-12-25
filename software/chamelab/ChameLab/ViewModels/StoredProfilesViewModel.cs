@@ -36,6 +36,7 @@ public sealed class StoredProfileRow : ViewModelBase
     public ProfileMetadata? Meta { get; private set; }
     internal SlotCardMatch? InitialMatch { get; }
     internal string? PreferredName => string.IsNullOrWhiteSpace(Meta?.Name) ? null : Meta!.Name;
+    internal string? PreferredColor => ProfileMetadata.NormalizeColor(Meta?.Color);
     public string Title => (Hf?.Card.Type ?? Lf!.Type).DisplayName();
     public string Uid => Convert.ToHexString(Hf?.Card.Uid ?? Lf!.Id);
     internal int EncodedLength => _encodedLength ??= Hf is { } hf ? HfCompactCodec.Encode(hf.Card).Length : 22;
@@ -118,6 +119,7 @@ public sealed class StoredProfileRow : ViewModelBase
             Name = !string.IsNullOrWhiteSpace(Meta?.Name) ? Meta!.Name : $"{Title} {Uid}",
         };
         if (Meta?.CardId is { } guid && guid != Guid.Empty) card.Id = guid.ToString();
+        if (ProfileMetadata.NormalizeColor(Meta?.Color) is { } color) card.Color = color;
         return card;
     }
 }

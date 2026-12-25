@@ -19,6 +19,7 @@ public sealed class CardLibrary : IFolderLibrary
 {
     private readonly LibraryStore _store;
     private readonly ConcurrentDictionary<string, string?> _nameByIdCache = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string?> _colorByIdCache = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(TagSpecificType Tag, string UidHex, string PreferredNick), string?> _nameByIdentityCache = new();
 
     public CardLibrary(IKeyValueStore store)
@@ -39,6 +40,7 @@ public sealed class CardLibrary : IFolderLibrary
     private void ClearNameCaches()
     {
         _nameByIdCache.Clear();
+        _colorByIdCache.Clear();
         _nameByIdentityCache.Clear();
     }
 
@@ -280,6 +282,18 @@ public sealed class CardLibrary : IFolderLibrary
         if (LoadError is not null || !IsReady) return null;
         var found = _store.FindCardNameByIdAsync(id).GetAwaiter().GetResult();
         _nameByIdCache[id] = found;
+        return found;
+    }
+
+    public string? FindColorById(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        if (_colorByIdCache.TryGetValue(id, out var cached)) return cached;
+        TryEnsureReadySync();
+        if (LoadError is not null || !IsReady) return null;
+        var card = _store.GetCardAsync(id).GetAwaiter().GetResult();
+        var found = card is not null ? ProfileMetadata.NormalizeColor(card.Color) : null;
+        _colorByIdCache[id] = found;
         return found;
     }
 

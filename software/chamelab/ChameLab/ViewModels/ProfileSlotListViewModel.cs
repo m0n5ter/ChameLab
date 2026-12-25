@@ -211,7 +211,11 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         {
             RefreshState();
             if (args.PropertyName == nameof(StoredProfileRow.Meta))
+            {
+                if (ProfileMetadata.NormalizeColor(source.Meta?.Color) is { } color) _card.Color = color;
                 this.RaisePropertyChanged(nameof(Title));
+                this.RaisePropertyChanged(nameof(ColorBrush));
+            }
         };
         if (source.InitialMatch is { } initialMatch)
         {

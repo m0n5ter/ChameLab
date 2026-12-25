@@ -172,6 +172,9 @@ static data_frame_tx_t *cmd_processor_set_profiles(uint16_t cmd, uint16_t status
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     ret_code_t result = profile_list_page(data[0], sense, profile_u32(data + 1), profile_u16(data + 5),
         profile_u16(data + 7), profile_u16(data + 9), data[11], data + 12);
+    if (result == NRF_SUCCESS && data[0] == tag_emulation_get_slot() && rgb_slot_indicator_is_shown()) {
+        light_up_by_slot();
+    }
     return data_frame_make(cmd, storage_write_status(result), 0, NULL);
 }
 
@@ -179,6 +182,9 @@ static data_frame_tx_t *cmd_processor_select_profile(uint16_t cmd, uint16_t stat
     if (length != 7 || data[0] >= 8) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     tag_sense_type_t sense = cmd == DATA_CMD_HF_SELECT_PROFILE ? TAG_SENSE_HF : TAG_SENSE_LF;
     ret_code_t result = profile_list_select(data[0], sense, profile_u32(data + 1), profile_u16(data + 5));
+    if (result == NRF_SUCCESS && data[0] == tag_emulation_get_slot() && rgb_slot_indicator_is_shown()) {
+        light_up_by_slot();
+    }
     return data_frame_make(cmd, storage_write_status(result), 0, NULL);
 }
 
@@ -235,6 +241,9 @@ static data_frame_tx_t *cmd_processor_set_profile_meta(uint16_t cmd, uint16_t st
     tag_sense_type_t sense = cmd == DATA_CMD_HF_SET_PROFILE_META ? TAG_SENSE_HF : TAG_SENSE_LF;
     ret_code_t result = profile_meta_page_write(data[0], sense, profile_u32(data + 1), profile_u16(data + 5),
         profile_u16(data + 7), data[9], data + 10, (uint16_t)(length - 10));
+    if (result == NRF_SUCCESS && data[0] == tag_emulation_get_slot() && rgb_slot_indicator_is_shown()) {
+        light_up_by_slot();
+    }
     return data_frame_make(cmd, storage_write_status(result), 0, NULL);
 }
 
@@ -3370,6 +3379,37 @@ static data_frame_tx_t *cmd_processor_get_all_slot_colors(uint16_t cmd, uint16_t
     return data_frame_make(cmd, STATUS_SUCCESS, sizeof(colors), (uint8_t *)colors);
 }
 
+static data_frame_tx_t *cmd_processor_set_slot_color_mode(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    typedef struct {
+        uint8_t slot;
+        uint8_t sense_type;
+        uint8_t mode;       // 0 = Default, 1 = Card (active profile color), 2 = Custom
+        uint8_t rgb[3];     // Fallback RGB in Card mode, fixed RGB in Custom mode
+    } PACKED payload_t;
+    payload_t *payload = (payload_t *)data;
+    if (length != sizeof(payload_t) ||
+            payload->slot >= TAG_MAX_SLOT_NUM ||
+            (payload->sense_type != TAG_SENSE_HF && payload->sense_type != TAG_SENSE_LF) ||
+            payload->mode > SLOT_COLOR_MODE_CUSTOM) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    uint32_t color = ((uint32_t)payload->rgb[0] << 16) | ((uint32_t)payload->rgb[1] << 8) | payload->rgb[2];
+    tag_emulation_slot_set_color_mode(payload->slot, payload->sense_type, (tag_slot_color_mode_t)payload->mode, color);
+    if (payload->slot == tag_emulation_get_slot() && rgb_slot_indicator_is_shown()) {
+        light_up_by_slot();
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_all_slot_color_modes(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    uint8_t modes[TAG_MAX_SLOT_NUM][2];         // per slot: HF mode, LF mode (0=Default, 1=Card, 2=Custom)
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) {
+        modes[slot][0] = (uint8_t)tag_emulation_slot_get_color_mode(slot, TAG_SENSE_HF);
+        modes[slot][1] = (uint8_t)tag_emulation_slot_get_color_mode(slot, TAG_SENSE_LF);
+    }
+    return data_frame_make(cmd, STATUS_SUCCESS, sizeof(modes), (uint8_t *)modes);
+}
+
 static data_frame_tx_t *cmd_processor_mf1_get_emulator_config(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     uint8_t mf1_info[5] = {};
     mf1_info[0] = nfc_tag_mf1_is_detection_enable();
@@ -5024,6 +5064,8 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_GET_ALL_SLOT_NICKS,           NULL,                        cmd_processor_get_all_slot_nicks,            NULL                   },
     {    DATA_CMD_SET_SLOT_COLOR,               NULL,                        cmd_processor_set_slot_color,                NULL                   },
     {    DATA_CMD_GET_ALL_SLOT_COLORS,          NULL,                        cmd_processor_get_all_slot_colors,           NULL                   },
+    {    DATA_CMD_SET_SLOT_COLOR_MODE,          NULL,                        cmd_processor_set_slot_color_mode,           NULL                   },
+    {    DATA_CMD_GET_ALL_SLOT_COLOR_MODES,     NULL,                        cmd_processor_get_all_slot_color_modes,      NULL                   },
     {    DATA_CMD_GET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_get_long_press_threshold,      NULL                   },
     {    DATA_CMD_SET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_set_long_press_threshold,      NULL                   },
     {    DATA_CMD_GET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_get_button_wake_lock,          NULL                   },
@@ -5247,6 +5289,7 @@ static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t 
         case DATA_CMD_DELETE_SLOT_TAG_NICK:
         case DATA_CMD_DELETE_SLOT_SENSE_TYPE:
         case DATA_CMD_SET_SLOT_COLOR:
+        case DATA_CMD_SET_SLOT_COLOR_MODE:
         case DATA_CMD_HF14A_SET_SLOT_ANTI_COLL:
         case DATA_CMD_MF1_WRITE_SLOT_EMU_BLOCK_DATA:
         case DATA_CMD_MF1_SET_SLOT_EMULATOR_CONFIG:

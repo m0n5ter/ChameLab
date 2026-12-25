@@ -167,8 +167,16 @@ public sealed partial class CardsViewModel
                 if (load.Hf is not null || load.Lf is not null)
                 {
                     await client.SetSlotNickAsync(slot, card.Sense, ChameleonClient.SlotNickFor(card));
-                    try { await client.SetSlotColorAsync(slot, card.Sense, card.Color); }
-                    catch (ChameleonException) { }
+                    if (!append)
+                    {
+                        try { await client.SetSlotColorModeAsync(slot, card.Sense, DeviceSlotColorMode.Card, card.Color); }
+                        catch (ChameleonException) { }
+                    }
+                    else if (!await client.SupportsSlotColorModesAsync())
+                    {
+                        try { await client.SetSlotColorAsync(slot, card.Sense, card.Color); }
+                        catch (ChameleonException) { }
+                    }
                 }
                 await client.SaveSlotConfigAsync();
             });
@@ -217,8 +225,11 @@ public sealed partial class CardsViewModel
             if (selected)
             {
                 await client.SetSlotNickAsync(slot, card.Sense, ChameleonClient.SlotNickFor(card));
-                try { await client.SetSlotColorAsync(slot, card.Sense, card.Color); }
-                catch (ChameleonException) { }
+                if (!await client.SupportsSlotColorModesAsync())
+                {
+                    try { await client.SetSlotColorAsync(slot, card.Sense, card.Color); }
+                    catch (ChameleonException) { }
+                }
             }
             await client.SaveSlotConfigAsync();
             return true;

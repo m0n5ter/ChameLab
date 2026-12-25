@@ -41,26 +41,37 @@ public sealed record CardSwitchSettings(CardSwitchMode Mode, int TimingPrimary, 
         SilenceSteps is >= 0 and <= MaxSilenceSteps;
 }
 
-/// <summary>Per-card identity metadata stored alongside profile pages (GUID + UTF-8 name up to 32 bytes).</summary>
-public sealed record ProfileMetadata(Guid? CardId, string Name)
+/// <summary>Per-card identity metadata stored alongside profile pages (GUID + optional RGB color + UTF-8 name up to 32 bytes).</summary>
+public sealed record ProfileMetadata(Guid? CardId, string Name, string? Color = null)
 {
+    public const byte FlagGuid = 0x01;
+    public const byte FlagColor = 0x02;
     public const int MaxNameUtf8Bytes = 32;
     public static readonly ProfileMetadata Empty = new(null, string.Empty);
 
     public bool HasGuid => CardId is { } g && g != Guid.Empty;
-    public bool IsEmpty => !HasGuid && string.IsNullOrEmpty(Name);
+    public bool HasColor => NormalizeColor(Color) is not null;
+    public bool IsEmpty => !HasGuid && string.IsNullOrEmpty(Name) && !HasColor;
+
+    public static string? NormalizeColor(string? color)
+    {
+        if (string.IsNullOrWhiteSpace(color)) return null;
+        var norm = CardSave.NormalizeColor(color);
+        return string.Equals(norm, "#000000", StringComparison.Ordinal) ? null : norm;
+    }
 
     public static ProfileMetadata FromCard(CardSave card)
     {
         var id = Guid.TryParse(card.Id, out var parsed) && parsed != Guid.Empty ? parsed : Guid.NewGuid();
-        return new ProfileMetadata(id, ClampName(card.Name));
+        return new ProfileMetadata(id, ClampName(card.Name), NormalizeColor(card.Color));
     }
 
-    public static ProfileMetadata EnsureGuid(ProfileMetadata? meta, string fallbackName = "")
+    public static ProfileMetadata EnsureGuid(ProfileMetadata? meta, string fallbackName = "", string? fallbackColor = null)
     {
         var id = meta?.CardId is { } g && g != Guid.Empty ? g : Guid.NewGuid();
         var name = ClampName(string.IsNullOrWhiteSpace(meta?.Name) ? fallbackName : meta!.Name);
-        return new ProfileMetadata(id, name);
+        var color = NormalizeColor(meta?.Color) ?? NormalizeColor(fallbackColor);
+        return new ProfileMetadata(id, name, color);
     }
 
     public static string ClampName(string? name)
@@ -80,14 +91,20 @@ public sealed record ProfileMetadata(Guid? CardId, string Name)
         return sb.ToString();
     }
 
-    public static byte[] EncodePage(IReadOnlyList<ProfileMetadata> entries)
+    public static byte[] EncodePage(IReadOnlyList<ProfileMetadata> entries, bool includeColor = true)
     {
-        var result = new List<byte>(entries.Count * 28);
+        var result = new List<byte>(entries.Count * 32);
         foreach (var entry in entries)
         {
             var hasGuid = entry.HasGuid;
-            result.Add(hasGuid ? (byte)1 : (byte)0);
+            var color = includeColor ? NormalizeColor(entry.Color) : null;
+            var hasColor = color is not null;
+            byte flags = 0;
+            if (hasGuid) flags |= FlagGuid;
+            if (hasColor) flags |= FlagColor;
+            result.Add(flags);
             if (hasGuid) result.AddRange(entry.CardId!.Value.ToByteArray());
+            if (hasColor) result.AddRange(Convert.FromHexString(color!.AsSpan(1)));
             var nameBytes = Encoding.UTF8.GetBytes(ClampName(entry.Name));
             result.Add((byte)nameBytes.Length);
             result.AddRange(nameBytes);
@@ -103,14 +120,23 @@ public sealed record ProfileMetadata(Guid? CardId, string Name)
         {
             if (offset >= packed.Length) throw new InvalidDataException("Truncated profile metadata entry.");
             var flags = packed[offset++];
-            if (flags > 1) throw new InvalidDataException("Invalid profile metadata flags.");
+            if ((flags & ~(FlagGuid | FlagColor)) != 0) throw new InvalidDataException("Invalid profile metadata flags.");
             Guid? id = null;
-            if ((flags & 1) != 0)
+            if ((flags & FlagGuid) != 0)
             {
                 if (packed.Length - offset < 16) throw new InvalidDataException("Truncated profile metadata GUID.");
                 var parsed = new Guid(packed.Slice(offset, 16));
                 id = parsed == Guid.Empty ? null : parsed;
                 offset += 16;
+            }
+            string? color = null;
+            if ((flags & FlagColor) != 0)
+            {
+                if (packed.Length - offset < 3) throw new InvalidDataException("Truncated profile metadata color.");
+                var rgb = packed.Slice(offset, 3);
+                offset += 3;
+                if ((rgb[0] | rgb[1] | rgb[2]) != 0)
+                    color = "#" + Convert.ToHexString(rgb);
             }
             if (offset >= packed.Length) throw new InvalidDataException("Truncated profile metadata name length.");
             var nameLen = packed[offset++];
@@ -118,7 +144,7 @@ public sealed record ProfileMetadata(Guid? CardId, string Name)
                 throw new InvalidDataException("Invalid profile metadata name length.");
             var name = nameLen == 0 ? string.Empty : Encoding.UTF8.GetString(packed.Slice(offset, nameLen));
             offset += nameLen;
-            result[i] = new ProfileMetadata(id, name);
+            result[i] = new ProfileMetadata(id, name, color);
         }
         if (offset != packed.Length) throw new InvalidDataException("Trailing bytes in profile metadata page.");
         return result;
@@ -205,6 +231,7 @@ public static class StoredCardLists
             Name = !string.IsNullOrWhiteSpace(meta?.Name) ? meta.Name : $"{card.Type.DisplayName()} {Convert.ToHexString(card.Uid)}",
         };
         if (meta?.CardId is { } guid && guid != Guid.Empty) result.Id = guid.ToString();
+        if (ProfileMetadata.NormalizeColor(meta?.Color) is { } color) result.Color = color;
         var unit = card.Type.IsMifareClassic() ? 16 : card.Type.IsUltralight() ? 4 : 0;
         var memoryBytes = card.Type.IsUltralight() ? card.Type.UltralightPages() * 4 : card.Payload.Length;
         if (unit != 0)

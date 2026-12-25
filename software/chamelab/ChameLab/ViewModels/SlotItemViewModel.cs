@@ -37,6 +37,7 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         this.RaisePropertyChanged(nameof(HfCardItems));
         this.RaisePropertyChanged(nameof(LfNames));
         this.RaisePropertyChanged(nameof(LfCardItems));
+        RaiseLedColors();
     }
 
     /// <summary>Takes the slot as read back from the device, keeping this row (and the list selection).</summary>
@@ -67,6 +68,7 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
             this.RaisePropertyChanged(nameof(HfCardItems));
             this.RaisePropertyChanged(nameof(HfType));
             this.RaisePropertyChanged(nameof(HfTypeLabel));
+            RaiseLedColors();
         }
         else if (_info.LfProfileCount > 0 || _info.LfProfileSummaries.Length > 0)
         {
@@ -80,6 +82,7 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
             this.RaisePropertyChanged(nameof(LfCardItems));
             this.RaisePropertyChanged(nameof(LfType));
             this.RaisePropertyChanged(nameof(LfTypeLabel));
+            RaiseLedColors();
         }
         else
         {
@@ -88,7 +91,16 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
             this.RaisePropertyChanged(nameof(LfCardItems));
             this.RaisePropertyChanged(nameof(LfType));
             this.RaisePropertyChanged(nameof(LfTypeLabel));
+            RaiseLedColors();
         }
+    }
+
+    private void RaiseLedColors()
+    {
+        this.RaisePropertyChanged(nameof(HfLed));
+        this.RaisePropertyChanged(nameof(LfLed));
+        this.RaisePropertyChanged(nameof(LedLeft));
+        this.RaisePropertyChanged(nameof(LedRight));
     }
 
     public int Index => _info.Index;
@@ -141,8 +153,47 @@ public sealed class SlotItemViewModel(SlotInfo info, CardLibrary? library = null
         || (_info.LfType != TagSpecificType.Undefined && _info.LfEnabled);
 
     /// <summary>The LED color the device shows for each card (#RRGGBB), null when the frequency is empty.</summary>
-    public string? HfLed => SlotColors.Effective(_info, HasHf, HasLf).Hf;
-    public string? LfLed => SlotColors.Effective(_info, HasHf, HasLf).Lf;
+    public string? HfLed => EffectiveLedColors().Hf;
+    public string? LfLed => EffectiveLedColors().Lf;
+
+    private (string? Hf, string? Lf) EffectiveLedColors()
+    {
+        var hfColor = ResolveSideLedColor(true);
+        var lfColor = ResolveSideLedColor(false);
+        if (HasHf && HasLf && hfColor is null && lfColor is null)
+            return (SlotColors.DefaultDual, SlotColors.DefaultDual);
+        return (HasHf ? hfColor ?? SlotColors.DefaultHf : null, HasLf ? lfColor ?? SlotColors.DefaultLf : null);
+    }
+
+    private string? ResolveSideLedColor(bool hf)
+    {
+        var mode = hf ? _info.HfColorMode : _info.LfColorMode;
+        if (mode == DeviceSlotColorMode.Default) return null;
+        if (mode == DeviceSlotColorMode.Card)
+        {
+            var activeMeta = ActiveProfileMetadata(hf);
+            if (activeMeta is { HasGuid: true } && library?.FindColorById(activeMeta.CardId!.Value.ToString()) is { } libColor)
+                return libColor;
+            if (ProfileMetadata.NormalizeColor(activeMeta?.Color) is { } metaColor)
+                return metaColor;
+        }
+        return hf ? _info.HfColor : _info.LfColor;
+    }
+
+    private ProfileMetadata? ActiveProfileMetadata(bool hf)
+    {
+        if (hf)
+        {
+            var headers = _info.HfProfileHeaders;
+            if (headers.Length > 0 && _info.HfProfileSelectedIndex >= 0 && _info.HfProfileSelectedIndex < headers.Length)
+                return headers[_info.HfProfileSelectedIndex].Meta;
+            return null;
+        }
+        var summaries = _info.LfProfileSummaries;
+        if (summaries.Length > 0 && _info.LfProfileSelectedIndex >= 0 && _info.LfProfileSelectedIndex < summaries.Length)
+            return summaries[_info.LfProfileSelectedIndex].Meta;
+        return null;
+    }
 
     /// <summary>The two halves of a split LED dot: HF left, LF right; a single card fills both.</summary>
     public string? LedLeft => HfLed ?? LfLed;

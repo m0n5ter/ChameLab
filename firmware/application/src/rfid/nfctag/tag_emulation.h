@@ -46,16 +46,23 @@ typedef struct {
  * This configuration can be preserved by persistently to Flash
  * 4 bytes a word, keep in mind the entire word alignment
  */
-#define TAG_SLOT_CONFIG_CURRENT_VERSION 9
+#define TAG_SLOT_CONFIG_CURRENT_VERSION 10
 // Intended struct size, for static assert
 #define TAG_SLOT_CONFIG_CURRENT_SIZE 68
 
+typedef enum {
+    SLOT_COLOR_MODE_DEFAULT = 0,
+    SLOT_COLOR_MODE_CARD    = 1,
+    SLOT_COLOR_MODE_CUSTOM  = 2,
+} tag_slot_color_mode_t;
+
 typedef struct {
     // Basic configuration
-    uint8_t version;      // struct version (U8 so map on old .activated<=7 field)
-    uint8_t active_slot;  // Which slot is currently active
-    uint32_t : 0;         // U32 align
-    struct {              // 4-byte slot config + 2*2-byte tag_specific_types
+    uint8_t version;             // struct version (U8 so map on old .activated<=7 field)
+    uint8_t active_slot;         // Which slot is currently active
+    uint8_t color_from_card_hf;  // Bitmask: bit `slot` = 1 -> HF LED follows active card metadata color
+    uint8_t color_from_card_lf;  // Bitmask: bit `slot` = 1 -> LF LED follows active card metadata color
+    struct {                     // 4-byte slot config + 2*2-byte tag_specific_types
         // Individual slot configuration
         uint32_t enabled_hf : 1;  // Whether to enable the HF card
         uint32_t enabled_lf : 1;  // Whether to enable the LF card
@@ -127,6 +134,8 @@ void tag_emulation_slot_set_enable(uint8_t slot, tag_sense_type_t sense_type, bo
 // Get / set the LED color (0xRRGGBB, 0 = not set) of the card in the slot
 uint32_t tag_emulation_slot_get_color(uint8_t slot, tag_sense_type_t sense_type);
 void tag_emulation_slot_set_color(uint8_t slot, tag_sense_type_t sense_type, uint32_t rgb);
+tag_slot_color_mode_t tag_emulation_slot_get_color_mode(uint8_t slot, tag_sense_type_t sense_type);
+void tag_emulation_slot_set_color_mode(uint8_t slot, tag_sense_type_t sense_type, tag_slot_color_mode_t mode, uint32_t rgb);
 // Get the emulation card type of the corresponding card slot
 void tag_emulation_get_specific_types_by_slot(uint8_t slot, tag_slot_specific_type_t *tag_types);
 // Initialize some factory data

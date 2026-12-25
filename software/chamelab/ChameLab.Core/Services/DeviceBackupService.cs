@@ -273,7 +273,13 @@ public static class DeviceBackupService
                 await client.SetSlotNickAsync(slotIndex, sense, ClampNick(side.Nick), ct).ConfigureAwait(false);
             }
 
-            try { await client.SetSlotColorAsync(slotIndex, sense, side.Color, ct).ConfigureAwait(false); }
+            try
+            {
+                if (side.ColorMode is { } mode)
+                    await client.SetSlotColorModeAsync(slotIndex, sense, mode, side.Color, ct).ConfigureAwait(false);
+                else
+                    await client.SetSlotColorAsync(slotIndex, sense, side.Color, ct).ConfigureAwait(false);
+            }
             catch (ChameleonException) { /* older firmware: no per-card LED colors */ }
 
             await client.SetSlotEnableAsync(slotIndex, sense, side.Enabled, ct).ConfigureAwait(false);

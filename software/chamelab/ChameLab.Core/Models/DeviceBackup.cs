@@ -258,6 +258,7 @@ public sealed record DeviceBackup(
             var item = new JsonObject();
             if (entry.CardId is { } guid && guid != Guid.Empty) item["id"] = guid.ToString();
             if (!string.IsNullOrEmpty(entry.Name)) item["name"] = entry.Name;
+            if (ProfileMetadata.NormalizeColor(entry.Color) is { } color) item["color"] = color;
             arr.Add((JsonNode)item);
         }
         return arr;
@@ -274,7 +275,8 @@ public sealed record DeviceBackup(
                 var rawId = (string?)mo["id"];
                 var id = Guid.TryParse(rawId, out var parsed) && parsed != Guid.Empty ? parsed : Guid.NewGuid();
                 var name = ProfileMetadata.ClampName((string?)mo["name"]);
-                result[i] = new ProfileMetadata(id, name);
+                var color = ProfileMetadata.NormalizeColor((string?)mo["color"]);
+                result[i] = new ProfileMetadata(id, name, color);
             }
             else
             {
@@ -293,6 +295,7 @@ public sealed record DeviceBackup(
             ["enabled"] = side.Enabled,
         };
         if (side.Color is not null) o["color"] = side.Color;
+        if (side.ColorMode is { } mode) o["colorMode"] = (int)mode;
         return o;
     }
 
@@ -304,7 +307,10 @@ public sealed record DeviceBackup(
         var nick = (string?)o["nick"] ?? string.Empty;
         var color = o["color"] is JsonValue ? CardSave.NormalizeColor((string?)o["color"]) : null;
         var enabled = (bool?)o["enabled"] ?? true;
-        return new SlotSide(card, nick, color, enabled);
+        DeviceSlotColorMode? colorMode = o["colorMode"] is JsonValue
+            ? ParseEnum(o["colorMode"], DeviceSlotColorMode.Default)
+            : null;
+        return new SlotSide(card, nick, color, enabled, colorMode);
     }
 
     private static JsonObject EmulatorToJson(SlotEmulatorSettings emu)

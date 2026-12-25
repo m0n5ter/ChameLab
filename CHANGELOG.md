@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - Store each card's LED color in slot profile metadata and follow the active card's color on the slot LED and in the ChameLab UI when "Card" LED color mode is selected (commands `1908`/`1909`).
+
 ## [v2.0.92][2026-12-24] · firmware v2.5.56-cl
 
 ### Summary

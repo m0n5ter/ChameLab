@@ -2996,12 +2996,54 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (client is null) return;
         try
         {
+            var supportsColorModes = await client.SupportsSlotColorModesAsync();
+            var cardMeta = ProfileMetadata.FromCard(card);
             foreach (var slot in slots)
-                await client.SetSlotColorAsync(slot, card.Sense, card.Color);
+            {
+                var updatedMeta = false;
+                if (supportsColorModes && cardMeta.HasGuid)
+                {
+                    if (card.Sense == TagSenseType.Hf && await client.GetHfProfilesAsync(slot) is { IsStored: true } hf)
+                    {
+                        var meta = hf.Cards.Select(c => c.Meta ?? ProfileMetadata.Empty).ToArray();
+                        var changed = false;
+                        for (var i = 0; i < meta.Length; i++)
+                        {
+                            if (meta[i].CardId != cardMeta.CardId) continue;
+                            meta[i] = meta[i] with { Color = cardMeta.Color };
+                            changed = true;
+                        }
+                        if (changed)
+                        {
+                            await client.SetHfProfileMetaAsync(slot, hf.Revision, meta);
+                            updatedMeta = true;
+                        }
+                    }
+                    else if (card.Sense == TagSenseType.Lf && await client.GetLfProfilesAsync(slot) is { } lf)
+                    {
+                        var meta = Enumerable.Range(0, lf.Cards.Length)
+                            .Select(i => lf.Metadata is { } ms && i < ms.Length ? ms[i] : ProfileMetadata.Empty).ToArray();
+                        var changed = false;
+                        for (var i = 0; i < meta.Length; i++)
+                        {
+                            if (meta[i].CardId != cardMeta.CardId) continue;
+                            meta[i] = meta[i] with { Color = cardMeta.Color };
+                            changed = true;
+                        }
+                        if (changed)
+                        {
+                            await client.SetLfProfileMetaAsync(slot, lf.Revision, meta);
+                            updatedMeta = true;
+                        }
+                    }
+                }
+                if (!updatedMeta)
+                    await client.SetSlotColorAsync(slot, card.Sense, card.Color);
+            }
         }
         catch (ChameleonException) { return; /* older firmware: no per-card LED colors */ }
         await client.SaveSlotConfigAsync();
-        var infos = await client.GetAllSlotsAsync();
+        var infos = await ReadSlotsWithSummariesAsync(client);
         Avalonia.Threading.Dispatcher.UIThread.Post(() => { _slotInfos = infos; RebuildTargets(); });
     });
 
