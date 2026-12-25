@@ -63,8 +63,10 @@
     <!-- Same inset as Border.card, so headers and content line up with the other cards. -->
     <Setter Property="Padding" Value="20,12,20,20" />
   </Style>
-  <Style Selector="Expander.card /template/ ToggleButton#ExpanderHeader">
+  <Style Selector="Expander.card /template/ ToggleButton#ExpanderHeader,
+                   Expander.card /template/ ToggleButton#headerButton">
     <Setter Property="Padding" Value="20,14" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
   </Style>
 
   <!-- Inset tile inside a card (stat values, empty states). -->
@@ -1315,7 +1317,8 @@
   <Style Selector=".compact Expander.card">
     <Setter Property="Padding" Value="14,12,14,14" />
   </Style>
-  <Style Selector=".compact Expander.card /template/ ToggleButton#ExpanderHeader">
+  <Style Selector=".compact Expander.card /template/ ToggleButton#ExpanderHeader,
+                   .compact Expander.card /template/ ToggleButton#headerButton">
     <Setter Property="Padding" Value="14,10" />
   </Style>
   <!-- Page scrollbars use the right page margin, outside the shared content edges. -->

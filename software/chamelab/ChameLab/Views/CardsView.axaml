@@ -1380,23 +1380,27 @@
                 <Binding Path="Form?.ShowDesfireSection" TargetNullValue="False" />
               </MultiBinding>
             </Panel.IsVisible>
-            <Border Classes="card">
-              <StackPanel Spacing="10">
-                <DockPanel>
-                  <Button DockPanel.Dock="Right" Classes="theme-solid accent"
-                          Command="{Binding ReadDesfireCommand}"
-                          IsVisible="{Binding Form?.CanReadDesfire, TargetNullValue=False}"
-                          Content="{x:Static loc:Strings.Cards_ReadDesfire}" />
-                  <StackPanel Spacing="2" VerticalAlignment="Center">
+            <Expander Classes="card" HorizontalAlignment="Stretch"
+                      IsExpanded="{Binding DesfireExpanded, Mode=TwoWay}">
+              <Expander.Header>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                     <TextBlock Text="{x:Static loc:Strings.Cards_DesfireHeader}" Classes="overline" />
-                    <TextBlock Classes="caption" TextWrapping="Wrap"
-                               Text="{x:Static loc:Strings.Cards_DesfireReadHint}"
-                               IsVisible="{Binding !Form?.HasDesfireSnapshot, TargetNullValue=True}" />
                     <TextBlock Classes="caption" TextWrapping="Wrap"
                                Text="{Binding Form?.DesfireSummaryText}"
                                IsVisible="{Binding Form?.HasDesfireSnapshot, TargetNullValue=False}" />
                   </StackPanel>
-                </DockPanel>
+                  <Button Grid.Column="1" Classes="theme-solid accent" VerticalAlignment="Center"
+                          Margin="0,0,8,0"
+                          Command="{Binding ReadDesfireCommand}"
+                          IsVisible="{Binding Form?.CanReadDesfire, TargetNullValue=False}"
+                          Content="{x:Static loc:Strings.Cards_ReadDesfire}" />
+                </Grid>
+              </Expander.Header>
+              <StackPanel Spacing="10">
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="{x:Static loc:Strings.Cards_DesfireReadHint}"
+                           IsVisible="{Binding !Form?.HasDesfireSnapshot, TargetNullValue=True}" />
 
                 <TextBlock Classes="caption" Foreground="{DynamicResource WarningForegroundBrush}" TextWrapping="Wrap"
                            Text="{x:Static loc:Strings.Cards_DesfirePartial}"
@@ -1432,7 +1436,7 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
-            </Border>
+            </Expander>
           </Panel>
 
           <!-- Parsed card info from enabled card parser plugins (saved, scanned, and imported cards). -->

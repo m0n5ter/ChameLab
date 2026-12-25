@@ -168,6 +168,8 @@ public sealed class CardParserResultItemViewModel
 public sealed class CardParserResultsViewModel : ViewModelBase
 {
     private const int ParsingIndicatorDelayMs = 120;
+    private readonly string? _expandedSettingKey;
+    private bool _isExpanded;
     private CancellationTokenSource? _cts;
     private Task _currentTask = Task.CompletedTask;
     private CardSave? _lastCard;
@@ -175,13 +177,33 @@ public sealed class CardParserResultsViewModel : ViewModelBase
     private string? _lastFingerprint;
     private string? _lastLanguage;
 
-    public CardParserResultsViewModel()
+    public CardParserResultsViewModel(string? expandedSettingKey = null)
     {
+        _expandedSettingKey = expandedSettingKey;
+        _isExpanded = expandedSettingKey is null || AppSettings.GetBool(expandedSettingKey, fallback: true);
         PluginManager.Shared.PluginsChanged += OnPluginsChanged;
     }
 
     public ObservableCollection<CardParserResultItemViewModel> Results { get; } = [];
+    public IEnumerable<CardParserResultItemViewModel> StaticResults => IsCollapsible ? [] : Results;
+    public IEnumerable<CardParserResultItemViewModel> CollapsibleResults => IsCollapsible ? Results : [];
+    public bool IsCollapsible => _expandedSettingKey is not null;
+
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set
+        {
+            if (_isExpanded == value) return;
+            this.RaiseAndSetIfChanged(ref _isExpanded, value);
+            if (_expandedSettingKey is not null)
+                AppSettings.Set(_expandedSettingKey, value);
+        }
+    }
+
     public bool HasResults => Results.Count > 0;
+    public bool ShowStaticResults => HasResults && !IsCollapsible;
+    public bool ShowCollapsibleResults => HasResults && IsCollapsible;
     public bool ShowParsing => IsParsing && !HasResults;
     public bool ShowPanel => HasResults || ShowParsing;
 
@@ -333,6 +355,8 @@ public sealed class CardParserResultsViewModel : ViewModelBase
         for (var i = Results.Count; i < items.Length; i++) Results.Add(items[i]);
         IsParsing = false;
         this.RaisePropertyChanged(nameof(HasResults));
+        this.RaisePropertyChanged(nameof(ShowStaticResults));
+        this.RaisePropertyChanged(nameof(ShowCollapsibleResults));
         this.RaisePropertyChanged(nameof(ShowParsing));
         this.RaisePropertyChanged(nameof(ShowPanel));
     }

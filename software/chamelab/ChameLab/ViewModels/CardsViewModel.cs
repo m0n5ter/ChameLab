@@ -77,6 +77,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private CardBand _band;
     private CardTypeOption _typeFilter = CardTypeOption.Any;
     private CardSort _sort = LoadSort();
+    private bool _desfireExpanded = LoadDesfireExpanded();
     private bool _isConnected;
     private IReadOnlyList<SlotInfo> _slotInfos = [];
     private CardSave? _openedCard;
@@ -459,6 +460,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     };
 
     private const string SortSetting = "cardsSort";
+    internal const string DesfireExpandedSetting = "cardsDesfireExpanded";
 
     private static CardSort LoadSort()
     {
@@ -469,6 +471,34 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private static void SaveSort(CardSort sort)
     {
         AppSettings.Set(SortSetting, sort.ToString());
+    }
+
+    public bool DesfireExpanded
+    {
+        get => _desfireExpanded;
+        set
+        {
+            if (_desfireExpanded == value) return;
+            this.RaiseAndSetIfChanged(ref _desfireExpanded, value);
+            AppSettings.Set(DesfireExpandedSetting, value);
+        }
+    }
+
+    private static bool LoadDesfireExpanded() => AppSettings.GetBool(DesfireExpandedSetting, fallback: true);
+
+    private void ExpandDesfireTemporarily()
+    {
+        if (_desfireExpanded) return;
+        _desfireExpanded = true;
+        this.RaisePropertyChanged(nameof(DesfireExpanded));
+    }
+
+    private void ResetDesfireExpanded()
+    {
+        var saved = LoadDesfireExpanded();
+        if (_desfireExpanded == saved) return;
+        _desfireExpanded = saved;
+        this.RaisePropertyChanged(nameof(DesfireExpanded));
     }
 
     IList IReorderableList.ReorderItems => Cards;
@@ -849,6 +879,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         get => _form;
         private set
         {
+            var previousId = _form?.Id;
             if (_form is not null) _form.PropertyChanged -= OnFormPropertyChanged;
             // Another card (or the saved state of this one): an earlier save error is moot.
             // Its library check, if any, follows the scan that opened it.
@@ -857,6 +888,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 ClearSaveError();
                 _scanMatchesChecked = false;
                 if (!_applyingDump) ClearCardInspection();
+                if (value is null || !string.Equals(previousId, value.Id, StringComparison.Ordinal))
+                    ResetDesfireExpanded();
             }
             this.RaiseAndSetIfChanged(ref _form, value);
             this.RaisePropertyChanged(nameof(RecoverySelectedSector));
@@ -2190,43 +2223,47 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         Notify(Loc.Plural(Strings.Plural_FoundHfTags, tags.Count));
     });
 
-    private Task ReadDesfireAsync() => RunAsync(async () =>
+    private Task ReadDesfireAsync()
     {
-        var client = _device.Client;
-        if (client is null || Form is not { } form) return;
-        if (!await client.SupportsHf14a4SessionAsync())
-            throw new NotSupportedException(Strings.Cards_DesfireFirmwareRequired);
-
-        var cts = new CancellationTokenSource();
-        _dumpCts = cts;
-        var progress = new Progress<DesfireReadProgress>(p =>
+        ExpandDesfireTemporarily();
+        return RunAsync(async () =>
         {
-            ProgressText = p.CurrentAid is not null
-                ? string.Format(Strings.Cards_DesfireReadingApp, p.CurrentAid, p.CompletedSteps + 1, Math.Max(1, p.TotalSteps))
-                : Strings.Cards_DesfireReading;
-        });
+            var client = _device.Client;
+            if (client is null || Form is not { } form) return;
+            if (!await client.SupportsHf14a4SessionAsync())
+                throw new NotSupportedException(Strings.Cards_DesfireFirmwareRequired);
 
-        try
-        {
-            ProgressText = Strings.Cards_DesfireReading;
-            var card = await DesfireReader.ReadAsync(client, progress: progress, ct: cts.Token);
-            await InvokeOnUiAsync(() =>
+            var cts = new CancellationTokenSource();
+            _dumpCts = cts;
+            var progress = new Progress<DesfireReadProgress>(p =>
             {
-                if (!ReferenceEquals(Form, form)) return;
-                form.ReplaceContent(card);
-                FormSource = string.Format(Strings.Cards_SourceTypeUid,
-                    card.Extra.Desfire?.Version.VariantName ?? card.Tag.DisplayName(),
-                    Convert.ToHexString(card.Uid));
+                ProgressText = p.CurrentAid is not null
+                    ? string.Format(Strings.Cards_DesfireReadingApp, p.CurrentAid, p.CompletedSteps + 1, Math.Max(1, p.TotalSteps))
+                    : Strings.Cards_DesfireReading;
             });
-            Notify(card.Extra.Desfire?.IsPartial == true ? Strings.Cards_DesfirePartial : form.DesfireSummaryText);
-        }
-        finally
-        {
-            if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
-            cts.Dispose();
-            ProgressText = null;
-        }
-    });
+
+            try
+            {
+                ProgressText = Strings.Cards_DesfireReading;
+                var card = await DesfireReader.ReadAsync(client, progress: progress, ct: cts.Token);
+                await InvokeOnUiAsync(() =>
+                {
+                    if (!ReferenceEquals(Form, form)) return;
+                    form.ReplaceContent(card);
+                    FormSource = string.Format(Strings.Cards_SourceTypeUid,
+                        card.Extra.Desfire?.Version.VariantName ?? card.Tag.DisplayName(),
+                        Convert.ToHexString(card.Uid));
+                });
+                Notify(card.Extra.Desfire?.IsPartial == true ? Strings.Cards_DesfirePartial : form.DesfireSummaryText);
+            }
+            finally
+            {
+                if (ReferenceEquals(_dumpCts, cts)) _dumpCts = null;
+                cts.Dispose();
+                ProgressText = null;
+            }
+        });
+    }
 
     private Task ScanLfAsync() => RunAsync(async () =>
     {

@@ -85,8 +85,10 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         GenerateUidCommand = ReactiveCommand.Create(GenerateUid);
     }
 
+    internal const string ParserResultsExpandedSetting = "cardsParserResultsExpanded";
+
     public string Id => _source.Id;
-    public CardParserResultsViewModel ParserResults { get; } = new();
+    public CardParserResultsViewModel ParserResults { get; } = new(ParserResultsExpandedSetting);
 
     public sealed record DesfireFileDisplayItem(string Header, string StatusText, string DetailText);
     public sealed record DesfireAppDisplayItem(string Header, string StatusText, IReadOnlyList<DesfireFileDisplayItem> Files);
