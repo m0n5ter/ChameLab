@@ -144,7 +144,7 @@ public partial class MifareWorkflowTests
         var reply = transport.Response!;
         transport.Response = r => r.Command switch
         {
-            Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DF07E7")),
+            Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DF0B54")),
             Command.Mf1EncNestedWithKey => (Status.HfTagOk, ValidSenCapture(0xFFFFFFFFFFFFUL)),
             Command.Mf1CheckKeysOnBlock => (Status.HfTagOk, new byte[] { 1 }.Concat(key).ToArray()),
             _ => reply(r),
@@ -172,7 +172,7 @@ public partial class MifareWorkflowTests
         var reply = transport.Response!;
         transport.Response = r =>
         {
-            if (r.Command == Command.GetDeviceCapabilities) return (Status.Success, Convert.FromHexString("07DC07DF07E7"));
+            if (r.Command == Command.GetDeviceCapabilities) return (Status.Success, Convert.FromHexString("07DC07DF0B54"));
             if (r.Command != Command.Mf1EncNestedWithKey) return reply(r);
             var data = ValidSenCapture(0xFFFFFFFFFFFFUL);
             if (++captures == 2) data[4 + 4 * 14 + 7] ^= 1;

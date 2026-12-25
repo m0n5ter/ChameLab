@@ -615,9 +615,11 @@ public sealed class DeviceBackupTests
         };
 
         await using var oldConn = new ChameleonConnection(oldTransport);
+        await oldConn.OpenAsync();
         var backup = await DeviceBackupService.ExportFromDeviceAsync(new ChameleonClient(oldConn));
 
         await using var newConn = new ChameleonConnection(newTransport);
+        await newConn.OpenAsync();
         await DeviceBackupService.ImportToDeviceAsync(new ChameleonClient(newConn), backup);
 
         Assert.Equal(DeviceBackupService.DefaultSleepTimeoutSeconds, newTransport.SleepTimeout);

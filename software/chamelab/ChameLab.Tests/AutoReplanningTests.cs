@@ -31,7 +31,7 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success,
-                Convert.FromHexString("07DC07DD07DE07DF07E707D307D507D6")),
+                Convert.FromHexString("07DC07DD07DE07DF0B5407D307D507D6")),
             Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
             Command.Mf1EncNestedWithKey => throw new InvalidOperationException("Normal-key SEN delayed the seeded family."),
             Command.Mf1HardnestedAcquire => (Status.HfTagOk, HardnestedBatch(ref counter)),
@@ -133,7 +133,7 @@ public partial class MifareWorkflowTests
         var reply = transport.Response!;
         transport.Response = r => r.Command switch
         {
-            Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DE07DF07E707D507D6")),
+            Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DE07DF0B5407D507D6")),
             Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
             Command.Mf1EncNestedWithKey => (Status.HfTagOk, ValidSenCapture(0x112233445566UL)),
             _ => reply(r),
