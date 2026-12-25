@@ -36,6 +36,14 @@ public partial class MainView : UserControl
             if (e.Property == IsVisibleProperty && SlotPickerDialog.IsVisible)
                 SlotCardPicker.FocusFilter();
         };
+        Mfkey32Dialog.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && Mfkey32Dialog.IsVisible)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Mfkey32Dialog.IsVisible) Mfkey32DialogCard.Focus();
+                }, DispatcherPriority.Background);
+        };
         // React to size so the nav pane overlays on phones and docks on desktop.
         this.GetObservable(BoundsProperty).Subscribe(new AnonymousObserver(OnBoundsChanged));
         // Let view models reach the file dialogs through the hosting window.

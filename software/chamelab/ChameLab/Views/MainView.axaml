@@ -642,7 +642,8 @@
                 IsVisible="{Binding IsSlotsOpen}">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
             <c:DialogHeader Title="{x:Static loc:Strings.Cards_AssignToSlotHeader}" Icon="{StaticResource Icon.upload}" />
-            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          Theme="{actipro:ControlTheme ScrollViewerOverlay}">
               <StackPanel Spacing="10">
                 <TextBlock Classes="caption" IsVisible="{Binding !IsConnected}" TextWrapping="Wrap"
                         Text="{x:Static loc:Strings.Cards_ConnectAChameleonToLoadThis}" />
@@ -660,14 +661,6 @@
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{StaticResource Icon.close}" />
                   <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Command="{Binding RefreshSlotsCommand}" IsVisible="{Binding IsConnected}"
-                      ToolTip.Tip="{x:Static loc:Strings.Cards_ReloadSlots}"
-                      AutomationProperties.Name="{x:Static loc:Strings.Cards_ReloadSlots}" c:ActionRow.Priority="1">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <PathIcon Data="{StaticResource Icon.refresh}" />
-                  <TextBlock Text="{x:Static loc:Strings.Cards_ReloadSlots}" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
             </c:ActionRow>
@@ -710,7 +703,8 @@
         <Border Classes="card dialog" MaxWidth="440" Margin="16" VerticalAlignment="Center" IsVisible="{Binding IsSendOpen}">
           <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
             <c:DialogHeader Title="{x:Static loc:Strings.Sync_SendToDevice}" Icon="{StaticResource Icon.send}" />
-            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          Theme="{actipro:ControlTheme ScrollViewerOverlay}">
               <StackPanel Spacing="10">
                 <TextBlock Classes="caption" TextWrapping="Wrap" Text="{x:Static loc:Strings.Sync_SendHint}" />
                 <Panel MaxWidth="260" MaxHeight="260" HorizontalAlignment="Center">
@@ -1340,8 +1334,9 @@
     </Panel>
 
     <!-- ==================== mfkey32 wizard dialog ==================== -->
-    <Panel Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
+    <Panel Name="Mfkey32Dialog" Grid.Row="0" Grid.RowSpan="3" Background="#80000000"
            DataContext="{Binding Cards.Mfkey32}" IsVisible="{Binding IsOpen}"
+           KeyboardNavigation.TabNavigation="Cycle"
            x:DataType="vm:Mfkey32DialogViewModel">
       <Panel.Styles>
         <Style Selector="Button.slottarget">
@@ -1359,22 +1354,23 @@
       </Panel.Styles>
       <!-- Keep the step size stable, bounded by the viewport inside the dialog margins. -->
       <Grid Margin="16">
-        <Border Classes="card dialog" MaxWidth="460" Height="560"
+        <Border Name="Mfkey32DialogCard" Classes="card dialog" MaxWidth="460" Height="560"
                 MaxHeight="{Binding $parent[Grid].Bounds.Height}"
+                Focusable="True" IsTabStop="False"
                 HorizontalAlignment="Stretch" VerticalAlignment="Center">
           <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
             <!-- Header (same across all steps) -->
             <StackPanel Spacing="10">
               <c:DialogHeader Title="mfkey32" Icon="{StaticResource Icon.key}" />
               <TextBlock Classes="caption" Text="{Binding StepSubtitle}" />
-              <TextBlock Classes="caption" TextTrimming="CharacterEllipsis"><Run Text="{Binding CardTitle}" /><Run Text="  " /><Run Text="{Binding CardUidHex}" FontFamily="{x:Static c:AppFonts.Mono}" Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}" /></TextBlock>
+              <TextBlock TextTrimming="CharacterEllipsis"><Run Text="{Binding CardTitle}" FontSize="16" FontWeight="Bold" /><Run Text="  " /><Run Text="{Binding CardUidHex}" FontSize="12" FontFamily="{x:Static c:AppFonts.Mono}" Foreground="{actipro:ThemeResource DefaultForegroundBrushTertiary}" /></TextBlock>
             </StackPanel>
             <!-- Error banner -->
             <Border Grid.Row="1" Classes="inset" Padding="10,8" IsVisible="{Binding HasError}">
               <TextBlock Classes="caption danger" Text="{Binding ErrorText}" TextWrapping="Wrap" />
             </Border>
             <!-- Step 1: Select slot -->
-            <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="8" IsVisible="{Binding IsSelectSlotStep}">
+            <Grid Grid.Row="2" RowDefinitions="Auto,*,Auto" RowSpacing="12" VerticalAlignment="Top" IsVisible="{Binding IsSelectSlotStep}">
               <StackPanel Spacing="2">
                 <TextBlock Text="{x:Static loc:Strings.Mfkey32_SelectSlotPrompt}" TextWrapping="Wrap" />
                 <TextBlock Classes="caption" TextWrapping="Wrap"

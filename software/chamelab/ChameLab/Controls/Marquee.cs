@@ -28,6 +28,7 @@ public class Marquee : Decorator
     private bool _forward;
     private bool _inView = true;
     private bool _waitingForView;
+    private bool _waitingForVisible;
     private TimeSpan? _slideStart;
     private IDisposable? _pauseTimer;
 
@@ -38,11 +39,15 @@ public class Marquee : Decorator
         {
             if (!IsEffectivelyVisible)
             {
-                Stop();
+                Stop(watchVisibility: _overflow > 0.5);
                 return;
             }
             _inView = e.EffectiveViewport.Width > 0 && e.EffectiveViewport.Height > 0;
-            if (_inView && _waitingForView) BeginSlide();
+            if (_inView && _overflow > 0.5)
+            {
+                if (!_running) Start();
+                else if (_waitingForView) BeginSlide();
+            }
         };
     }
 
@@ -62,27 +67,58 @@ public class Marquee : Decorator
         if (Math.Abs(childWidth - _childWidth) > 0.5)
         {
             _childWidth = childWidth;
-            Stop();
+            Stop(watchVisibility: false);
         }
         _overflow = childWidth - finalSize.Width;
         if (_overflow > 0.5)
         {
             // Resting past a new, shorter end would cut the text off.
             if (-_shift.X > _overflow) _shift.X = -_overflow;
-            Start();
+            if (IsEffectivelyVisible) Start();
+            else Stop(watchVisibility: true);
         }
-        else Stop();
+        else Stop(watchVisibility: false);
         return finalSize;
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (_overflow > 0.5 && !_running)
+        {
+            if (IsEffectivelyVisible) Start();
+            else WatchVisibility(true);
+        }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        Stop();
+        Stop(watchVisibility: false);
+    }
+
+    private void WatchVisibility(bool enable)
+    {
+        if (_waitingForVisible == enable) return;
+        _waitingForVisible = enable;
+        if (enable) LayoutUpdated += OnLayoutUpdated;
+        else LayoutUpdated -= OnLayoutUpdated;
+    }
+
+    private void OnLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (!IsEffectivelyVisible) return;
+        WatchVisibility(false);
+        if (_overflow > 0.5 && !_running)
+        {
+            _inView = true;
+            Start();
+        }
     }
 
     private void Start()
     {
+        WatchVisibility(false);
         if (_running) return;
         _running = true;
         _forward = true;
@@ -90,14 +126,16 @@ public class Marquee : Decorator
         Rest();
     }
 
-    private void Stop()
+    private void Stop(bool watchVisibility)
     {
         _running = false;
         _waitingForView = false;
+        _inView = true;
         _slideStart = null;
         _pauseTimer?.Dispose();
         _pauseTimer = null;
         _shift.X = 0;
+        WatchVisibility(watchVisibility);
     }
 
     /// <summary>Holds still at an end, without asking for frames, then slides on.</summary>
@@ -112,8 +150,8 @@ public class Marquee : Decorator
         _pauseTimer = null;
         _waitingForView = false;
         if (!_running) return;
-        // Hidden: rest until the next arrange brings it back.
-        if (!IsEffectivelyVisible) { Stop(); return; }
+        // Hidden: wait for the next layout pass where it becomes visible again.
+        if (!IsEffectivelyVisible) { Stop(watchVisibility: _overflow > 0.5); return; }
         if (!_inView) { _waitingForView = true; return; }
         _slideStart = null;
         TopLevel.GetTopLevel(this)?.RequestAnimationFrame(Tick);
@@ -122,7 +160,7 @@ public class Marquee : Decorator
     private void Tick(TimeSpan now)
     {
         if (!_running) return;
-        if (!IsEffectivelyVisible) { Stop(); return; }
+        if (!IsEffectivelyVisible) { Stop(watchVisibility: _overflow > 0.5); return; }
         _slideStart ??= now;
         var travelled = (now - _slideStart.Value).TotalSeconds * Speed;
         if (travelled >= _overflow)
