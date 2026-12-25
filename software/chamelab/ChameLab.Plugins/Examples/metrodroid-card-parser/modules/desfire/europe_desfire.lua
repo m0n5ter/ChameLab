@@ -58,13 +58,19 @@ local istanbulkart = {
         local serial = nil
         local f2 = desfire.get_file_bytes(card, "422201", 0x02)
         if f2 and #f2 >= 8 then
-            serial = bitutil.to_hex(bitutil.slice(f2, 0, 8))
+            local raw = bitutil.to_hex(bitutil.slice(f2, 0, 8))
+            serial = string.sub(raw, 1, 4) .. " " .. string.sub(raw, 5, 8) .. " " .. string.sub(raw, 9, 12) .. " " .. string.sub(raw, 13, 16)
         end
+        local fields = {}
+        if card.uid and #card.uid > 0 then
+            fields[#fields + 1] = { label = "Secondary Card Number", value = string.upper(card.uid) }
+        end
+        fields[#fields + 1] = { label = "Note", value = "Only card numbers are readable without operator keys." }
         return {
             title = "IstanbulKart",
             subtitle = "Istanbul, Turkey",
             card_number = serial,
-            fields = { { label = "Note", value = "Only card number is readable without operator keys." } },
+            fields = fields,
             warnings = warnings,
         }
     end,

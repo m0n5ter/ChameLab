@@ -521,6 +521,17 @@ public sealed class MetrodroidCardParserPluginTests
         Assert.Equal("Myki", mykiMatch.Result?.Title);
         Assert.StartsWith("30842512345678", mykiMatch.Result?.CardNumber);
 
+        // IstanbulKart (422201 / 0x02 + secondary serial from UID)
+        var istCard = MakeDesfireCard(new DesfireApplicationSnapshot
+        {
+            Aid = "422201",
+            Files = [new DesfireFileSnapshot { FileId = 0x02, FileType = DesfireFileType.StandardData, Status = DesfireReadStatus.Ok, Size = 8, Data = Convert.FromHexString("6370600123456789") }],
+        });
+        var istMatch = Assert.Single(await manager.ParseCardAsync(istCard, "en"));
+        Assert.Equal("IstanbulKart", istMatch.Result?.Title);
+        Assert.Equal("6370 6001 2345 6789", istMatch.Result?.CardNumber);
+        Assert.Contains(istMatch.Result!.Fields, f => f.Label == "Secondary Card Number" && f.Value == "04112233445566");
+
         // Blank DESFire
         var blank = MakeDesfireCard();
         var blankMatch = Assert.Single(await manager.ParseCardAsync(blank, "en"));
