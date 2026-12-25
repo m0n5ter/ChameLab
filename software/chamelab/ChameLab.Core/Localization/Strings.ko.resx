@@ -5172,18 +5172,6 @@ B - 가져온 항목</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>지원되지 않는 장치 백업 버전입니다: {0}.</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>장치 슬롯과 설정을 백업하는 중…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>슬롯과 설정을 복원하는 중…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>펌웨어는 업데이트되었지만 슬롯과 설정을 복원하지 못했습니다: {0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>펌웨어 업데이트 후 장치 슬롯과 설정이 복원되었습니다</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0}은(는) 6바이트여야 합니다.</value>
   </data>
@@ -5685,13 +5673,6 @@ B - 가져온 항목</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>그래도 쓰기</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>백업에 실패했습니다. 계속하면 슬롯과 설정이 손실될 수 있습니다.
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>백업 없이 설치</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>DFU 모드에서 펌웨어 설치</value>
   </data>
@@ -5699,7 +5680,7 @@ B - 가져온 항목</value>
     <value>B 버튼을 누른 채 USB를 연결하세요. LED 4와 5가 깜박이면 연결 방식과 모델에 맞는 DFU ZIP 파일을 선택하세요.</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>DFU 모드에서 백업 없이 펌웨어를 설치할까요? 슬롯과 설정이 손실될 수 있습니다. 한 대의 기기만 DFU 모드로 두세요.</value>
+    <value>DFU 모드에서 펌웨어를 설치할까요? 한 대의 기기만 DFU 모드로 두세요.</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>펌웨어를 설치했습니다. 연결 페이지에서 기기를 다시 연결하세요.</value>

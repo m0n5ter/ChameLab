@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using ChameLab.Models;
@@ -12,12 +11,10 @@ namespace ChameLab.Services;
 
 /// <summary>
 /// Exports and imports a Chameleon device's full state (all eight emulation slots,
-/// emulator settings, LF card cycles, active slot, operating mode, and device settings)
-/// and persists pending backups locally across firmware updates.
+/// emulator settings, LF card cycles, active slot, operating mode, and device settings).
 /// </summary>
 public static class DeviceBackupService
 {
-    public const string PendingFirmwareBackupStoreKey = "firmware-update-backup";
     public const int DefaultSleepTimeoutSeconds = 8;
 
     /// <summary>Reads all settings and all eight slots from the connected Chameleon.</summary>
@@ -311,50 +308,5 @@ public static class DeviceBackupService
     {
         while (Encoding.UTF8.GetByteCount(nick) > 32) nick = nick[..^1];
         return nick;
-    }
-
-    /// <summary>Persists a pre-firmware-update device backup locally so it survives restarts or BLE sleep.</summary>
-    public static void SavePendingFirmwareBackup(IKeyValueStore store, DeviceBackup backup)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        ArgumentNullException.ThrowIfNull(backup);
-        var envelope = new JsonObject
-        {
-            ["pendingRestore"] = true,
-            ["chipId"] = backup.ChipId,
-            ["backup"] = backup.ToJson(),
-        };
-        store.Write(PendingFirmwareBackupStoreKey, envelope.ToJsonString());
-    }
-
-    /// <summary>
-    /// Returns the locally saved pre-firmware-update backup if one is pending restoration
-    /// for <paramref name="chipId"/>, otherwise null.
-    /// </summary>
-    public static DeviceBackup? TryLoadPendingFirmwareBackup(IKeyValueStore store, string? chipId)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        if (string.IsNullOrEmpty(chipId)) return null;
-        var raw = store.Read(PendingFirmwareBackupStoreKey);
-        if (string.IsNullOrWhiteSpace(raw)) return null;
-        try
-        {
-            if (JsonNode.Parse(raw) is not JsonObject obj) return null;
-            if ((bool?)obj["pendingRestore"] != true) return null;
-            var savedChipId = (string?)obj["chipId"];
-            if (!string.Equals(savedChipId, chipId, StringComparison.OrdinalIgnoreCase)) return null;
-            return obj["backup"] is JsonObject backupObj ? DeviceBackup.FromJson(backupObj) : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    /// <summary>Clears the locally stored pending pre-firmware-update backup after restoration.</summary>
-    public static void ClearPendingFirmwareBackup(IKeyValueStore store)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        store.Write(PendingFirmwareBackupStoreKey, "{}");
     }
 }

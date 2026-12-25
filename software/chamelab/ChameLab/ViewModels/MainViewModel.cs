@@ -51,13 +51,6 @@ public sealed class MainViewModel : ViewModelBase
         AppUpdate = new AppUpdateViewModel();
         Settings = new SettingsViewModel(cards, dictionaries, AppUpdate);
 
-        Firmware.DeviceDataRestored += () => Dispatcher.UIThread.Post(() =>
-        {
-            if (ReferenceEquals(CurrentPage, Chameleon)) Chameleon.RequestReload();
-            else if (ReferenceEquals(CurrentPage, Slots)) Slots.RequestReload();
-            if (!Firmware.IsDialogOpen) Chameleon.NotifyDeviceDataRestored();
-        });
-        Firmware.RestoreFailed += msg => Dispatcher.UIThread.Post(() => Chameleon.ReportExternalError(msg));
         Chameleon.DeviceImported += () => Dispatcher.UIThread.Post(() =>
         {
             if (ReferenceEquals(CurrentPage, Slots)) Slots.RequestReload();

@@ -5172,18 +5172,6 @@ B - インポート</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>サポートされていないデバイスバックアップのバージョン: {0}</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>スロットと設定をバックアップ中…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>スロットと設定を復元中…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>ファームウェアは更新されましたが、スロットと設定の復元に失敗しました: {0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>ファームウェア更新後にスロットと設定を復元しました</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0} は6バイトである必要があります。</value>
   </data>
@@ -5685,13 +5673,6 @@ B - インポート</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>それでも書き込む</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>バックアップに失敗しました。続行するとスロットと設定が失われる可能性があります。
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>バックアップなしでインストール</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>DFUモードでファームウェアをインストール</value>
   </data>
@@ -5699,7 +5680,7 @@ B - インポート</value>
     <value>Bボタンを押しながらUSBを接続します。LED 4と5が点滅したら、接続方法と機種に合ったDFU ZIPファイルを選択します。</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>DFUモードのデバイスにバックアップなしでインストールしますか？スロットと設定が失われる可能性があります。DFUモードのデバイスは1台だけにしてください。</value>
+    <value>DFUモードのデバイスにインストールしますか？DFUモードのデバイスは1台だけにしてください。</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>ファームウェアをインストールしました。接続ページから再接続してください。</value>

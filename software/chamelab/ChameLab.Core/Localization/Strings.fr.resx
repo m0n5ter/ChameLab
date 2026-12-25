@@ -5172,18 +5172,6 @@ B - importé</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>Version de sauvegarde de l'appareil non prise en charge : {0}.</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>Sauvegarde des emplacements et reglages…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>Restauration des emplacements et reglages…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>Firmware mis a jour, mais la restauration des emplacements et reglages a echoue : {0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>Emplacements et reglages restaures apres la mise a jour du firmware</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0} doit faire 6 octets.</value>
   </data>
@@ -5685,13 +5673,6 @@ B - importé</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Écrire quand même</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>Échec de la sauvegarde. Si vous continuez, vous risquez de perdre les emplacements et les paramètres.
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>Installer sans sauvegarde</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>Installer le firmware en mode DFU</value>
   </data>
@@ -5699,7 +5680,7 @@ B - importé</value>
     <value>Maintenez B en branchant le câble USB. Quand les LED 4 et 5 clignotent, choisissez la connexion et le fichier ZIP DFU de votre modèle.</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>Installer le firmware en mode DFU sans sauvegarde ? Les emplacements et les paramètres risquent d’être perdus. Gardez un seul appareil en mode DFU.</value>
+    <value>Installer le firmware en mode DFU ? Gardez un seul appareil en mode DFU.</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>Firmware installé. Reconnectez l’appareil depuis la page de connexion.</value>

@@ -5172,18 +5172,6 @@ B - importiert</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>Nicht unterstuetzte Version der Geraetesicherung: {0}.</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>Slots und Einstellungen werden gesichert…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>Slots und Einstellungen werden wiederhergestellt…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>Firmware aktualisiert, aber Wiederherstellung der Slots und Einstellungen fehlgeschlagen: {0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>Slots und Geraeteeinstellungen nach Firmware-Update wiederhergestellt</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0} muss 6 Bytes lang sein.</value>
   </data>
@@ -5685,13 +5673,6 @@ B - importiert</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Trotzdem schreiben</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>Die Sicherung ist fehlgeschlagen. Wenn Sie fortfahren, können Slots und Einstellungen verloren gehen.
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>Ohne Sicherung installieren</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>Firmware im DFU-Modus installieren</value>
   </data>
@@ -5699,7 +5680,7 @@ B - importiert</value>
     <value>Halten Sie B beim Anschließen des USB-Kabels gedrückt. Wenn LEDs 4 und 5 blinken, wählen Sie die Verbindung und die DFU-ZIP-Datei für Ihr Modell.</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>Firmware im DFU-Modus ohne Sicherung installieren? Slots und Einstellungen können verloren gehen. Lassen Sie nur ein Gerät im DFU-Modus.</value>
+    <value>Firmware im DFU-Modus installieren? Lassen Sie nur ein Gerät im DFU-Modus.</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>Firmware installiert. Verbinden Sie das Gerät auf der Verbindungsseite erneut.</value>

@@ -40,7 +40,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private bool? _pendingMode;
     private DeviceBackup? _pendingImportBackup;
     private string? _pendingImportFileName;
-    private bool _reloadQueued;
 
     public ChameleonViewModel(DeviceService device, CardLibrary cards, FirmwareUpdateViewModel firmware,
         WakeLockService? wakeLock = null) : base(() => Strings.Nav_Chameleon, "dashboard", wakeLock)
@@ -93,12 +92,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _saved = Current;
         PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(IsBusy) && !IsBusy && _reloadQueued)
-            {
-                _reloadQueued = false;
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = OnActivatedAsync());
-                return;
-            }
             if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
                 or nameof(LongPressThreshold) or nameof(ButtonWakeLock)
@@ -112,7 +105,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _device.StateChanged += s => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             if (s == ConnectionState.Connected) return;
-            _reloadQueued = false;
             IsDeviceInfoExpanded = false;
             CancelBatteryRetry();
             Battery = null;
@@ -758,15 +750,6 @@ public sealed class ChameleonViewModel : PageViewModelBase
         CancelSettingsDebounce();
         await WriteSettingsAsync(CancellationToken.None);
     }
-
-    internal void RequestReload()
-    {
-        if (IsBusy) { _reloadQueued = true; return; }
-        _ = OnActivatedAsync();
-    }
-
-    internal void NotifyDeviceDataRestored() => Notify(Strings.Firmware_DataRestored);
-    internal void ReportExternalError(string message) => ReportError(message);
 
     private Task ExportDeviceAsync() => RunAsync(async () =>
     {

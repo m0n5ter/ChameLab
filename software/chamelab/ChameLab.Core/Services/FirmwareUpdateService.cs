@@ -34,7 +34,7 @@ public readonly record struct FirmwareUpdateProgress(FirmwareUpdateStep Step, do
 public sealed partial class FirmwareUpdateService(
     DeviceService device, IReadOnlyList<IDfuLocator> locators, WakeLockService? wakeLock = null)
 {
-    /// <summary>Wake lock shared across the full update workflow (download, backup, flash, restore).</summary>
+    /// <summary>Wake lock shared across the full update workflow (download and flash).</summary>
     public WakeLockService? WakeLock => wakeLock;
 
     /// <summary>Where releases (with <c>ultra-dfu-app.zip</c> / <c>lite-dfu-app.zip</c>) are published.</summary>

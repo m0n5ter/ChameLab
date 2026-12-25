@@ -5172,18 +5172,6 @@ B - импортируемый объект</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>Неподдерживаемая версия резервной копии устройства: {0}.</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>Экспорт слотов и настроек устройства…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>Импорт слотов и настроек обратно…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>Прошивка обновлена, но не удалось восстановить слоты и настройки: {0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>Слоты и настройки устройства восстановлены после обновления прошивки</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0} должен быть длиной 6 байт.</value>
   </data>
@@ -5685,13 +5673,6 @@ B - импортируемый объект</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Всё равно записать</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>Не удалось создать резервную копию. Если продолжить, слоты и настройки могут быть потеряны.
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>Установить без копии</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>Установка прошивки в режиме DFU</value>
   </data>
@@ -5699,7 +5680,7 @@ B - импортируемый объект</value>
     <value>Удерживайте кнопку B при подключении USB. Когда заморгают светодиоды 4 и 5, выберите способ подключения и ZIP-архив DFU для вашей модели.</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>Установить прошивку на устройство в режиме DFU без резервной копии? Слоты и настройки могут быть потеряны. Оставьте в режиме DFU только одно устройство.</value>
+    <value>Установить прошивку на устройство в режиме DFU? Оставьте в режиме DFU только одно устройство.</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>Прошивка установлена. Подключите устройство заново на странице «Подключение».</value>

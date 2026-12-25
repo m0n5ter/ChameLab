@@ -145,69 +145,12 @@ public sealed class DeviceBackupTests
     }
 
     [Fact]
-    public void PendingFirmwareBackupStoreMatchesChipIdAndClears()
-    {
-        var store = new MemoryKeyValueStore();
-        var backup = new DeviceBackup(
-            DateTimeOffset.UtcNow,
-            "CHIP-01",
-            DeviceModel.Ultra,
-            "v2.4.41-cl",
-            1,
-            DeviceMode.Tag,
-            new DeviceSettingsBackup(AnimationMode.Full, 15, ButtonPressFunction.NextSlot,
-                ButtonPressFunction.PrevSlot, ButtonPressFunction.None, ButtonPressFunction.None),
-            Enumerable.Range(1, 8).Select(i => new SlotContent(i, null, null, SlotEmulatorSettings.None, null)).ToList());
-
-        DeviceBackupService.SavePendingFirmwareBackup(store, backup);
-
-        Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, "OTHER-CHIP"));
-        Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, null));
-        var loaded = DeviceBackupService.TryLoadPendingFirmwareBackup(store, "chip-01");
-        Assert.NotNull(loaded);
-        Assert.Equal("CHIP-01", loaded!.ChipId);
-
-        DeviceBackupService.ClearPendingFirmwareBackup(store);
-        Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, "CHIP-01"));
-    }
-
-    [Fact]
-    public async Task FirmwareUpdateRequiresExplicitConsentAfterBackupFailure()
-    {
-        var oldTransport = new FakeChameleonTransport();
-        var flashed = false;
-        var device = new DeviceService([new FakeScanner(_ => flashed ? new FakeChameleonTransport() : oldTransport)]);
-        await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-1", "Chameleon", null));
-        var service = new FirmwareUpdateService(device, [new FakeDfuLocator(() => flashed = true)]);
-        var attempts = 0;
-        var vm = new FirmwareUpdateViewModel(device, service, new MemoryKeyValueStore(), () =>
-        {
-            attempts++;
-            throw new NotSupportedException("Unsupported slot command");
-        });
-
-        Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip()));
-        await vm.InstallAsync();
-        Assert.True(vm.BackupFailed);
-        Assert.False(oldTransport.EnteredBootloader);
-        await vm.InstallAsync();
-        Assert.Equal(2, attempts);
-        Assert.False(flashed);
-
-        await vm.InstallWithoutBackupAsync();
-        Assert.True(flashed);
-        Assert.Equal(2, attempts);
-        Assert.Equal(FirmwareDialog.Done, vm.Dialog);
-        await device.DisconnectAsync();
-    }
-
-    [Fact]
     public async Task FirmwareUpdateCanFlashBootloaderWithoutApplicationConnection()
     {
         var flashed = false;
         var device = new DeviceService([]);
         var service = new FirmwareUpdateService(device, [new FakeDfuLocator(() => flashed = true)]);
-        var vm = new FirmwareUpdateViewModel(device, service, new MemoryKeyValueStore());
+        var vm = new FirmwareUpdateViewModel(device, service);
 
         Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip(), TransportKind.Serial));
         await vm.InstallAsync();
@@ -218,13 +161,11 @@ public sealed class DeviceBackupTests
     }
 
     [Fact]
-    public async Task FirmwareUpdateExportsBeforeFlashAndRestoresAfterReconnect()
+    public async Task FirmwareUpdateFlashesAndReconnectsWithoutBackupWhileHoldingWakeLock()
     {
         var acquired = 0;
         var released = 0;
-        var awakeDuringExport = false;
         var awakeDuringFlash = false;
-        var awakeDuringRestore = false;
         var wakeLock = new WakeLockService(() =>
         {
             acquired++;
@@ -235,7 +176,6 @@ public sealed class DeviceBackupTests
             }));
         });
 
-        var store = new MemoryKeyValueStore();
         var oldTransport = new FakeChameleonTransport
         {
             ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
@@ -243,18 +183,12 @@ public sealed class DeviceBackupTests
             ActiveSlot = 2,
             SleepTimeout = 40,
             Animation = AnimationMode.Minimal,
-            OnCommand = cmd =>
-            {
-                if (cmd == Command.GetAllSlotNicks)
-                    awakeDuringExport = acquired == 1 && released == 0;
-            },
         };
         oldTransport.Slots[1].HfType = TagSpecificType.MifareMini;
         oldTransport.Slots[1].HfEnabled = true;
         oldTransport.Slots[1].HfNick = "PreUpdateCard";
         oldTransport.Slots[1].HfUid = [0xAA, 0xBB, 0xCC, 0xDD];
 
-        // Post-flash device starts fresh (as if FDS was reset/reformatted by new firmware).
         var newTransport = new FakeChameleonTransport
         {
             ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
@@ -263,11 +197,6 @@ public sealed class DeviceBackupTests
             ActiveSlot = 1,
             SleepTimeout = 8,
             Animation = AnimationMode.Full,
-            OnCommand = cmd =>
-            {
-                if (cmd == Command.SaveSettings)
-                    awakeDuringRestore = acquired == 1 && released == 0;
-            },
         };
 
         var flashed = false;
@@ -285,9 +214,7 @@ public sealed class DeviceBackupTests
             ReconnectTimeout = TimeSpan.FromSeconds(5),
         };
         var flushed = false;
-        var restoredEventFired = false;
-        var vm = new FirmwareUpdateViewModel(device, service, store, () => { flushed = true; return Task.CompletedTask; });
-        vm.DeviceDataRestored += () => restoredEventFired = true;
+        var vm = new FirmwareUpdateViewModel(device, service, () => { flushed = true; return Task.CompletedTask; });
 
         Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip()));
         await vm.InstallAsync();
@@ -295,90 +222,13 @@ public sealed class DeviceBackupTests
         Assert.True(flushed);
         Assert.True(oldTransport.EnteredBootloader);
         Assert.True(flashed);
-        Assert.True(restoredEventFired);
-        Assert.True(awakeDuringExport);
         Assert.True(awakeDuringFlash);
-        Assert.True(awakeDuringRestore);
         Assert.Equal(1, acquired);
         Assert.Equal(1, released);
         Assert.Equal(FirmwareDialog.Done, vm.Dialog);
-        Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, "1122334455667788"));
-
-        Assert.Equal(DeviceMode.Reader, newTransport.Mode);
-        Assert.Equal(2, newTransport.ActiveSlot);
-        Assert.Equal(40, newTransport.SleepTimeout);
-        Assert.Equal(AnimationMode.Minimal, newTransport.Animation);
-        Assert.Equal(TagSpecificType.MifareMini, newTransport.Slots[1].HfType);
-        Assert.Equal("PreUpdateCard", newTransport.Slots[1].HfNick);
-        Assert.True(newTransport.Slots[1].HfEnabled);
-        Assert.Equal(new byte[] { 0xAA, 0xBB, 0xCC, 0xDD }, newTransport.Slots[1].HfUid);
-
-        await device.DisconnectAsync();
-    }
-
-    [Fact]
-    public async Task OnConnectedRestoresPendingBackupWhenDeviceWakesLater()
-    {
-        var store = new MemoryKeyValueStore();
-        var backup = new DeviceBackup(
-            DateTimeOffset.UtcNow,
-            "1122334455667788",
-            DeviceModel.Ultra,
-            "v2.4.41-cl",
-            4,
-            DeviceMode.Tag,
-            new DeviceSettingsBackup(AnimationMode.None, 55, ButtonPressFunction.Battery,
-                ButtonPressFunction.NextSlot, ButtonPressFunction.None, ButtonPressFunction.None),
-            Enumerable.Range(1, 8).Select(i =>
-                i == 4
-                    ? new SlotContent(i, null,
-                        new SlotSide(new CardSave { Tag = TagSpecificType.Em410x, Uid = [1, 2, 3, 4, 5], Name = "Door" }, "Door", null, true),
-                        SlotEmulatorSettings.None, null)
-                    : new SlotContent(i, null, null, SlotEmulatorSettings.None, null)).ToList());
-        DeviceBackupService.SavePendingFirmwareBackup(store, backup);
-
-        var acquired = 0;
-        var released = 0;
-        var awakeDuringRestore = false;
-        var wakeLock = new WakeLockService(() =>
-        {
-            acquired++;
-            return Task.FromResult<IAsyncDisposable?>(WakeLockService.ReleaseWith(() =>
-            {
-                released++;
-                return ValueTask.CompletedTask;
-            }));
-        });
-
-        var transport = new FakeChameleonTransport
-        {
-            ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
-            OnCommand = cmd =>
-            {
-                if (cmd == Command.SaveSettings)
-                    awakeDuringRestore = acquired == 1 && released == 0;
-            },
-        };
-        var device = new DeviceService([new FakeScanner(_ => transport)]);
-        await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-1", "Chameleon", null));
-
-        var vm = new FirmwareUpdateViewModel(device, new FirmwareUpdateService(device, [], wakeLock), store);
-        var restored = false;
-        vm.DeviceDataRestored += () => restored = true;
-
-        await vm.OnConnectedAsync();
-
-        Assert.True(restored);
-        Assert.True(awakeDuringRestore);
-        Assert.Equal(1, acquired);
-        Assert.Equal(1, released);
-        Assert.Null(DeviceBackupService.TryLoadPendingFirmwareBackup(store, "1122334455667788"));
-        Assert.Equal(4, transport.ActiveSlot);
-        Assert.Equal(55, transport.SleepTimeout);
-        Assert.Equal(AnimationMode.None, transport.Animation);
-        Assert.Equal(TagSpecificType.Em410x, transport.Slots[3].LfType);
-        Assert.Equal("Door", transport.Slots[3].LfNick);
-        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, transport.Slots[3].LfId);
+        Assert.DoesNotContain(Command.GetAllSlotNicks, oldTransport.SentCommands);
+        Assert.False(newTransport.SettingsSaved);
+        Assert.False(newTransport.SlotConfigSaved);
 
         await device.DisconnectAsync();
     }
@@ -711,9 +561,8 @@ public sealed class DeviceBackupTests
     }
 
     [Fact]
-    public async Task FirmwareUpdateFromLegacy200FirmwareFallsBackToDefaultsAndRestores()
+    public async Task ExportAndImportFromLegacy200FirmwareFallsBackToDefaults()
     {
-        var store = new MemoryKeyValueStore();
         var oldTransport = new FakeChameleonTransport
         {
             ChipId = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
@@ -765,32 +614,18 @@ public sealed class DeviceBackupTests
             SleepTimeout = 20,
         };
 
-        var flashed = false;
-        var scanner = new FakeScanner(_ => flashed ? newTransport : oldTransport);
-        var device = new DeviceService([scanner]);
-        await device.ConnectAsync(new TransportCandidate(TransportKind.Serial, "dev-legacy", "Chameleon", null));
+        await using var oldConn = new ChameleonConnection(oldTransport);
+        var backup = await DeviceBackupService.ExportFromDeviceAsync(new ChameleonClient(oldConn));
 
-        var dfuLocator = new FakeDfuLocator(() => flashed = true);
-        var service = new FirmwareUpdateService(device, [dfuLocator])
-        {
-            ReconnectTimeout = TimeSpan.FromSeconds(5),
-        };
-        var vm = new FirmwareUpdateViewModel(device, service, store);
+        await using var newConn = new ChameleonConnection(newTransport);
+        await DeviceBackupService.ImportToDeviceAsync(new ChameleonClient(newConn), backup);
 
-        Assert.True(vm.LoadPackageFile("ultra-dfu-app.zip", BuildFakeDfuZip()));
-        await vm.InstallAsync();
-
-        Assert.Equal(FirmwareDialog.Done, vm.Dialog);
-        Assert.True(oldTransport.EnteredBootloader);
-        Assert.True(flashed);
         Assert.Equal(DeviceBackupService.DefaultSleepTimeoutSeconds, newTransport.SleepTimeout);
         Assert.Equal(AnimationMode.Minimal, newTransport.Animation);
         Assert.Equal("LegacyHf", newTransport.Slots[0].HfNick);
         Assert.Equal("LegacyLf", newTransport.Slots[0].LfNick);
         Assert.Equal(new byte[] { 0x12, 0x34, 0x56, 0x78, 0x9A }, newTransport.Slots[0].LfId);
         Assert.Equal(TagSpecificType.Mf0Icu1, newTransport.Slots[1].HfType);
-
-        await device.DisconnectAsync();
     }
 
     private sealed class FakeSlot

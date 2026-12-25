@@ -524,15 +524,6 @@
                 <TextBlock Text="{x:Static loc:Strings.Common_Close}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Command="{Binding InstallWithoutBackupCommand}" IsVisible="{Binding BackupFailed}"
-                    Classes="danger" c:ActionRow.Priority="2"
-                    ToolTip.Tip="{x:Static loc:Strings.Firmware_InstallWithoutBackup}"
-                    AutomationProperties.Name="{x:Static loc:Strings.Firmware_InstallWithoutBackup}">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <PathIcon Data="{StaticResource Icon.import}" />
-                <TextBlock Text="{x:Static loc:Strings.Firmware_InstallWithoutBackup}" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
             <Button Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" b:DialogKeys.IsDefault="True"
                     ToolTip.Tip="{x:Static loc:Strings.Main_Retry}"
                     AutomationProperties.Name="{x:Static loc:Strings.Main_Retry}" c:ActionRow.Priority="2">

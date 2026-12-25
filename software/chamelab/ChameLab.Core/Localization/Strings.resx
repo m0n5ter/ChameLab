@@ -5175,18 +5175,6 @@ B - imported</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>Unsupported device backup version: {0}.</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>Backing up device slots and settings…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>Restoring slots and settings…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>Firmware was updated, but restoring slots and settings failed: {0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>Device slots and settings restored after firmware update</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0} must be 6 bytes long.</value>
   </data>
@@ -5688,13 +5676,6 @@ B - imported</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>Write anyway</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>Could not back up the device. Slots and settings may be lost if you continue.
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>Install without backup</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>Install firmware in DFU mode</value>
   </data>
@@ -5702,7 +5683,7 @@ B - imported</value>
     <value>Hold B while connecting USB. When LEDs 4 and 5 blink, choose a connection and select the DFU ZIP for your model.</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>Install on the device in DFU mode without a backup? Slots and settings may be lost. Keep only one device in DFU mode.</value>
+    <value>Install firmware on the device in DFU mode? Keep only one device in DFU mode.</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>Firmware installed. Reconnect the device from the Connect page.</value>

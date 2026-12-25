@@ -5172,18 +5172,6 @@ B - 导入</value>
   <data name="DeviceBackup_UnsupportedVersion" xml:space="preserve">
     <value>不支持的设备备份版本：{0}。</value>
   </data>
-  <data name="Firmware_BackingUp" xml:space="preserve">
-    <value>正在备份卡槽和设置…</value>
-  </data>
-  <data name="Firmware_Restoring" xml:space="preserve">
-    <value>正在恢复卡槽和设置…</value>
-  </data>
-  <data name="Firmware_RestoreFailed" xml:space="preserve">
-    <value>固件已更新，但恢复卡槽和设置失败：{0}</value>
-  </data>
-  <data name="Firmware_DataRestored" xml:space="preserve">
-    <value>固件更新后已恢复设备卡槽和设置</value>
-  </data>
   <data name="Cards_SectorKeyLength" xml:space="preserve">
     <value>{0} 必须为 6 字节。</value>
   </data>
@@ -5685,13 +5673,6 @@ B - 导入</value>
   <data name="Cards_WriteAnyway" xml:space="preserve">
     <value>仍然写入</value>
   </data>
-  <data name="Firmware_BackupFailed" xml:space="preserve">
-    <value>备份失败。继续操作可能会丢失卡槽数据和设置。
-{0}</value>
-  </data>
-  <data name="Firmware_InstallWithoutBackup" xml:space="preserve">
-    <value>不备份直接安装</value>
-  </data>
   <data name="Firmware_BootloaderInstall" xml:space="preserve">
     <value>在 DFU 模式下安装固件</value>
   </data>
@@ -5699,7 +5680,7 @@ B - 导入</value>
     <value>按住 B 键并连接 USB。指示灯 4 和 5 闪烁时，选择连接方式和适用于设备型号的 DFU ZIP 文件。</value>
   </data>
   <data name="Firmware_BootloaderHint" xml:space="preserve">
-    <value>要在 DFU 模式下直接安装固件而不备份吗？卡槽数据和设置可能会丢失。请确保只有一台设备处于 DFU 模式。</value>
+    <value>要在 DFU 模式下安装固件吗？请确保只有一台设备处于 DFU 模式。</value>
   </data>
   <data name="Firmware_BootloaderInstalled" xml:space="preserve">
     <value>固件已安装。请在连接页面重新连接设备。</value>
