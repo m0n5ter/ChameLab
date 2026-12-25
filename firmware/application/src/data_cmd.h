@@ -108,7 +108,7 @@
 #define DATA_CMD_MF0_ULC_READ                   (2019)
 #define DATA_CMD_MF0_ULC_WRITE                  (2021)
 #define DATA_CMD_MF0_ULC_SET_KEY                (2022)
-#define DATA_CMD_MF1_ENC_NESTED_WITH_KEY        (2023)
+#define DATA_CMD_MF1_ENC_NESTED_WITH_KEY        (2900)
 #define DATA_CMD_HF14A_SCAN_KEEP                (2016)  /* scan+RATS, keep field alive for APDU exchange */
 #define DATA_CMD_HF14A_AUTH_TRACE               (2017)  /* full anticoll + Crypto1 auth, every frame returned for inspection */
 #define DATA_CMD_MF1_MANIPULATE_VALUE_BLOCK     (2011)
@@ -154,7 +154,7 @@
 #define DATA_CMD_JABLOTRON_SCAN                 (3019)
 #define DATA_CMD_JABLOTRON_WRITE_TO_T55XX       (3020)
 #define DATA_CMD_PYRAMID_SCAN                   (3021)
-#define DATA_CMD_IDTECK_SCAN                    (3022)
+#define DATA_CMD_IDTECK_SCAN                    (3900)
 
 //
 // ******************************************************************
@@ -282,14 +282,16 @@
 #define DATA_CMD_LF_SET_SLOT_FREQ               (5917)
 
 #define DATA_CMD_EM4X05_SCAN                    (3030)
-#define DATA_CMD_LF_EDGE_CAPTURE                (3033)
 #define DATA_CMD_LF_SNIFF                       (3031)
-#define DATA_CMD_EM410X_WRITE_TO_EM4X05         (3034)
 #define DATA_CMD_EM4X05_WRITE_WORD              (3035)
 #define DATA_CMD_EM4X05_READ_WORD               (3036)
-#define DATA_CMD_LF_AUTO_SCAN                   (3037)
-#define DATA_CMD_LF_SNIFF_CHUNK                 (3032)
-#define DATA_CMD_PCF7931_READ                   (3038)
-#define DATA_CMD_PCF7931_WRITE                  (3039)
+
+// ChameLab-specific LF reader commands, numbered away from upstream and other forks.
+#define DATA_CMD_LF_SNIFF_CHUNK                 (3901)
+#define DATA_CMD_LF_EDGE_CAPTURE                (3902)
+#define DATA_CMD_EM410X_WRITE_TO_EM4X05         (3903)
+#define DATA_CMD_LF_AUTO_SCAN                   (3904)
+#define DATA_CMD_PCF7931_READ                   (3905)
+#define DATA_CMD_PCF7931_WRITE                  (3906)
 
 #endif

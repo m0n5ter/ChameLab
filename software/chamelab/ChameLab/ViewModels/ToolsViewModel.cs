@@ -163,7 +163,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
             if (_device.DeviceInfo?.Model != DeviceModel.Lite)
             {
                 IsGen4Supported = capabilities.Contains((ushort)Command.Hf14aRaw);
-                IsPcf7931Supported = capabilities.Contains((ushort)Command.Pcf7931Read);
+                IsPcf7931Supported = ChameleonClient.SupportsChameLabCommand(capabilities, Command.Pcf7931Read);
             }
         }
         catch { /* unknown: just try */ }

@@ -284,10 +284,10 @@ public class CommandTests
         await using var cli = new CliSession(TextWriter.Null, TextWriter.Null);
         var device = new ScriptedTransport(r => ScriptedTransport.Reply(r,
             r.Command == Command.GetDeviceMode ? [1] : r.RawCommand == 3030 ? [1] : r.RawCommand == 3036 ? Convert.FromHexString("12345678") : [],
-            r.RawCommand is 3030 or 3034 or 3035 or 3036 ? Status.LfTagOk : Status.Success));
+            r.RawCommand is 3030 or (ushort)Command.Em410xWriteToEm4x05 or 3035 or 3036 ? Status.LfTagOk : Status.Success));
         await cli.AttachAsync(device);
         Assert.Equal(0, await cli.ExecuteAsync("lf em 410x write --id 0102030405 --em4305 --pwd AABBCCDD"));
-        Assert.Equal(Convert.FromHexString("05010203040510AABBCCDD00000000"), Assert.Single(device.Requests, r => r.RawCommand == 3034).Data);
+        Assert.Equal(Convert.FromHexString("05010203040510AABBCCDD00000000"), Assert.Single(device.Requests, r => r.Command == Command.Em410xWriteToEm4x05).Data);
         Assert.Equal(0, await cli.ExecuteAsync("lf em 4x05 wrbl -b 5 -d 12345678 --pwd AABBCCDD"));
         Assert.Equal(Convert.FromHexString("0512345678AABBCCDD"), Assert.Single(device.Requests, r => r.RawCommand == 3035).Data);
         Assert.Equal(Convert.FromHexString("05AABBCCDD"), Assert.Single(device.Requests, r => r.RawCommand == 3036 && r.Data[0] == 5).Data);

@@ -131,9 +131,9 @@ at 90s and returns a protocol result. Partial NACK collection reports its Darksi
 status separately from the transport status. Synthetic firmware tests cover a
 successful 74-second sweep, resync limits, partial NACK and RTC rollover.
 
-## Normal-key SEN collection (2023)
+## Normal-key SEN collection (2900, legacy 2023)
 
-Firmware 2.3.16-cl advertises `DATA_CMD_MF1_ENC_NESTED_WITH_KEY` (2023) on reader
+Firmware 2.3.16-cl advertises `DATA_CMD_MF1_ENC_NESTED_WITH_KEY` (2900; legacy 2023 on older ChameLab firmware) on reader
 devices. The request is 10 bytes: `key[6], sector_count, starting_sector,
 known_block, known_type`. The type is 0x60 or 0x61. Sector count is 1..40 and the
 starting sector must be smaller. The host currently requests all sectors from zero.
@@ -174,7 +174,7 @@ Run the firmware's synthetic RF peer with `python3 firmware/tests/test_mifare_re
 (GCC required). It executes the production collection and checking loops with
 the firmware's Crypto1/PRNG code, covering nonce rewind, all 40 sectors, partial
 sector ranges, readable zero B and error propagation. It also executes the actual
-2014/2023 command handlers and checks the UID, response length, A/B nonce and
+2014/2900 command handlers and checks the UID, response length, A/B nonce and
 ciphertext for ranges `0..15`, `1..2`, sector 32 and `32..39`. Add
 `--check-range-regression` to verify that restoring the old sector-zero copy makes
 the protocol test fail. The browser worker harness

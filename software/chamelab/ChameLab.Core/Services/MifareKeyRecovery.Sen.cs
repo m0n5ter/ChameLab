@@ -70,7 +70,7 @@ public sealed partial class MifareKeyRecovery
                 }
                 session.BackdoorsChecked = true;
             }
-            if (captured is null && !manual && capabilities.Contains((ushort)Command.Mf1EncNestedWithKey))
+            if (captured is null && !manual && ChameleonClient.SupportsChameLabCommand(capabilities, Command.Mf1EncNestedWithKey))
             {
                 // An ordinary seed already enables Static nested/Nested/HN. Do
                 // not turn their prerequisite into a full SEN candidate search.

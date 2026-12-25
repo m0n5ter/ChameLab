@@ -17,7 +17,7 @@ public sealed partial class CliSession
         ("pac", TagSpecificType.Pac, 3014, 3015),
         ("viking", TagSpecificType.Viking, 3004, 3005),
         ("jablotron", TagSpecificType.Jablotron, 3019, 3020),
-        ("idteck", TagSpecificType.Idteck, 3022, 3018),
+        ("idteck", TagSpecificType.Idteck, (int)Command.IdteckScan, 3018),
         ("indala", TagSpecificType.Indala, (int)Command.Indala, (int)Command.Indala),
         ("pyramid", TagSpecificType.FarpointePyramid, 3021, (int)Command.LfT55xxWrite),
         ("paradox", TagSpecificType.Paradox, (int)Command.LfAutoScan, (int)Command.LfT55xxWrite)
@@ -33,7 +33,7 @@ public sealed partial class CliSession
                 {
                     var card = await Client.Em410xScanAsync(ct); Print($"{card.Type}: {card.IdHex}");
                 }
-                else if (family.Type is TagSpecificType.Indala or TagSpecificType.Paradox)
+                else if (family.Type is TagSpecificType.Indala or TagSpecificType.Paradox or TagSpecificType.Idteck)
                 {
                     var card = await Client.LfScanAsync(family.Type, ct);
                     PrintLf(card.Type, card.Id);

@@ -96,7 +96,7 @@ public sealed partial class ChameleonClient
         byte[] data = [(byte)id.Length, .. id, flags, .. password ?? new byte[4], .. newPassword ?? new byte[4]];
         // Drain a started write even if the caller cancels: EEPROM/password changes finish as one operation.
         ct.ThrowIfCancellationRequested();
-        var frame = await conn.SendAsync(Command.Em410xWriteToEm4x05, data, timeoutMs: 10000, ct: CancellationToken.None);
+        var frame = await SendChameLabAsync(Command.Em410xWriteToEm4x05, data, timeoutMs: 10000, ct: CancellationToken.None);
         if (frame.Status != Status.LfTagOk)
             throw new ChameleonException(string.Format(Strings.Device_Em4305WriteFailed,
                 mode == Em4x05PasswordMode.Set

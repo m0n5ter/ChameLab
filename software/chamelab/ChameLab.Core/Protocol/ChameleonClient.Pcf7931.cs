@@ -112,7 +112,7 @@ public sealed partial class ChameleonClient
 {
     public async Task<Pcf7931Dump> ReadPcf7931Async(CancellationToken ct = default)
     {
-        var f = await conn.SendAsync(Command.Pcf7931Read, timeoutMs: 5000, ct: ct);
+        var f = await SendChameLabAsync(Command.Pcf7931Read, timeoutMs: 5000, ct: ct);
         if (f.Status != Status.LfTagOk)
             throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, "PCF7931", f.Status.Describe()), f.Status);
         if (f.Data.Length != 1 + Pcf7931Dump.MemorySize + 2 + Pcf7931Dump.BlockCount)
@@ -133,7 +133,7 @@ public sealed partial class ChameleonClient
         {
             var offset = checked((ushort)ms.Length);
             var payload = new byte[] { 0x01, (byte)(offset >> 8), (byte)offset, (byte)(lastWrite ? 1 : 0) };
-            var f = await conn.SendAsync(Command.Pcf7931Read, payload, timeoutMs: 5000, ct: ct);
+            var f = await SendChameLabAsync(Command.Pcf7931Read, payload, timeoutMs: 5000, ct: ct);
             if (f.Status != Status.LfTagOk || f.Data.Length == 0)
                 break;
             ms.Write(f.Data, 0, f.Data.Length);
@@ -168,7 +168,7 @@ public sealed partial class ChameleonClient
         password?.CopyTo(payload, 4);
 
         ct.ThrowIfCancellationRequested();
-        var f = await conn.SendAsync(Command.Pcf7931Write, payload, timeoutMs: 6000, ct: CancellationToken.None);
+        var f = await SendChameLabAsync(Command.Pcf7931Write, payload, timeoutMs: 6000, ct: CancellationToken.None);
         if (f.Status != Status.LfTagOk)
             throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, "PCF7931", f.Status.Describe()), f.Status);
         if (f.Data.Length != 2 + Pcf7931Dump.BlockSize + 12)

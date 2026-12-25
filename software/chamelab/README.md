@@ -173,7 +173,7 @@ sub-bit LC ringing, retains fractional bit time across 32 clock phases, and chec
 parallel NRZ hysteresis widths on clipped and full-range ADC paths, verifying UART
 parity and the checksum. LF auto detection gives PAC the same 500 ms acquisition
 budget as a direct read. Full signed ADC snapshots of failed PAC reads can be
-inspected through command 3033 with parameters `10` through `1B` (12 successive
+inspected through command 3902 (legacy 3033) with parameters `10` through `1B` (12 successive
 2048-byte chunks, little endian).
 
 ## Build & run
@@ -247,7 +247,7 @@ batch, Auto propagates the keys and checks whether the PRNG now permits a faster
 seeded method. Otherwise it continues checking the remaining SEN candidates, with
 a visible checked/total count.
 If no backdoor works, firmware **2.3.16-cl** also supports collection with a known
-ordinary sector key (command 2023), with the same stability checks. This is a fallback
+ordinary sector key (command 2900, legacy 2023), with the same stability checks. This is a fallback
 after applicable Nested, Static nested or Hardnested; an existing seed does not start
 a long ordinary-key SEN search before those methods.
 If keys remain, Auto chooses Nested for weak PRNG, Static nested for static PRNG, or

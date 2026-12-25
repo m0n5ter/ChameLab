@@ -60,12 +60,12 @@ internal static class LfProbe
                 {
                     for (byte half = 2; half <= 3; half++)
                     {
-                        var capture = await connection.SendAsync((Command)3033, [half], timeoutMs: 8000);
+                        var capture = await connection.SendAsync((Command)3902, [half], timeoutMs: 8000);
                         rows.Add(new { failedIteration = i, dmaHalf = half - 2,
                             status = capture.Status.ToString(), data = Convert.ToHexString(capture.Data) });
                         await Save();
                     }
-                    var diagnostic = await connection.SendAsync((Command)3033, [4], timeoutMs: 8000);
+                    var diagnostic = await connection.SendAsync((Command)3902, [4], timeoutMs: 8000);
                     rows.Add(new { failedIteration = i, dmaDiagnostic = true,
                         status = diagnostic.Status.ToString(), data = Convert.ToHexString(diagnostic.Data) });
                     await Save();
@@ -73,12 +73,12 @@ internal static class LfProbe
             }
             for (var i = 0; i < 5; i++)
             {
-                var response = await connection.SendAsync((Command)3033, timeoutMs: 8000);
+                var response = await connection.SendAsync((Command)3902, timeoutMs: 8000);
                 rows.Add(new { capture = i, status = response.Status.ToString(), data = Convert.ToHexString(response.Data) });
                 await Save();
             }
             var captureWatch = Stopwatch.StartNew();
-            var samples = await connection.SendAsync((Command)3033, [1], timeoutMs: 8000);
+            var samples = await connection.SendAsync((Command)3902, [1], timeoutMs: 8000);
             rows.Add(new { dmaCapture = true, status = samples.Status.ToString(),
                 milliseconds = captureWatch.ElapsedMilliseconds, data = Convert.ToHexString(samples.Data) });
             await Save();

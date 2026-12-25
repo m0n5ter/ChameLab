@@ -220,6 +220,90 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return _capabilities = list;
     }
 
+    /// <summary>
+    /// Legacy IDs used by older ChameLab firmware (&lt;= 2.5.56-cl.dev.2) before those
+    /// commands moved to the reserved 2900 / 3900-3906 ranges to avoid colliding with
+    /// upstream and other forks. Fallback is only allowed when the connected firmware
+    /// advertises a ChameLab-only capability (<see cref="Command.SetSlotColor"/>, 1900)
+    /// so non-ChameLab firmware with unrelated commands on those legacy IDs is never mis-invoked.
+    /// </summary>
+    internal static bool TryGetLegacyChameLabCommand(Command command, out Command legacy)
+    {
+        ushort id = command switch
+        {
+            Command.Mf1EncNestedWithKey => 2023,
+            Command.IdteckScan => 3022,
+            Command.LfSniffChunk => 3032,
+            Command.Em410xWriteToEm4x05 => 3034,
+            Command.LfAutoScan => 3037,
+            Command.Pcf7931Read => 3038,
+            Command.Pcf7931Write => 3039,
+            _ => 0,
+        };
+        legacy = (Command)id;
+        return id != 0;
+    }
+
+    internal static bool IsChameLabFirmware(IReadOnlyList<ushort> capabilities) =>
+        capabilities.Contains((ushort)Command.SetSlotColor);
+
+    /// <summary>
+    /// Returns whether <paramref name="capabilities"/> supports <paramref name="command"/>,
+    /// including its pre-relocation legacy ID on older ChameLab firmware.
+    /// </summary>
+    public static bool SupportsChameLabCommand(IReadOnlyList<ushort> capabilities, Command command) =>
+        capabilities.Contains((ushort)command) ||
+        (TryGetLegacyChameLabCommand(command, out var legacy) &&
+         IsChameLabFirmware(capabilities) &&
+         capabilities.Contains((ushort)legacy));
+
+    internal Command ResolveCachedChameLabCommand(Command command)
+    {
+        if (_capabilities is { Count: > 0 } caps &&
+            !caps.Contains((ushort)command) &&
+            TryGetLegacyChameLabCommand(command, out var legacy) &&
+            IsChameLabFirmware(caps) &&
+            caps.Contains((ushort)legacy))
+            return legacy;
+        return command;
+    }
+
+    internal async Task<Command?> ResolveSupportedChameLabCommandAsync(Command command, CancellationToken ct = default)
+    {
+        var caps = await GetCapabilitiesAsync(ct);
+        if (caps.Contains((ushort)command)) return command;
+        if (TryGetLegacyChameLabCommand(command, out var legacy) &&
+            IsChameLabFirmware(caps) &&
+            caps.Contains((ushort)legacy))
+            return legacy;
+        return null;
+    }
+
+    internal async Task<ChameleonFrame> SendChameLabAsync(Command command, byte[]? data = null,
+        int timeoutMs = 2000, CancellationToken ct = default)
+    {
+        var wire = ResolveCachedChameLabCommand(command);
+        var frame = await conn.SendAsync(wire, data, timeoutMs: timeoutMs, ct: ct);
+        if (wire == command &&
+            frame.Status is Status.InvalidCmd or Status.NotImplemented &&
+            TryGetLegacyChameLabCommand(command, out var legacy))
+        {
+            var caps = await GetCapabilitiesAsync(ct);
+            if (!caps.Contains((ushort)command) && IsChameLabFirmware(caps) && caps.Contains((ushort)legacy))
+                return await conn.SendAsync(legacy, data, timeoutMs: timeoutMs, ct: ct);
+        }
+        return frame;
+    }
+
+    internal async Task<ChameleonFrame> SendChameLabExpectAsync(Command command, Status expected,
+        byte[]? data = null, int timeoutMs = 2000, CancellationToken ct = default)
+    {
+        var frame = await SendChameLabAsync(command, data, timeoutMs, ct);
+        if (frame.Status != expected)
+            throw new ChameleonException($"{command} returned {frame.Status.Describe()}.", frame.Status);
+        return frame;
+    }
+
     /// <summary>Gathers everything needed for the dashboard in one call.</summary>
     public async Task<DeviceInfo> GetDeviceInfoAsync(CancellationToken ct = default)
     {
@@ -751,7 +835,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         return ParseStaticEncryptedCapture(frame, sectorCount - startingSector);
     }
 
-    /// <summary>Collect SEN evidence using a normal authenticated sector key (firmware command 2023).</summary>
+    /// <summary>Collect SEN evidence using a normal authenticated sector key (firmware command 2900).</summary>
     public async Task<(uint Uid, IReadOnlyList<(NestedNonce A, NestedNonce B)> Sectors)> GetStaticEncryptedNestedNoncesWithKeyAsync(
         byte[] key, int knownBlock, MfKeyType knownType, int sectorCount, CancellationToken ct = default)
     {
@@ -765,7 +849,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         data[8] = (byte)knownBlock;
         data[9] = knownType.ToWire();
         ct.ThrowIfCancellationRequested();
-        var frame = await conn.SendExpectAsync(Command.Mf1EncNestedWithKey, Status.HfTagOk, data, timeoutMs: 30000);
+        var frame = await SendChameLabExpectAsync(Command.Mf1EncNestedWithKey, Status.HfTagOk, data, timeoutMs: 30000);
         ct.ThrowIfCancellationRequested();
         return ParseStaticEncryptedCapture(frame, sectorCount);
     }
@@ -1226,7 +1310,8 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     {
         timeoutMs = Math.Clamp(timeoutMs, 1, 10000);
         maxSamples = Math.Clamp(maxSamples, 1, LfSniffMaxSamples);
-        var chunked = (await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfSniffChunk);
+        var chunkCmd = await ResolveSupportedChameLabCommandAsync(Command.LfSniffChunk, ct);
+        var chunked = chunkCmd is not null;
         var request = chunked
             ? new byte[] { (byte)(timeoutMs >> 8), (byte)timeoutMs, (byte)(maxSamples >> 8), (byte)maxSamples }
             : [(byte)(timeoutMs >> 8), (byte)timeoutMs];
@@ -1248,7 +1333,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             BinaryPrimitives.WriteUInt32BigEndian(req, captureId);
             BinaryPrimitives.WriteUInt32BigEndian(req.AsSpan(4), (uint)offset);
             BinaryPrimitives.WriteUInt16BigEndian(req.AsSpan(8), (ushort)count);
-            var chunk = await conn.SendExpectAsync(Command.LfSniffChunk, Status.Success, req, timeoutMs: 3000, ct: ct);
+            var chunk = await conn.SendExpectAsync(chunkCmd!.Value, Status.Success, req, timeoutMs: 3000, ct: ct);
             if (chunk.Data.Length != count) throw new InvalidOperationException(Strings.Tools_LabInvalidCapture);
             chunk.Data.CopyTo(samples, offset);
             offset += count;
@@ -1286,7 +1371,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             _ => throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, type.DisplayName())),
         };
 
-        var f = await conn.SendAsync(cmd, data, timeoutMs: 4000, ct: ct);
+        var f = await SendChameLabAsync(cmd, data, timeoutMs: 4000, ct: ct);
         if (f.Status != Status.LfTagOk)
             throw new ChameleonException(string.Format(Strings.Device_NoTagOfType, type.DisplayName(), f.Status.Describe()), f.Status);
 
@@ -1302,7 +1387,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
     internal async Task RequireParadoxReaderAsync(CancellationToken ct = default)
     {
-        var response = await conn.SendAsync(Command.LfAutoScan, [(byte)TagSpecificType.Paradox], timeoutMs: 5000, ct: ct);
+        var response = await SendChameLabAsync(Command.LfAutoScan, [(byte)TagSpecificType.Paradox], timeoutMs: 5000, ct: ct);
         if (response.Status != Status.Success)
             throw new NotSupportedException(string.Format(Strings.Device_LfScanUnsupported, TagSpecificType.Paradox.DisplayName()));
     }
@@ -1322,9 +1407,9 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// </summary>
     public async Task<LfScanResult> LfAutoScanAsync(CancellationToken ct = default)
     {
-        if ((await GetCapabilitiesAsync(ct)).Contains((ushort)Command.LfAutoScan))
+        if (await ResolveSupportedChameLabCommandAsync(Command.LfAutoScan, ct) is { } autoScanCmd)
         {
-            var f = await conn.SendAsync(Command.LfAutoScan, timeoutMs: 5000, ct: ct);
+            var f = await conn.SendAsync(autoScanCmd, timeoutMs: 5000, ct: ct);
             if (f.Status != Status.LfTagOk)
                 throw new ChameleonException(string.Format(Strings.Device_NoLfTag, f.Status.Describe()), f.Status);
             if (f.Data.Length < 2) throw new System.IO.InvalidDataException("Invalid LF auto scan response.");
@@ -1519,7 +1604,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         if (password is { Length: not 4 }) throw new ArgumentException(Strings.Common_Password4Bytes);
         await SetDeviceModeAsync(DeviceMode.Reader, ct);
         byte[] data = password is null ? id : [.. id, .. password];
-        var f = await conn.SendAsync(Command.Em410xWriteToEm4x05, data, timeoutMs: 5000, ct: ct);
+        var f = await SendChameLabAsync(Command.Em410xWriteToEm4x05, data, timeoutMs: 5000, ct: ct);
         if (f.Status == Status.CmdErr)
             throw new ChameleonException(Strings.Device_Em4305NotVerified, f.Status);
         if (f.Status != Status.LfTagOk)

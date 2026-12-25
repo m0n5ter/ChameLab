@@ -218,8 +218,8 @@ static void command_range(unsigned first, unsigned count) {
     check_range_response(response, first, count, 0);
     sends = auth_calls = 0;
     backdoor_mode = false;
-    response = cmd_processor_mf1_enc_nested_with_key(2023, 0, 10, payload);
-    assert(response->command == 2023 && sends == 1 + 2 * (count - first));
+    response = cmd_processor_mf1_enc_nested_with_key(2900, 0, 10, payload);
+    assert(response->command == 2900 && sends == 1 + 2 * (count - first));
     check_range_response(response, first, count, 1);
 }
 

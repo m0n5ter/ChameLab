@@ -66,7 +66,7 @@ internal static class LfT5577Runner
                     var config = rate.GetInt32() == 16 ? "00048050" : "00088050";
                     commands.Add(await Execute(Raw(3016, "00" + config + "01" + Key + "00")));
                 }
-                var scan = family == "IDTECK" ? 3022 : test.GetProperty("scan").GetInt32();
+                var scan = family == "IDTECK" ? 3900 : test.GetProperty("scan").GetInt32();
                 var scanData = test.TryGetProperty("scan_data", out var s) ? s.GetString()! : "";
                 var reads = new List<string>();
                 for (var read = 0; read < 2; read++)
@@ -78,7 +78,7 @@ internal static class LfT5577Runner
                         var snapshot = new List<byte>();
                         for (var part = 0; part < 12; part++)
                         {
-                            var capture = await Execute(Raw(3033, (0x10 + part).ToString("X2")));
+                            var capture = await Execute(Raw(3902, (0x10 + part).ToString("X2")));
                             var match = Regex.Match(capture.stdout, @"(?m)^([0-9A-Fa-f]{2}(?:[0-9A-Fa-f]{2})+)\s*$");
                             if (capture.exit != 0 || !match.Success) break;
                             snapshot.AddRange(Convert.FromHexString(match.Groups[1].Value));
@@ -115,7 +115,7 @@ internal static class LfT5577Runner
             {
                 var last = selected[^1].GetProperty("case");
                 var id = last.GetProperty("uid").GetString()!;
-                var auto = await Execute(Raw(3037));
+                var auto = await Execute(Raw(3904));
                 integrationChecks.Add(auto);
                 var match = Regex.Match(auto.stdout, @"(?m)^([0-9A-Fa-f]{2}(?:[0-9A-Fa-f]{2})+)\s*$");
                 var expected = last.GetProperty("tag").GetInt32().ToString("X4") + id;
