@@ -446,4 +446,127 @@ public class NestedFolderTests
         Assert.Equal(14 + 12, browser.Folders.Single(f => f.Name == "L1").NavIndent.Left);
         Assert.Equal(60, browser.Options.Single(o => o.Path == f5.Path).Indent.Left);
     }
+
+    [Fact]
+    public void CardFoldersExpandInlineAndAutoExpandOnSearch()
+    {
+        var store = new MemoryKeyValueStore();
+        var cards = new CardLibrary(store);
+        var dicts = new DictionaryLibrary(store);
+        cards.Add(new CardSave { Name = "Home Key", Tag = Protocol.TagSpecificType.Mifare1024, Uid = [1, 2, 3, 4] });
+        cards.Add(new CardSave { Name = "Office Badge", Folder = "Work", Tag = Protocol.TagSpecificType.Em410x, Uid = [0x11, 0x22, 0x33, 0x44, 0x55] });
+        cards.Add(new CardSave { Name = "Server Room", Folder = "Work/Doors", Tag = Protocol.TagSpecificType.Mifare1024, Uid = [0xAA, 0xBB, 0xCC, 0xDD] });
+        cards.AddFolder("Travel/Hotels");
+
+        var vm = new CardsViewModel(new DeviceService([]), cards, dicts);
+        Assert.Equal(["Home Key"], vm.Cards.Select(c => c.Name));
+        Assert.Equal(["Travel", "Work"], vm.FolderNodes.Select(f => f.Name));
+
+        var work = vm.FolderNodes.Single(f => f.Name == "Work");
+        Assert.False(work.IsExpanded);
+        Assert.Empty(work.Items);
+        Assert.Equal(2, work.DisplayCount);
+
+        // Clicking a folder expands it inline and loads its direct cards and child folders.
+        work.ToggleExpandCommand.Execute(null);
+        Assert.True(work.IsExpanded);
+        Assert.Equal(["Office Badge"], work.Items.Select(c => c.Name));
+        var doors = Assert.Single(work.Subfolders);
+        Assert.Equal("Doors", doors.Name);
+        Assert.False(doors.IsExpanded);
+
+        // Expanding the nested folder reveals its card and allows selecting it directly.
+        doors.ToggleExpandCommand.Execute(null);
+        Assert.True(doors.IsExpanded);
+        var serverCard = Assert.Single(doors.Items);
+        Assert.Equal("Server Room", serverCard.Name);
+        doors.SelectedItem = serverCard;
+        Assert.Same(serverCard, vm.Selected);
+        Assert.Null(vm.SelectedInRoot);
+        Assert.Same(serverCard, doors.SelectedItem);
+
+        // Collapse Work before searching; search must auto-expand matching branches without altering saved state.
+        work.ToggleExpandCommand.Execute(null);
+        Assert.False(work.IsExpanded);
+
+        vm.Filter = "Server";
+        Assert.Empty(vm.Cards);
+        Assert.False(vm.NoMatches);
+        var matchedWork = Assert.Single(vm.FolderNodes);
+        Assert.Equal("Work", matchedWork.Name);
+        Assert.True(matchedWork.IsExpanded);
+        Assert.Equal(1, matchedWork.DisplayCount);
+        Assert.Empty(matchedWork.Items);
+        var matchedDoors = Assert.Single(matchedWork.Subfolders);
+        Assert.True(matchedDoors.IsExpanded);
+        Assert.Equal(["Server Room"], matchedDoors.Items.Select(c => c.Name));
+
+        // Searching by folder name shows the folder (with ancestors auto-expanded), expandable inline.
+        vm.Filter = "Hotels";
+        var matchedTravel = Assert.Single(vm.FolderNodes);
+        Assert.Equal("Travel", matchedTravel.Name);
+        Assert.True(matchedTravel.IsExpanded);
+        var matchedHotels = Assert.Single(matchedTravel.Subfolders);
+        Assert.Equal("Hotels", matchedHotels.Name);
+        Assert.False(matchedHotels.IsExpanded);
+
+        // Band filter searches inside folders too.
+        vm.Filter = null;
+        vm.Band = CardBand.Lf;
+        Assert.Empty(vm.Cards);
+        var lfWork = Assert.Single(vm.FolderNodes);
+        Assert.True(lfWork.IsExpanded);
+        Assert.Equal(["Office Badge"], lfWork.Items.Select(c => c.Name));
+        Assert.Empty(lfWork.Subfolders);
+
+        // Clearing filters restores the user's pre-search collapsed state.
+        vm.ResetFiltersCommand.Execute(null);
+        Assert.Equal(["Home Key"], vm.Cards.Select(c => c.Name));
+        Assert.False(vm.FolderNodes.Single(f => f.Name == "Work").IsExpanded);
+    }
+
+    [Fact]
+    public void DictionaryFoldersExpandInlineAndAutoExpandOnSearch()
+    {
+        var store = new MemoryKeyValueStore();
+        var dicts = new DictionaryLibrary(store);
+        dicts.Add(KeyDictionary.FromText("Loose", "112233445566"));
+        dicts.Add(new KeyDictionary { Name = "Hotel Keys", Folder = "Travel/Hotels", Keys = [System.Convert.FromHexString("A0A1A2A3A4A5")] });
+        dicts.Add(new KeyDictionary { Name = "Short Keys", Folder = "Work", Keys = [System.Convert.FromHexString("11223344")] });
+
+        var vm = new DictionariesViewModel(dicts, new CardLibrary(store));
+        Assert.Equal(["Loose"], vm.Dictionaries.Select(d => d.Name));
+        Assert.Equal(["Travel", "Work"], vm.FolderNodes.Select(f => f.Name));
+
+        // Searching by key hex finds a dictionary inside nested folders and expands them automatically.
+        vm.Filter = "A0A1";
+        Assert.Empty(vm.Dictionaries);
+        Assert.False(vm.NoMatches);
+        var travel = Assert.Single(vm.FolderNodes);
+        Assert.Equal("Travel", travel.Name);
+        Assert.True(travel.IsExpanded);
+        var hotels = Assert.Single(travel.Subfolders);
+        Assert.Equal("Hotels", hotels.Name);
+        Assert.True(hotels.IsExpanded);
+        Assert.Equal(["Hotel Keys"], hotels.Items.Select(d => d.Name));
+
+        // Selecting a dictionary inside an expanded folder opens it in the editor.
+        hotels.SelectedItem = hotels.Items[0];
+        Assert.Equal("Hotel Keys", vm.Selected!.Name);
+        Assert.Null(vm.SelectedInRoot);
+
+        // Searching by folder name shows the matching folder and expands its contents on click.
+        vm.Filter = "Work";
+        var work = Assert.Single(vm.FolderNodes);
+        Assert.Equal("Work", work.Name);
+        Assert.False(work.IsExpanded);
+        work.ToggleExpandCommand.Execute(null);
+        Assert.True(work.IsExpanded);
+        Assert.Equal(["Short Keys"], work.Items.Select(d => d.Name));
+
+        // Clearing search returns to collapsed folders.
+        vm.ResetFiltersCommand.Execute(null);
+        Assert.Equal(["Loose"], vm.Dictionaries.Select(d => d.Name));
+        Assert.All(vm.FolderNodes, n => Assert.False(n.IsExpanded));
+    }
 }

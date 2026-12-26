@@ -5931,4 +5931,7 @@ B - imported</value>
   <data name="Cards_LfHidFieldRange" xml:space="preserve">
     <value>HID Prox {0}: {1} must be between 0 and {2}.</value>
   </data>
+  <data name="Common_OpenFolder" xml:space="preserve">
+    <value>Open folder</value>
+  </data>
 </root>

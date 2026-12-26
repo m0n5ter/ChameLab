@@ -5928,4 +5928,7 @@ B - 가져온 항목</value>
   <data name="Cards_LfHidFieldRange" xml:space="preserve">
     <value>HID Prox {0}: {1} 값은 0에서 {2} 사이여야 합니다.</value>
   </data>
+  <data name="Common_OpenFolder" xml:space="preserve">
+    <value>폴더 열기</value>
+  </data>
 </root>

@@ -29,6 +29,7 @@ public sealed class FolderBrowser : ViewModelBase
     private readonly Action<string> _notify;
     private readonly Action<string> _reportError;
     private readonly HashSet<string> _expanded;
+    private readonly HashSet<string> _listExpanded;
     // The folder shown; null shows the items in no folder.
     private string? _current;
 
@@ -47,7 +48,8 @@ public sealed class FolderBrowser : ViewModelBase
         _deletedText = deletedText;
         _notify = notify;
         _reportError = reportError;
-        _expanded = LoadExpanded();
+        _expanded = LoadExpanded(_expandedSetting);
+        _listExpanded = LoadExpanded(_expandedSetting + "List");
 
         NewFolderCommand = AsyncCommand(async () =>
         {
@@ -292,6 +294,16 @@ public sealed class FolderBrowser : ViewModelBase
         SyncNav();
     }
 
+    /// <summary>Whether <paramref name="path"/> is expanded inline in the main library list.</summary>
+    public bool IsListExpanded(string path) => _listExpanded.Contains(path);
+
+    /// <summary>Remembers whether <paramref name="path"/> is expanded inline in the main library list.</summary>
+    public void SetListExpanded(string path, bool expanded)
+    {
+        if (expanded ? _listExpanded.Add(path) : _listExpanded.Remove(path))
+            SaveExpanded(_expandedSetting + "List", _listExpanded);
+    }
+
     private void ExpandAncestors(string path)
     {
         var changed = false;
@@ -305,17 +317,19 @@ public sealed class FolderBrowser : ViewModelBase
         SyncNav();
     }
 
-    private HashSet<string> LoadExpanded()
+    private static HashSet<string> LoadExpanded(string settingKey)
     {
         var set = new HashSet<string>();
-        if (AppSettings.Get(_expandedSetting) is JsonArray list)
+        if (AppSettings.Get(settingKey) is JsonArray list)
             foreach (var node in list)
                 if (node is JsonValue v && v.TryGetValue<string>(out var path)) set.Add(path);
         return set;
     }
 
-    private void SaveExpanded() =>
-        AppSettings.Set(_expandedSetting, new JsonArray(_expanded.Order().Select(p => (JsonNode)p).ToArray()));
+    private void SaveExpanded() => SaveExpanded(_expandedSetting, _expanded);
+
+    private static void SaveExpanded(string settingKey, HashSet<string> paths) =>
+        AppSettings.Set(settingKey, new JsonArray(paths.Order().Select(p => (JsonNode)p).ToArray()));
 
     // ---- New folders --------------------------------------------------------
 
@@ -395,6 +409,10 @@ public sealed class FolderBrowser : ViewModelBase
         foreach (var p in expanded) _expanded.Remove(p);
         foreach (var p in expanded) _expanded.Add(FolderPath.Rebase(p, old, to));
         if (expanded.Count > 0) SaveExpanded();
+        var listExpanded = _listExpanded.Where(p => FolderPath.IsWithin(p, old)).ToList();
+        foreach (var p in listExpanded) _listExpanded.Remove(p);
+        foreach (var p in listExpanded) _listExpanded.Add(FolderPath.Rebase(p, old, to));
+        if (listExpanded.Count > 0) SaveExpanded(_expandedSetting + "List", _listExpanded);
         if (_current is not null && FolderPath.IsWithin(_current, old)) _current = FolderPath.Rebase(_current, old, to);
         UpdateIndentSteps();
         this.RaisePropertyChanged(nameof(Title));

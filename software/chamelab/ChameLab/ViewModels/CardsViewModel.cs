@@ -69,6 +69,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private readonly DeviceService _device;
     private readonly CardLibrary _library;
     private readonly DictionaryLibrary _dictionaries;
+    private readonly LibraryFolderTreeState<CardItemViewModel, CardFolderNodeViewModel> _folderNodes;
     private CardItemViewModel? _selected;
     private CardEditorViewModel? _form;
     private CardsPane _pane;
@@ -170,6 +171,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             n => Loc.Plural(Strings.Plural_Cards, n),
             (n, name, to) => Loc.Plural(Strings.Plural_DeletedFolderCards, n, name, to),
             Notify, ReportError);
+        _folderNodes = new LibraryFolderTreeState<CardItemViewModel, CardFolderNodeViewModel>(
+            FolderTree,
+            folder => new CardFolderNodeViewModel(
+                folder,
+                () => CanReorder,
+                () => _selected,
+                item => Selected = item,
+                CommitFolderOrder,
+                this,
+                ToggleFolderNode),
+            QueryFolderCardsAsync);
         FolderTree.CurrentChanged += Rebuild;
         FolderTree.PropertyChanged += (_, e) =>
         {
@@ -365,14 +377,44 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     public BulkObservableCollection<CardItemViewModel> Cards { get; } = [];
 
+    /// <summary>Expandable folders shown inline under the current folder's direct cards.</summary>
+    public ObservableCollection<CardFolderNodeViewModel> FolderNodes => _folderNodes.RootNodes;
+
+    /// <summary>True when there are loose cards directly in the current folder.</summary>
+    public bool HasDirectCards => Cards.Count > 0;
+
+    /// <summary>True when there are expandable folders shown in the current list.</summary>
+    public bool HasFolderNodes => _folderNodes.HasFolders;
+
+    /// <summary>Selection projection for the root CardList (null when the selected card lives inside an expanded folder).</summary>
+    public CardItemViewModel? SelectedInRoot
+    {
+        get => _selected is { } s ? Cards.FirstOrDefault(c => c.Id == s.Id) : null;
+        set
+        {
+            if (_rebuilding || value is null) return;
+            Selected = value;
+        }
+    }
+
+    private void RaiseSelectionChanged()
+    {
+        this.RaisePropertyChanged(nameof(Selected));
+        this.RaisePropertyChanged(nameof(SelectedInRoot));
+        _folderNodes.SyncSelections();
+    }
+
     /// <summary>No cards and no folders: the list shows how to add a card instead.</summary>
     public bool IsEmpty => _library.IsReady && _totalLibraryCount == 0 && !FolderTree.HasFolders;
-    /// <summary>The search or filters hide every card of the folder (or of Cards) shown.</summary>
-    public bool NoMatches => _library.IsReady && HasFilters && Cards.Count == 0 && _totalInScopeCount > 0;
+    /// <summary>The search or filters hide every card and folder of the folder (or of Cards) shown.</summary>
+    public bool NoMatches => _library.IsReady && HasFilters && Cards.Count == 0 && FolderNodes.Count == 0
+        && (_totalInScopeCount > 0 || FolderTree.ShowsTiles);
     /// <summary>The open folder has no cards and no folders.</summary>
-    public bool IsFolderEmpty => _library.IsReady && !IsEmpty && FolderTree.IsInFolder && !FolderTree.ShowsTiles && _totalInScopeCount == 0;
+    public bool IsFolderEmpty => _library.IsReady && !IsEmpty && FolderTree.IsInFolder && !HasFilters
+        && !FolderTree.ShowsTiles && _totalInScopeCount == 0;
 
-    public string CountText => Loc.Plural(Strings.Plural_Cards, _totalInScopeCount);
+    public string CountText => Loc.Plural(Strings.Plural_Cards,
+        FolderTree.IsInFolder ? (FolderTree.CurrentFolder?.Count ?? _totalInScopeCount) : _totalLibraryCount);
 
     public bool CanUseFiles => StorageService.IsAvailable;
 
@@ -516,7 +558,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         try { Cards.Move(from, to); }
         finally { _rebuilding = false; }
         // The list may have dropped its highlight while the item moved.
-        this.RaisePropertyChanged(nameof(Selected));
+        RaiseSelectionChanged();
     }
 
     /// <summary>Saves the dragged order of the shown cards to the library.</summary>
@@ -524,6 +566,12 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     {
         if (CanReorder && _library.IsReady)
             RunAsyncOrSyncInTests(() => _library.ReorderAsync(Cards.Select(c => c.Id).ToList()));
+    }
+
+    private void CommitFolderOrder(IReadOnlyList<string> ids)
+    {
+        if (CanReorder && _library.IsReady)
+            RunAsyncOrSyncInTests(() => _library.ReorderAsync(ids));
     }
 
     /// <summary>The saved card open in the editor; selecting one leaves “add a card”.</summary>
@@ -543,7 +591,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             {
                 LeaveThen(() => SetSelected(value));
                 // The list has already moved its highlight; put it back on the open card.
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => this.RaisePropertyChanged());
+                Avalonia.Threading.Dispatcher.UIThread.Post(RaiseSelectionChanged);
                 return;
             }
             SetSelected(value);
@@ -634,7 +682,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (_selected is not null)
         {
             _selected = null;
-            this.RaisePropertyChanged(nameof(Selected));
+            RaiseSelectionChanged();
         }
         Action = CardAction.None;
         SetSlotUpdate(null);
@@ -701,15 +749,17 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 return;
             }
             if (ct.IsCancellationRequested) return;
-            if (Cards.All(c => c.Id != id))
+            var visible = Cards.FirstOrDefault(c => c.Id == id) ?? _folderNodes.FindVisibleItem(id);
+            if (visible is null)
             {
                 await FolderTree.ShowAsync(summary.Folder);
                 if (ct.IsCancellationRequested) return;
                 ResetFilters();
                 await RebuildAsync(ensureIncludedId: id);
                 if (ct.IsCancellationRequested) return;
+                visible = Cards.FirstOrDefault(c => c.Id == id) ?? _folderNodes.FindVisibleItem(id);
             }
-            await SetSelectedAsync(Cards.FirstOrDefault(c => c.Id == id) ?? new CardItemViewModel(summary));
+            await SetSelectedAsync(visible ?? new CardItemViewModel(summary));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -726,7 +776,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private async Task SelectByIdAsync(string id)
     {
         await RebuildAsync();
-        await SetSelectedAsync(Cards.FirstOrDefault(c => c.Id == id));
+        await SetSelectedAsync(Cards.FirstOrDefault(c => c.Id == id) ?? _folderNodes.FindVisibleItem(id));
     }
 
     private void SetSelected(CardItemViewModel? value) =>
@@ -739,6 +789,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         CancelPendingCardOpen();
 
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
+        this.RaisePropertyChanged(nameof(SelectedInRoot));
+        _folderNodes.SyncSelections();
         Action = CardAction.None;
         // Moving to another card or closing the editor answers the slot question with “no”.
         SetSlotUpdate(null);
@@ -1290,13 +1342,40 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         _ => CardSortOrder.Manual,
     };
 
-    private CardQuery BuildQuery() => new(
-        Folder: FolderTree.Location,
-        Filter: _filter,
+    private CardQuery BuildQuery(string? folder = null, bool includeSubfolders = false, bool ignoreTextFilter = false) => new(
+        Folder: folder ?? FolderTree.Location,
+        Filter: ignoreTextFilter ? null : _filter,
         SenseFilter: _band switch { CardBand.Hf => TagSenseType.Hf, CardBand.Lf => TagSenseType.Lf, _ => null },
         TagFilter: _typeFilter.Tag,
         Sort: ToSortOrder(_sort),
-        UnnamedLabel: Strings.Common_NoName);
+        UnnamedLabel: Strings.Common_NoName,
+        IncludeSubfolders: includeSubfolders);
+
+    private async Task<IReadOnlyList<CardItemViewModel>> QueryFolderCardsAsync(string folder, bool ignoreTextFilter, CancellationToken ct)
+    {
+        if (!_library.IsReady) return [];
+        var page = await _library.QueryPageAsync(BuildQuery(folder: folder, includeSubfolders: false, ignoreTextFilter: ignoreTextFilter), 0, int.MaxValue, ct);
+        return page.Items.Select(s => new CardItemViewModel(s)).ToArray();
+    }
+
+    private void ToggleFolderNode(CardFolderNodeViewModel node) =>
+        RunAsyncOrSyncInTests(() => ToggleFolderNodeAsync(node));
+
+    private async Task ToggleFolderNodeAsync(CardFolderNodeViewModel node)
+    {
+        try
+        {
+            await _folderNodes.ToggleExpandAsync(node, HasFilters, () => RebuildAsync(), CancellationToken.None);
+            node.SyncSelectionRecursive();
+            this.RaisePropertyChanged(nameof(HasFolderNodes));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Expanding card folder failed", ex);
+            ReportError(ex.Message);
+        }
+    }
 
     internal async Task RebuildAsync(string? ensureIncludedId = null)
     {
@@ -1327,8 +1406,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
 
             var tagFilterReset = ApplyTypeOptions(tags);
-            var query = BuildQuery();
-            var page = await _library.QueryPageAsync(query, 0, int.MaxValue, ct);
+            var scope = FolderTree.Location;
+            var hasFilters = HasFilters;
+            _folderNodes.UpdateFilterKey(hasFilters ? $"{_filter}|{_band}|{_typeFilter.Tag}|{scope}" : $"|{scope}");
+
+            var page = await _library.QueryPageAsync(BuildQuery(folder: scope, includeSubfolders: hasFilters), 0, int.MaxValue, ct);
             if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
 
             IReadOnlyList<CardSummary> items = page.Items;
@@ -1343,12 +1425,73 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             _totalInScopeCount = page.TotalInScopeCount;
             _totalLibraryCount = page.TotalLibraryCount;
 
-            _rebuilding = true;
-            try
+            if (!hasFilters)
             {
-                Cards.ReplaceAll(items.Select(s => new CardItemViewModel(s)));
+                _rebuilding = true;
+                try
+                {
+                    Cards.ReplaceAll(items.Select(s => new CardItemViewModel(s)));
+                }
+                finally { _rebuilding = false; }
+
+                await _folderNodes.RebuildNormalAsync(scope, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
             }
-            finally { _rebuilding = false; }
+            else
+            {
+                var directItems = new List<CardItemViewModel>();
+                var matchedByFolder = new Dictionary<string, List<CardItemViewModel>>(StringComparer.Ordinal);
+                foreach (var summary in items)
+                {
+                    var vm = new CardItemViewModel(summary);
+                    if (string.Equals(summary.Folder, scope, StringComparison.Ordinal))
+                    {
+                        directItems.Add(vm);
+                    }
+                    else
+                    {
+                        if (!matchedByFolder.TryGetValue(summary.Folder, out var list))
+                            matchedByFolder[summary.Folder] = list = [];
+                        list.Add(vm);
+                    }
+                }
+
+                var hasText = !string.IsNullOrWhiteSpace(_filter);
+                var hasNonText = _band != CardBand.All || _typeFilter.Tag is not null;
+                Dictionary<string, List<CardItemViewModel>>? nonTextByFolder = null;
+                if (hasText && hasNonText)
+                {
+                    var trimmed = _filter!.Trim();
+                    var anyFolderNameMatches = FolderTree.Folders.Any(f =>
+                        f.Path.Length > 0
+                        && (scope.Length == 0 || (FolderPath.IsWithin(f.Path, scope) && !FolderPath.Same(f.Path, scope)))
+                        && FolderPath.Name(f.Path).Contains(trimmed, StringComparison.OrdinalIgnoreCase));
+                    if (anyFolderNameMatches)
+                    {
+                        var nonTextPage = await _library.QueryPageAsync(
+                            BuildQuery(folder: scope, includeSubfolders: true, ignoreTextFilter: true), 0, int.MaxValue, ct);
+                        if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+                        nonTextByFolder = new Dictionary<string, List<CardItemViewModel>>(StringComparer.Ordinal);
+                        foreach (var summary in nonTextPage.Items)
+                        {
+                            if (string.Equals(summary.Folder, scope, StringComparison.Ordinal)) continue;
+                            if (!nonTextByFolder.TryGetValue(summary.Folder, out var list))
+                                nonTextByFolder[summary.Folder] = list = [];
+                            list.Add(new CardItemViewModel(summary));
+                        }
+                    }
+                }
+
+                _rebuilding = true;
+                try
+                {
+                    Cards.ReplaceAll(directItems);
+                }
+                finally { _rebuilding = false; }
+
+                await _folderNodes.RebuildFilteredAsync(scope, _filter, hasNonText, matchedByFolder, nonTextByFolder, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+            }
 
             if (tagFilterReset) RaiseFilters();
             this.RaisePropertyChanged(nameof(TypeFilter));
@@ -1364,7 +1507,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     {
         if (selectedId is null || _selected?.Id != selectedId) return;
 
-        var inList = Cards.FirstOrDefault(c => c.Id == selectedId);
+        var inList = Cards.FirstOrDefault(c => c.Id == selectedId) ?? _folderNodes.FindVisibleItem(selectedId);
         CardItemViewModel? reselect = inList;
         if (reselect is null)
         {
@@ -1383,7 +1526,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 _openedCard = latest;
                 _selected = reselect;
                 Form = new CardEditorViewModel(latest, restrictType: true);
-                this.RaisePropertyChanged(nameof(Selected));
+                RaiseSelectionChanged();
                 RaiseCardInfo();
                 return;
             }
@@ -1392,13 +1535,13 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         if (reselect is not null && _form is not null && _pane == CardsPane.Card)
         {
             _selected = reselect;
-            this.RaisePropertyChanged(nameof(Selected));
+            RaiseSelectionChanged();
             RaiseCardInfo();
         }
         else if (reselect is not null && _isLoadingCard)
         {
             _selected = reselect;
-            this.RaisePropertyChanged(nameof(Selected));
+            RaiseSelectionChanged();
         }
         else if (!ReferenceEquals(reselect, _selected))
         {
@@ -1408,12 +1551,16 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     private void RaiseListStateProperties()
     {
+        this.RaisePropertyChanged(nameof(HasDirectCards));
+        this.RaisePropertyChanged(nameof(HasFolderNodes));
         this.RaisePropertyChanged(nameof(IsEmpty));
         this.RaisePropertyChanged(nameof(NoMatches));
         this.RaisePropertyChanged(nameof(IsFolderEmpty));
         this.RaisePropertyChanged(nameof(CountText));
         this.RaisePropertyChanged(nameof(SelectedCardFolder));
         this.RaisePropertyChanged(nameof(CardFolderLabel));
+        this.RaisePropertyChanged(nameof(SelectedInRoot));
+        _folderNodes.SyncSelections();
     }
 
     // ---- Folders ---------------------------------------------------------
@@ -1517,6 +1664,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     private string? TargetFolder(object target) => target switch
     {
         FolderViewModel f when ReferenceEquals(f.Owner, FolderTree) => f.Path,
+        ILibraryFolderNode n when ReferenceEquals(n.Owner, FolderTree) => n.Path,
         CardsViewModel c when ReferenceEquals(c, this) => string.Empty,
         _ => null,
     };
@@ -1542,7 +1690,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         return reset;
     }
 
-    private void SelectById(string id) => SetSelected(Cards.FirstOrDefault(c => c.Id == id));
+    private void SelectById(string id) => SetSelected(Cards.FirstOrDefault(c => c.Id == id) ?? _folderNodes.FindVisibleItem(id));
 
     private void ClosePane()
     {

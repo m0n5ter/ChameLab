@@ -53,7 +53,8 @@ public sealed record CardQuery(
     TagSenseType? SenseFilter = null,
     TagSpecificType? TagFilter = null,
     CardSortOrder Sort = CardSortOrder.Name,
-    string? UnnamedLabel = null);
+    string? UnnamedLabel = null,
+    bool IncludeSubfolders = false);
 
 /// <summary>
 /// Lightweight dictionary metadata loaded from <c>dictionaries</c> and <c>dictionary_key_lengths</c>
@@ -86,7 +87,8 @@ public sealed record DictionaryQuery(
     string? Filter = null,
     int KeyLengthFilter = 0,
     DictionarySortOrder Sort = DictionarySortOrder.Name,
-    string? UnnamedLabel = null);
+    string? UnnamedLabel = null,
+    bool IncludeSubfolders = false);
 
 public sealed record KnownCardSummary(
     KnownCardFamily Family,

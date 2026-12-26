@@ -86,7 +86,23 @@ public sealed partial class LibraryStore
             SqliteParam.Text("@folder", query.Folder),
             SqliteParam.Text("@noName", noName),
         };
-        var where = new StringBuilder("folder_path = @folder");
+        string scopeWhere;
+        if (!query.IncludeSubfolders)
+        {
+            scopeWhere = "folder_path = @folder";
+        }
+        else if (string.IsNullOrEmpty(query.Folder))
+        {
+            scopeWhere = "1 = 1";
+        }
+        else
+        {
+            var folderPrefix = query.Folder + FolderPath.Separator;
+            parameters.Add(SqliteParam.Text("@folderPrefix", folderPrefix));
+            parameters.Add(SqliteParam.Int("@folderPrefixLen", folderPrefix.Length));
+            scopeWhere = "(folder_path = @folder OR substr(folder_path, 1, @folderPrefixLen) = @folderPrefix)";
+        }
+        var where = new StringBuilder(scopeWhere);
 
         if (query.SenseFilter is { } sense)
         {
@@ -154,7 +170,7 @@ public sealed partial class LibraryStore
             $"""
             SELECT
                 (SELECT COUNT(*) FROM cards WHERE {where}),
-                (SELECT COUNT(*) FROM cards WHERE folder_path = @folder),
+                (SELECT COUNT(*) FROM cards WHERE {scopeWhere}),
                 (SELECT COUNT(*) FROM cards);
             """, parameters, ct).ConfigureAwait(false);
 

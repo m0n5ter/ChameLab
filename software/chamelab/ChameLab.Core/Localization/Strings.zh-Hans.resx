@@ -5928,4 +5928,7 @@ B - 导入</value>
   <data name="Cards_LfHidFieldRange" xml:space="preserve">
     <value>HID Prox {0}: {1} 必须在 0 到 {2} 之间。</value>
   </data>
+  <data name="Common_OpenFolder" xml:space="preserve">
+    <value>打开文件夹</value>
+  </data>
 </root>

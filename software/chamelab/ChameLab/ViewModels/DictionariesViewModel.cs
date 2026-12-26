@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Text;
@@ -498,6 +499,7 @@ public static class DictionarySortExtensions
 public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList, IDropOutList
 {
     private readonly DictionaryLibrary _library;
+    private readonly LibraryFolderTreeState<DictionaryItemViewModel, DictionaryFolderNodeViewModel> _folderNodes;
     private DictionaryItemViewModel? _selected;
     private DictionaryEditorViewModel? _form;
     private DictionariesPane _pane;
@@ -528,6 +530,17 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             n => Loc.Plural(Strings.Plural_Dictionaries, n),
             (n, name, to) => Loc.Plural(Strings.Plural_DeletedFolderDictionaries, n, name, to),
             Notify, ReportError);
+        _folderNodes = new LibraryFolderTreeState<DictionaryItemViewModel, DictionaryFolderNodeViewModel>(
+            FolderTree,
+            folder => new DictionaryFolderNodeViewModel(
+                folder,
+                () => CanReorder,
+                () => _selected,
+                item => Selected = item,
+                CommitFolderOrder,
+                this,
+                ToggleFolderNode),
+            QueryFolderDictionariesAsync);
         FolderTree.CurrentChanged += Rebuild;
         FolderTree.PropertyChanged += (_, e) =>
         {
@@ -589,6 +602,34 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     // ---- List ----------------------------------------------------------
 
     public BulkObservableCollection<DictionaryItemViewModel> Dictionaries { get; } = [];
+
+    /// <summary>Expandable folders shown inline under the current folder's direct dictionaries.</summary>
+    public ObservableCollection<DictionaryFolderNodeViewModel> FolderNodes => _folderNodes.RootNodes;
+
+    /// <summary>True when there are loose dictionaries directly in the current folder.</summary>
+    public bool HasDirectDictionaries => Dictionaries.Count > 0;
+
+    /// <summary>True when there are expandable folders shown in the current list.</summary>
+    public bool HasFolderNodes => _folderNodes.HasFolders;
+
+    /// <summary>Selection projection for the root DictList (null when the selected dictionary lives inside an expanded folder).</summary>
+    public DictionaryItemViewModel? SelectedInRoot
+    {
+        get => _selected is { } s ? Dictionaries.FirstOrDefault(d => d.Id == s.Id) : null;
+        set
+        {
+            if (_rebuilding || value is null) return;
+            Selected = value;
+        }
+    }
+
+    private void RaiseSelectionChanged()
+    {
+        this.RaisePropertyChanged(nameof(Selected));
+        this.RaisePropertyChanged(nameof(SelectedInRoot));
+        _folderNodes.SyncSelections();
+    }
+
     public ICommand OpenKnownKeysCommand { get; }
     public KnownKeysEditorViewModel KnownEditor { get; }
 
@@ -603,15 +644,18 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
     public bool IsEmpty => _library.IsReady && _totalLibraryCount == 0 && !FolderTree.HasFolders;
 
-    /// <summary>The search or the key length hides every dictionary of the folder (or of Dictionaries) shown.</summary>
-    public bool NoMatches => _library.IsReady && HasFilters && Dictionaries.Count == 0 && _totalInScopeCount > 0;
+    /// <summary>The search or the key length hides every dictionary and folder of the folder (or of Dictionaries) shown.</summary>
+    public bool NoMatches => _library.IsReady && HasFilters && Dictionaries.Count == 0 && FolderNodes.Count == 0
+        && (_totalInScopeCount > 0 || FolderTree.ShowsTiles);
 
     /// <summary>The open folder has no dictionaries and no folders.</summary>
-    public bool IsFolderEmpty => _library.IsReady && FolderTree.IsInFolder && !FolderTree.ShowsTiles && _totalInScopeCount == 0;
+    public bool IsFolderEmpty => _library.IsReady && FolderTree.IsInFolder && !HasFilters
+        && !FolderTree.ShowsTiles && _totalInScopeCount == 0;
 
     private bool HasFilters => !string.IsNullOrWhiteSpace(_filter) || _keyLengthFilter.Length != 0;
 
-    public string CountText => Loc.Plural(Strings.Plural_Dictionaries, _totalInScopeCount);
+    public string CountText => Loc.Plural(Strings.Plural_Dictionaries,
+        FolderTree.IsInFolder ? (FolderTree.CurrentFolder?.Count ?? _totalInScopeCount) : _totalLibraryCount);
 
     public bool CanUseFiles => StorageService.IsAvailable;
 
@@ -680,13 +724,19 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         try { Dictionaries.Move(from, to); }
         finally { _rebuilding = false; }
         // The list may have dropped its highlight while the item moved.
-        this.RaisePropertyChanged(nameof(Selected));
+        RaiseSelectionChanged();
     }
 
     public void CommitOrder()
     {
         if (CanReorder && _library.IsReady)
             RunAsyncOrSyncInTests(() => _library.ReorderAsync(Dictionaries.Select(d => d.Id).ToList()));
+    }
+
+    private void CommitFolderOrder(IReadOnlyList<string> ids)
+    {
+        if (CanReorder && _library.IsReady)
+            RunAsyncOrSyncInTests(() => _library.ReorderAsync(ids));
     }
 
     private async Task OnLibraryStateChangedAsync()
@@ -721,12 +771,39 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         _ => DictionarySortOrder.Manual,
     };
 
-    private DictionaryQuery BuildQuery() => new(
-        Folder: FolderTree.Location,
-        Filter: _filter,
+    private DictionaryQuery BuildQuery(string? folder = null, bool includeSubfolders = false, bool ignoreTextFilter = false) => new(
+        Folder: folder ?? FolderTree.Location,
+        Filter: ignoreTextFilter ? null : _filter,
         KeyLengthFilter: _keyLengthFilter.Length,
         Sort: ToSortOrder(_sort),
-        UnnamedLabel: Strings.Common_NoName);
+        UnnamedLabel: Strings.Common_NoName,
+        IncludeSubfolders: includeSubfolders);
+
+    private async Task<IReadOnlyList<DictionaryItemViewModel>> QueryFolderDictionariesAsync(string folder, bool ignoreTextFilter, CancellationToken ct)
+    {
+        if (!_library.IsReady) return [];
+        var page = await _library.QueryPageAsync(BuildQuery(folder: folder, includeSubfolders: false, ignoreTextFilter: ignoreTextFilter), 0, int.MaxValue, ct);
+        return page.Items.Select(s => new DictionaryItemViewModel(s)).ToArray();
+    }
+
+    private void ToggleFolderNode(DictionaryFolderNodeViewModel node) =>
+        RunAsyncOrSyncInTests(() => ToggleFolderNodeAsync(node));
+
+    private async Task ToggleFolderNodeAsync(DictionaryFolderNodeViewModel node)
+    {
+        try
+        {
+            await _folderNodes.ToggleExpandAsync(node, HasFilters, () => RebuildAsync(), CancellationToken.None);
+            node.SyncSelectionRecursive();
+            this.RaisePropertyChanged(nameof(HasFolderNodes));
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            DiagnosticLog.Record("Expanding dictionary folder failed", ex);
+            ReportError(ex.Message);
+        }
+    }
 
     internal async Task RebuildAsync(string? ensureIncludedId = null)
     {
@@ -752,8 +829,12 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             await FolderTree.RebuildAsync();
             if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
 
+            var scope = FolderTree.Location;
+            var hasFilters = HasFilters;
+            _folderNodes.UpdateFilterKey(hasFilters ? $"{_filter}|{_keyLengthFilter.Length}|{scope}" : $"|{scope}");
+
             var countsTask = _library.KnownKeys.GetCountsAsync(ct);
-            var page = await _library.QueryPageAsync(BuildQuery(), 0, int.MaxValue, ct);
+            var page = await _library.QueryPageAsync(BuildQuery(folder: scope, includeSubfolders: hasFilters), 0, int.MaxValue, ct);
             var knownCounts = await countsTask;
             if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
 
@@ -772,24 +853,85 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             _totalInScopeCount = page.TotalInScopeCount;
             _totalLibraryCount = page.TotalLibraryCount;
 
-            _rebuilding = true;
-            try
+            if (!hasFilters)
             {
-                Dictionaries.ReplaceAll(items.Select(summary => new DictionaryItemViewModel(summary)));
+                _rebuilding = true;
+                try
+                {
+                    Dictionaries.ReplaceAll(items.Select(summary => new DictionaryItemViewModel(summary)));
+                }
+                finally { _rebuilding = false; }
+
+                await _folderNodes.RebuildNormalAsync(scope, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
             }
-            finally { _rebuilding = false; }
+            else
+            {
+                var directItems = new List<DictionaryItemViewModel>();
+                var matchedByFolder = new Dictionary<string, List<DictionaryItemViewModel>>(StringComparer.Ordinal);
+                foreach (var summary in items)
+                {
+                    var vm = new DictionaryItemViewModel(summary);
+                    if (string.Equals(summary.Folder, scope, StringComparison.Ordinal))
+                    {
+                        directItems.Add(vm);
+                    }
+                    else
+                    {
+                        if (!matchedByFolder.TryGetValue(summary.Folder, out var list))
+                            matchedByFolder[summary.Folder] = list = [];
+                        list.Add(vm);
+                    }
+                }
+
+                var hasText = !string.IsNullOrWhiteSpace(_filter);
+                var hasNonText = _keyLengthFilter.Length != 0;
+                Dictionary<string, List<DictionaryItemViewModel>>? nonTextByFolder = null;
+                if (hasText && hasNonText)
+                {
+                    var trimmed = _filter!.Trim();
+                    var anyFolderNameMatches = FolderTree.Folders.Any(f =>
+                        f.Path.Length > 0
+                        && (scope.Length == 0 || (FolderPath.IsWithin(f.Path, scope) && !FolderPath.Same(f.Path, scope)))
+                        && FolderPath.Name(f.Path).Contains(trimmed, StringComparison.OrdinalIgnoreCase));
+                    if (anyFolderNameMatches)
+                    {
+                        var nonTextPage = await _library.QueryPageAsync(
+                            BuildQuery(folder: scope, includeSubfolders: true, ignoreTextFilter: true), 0, int.MaxValue, ct);
+                        if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+                        nonTextByFolder = new Dictionary<string, List<DictionaryItemViewModel>>(StringComparer.Ordinal);
+                        foreach (var summary in nonTextPage.Items)
+                        {
+                            if (string.Equals(summary.Folder, scope, StringComparison.Ordinal)) continue;
+                            if (!nonTextByFolder.TryGetValue(summary.Folder, out var list))
+                                nonTextByFolder[summary.Folder] = list = [];
+                            list.Add(new DictionaryItemViewModel(summary));
+                        }
+                    }
+                }
+
+                _rebuilding = true;
+                try
+                {
+                    Dictionaries.ReplaceAll(directItems);
+                }
+                finally { _rebuilding = false; }
+
+                await _folderNodes.RebuildFilteredAsync(scope, _filter, hasNonText, matchedByFolder, nonTextByFolder, ct);
+                if (ct.IsCancellationRequested || generation != _rebuildGeneration) return;
+            }
 
             if (_selected?.Id != selectedId)
             {
                 RaiseListStateProperties();
                 return;
             }
-            var reselect = selectedId is null ? null : Dictionaries.FirstOrDefault(d => d.Id == selectedId);
+            var reselect = selectedId is null ? null : (Dictionaries.FirstOrDefault(d => d.Id == selectedId) ?? _folderNodes.FindVisibleItem(selectedId));
             if (reselect is not null && _form is not null && _pane == DictionariesPane.Dictionary)
             {
                 // Same dictionary, new list item: keep the editor (and any unsaved edits) as they are.
                 _selected = reselect;
-                this.RaisePropertyChanged(nameof(Selected));
+                RaiseSelectionChanged();
             }
             else if (selectedId is not null && _form is not null && _pane == DictionariesPane.Dictionary)
             {
@@ -799,7 +941,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
                 if (filteredSummary is not null)
                 {
                     _selected = new DictionaryItemViewModel(filteredSummary);
-                    this.RaisePropertyChanged(nameof(Selected));
+                    RaiseSelectionChanged();
                 }
                 else SetSelected(null);
             }
@@ -815,12 +957,16 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
     private void RaiseListStateProperties()
     {
+        this.RaisePropertyChanged(nameof(HasDirectDictionaries));
+        this.RaisePropertyChanged(nameof(HasFolderNodes));
         this.RaisePropertyChanged(nameof(IsEmpty));
         this.RaisePropertyChanged(nameof(NoMatches));
         this.RaisePropertyChanged(nameof(IsFolderEmpty));
         this.RaisePropertyChanged(nameof(CountText));
         this.RaisePropertyChanged(nameof(SelectedDictionaryFolder));
         this.RaisePropertyChanged(nameof(DictionaryFolderLabel));
+        this.RaisePropertyChanged(nameof(SelectedInRoot));
+        _folderNodes.SyncSelections();
     }
 
     // ---- Folders ---------------------------------------------------------
@@ -923,6 +1069,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     private string? TargetFolder(object target) => target switch
     {
         FolderViewModel f when ReferenceEquals(f.Owner, FolderTree) => f.Path,
+        ILibraryFolderNode n when ReferenceEquals(n.Owner, FolderTree) => n.Path,
         DictionariesViewModel d when ReferenceEquals(d, this) => string.Empty,
         _ => null,
     };
@@ -930,7 +1077,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
     private async Task SelectByIdAsync(string id)
     {
         await RebuildAsync();
-        SetSelected(Dictionaries.FirstOrDefault(d => d.Id == id));
+        SetSelected(Dictionaries.FirstOrDefault(d => d.Id == id) ?? _folderNodes.FindVisibleItem(id));
     }
 
     /// <summary>The saved dictionary open in the editor; picking another one with unsaved edits asks first.</summary>
@@ -949,7 +1096,7 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
             {
                 LeaveThen(() => SetSelected(value));
                 // The list has already moved its highlight; put it back on the open dictionary.
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => this.RaisePropertyChanged());
+                Avalonia.Threading.Dispatcher.UIThread.Post(RaiseSelectionChanged);
                 return;
             }
             SetSelected(value);
@@ -964,6 +1111,8 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
         _openSelectionCts = null;
 
         this.RaiseAndSetIfChanged(ref _selected, value, nameof(Selected));
+        this.RaisePropertyChanged(nameof(SelectedInRoot));
+        _folderNodes.SyncSelections();
         this.RaisePropertyChanged(nameof(SelectedDictionaryFolder));
         this.RaisePropertyChanged(nameof(DictionaryFolderLabel));
         IsConfirmingDelete = false;
@@ -1261,8 +1410,9 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
                 {
                     var firstPage = await _library.GetKeysPageAsync(freshSummary.Id, 0, DictionaryEditorViewModel.DefaultPageSize);
                     _selected = Dictionaries.FirstOrDefault(item => item.Id == freshSummary.Id)
+                        ?? _folderNodes.FindVisibleItem(freshSummary.Id)
                         ?? new DictionaryItemViewModel(freshSummary);
-                    this.RaisePropertyChanged(nameof(Selected));
+                    RaiseSelectionChanged();
                     Form = new DictionaryEditorViewModel(freshSummary, _library, firstPage,
                         reportError: ReportSaveError, clearError: ClearSaveError);
                 }
@@ -1299,8 +1449,9 @@ public sealed class DictionariesViewModel : PageViewModelBase, IReorderableList,
 
         // Fresh editor so the saved state becomes the new baseline.
         _selected = Dictionaries.FirstOrDefault(item => item.Id == dict.Id)
+            ?? _folderNodes.FindVisibleItem(dict.Id)
             ?? new DictionaryItemViewModel(dict);
-        this.RaisePropertyChanged(nameof(Selected));
+        RaiseSelectionChanged();
         Form = new DictionaryEditorViewModel(dict);
         return true;
     }

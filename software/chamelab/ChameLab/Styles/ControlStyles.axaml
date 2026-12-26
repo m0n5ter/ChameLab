@@ -826,6 +826,80 @@
     <Setter Property="HorizontalAlignment" Value="Center" />
     <Setter Property="TextAlignment" Value="Center" />
   </Style>
+
+  <!-- Expandable folder row in the Cards and Dictionaries lists: clicking toggles its inline contents. -->
+  <Style Selector="Border.folderbox">
+    <Setter Property="Background" Value="{actipro:ThemeResource Container1BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container1BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="CornerRadius" Value="12" />
+  </Style>
+  <Style Selector="Border.folderbox.expanded">
+    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+  </Style>
+  <Style Selector="Border.folderbox:not(.expanded):pointerover, Border.folderbox.droptarget">
+    <Setter Property="Background" Value="{actipro:ThemeResource Container2BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource ControlBackgroundBrushSolidAccent}" />
+  </Style>
+  <Style Selector="Button.folderrowbtn">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="10.5" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.folderrowbtn /template/ ContentPresenter, Button.folderrowbtn:pressed /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.folderrowbtn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{actipro:ThemeResource ListItemBackgroundBrushPointerOver}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.folderbox:not(.expanded) Button.folderrowbtn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Grid.folderheader PathIcon.folderchevron">
+    <Setter Property="Opacity" Value="0.7" />
+    <Setter Property="RenderTransform" Value="rotate(0deg)" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Grid.folderheader.expanded PathIcon.folderchevron">
+    <Setter Property="RenderTransform" Value="rotate(90deg)" />
+  </Style>
+  <Style Selector="Grid.folderheader PathIcon.foldericon">
+    <Setter Property="Opacity" Value="0.75" />
+  </Style>
+  <Style Selector="Grid.folderheader.empty PathIcon.foldericon">
+    <Setter Property="Opacity" Value="0.35" />
+  </Style>
+  <Style Selector="Grid.folderheader.empty TextBlock.foldername, Grid.folderheader.empty Border.foldercount">
+    <Setter Property="Opacity" Value="0.45" />
+  </Style>
+  <Style Selector="Grid.folderheader Border.foldercount">
+    <Setter Property="BorderBrush" Value="{actipro:ThemeResource Container3BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Grid.folderheader Border.foldercount > TextBlock">
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="TextAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.folderopen">
+    <Setter Property="Opacity" Value="0.55" />
+  </Style>
+  <Style Selector="Button.folderopen:pointerover">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
   <Style Selector="Button.cardtile > Border.cardclip">
     <Setter Property="CornerRadius" Value="10.5" />
     <Setter Property="ClipToBounds" Value="True" />
@@ -940,6 +1014,10 @@
   <Style Selector="ListBox.librarytiles">
     <Setter Property="Padding" Value="0,0,0,12" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+  </Style>
+  <Style Selector="ListBox.librarytiles.folderitems">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,-4" />
   </Style>
   <Style Selector="ListBox.librarytiles ListBoxItem">
     <Setter Property="Padding" Value="0,4" />

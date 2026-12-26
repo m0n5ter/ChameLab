@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Make folders in the Cards and Dictionaries lists expandable inline so clicking a folder reveals its cards, dictionaries, and nested subfolders in place, and automatically expand matching folders during search and filtering (including recursive matches by name, UID, card type, frequency band, key length, or hex key).
  - ChameLab: Improve MIFARE Classic key recovery on `0x64/0x65` backdoor and weak-PRNG cards: use a confirmed `0x64/0x65` backdoor key directly as a Nested seed when SEN nonces are not static (such as FM11RF08), remove the redundant `syncMax = 2` Darkside pre-check so the first `syncMax = 15` capture is used directly, and report `CantFixNt` nonce-sync failures separately without caching the card as not vulnerable to Darkside.
 
 ## [v2.1.93][2026-12-26] · firmware v2.6.58-cl

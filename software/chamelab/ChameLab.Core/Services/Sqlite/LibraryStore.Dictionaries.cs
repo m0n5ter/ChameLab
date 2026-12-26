@@ -94,7 +94,23 @@ public sealed partial class LibraryStore
             SqliteParam.Text("@folder", query.Folder),
             SqliteParam.Text("@noName", noName),
         };
-        var where = new StringBuilder("d.folder_path = @folder");
+        string scopeWhere;
+        if (!query.IncludeSubfolders)
+        {
+            scopeWhere = "d.folder_path = @folder";
+        }
+        else if (string.IsNullOrEmpty(query.Folder))
+        {
+            scopeWhere = "1 = 1";
+        }
+        else
+        {
+            var folderPrefix = query.Folder + FolderPath.Separator;
+            parameters.Add(SqliteParam.Text("@folderPrefix", folderPrefix));
+            parameters.Add(SqliteParam.Int("@folderPrefixLen", folderPrefix.Length));
+            scopeWhere = "(d.folder_path = @folder OR substr(d.folder_path, 1, @folderPrefixLen) = @folderPrefix)";
+        }
+        var where = new StringBuilder(scopeWhere);
 
         if (query.KeyLengthFilter > 0)
         {
@@ -158,7 +174,7 @@ public sealed partial class LibraryStore
             $"""
             SELECT
                 (SELECT COUNT(*) FROM dictionaries d WHERE {where}),
-                (SELECT COUNT(*) FROM dictionaries WHERE folder_path = @folder),
+                (SELECT COUNT(*) FROM dictionaries d WHERE {scopeWhere}),
                 (SELECT COUNT(*) FROM dictionaries);
             """, parameters, ct).ConfigureAwait(false);
 

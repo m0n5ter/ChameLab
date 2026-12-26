@@ -12,6 +12,81 @@
              x:Class="ChameLab.Views.DictionariesView"
              x:DataType="vm:DictionariesViewModel">
 
+  <UserControl.Resources>
+    <DataTemplate x:Key="DictionaryListItemTemplate" x:DataType="vm:DictionaryItemViewModel">
+      <Panel>
+        <Border Classes="cardrow"><Border Classes="cardclip">
+          <Grid ColumnDefinitions="8,*,Auto" ColumnSpacing="14">
+            <c:CardStripe Grid.Column="0" Brush="{Binding ColorBrush}" />
+            <StackPanel Grid.Column="1" Margin="0,10" Spacing="0">
+              <c:Marquee><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
+              <TextBlock Text="{Binding CountLabel}" Classes="caption" TextWrapping="NoWrap" />
+            </StackPanel>
+            <PathIcon Grid.Column="2" Data="{StaticResource Icon.key}" Width="16" Height="16"
+                      VerticalAlignment="Center" Opacity="0.5" />
+          </Grid>
+        </Border></Border>
+        <Border Classes="dragframe" />
+      </Panel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:DictionaryFolderNodeViewModel">
+      <Border Classes="folderbox" Classes.expanded="{Binding IsExpanded}" b:ListReorder.IsDropTarget="True">
+        <StackPanel>
+          <Grid Classes="folderheader" Classes.expanded="{Binding IsExpanded}" Classes.empty="{Binding IsEmpty}"
+                ColumnDefinitions="*,Auto">
+            <Grid.ContextFlyout>
+              <MenuFlyout>
+                <MenuItem Header="{x:Static loc:Strings.Common_OpenFolder}" Command="{Binding OpenCommand}" />
+                <MenuItem Header="{x:Static loc:Strings.Common_NewFolderInside}" Command="{Binding Folder.NewSubfolderCommand}" />
+                <MenuItem Header="{x:Static loc:Strings.Common_DeleteFolder}" Command="{Binding Folder.DeleteCommand}"
+                          ToolTip.Tip="{x:Static loc:Strings.Common_FolderContentsMoveUp}" />
+              </MenuFlyout>
+            </Grid.ContextFlyout>
+            <Button Grid.Column="0" Classes="folderrowbtn" Command="{Binding ToggleExpandCommand}"
+                    ToolTip.Tip="{Binding Name}">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Margin="10,8,8,8" MinHeight="34">
+                <PathIcon Grid.Column="0" Classes="folderchevron" Width="16" Height="16"
+                          Data="{StaticResource Icon.chevronright}" />
+                <PathIcon Grid.Column="1" Classes="foldericon" Width="20" Height="20"
+                          Data="{StaticResource Icon.folder}" />
+                <TextBlock Grid.Column="2" Classes="foldername" Text="{Binding Name}" FontWeight="SemiBold"
+                           FontSize="15" VerticalAlignment="Center" Padding="0,0,0,5" TextWrapping="Wrap" MaxLines="2"
+                           LineSpacing="-4" TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="3" Classes="foldercount" ToolTip.Tip="{Binding CountText}">
+                  <TextBlock Classes="caption" Text="{Binding DisplayCount}" />
+                </Border>
+              </Grid>
+            </Button>
+            <Button Grid.Column="1" Classes="icon small folderopen" Margin="0,0,6,0" VerticalAlignment="Center"
+                    Command="{Binding OpenCommand}" ToolTip.Tip="{x:Static loc:Strings.Common_OpenFolder}"
+                    AutomationProperties.Name="{x:Static loc:Strings.Common_OpenFolder}">
+              <PathIcon Data="{StaticResource Icon.folderOpen}" Width="16" Height="16" />
+            </Button>
+          </Grid>
+
+          <StackPanel Classes="folderbody" IsVisible="{Binding IsExpanded}" Spacing="6" Margin="10,2,10,10">
+            <TextBlock Classes="caption" Margin="4,4,4,2" IsVisible="{Binding ShowEmptyMessage}"
+                       Text="{x:Static loc:Strings.Dictionaries_NoDictionariesInThisFolderYet}" />
+            <ListBox Classes="cards librarytiles folderitems" IsVisible="{Binding HasItems}"
+                     b:ListReorder.IsEnabled="True"
+                     ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+                     ItemTemplate="{StaticResource DictionaryListItemTemplate}" />
+            <ItemsControl IsVisible="{Binding HasSubfolders}" ItemsSource="{Binding Subfolders}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="6" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
   <UserControl.Styles>
     <!-- React to the list pane's own width, including when details use most of the window. -->
     <Style Selector="Grid.dictionary-list TextBox.library-search">
@@ -205,67 +280,25 @@
           </Border>
 
           <!-- In manual order the dictionaries can be dragged into place, and in any order onto a folder. -->
-          <StackPanel IsVisible="{Binding !IsEmpty}">
-            <!-- In the flow above the list, so they never overlap the folder tiles below it. -->
+          <StackPanel IsVisible="{Binding !IsEmpty}" Margin="0,0,0,12">
+            <!-- In the flow above the list, so they never overlap the folders below it. -->
             <TextBlock Classes="caption librarymessage" Text="{x:Static loc:Strings.Dictionaries_NoDictionariesMatchTheSearch}"
                        IsVisible="{Binding NoMatches}" />
             <TextBlock Classes="caption librarymessage" TextWrapping="Wrap" IsVisible="{Binding IsFolderEmpty}"
                        Text="{x:Static loc:Strings.Dictionaries_NoDictionariesInThisFolderYet}" />
-            <ListBox Name="DictList" Classes="cards librarytiles" ItemsSource="{Binding Dictionaries}"
-                     SelectedItem="{Binding Selected}">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:DictionaryItemViewModel">
-                  <Panel>
-                    <Border Classes="cardrow"><Border Classes="cardclip">
-                      <Grid ColumnDefinitions="8,*,Auto" ColumnSpacing="14">
-                        <c:CardStripe Grid.Column="0" Brush="{Binding ColorBrush}" />
-                        <StackPanel Grid.Column="1" Margin="0,10" Spacing="0">
-                          <c:Marquee><TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" /></c:Marquee>
-                          <TextBlock Text="{Binding CountLabel}" Classes="caption" TextWrapping="NoWrap" />
-                        </StackPanel>
-                        <PathIcon Grid.Column="2" Data="{StaticResource Icon.key}" Width="16" Height="16"
-                                  VerticalAlignment="Center" Opacity="0.5" />
-                      </Grid>
-                    </Border></Border>
-                    <Border Classes="dragframe" />
-                  </Panel>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+            <ListBox Name="DictList" Classes="cards librarytiles" Padding="0" IsVisible="{Binding HasDirectDictionaries}"
+                     ItemsSource="{Binding Dictionaries}" SelectedItem="{Binding SelectedInRoot}"
+                     ItemTemplate="{StaticResource DictionaryListItemTemplate}" />
 
-            <!-- The folders in the one shown (or in Dictionaries), after its own dictionaries. A tile opens its
-                 folder, and dictionaries are dragged onto it like onto a folder in the navigation pane. -->
-            <StackPanel Classes="libraryfolders" Spacing="4" IsVisible="{Binding FolderTree.ShowsTiles}">
-              <TextBlock Text="{x:Static loc:Strings.Cards_FoldersHeader}" Classes="overline" Margin="4,0" />
-              <ItemsControl ItemsSource="{Binding FolderTree.Subfolders}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <c:TileGrid MinItemWidth="280" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:FolderViewModel">
-                    <Button Classes="foldertile" Classes.empty="{Binding IsEmpty}"
-                            Command="{Binding OpenCommand}" b:ListReorder.IsDropTarget="True"
-                            ToolTip.Tip="{Binding Name}">
-                      <Border Classes="cardrow">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="14,8,14,8" MinHeight="36">
-                          <PathIcon Grid.Column="0" Classes="foldericon" Width="20" Height="20"
-                                    Data="{StaticResource Icon.folder}" />
-                          <TextBlock Grid.Column="1" Classes="foldername" Text="{Binding Name}" FontWeight="SemiBold"
-                                     FontSize="15" VerticalAlignment="Center" Padding="0,0,0,5" TextWrapping="Wrap" MaxLines="2"
-                                     LineSpacing="-4" TextTrimming="CharacterEllipsis" />
-                          <!-- Just the number, in a frame; the open folder's header words it (“3 cards”). -->
-                          <Border Grid.Column="2" Classes="foldercount" ToolTip.Tip="{Binding CountText}">
-                            <TextBlock Classes="caption" Text="{Binding Count}" />
-                          </Border>
-                        </Grid>
-                      </Border>
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
+            <!-- Expandable folders in the current scope: click to expand inline, or open via the right button. -->
+            <ItemsControl IsVisible="{Binding HasFolderNodes}" ItemsSource="{Binding FolderNodes}"
+                          Margin="0,4,0,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="8" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

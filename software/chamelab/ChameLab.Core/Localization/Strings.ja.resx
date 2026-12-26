@@ -5928,4 +5928,7 @@ B - インポート</value>
   <data name="Cards_LfHidFieldRange" xml:space="preserve">
     <value>HID Prox {0}: {1} は 0-{2} の範囲で指定してください。</value>
   </data>
+  <data name="Common_OpenFolder" xml:space="preserve">
+    <value>フォルダを開く</value>
+  </data>
 </root>

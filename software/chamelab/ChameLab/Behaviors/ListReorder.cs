@@ -111,6 +111,51 @@ public sealed class ListReorder
     public static bool GetHasInputs(ListBox list) => list.GetValue(HasInputsProperty);
     public static void SetHasInputs(ListBox list, bool value) => list.SetValue(HasInputsProperty, value);
 
+    /// <summary>Automatically attaches <see cref="ListReorder"/> to a <see cref="ListBox"/> using its ancestor <see cref="ScrollViewer"/>.</summary>
+    public static readonly AttachedProperty<bool> IsEnabledProperty =
+        AvaloniaProperty.RegisterAttached<ListBox, bool>("IsEnabled", typeof(ListReorder));
+    public static bool GetIsEnabled(ListBox list) => list.GetValue(IsEnabledProperty);
+    public static void SetIsEnabled(ListBox list, bool value) => list.SetValue(IsEnabledProperty, value);
+
+    private static readonly AttachedProperty<ListReorder?> InstanceProperty =
+        AvaloniaProperty.RegisterAttached<ListBox, ListReorder?>("Instance", typeof(ListReorder));
+
+    static ListReorder()
+    {
+        IsEnabledProperty.Changed.AddClassHandler<ListBox>((list, e) =>
+        {
+            if (e.NewValue is true)
+            {
+                list.AttachedToVisualTree += OnAutoListAttached;
+                list.DetachedFromVisualTree += OnAutoListDetached;
+                TryAttachAuto(list);
+            }
+            else
+            {
+                list.AttachedToVisualTree -= OnAutoListAttached;
+                list.DetachedFromVisualTree -= OnAutoListDetached;
+                list.GetValue(InstanceProperty)?.EndDrag();
+            }
+        });
+    }
+
+    private static void OnAutoListAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is ListBox list) TryAttachAuto(list);
+    }
+
+    private static void OnAutoListDetached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is ListBox list) list.GetValue(InstanceProperty)?.EndDrag();
+    }
+
+    private static void TryAttachAuto(ListBox list)
+    {
+        if (list.GetValue(InstanceProperty) is not null) return;
+        if (list.FindAncestorOfType<ScrollViewer>() is not { } scroll) return;
+        list.SetValue(InstanceProperty, new ListReorder(list, scroll));
+    }
+
     private readonly ListBox _list;
     private readonly ScrollViewer _scroll;
 
