@@ -56,6 +56,10 @@ public class HexBox : TextBox
     public static readonly StyledProperty<bool> FixedLengthProperty =
         AvaloniaProperty.Register<HexBox, bool>(nameof(FixedLength));
 
+    /// <summary>Marks the current value invalid even when its byte length matches <see cref="ByteLengths"/>.</summary>
+    public static readonly StyledProperty<bool> IsInvalidProperty =
+        AvaloniaProperty.Register<HexBox, bool>(nameof(IsInvalid));
+
     public static readonly DirectProperty<HexBox, int> ByteCountProperty =
         AvaloniaProperty.RegisterDirect<HexBox, int>(nameof(ByteCount), o => o.ByteCount);
 
@@ -105,6 +109,8 @@ public class HexBox : TextBox
     public string? ByteLengths { get => GetValue(ByteLengthsProperty); set => SetValue(ByteLengthsProperty, value); }
 
     public bool FixedLength { get => GetValue(FixedLengthProperty); set => SetValue(FixedLengthProperty, value); }
+
+    public bool IsInvalid { get => GetValue(IsInvalidProperty); set => SetValue(IsInvalidProperty, value); }
 
     public int ByteCount
     {
@@ -306,6 +312,10 @@ public class HexBox : TextBox
             Normalize();
             _placeholderOverlay?.InvalidateMeasure();
             _placeholderOverlay?.InvalidateVisual();
+        }
+        else if (change.Property == IsInvalidProperty)
+        {
+            UpdateCounter(CurrentDigitCount());
         }
         else if (change.Property == PlaceholderTextProperty)
         {
@@ -661,7 +671,7 @@ public class HexBox : TextBox
     {
         var odd = digits % 2 != 0;
         var badLength = digits > 0 && _lengths.Length > 0 && !_lengths.Contains(digits / 2);
-        PseudoClasses.Set(":invalid", odd || badLength);
+        PseudoClasses.Set(":invalid", odd || badLength || IsInvalid);
 
         _counter.Text = $"{(digits + 1) / 2}";
         _counterChip.IsVisible = true;

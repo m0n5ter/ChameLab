@@ -78,6 +78,9 @@ public class RandomUidTests
         }
 
         Assert.All(RandomUid.Generate(TagSpecificType.Pac), b => Assert.True(Uri.IsHexDigit((char)b)));
+
+        for (var i = 0; i < 200; i++)
+            Assert.Equal(0, RandomUid.Generate(TagSpecificType.Jablotron, random: new Random(i))[0] & 0x80);
     }
 
     [Theory]

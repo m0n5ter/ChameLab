@@ -60,6 +60,8 @@ public static class RandomUid
         if (len == 0 || !Supports(tag)) throw new NotSupportedException($"No random ID for {tag}.");
         var id = new byte[len];
         random.NextBytes(id);
+        // Jablotron requires bit 16 (MSB of the 5-byte ID) to be 0 for 0xFFFF preamble detection.
+        if (tag == TagSpecificType.Jablotron) id[0] &= 0x7F;
         return id;
     }
 

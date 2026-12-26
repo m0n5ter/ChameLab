@@ -5901,4 +5901,34 @@ B - インポート</value>
   <data name="Cards_DesfireProbedHint" xml:space="preserve">
     <value>DESFire チップを検出しました。アプリ一覧と公開ファイルを読み取ります。</value>
   </data>
+  <data name="Cards_LfInvalidIndala" xml:space="preserve">
+    <value>Indala ID は A0 00 00 00 で始まる必要があります。</value>
+  </data>
+  <data name="Cards_LfInvalidIdteck" xml:space="preserve">
+    <value>IDTECK ID は 49 44 54 4B (IDTK) で始まる必要があります。</value>
+  </data>
+  <data name="Cards_LfInvalidJablotron" xml:space="preserve">
+    <value>Jablotron ID の先頭バイトは 00-7F の範囲である必要があります。</value>
+  </data>
+  <data name="Cards_LfInvalidPac" xml:space="preserve">
+    <value>PAC / Stanley ID には 7 ビット ASCII バイト (00-7F) のみ使用できます。</value>
+  </data>
+  <data name="Cards_LfInvalidElectra" xml:space="preserve">
+    <value>EM410x Electra 拡張部（末尾 8 バイト）は有効な EM410x フレームにできません。</value>
+  </data>
+  <data name="Cards_LfInvalidPyramid" xml:space="preserve">
+    <value>無効な Farpointe / Pyramid フレームです（プリアンブル 00 01 01、奇数パリティ、または CRC-8）。</value>
+  </data>
+  <data name="Cards_LfInvalidParadox" xml:space="preserve">
+    <value>無効な Paradox フレームです（ヘッダー 0F、末尾ニブル A、マンチェスター符号、またはチェックサム）。</value>
+  </data>
+  <data name="Cards_LfInvalidIoProx" xml:space="preserve">
+    <value>無効な ioProx フレームです（フレーミング、チェックサム、またはヘッダー項目が一致しません）。</value>
+  </data>
+  <data name="Cards_LfUnsupportedHidFormat" xml:space="preserve">
+    <value>未対応の HID Prox Wiegand 形式です ({0})。</value>
+  </data>
+  <data name="Cards_LfHidFieldRange" xml:space="preserve">
+    <value>HID Prox {0}: {1} は 0-{2} の範囲で指定してください。</value>
+  </data>
 </root>

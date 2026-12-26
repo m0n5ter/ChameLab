@@ -5901,4 +5901,34 @@ B - importiert</value>
   <data name="Cards_DesfireProbedHint" xml:space="preserve">
     <value>DESFire-Chip erkannt. Anwendungskatalog und offene Dateien lesen.</value>
   </data>
+  <data name="Cards_LfInvalidIndala" xml:space="preserve">
+    <value>Indala-ID muss mit A0 00 00 00 beginnen.</value>
+  </data>
+  <data name="Cards_LfInvalidIdteck" xml:space="preserve">
+    <value>IDTECK-ID muss mit 49 44 54 4B (IDTK) beginnen.</value>
+  </data>
+  <data name="Cards_LfInvalidJablotron" xml:space="preserve">
+    <value>Jablotron-ID muss mit einem Byte von 00 bis 7F beginnen.</value>
+  </data>
+  <data name="Cards_LfInvalidPac" xml:space="preserve">
+    <value>PAC / Stanley-ID darf nur 7-Bit-ASCII-Bytes (00-7F) enthalten.</value>
+  </data>
+  <data name="Cards_LfInvalidElectra" xml:space="preserve">
+    <value>Die EM410x-Electra-Erweiterung (letzte 8 Bytes) darf kein gültiger EM410x-Frame sein.</value>
+  </data>
+  <data name="Cards_LfInvalidPyramid" xml:space="preserve">
+    <value>Ungültiger Farpointe / Pyramid-Frame (Präambel 00 01 01, ungerade Parität oder CRC-8-Prüfsumme).</value>
+  </data>
+  <data name="Cards_LfInvalidParadox" xml:space="preserve">
+    <value>Ungültiger Paradox-Frame (Header 0F, End-Nibble A, Manchester-Codierung oder Prüfsumme).</value>
+  </data>
+  <data name="Cards_LfInvalidIoProx" xml:space="preserve">
+    <value>Ungültiger ioProx-Frame (Framing, Prüfsumme oder Header-Felder stimmen nicht überein).</value>
+  </data>
+  <data name="Cards_LfUnsupportedHidFormat" xml:space="preserve">
+    <value>Nicht unterstütztes HID-Prox-Wiegand-Format ({0}).</value>
+  </data>
+  <data name="Cards_LfHidFieldRange" xml:space="preserve">
+    <value>HID Prox {0}: {1} muss zwischen 0 und {2} liegen.</value>
+  </data>
 </root>

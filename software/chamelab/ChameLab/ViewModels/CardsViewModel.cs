@@ -325,11 +325,11 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         RefreshSlotsCommand = ReactiveCommand.CreateFromTask(RefreshSlotsAsync, connected);
         WriteNowCommand = ReactiveCommand.CreateFromTask(WriteAsync,
             this.WhenAnyValue(x => x.IsConnected, x => x.WritePasswordError,
-                x => x.WriteAccessConditionsError, x => x.WriteLfSettingsReady, x => x.IsBusy,
+                x => x.WriteAccessConditionsError, x => x.WriteCardIdError, x => x.WriteLfSettingsReady, x => x.IsBusy,
                 x => x.HasRequiredWriteKeys, x => x.IsWriteSuccessful,
-                (online, ulError, accessError, lfReady, busy, keysReady, succeeded) =>
+                (online, ulError, accessError, cardIdError, lfReady, busy, keysReady, succeeded) =>
                     online && !busy && !succeeded && keysReady && ulError is null
-                    && accessError is null && lfReady));
+                    && accessError is null && cardIdError is null && lfReady));
         WriteAnotherCommand = ReactiveCommand.CreateFromTask(WriteAnotherAsync,
             this.WhenAnyValue(x => x.IsConnected, x => x.IsBusy, x => x.IsWriteSuccessful,
                 (online, busy, succeeded) => online && !busy && succeeded));
@@ -923,6 +923,8 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             or nameof(CardEditorViewModel.Uid) or nameof(CardEditorViewModel.Sak)
             or nameof(CardEditorViewModel.Atqa) or nameof(CardEditorViewModel.Ats))
             RaiseMfkey32Availability(refreshSessions: false);
+        if (e.PropertyName == nameof(CardEditorViewModel.UidError))
+            this.RaisePropertyChanged(nameof(WriteCardIdError));
         // The card actions follow its type and memory as they are edited.
         if (e.PropertyName == nameof(CardEditorViewModel.Tag))
         {
@@ -3544,6 +3546,9 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public string? WriteAccessConditionsError =>
         IsMifareWrite ? MifareWrite.WriteAccessConditionsError : null;
 
+    /// <summary>Protocol validation error of the open LF card's ID; blocks writing until fixed.</summary>
+    public string? WriteCardIdError => IsLfWrite ? _form?.UidError : null;
+
     /// <summary>The writer targets an Ultralight / NTAG card: only its user pages are written.</summary>
     public bool IsUltralightWrite => ActionTag?.IsUltralight() == true;
 
@@ -3810,6 +3815,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(WriteUnit));
         this.RaisePropertyChanged(nameof(WritePasswordError));
         this.RaisePropertyChanged(nameof(WriteAccessConditionsError));
+        this.RaisePropertyChanged(nameof(WriteCardIdError));
         this.RaisePropertyChanged(nameof(CanWriteProtection));
         this.RaisePropertyChanged(nameof(WriteLfSettingsReady));
         this.RaisePropertyChanged(nameof(WriteKind));

@@ -247,7 +247,9 @@ const protocol jablotron = {
 };
 
 uint8_t jablotron_t55xx_writer(uint8_t *uid, uint32_t *blks) {
-    uint64_t raw = jablotron_raw_data(uid);
+    // T5577 Basic Mode Bi-phase puts a mid-bit transition on 1 and none on 0;
+    // invert the 64-bit frame so the tag transmits Jablotron's inverted diphase.
+    uint64_t raw = ~jablotron_raw_data(uid);
     blks[0] = T5577_JABLOTRON_CONFIG;
     blks[1] = raw >> 32;
     blks[2] = raw & 0xFFFFFFFF;

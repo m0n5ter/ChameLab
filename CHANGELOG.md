@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Add live and pre-write LF card ID validation in the card editor, writer, and T55xx write paths for Indala (`A0 00 00 00` preamble), IDTECK (`49 44 54 4B` preamble), Jablotron (first byte `00-7F`), PAC / Stanley (7-bit ASCII bytes), EM410x Electra (extension cannot be a valid EM410x frame), Farpointe / Pyramid (preamble, odd parity, CRC-8), Paradox (framing, Manchester, checksum), HID Prox (supported Wiegand formats and field limits), and ioProx (framing, checksum, and header match).
+ - Fix Jablotron T5577 cloning by using standard Basic Mode Bi-phase modulation (`0x00150050` / `0x00150040`) with bitwise-inverted frame blocks so T5577 emits Jablotron's inverted diphase waveform, and ensure random Jablotron IDs keep bit 7 of byte 0 clear.
+ - Read Indala and IDTECK PSK1 tags with a single contiguous EasyDMA SAADC capture (4 full frames in `g_lf_capture_buf`) instead of 2048-sample IRQ streaming, avoiding BLE buffer-boundary phase drops and heap queue races; also extend `write_t55xx` field power-up delay to 10 ms.
  - ChameLab: Set the matching MIME type when saving files on Android so duplicate filenames keep their extension (for example `chamelab-backup (1).json` instead of `chamelab-backup.json (1)`).
  - Fix ISO 14443-4 reader-side response chaining in `HF14A_4_READER_APDU` (command `6004`): check the `0x10` chaining bit and invert the `R(ACK)` block number (upstream PR #485).
  - Speed up tag emulation startup on wake-up by skipping the bootloader CRC check when waking from System OFF, starting emulation before Bluetooth initialization, omitting the 60 ms reader-shutdown delay when not leaving reader mode, and using the non-interrupt CC310 crypto library build (ported from upstream PRs #514 and #515).

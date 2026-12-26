@@ -67,7 +67,10 @@ void start_lf_125khz_radio(void) {}
 void stop_lf_125khz_radio(void) {}
 void lf_125khz_radio_saadc_enable(lf_adc_callback_t callback) { adc_callback = callback; }
 void lf_125khz_radio_saadc_capture_enable(lf_adc_callback_t callback, nrf_saadc_value_t *buffer, uint16_t count) {
-    assert(count == 3 * 128 * 32 && count <= signal_length);
+    assert((count == 3 * 128 * 32 || count == 4 * 64 * 32) && count <= signal_length);
+    for (uint16_t i = 0; i < count; i++) {
+        if (signal[i] < 0) negatives++;
+    }
     memcpy(buffer, signal, count * sizeof(*buffer));
     timer.time += (count + 124) / 125;
     callback(buffer, count);

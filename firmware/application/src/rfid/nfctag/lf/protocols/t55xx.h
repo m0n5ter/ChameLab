@@ -81,8 +81,12 @@ extern "C" {
     T5577_PWD |                   \
     (4 << T5577_MAXBLOCK_SHIFT))
 
+// Jablotron uses inverted diphase (0 = mid-bit transition, 1 = no mid-bit
+// transition). On ATA5577C in Basic Mode, modulation 11000 (DIPHASE) behaves
+// identically to 10000 (BIPHASE: 1 = mid-bit transition, 0 = none), so we use
+// standard BIPHASE with bitwise-inverted data blocks (~raw).
 #define T5577_JABLOTRON_CONFIG (  \
-    T5577_MODULATION_DIPHASE |    \
+    T5577_MODULATION_BIPHASE |    \
     T5577_BITRATE_RF_64 |         \
     T5577_PWD |                   \
     (2 << T5577_MAXBLOCK_SHIFT))

@@ -5901,4 +5901,34 @@ B - 导入</value>
   <data name="Cards_DesfireProbedHint" xml:space="preserve">
     <value>检测到 DESFire 芯片。读取应用目录和公开文件。</value>
   </data>
+  <data name="Cards_LfInvalidIndala" xml:space="preserve">
+    <value>Indala ID 必须以 A0 00 00 00 开头。</value>
+  </data>
+  <data name="Cards_LfInvalidIdteck" xml:space="preserve">
+    <value>IDTECK ID 必须以 49 44 54 4B (IDTK) 开头。</value>
+  </data>
+  <data name="Cards_LfInvalidJablotron" xml:space="preserve">
+    <value>Jablotron ID 的首字节必须在 00-7F 范围内。</value>
+  </data>
+  <data name="Cards_LfInvalidPac" xml:space="preserve">
+    <value>PAC / Stanley ID 只能包含 7 位 ASCII 字节 (00-7F)。</value>
+  </data>
+  <data name="Cards_LfInvalidElectra" xml:space="preserve">
+    <value>EM410x Electra 扩展部分（后 8 字节）不能是有效的 EM410x 帧。</value>
+  </data>
+  <data name="Cards_LfInvalidPyramid" xml:space="preserve">
+    <value>无效的 Farpointe / Pyramid 帧（前导码 00 01 01、奇校验或 CRC-8 校验和）。</value>
+  </data>
+  <data name="Cards_LfInvalidParadox" xml:space="preserve">
+    <value>无效的 Paradox 帧（帧头 0F、末尾半字节 A、曼彻斯特编码或校验和）。</value>
+  </data>
+  <data name="Cards_LfInvalidIoProx" xml:space="preserve">
+    <value>无效的 ioProx 帧（帧结构、校验和或头部字段不匹配）。</value>
+  </data>
+  <data name="Cards_LfUnsupportedHidFormat" xml:space="preserve">
+    <value>不支持的 HID Prox Wiegand 格式 ({0})。</value>
+  </data>
+  <data name="Cards_LfHidFieldRange" xml:space="preserve">
+    <value>HID Prox {0}: {1} 必须在 0 到 {2} 之间。</value>
+  </data>
 </root>

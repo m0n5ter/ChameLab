@@ -5901,4 +5901,34 @@ B - importé</value>
   <data name="Cards_DesfireProbedHint" xml:space="preserve">
     <value>Puce DESFire détectée. Lisez le catalogue d'applications et les fichiers ouverts.</value>
   </data>
+  <data name="Cards_LfInvalidIndala" xml:space="preserve">
+    <value>L'ID Indala doit commencer par A0 00 00 00.</value>
+  </data>
+  <data name="Cards_LfInvalidIdteck" xml:space="preserve">
+    <value>L'ID IDTECK doit commencer par 49 44 54 4B (IDTK).</value>
+  </data>
+  <data name="Cards_LfInvalidJablotron" xml:space="preserve">
+    <value>L'ID Jablotron doit commencer par un octet compris entre 00 et 7F.</value>
+  </data>
+  <data name="Cards_LfInvalidPac" xml:space="preserve">
+    <value>L'ID PAC / Stanley ne doit contenir que des octets ASCII 7 bits (00-7F).</value>
+  </data>
+  <data name="Cards_LfInvalidElectra" xml:space="preserve">
+    <value>L'extension EM410x Electra (8 derniers octets) ne peut pas être une trame EM410x valide.</value>
+  </data>
+  <data name="Cards_LfInvalidPyramid" xml:space="preserve">
+    <value>Trame Farpointe / Pyramid invalide (préambule 00 01 01, parité impaire ou somme CRC-8).</value>
+  </data>
+  <data name="Cards_LfInvalidParadox" xml:space="preserve">
+    <value>Trame Paradox invalide (en-tête 0F, quartet final A, codage Manchester ou somme de contrôle).</value>
+  </data>
+  <data name="Cards_LfInvalidIoProx" xml:space="preserve">
+    <value>Trame ioProx invalide (cadrage, somme de contrôle ou champs d'en-tête incohérents).</value>
+  </data>
+  <data name="Cards_LfUnsupportedHidFormat" xml:space="preserve">
+    <value>Format Wiegand HID Prox non pris en charge ({0}).</value>
+  </data>
+  <data name="Cards_LfHidFieldRange" xml:space="preserve">
+    <value>HID Prox {0} : {1} doit être compris entre 0 et {2}.</value>
+  </data>
 </root>

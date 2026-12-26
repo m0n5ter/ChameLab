@@ -13,6 +13,10 @@
       <StackPanel Spacing="12" b:BringIntoViewOnShow.IsEnabled="True" IsVisible="{Binding IsWriteOpen}">
         <TextBlock Text="{Binding WriteKind}" FontWeight="SemiBold" />
 
+        <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding WriteCardIdError}"
+                   Foreground="{actipro:ThemeResource ControlForegroundBrushOutlineDanger}"
+                   IsVisible="{Binding WriteCardIdError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
         <!-- MIFARE Classic: pick the magic generation, or let the device detect it -->
         <Panel IsVisible="{Binding IsMifareWrite}">
           <c:MifareClassicWriteOptions DataContext="{Binding MifareWrite}" />

@@ -5901,4 +5901,34 @@ B - 가져온 항목</value>
   <data name="Cards_DesfireProbedHint" xml:space="preserve">
     <value>DESFire 칩이 감지되었습니다. 앱 목록과 공개 파일을 읽으세요.</value>
   </data>
+  <data name="Cards_LfInvalidIndala" xml:space="preserve">
+    <value>Indala ID는 A0 00 00 00으로 시작해야 합니다.</value>
+  </data>
+  <data name="Cards_LfInvalidIdteck" xml:space="preserve">
+    <value>IDTECK ID는 49 44 54 4B (IDTK)로 시작해야 합니다.</value>
+  </data>
+  <data name="Cards_LfInvalidJablotron" xml:space="preserve">
+    <value>Jablotron ID의 첫 바이트는 00-7F 범위여야 합니다.</value>
+  </data>
+  <data name="Cards_LfInvalidPac" xml:space="preserve">
+    <value>PAC / Stanley ID는 7비트 ASCII 바이트(00-7F)만 포함해야 합니다.</value>
+  </data>
+  <data name="Cards_LfInvalidElectra" xml:space="preserve">
+    <value>EM410x Electra 확장(마지막 8바이트)은 유효한 EM410x 프레임일 수 없습니다.</value>
+  </data>
+  <data name="Cards_LfInvalidPyramid" xml:space="preserve">
+    <value>잘못된 Farpointe / Pyramid 프레임입니다(프리앰블 00 01 01, 홀수 패리티 또는 CRC-8 체크섬).</value>
+  </data>
+  <data name="Cards_LfInvalidParadox" xml:space="preserve">
+    <value>잘못된 Paradox 프레임입니다(헤더 0F, 끝 니블 A, 맨체스터 인코딩 또는 체크섬).</value>
+  </data>
+  <data name="Cards_LfInvalidIoProx" xml:space="preserve">
+    <value>잘못된 ioProx 프레임입니다(프레이밍, 체크섬 또는 헤더 필드가 일치하지 않음).</value>
+  </data>
+  <data name="Cards_LfUnsupportedHidFormat" xml:space="preserve">
+    <value>지원되지 않는 HID Prox Wiegand 형식입니다 ({0}).</value>
+  </data>
+  <data name="Cards_LfHidFieldRange" xml:space="preserve">
+    <value>HID Prox {0}: {1} 값은 0에서 {2} 사이여야 합니다.</value>
+  </data>
 </root>

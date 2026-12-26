@@ -1500,15 +1500,13 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
         var expected = type.LfIdLength();
         if (expected > 0 && id.Length != expected)
             throw new ArgumentException(string.Format(Strings.Device_IdLengthGot, type.DisplayName(), expected, id.Length));
+        if (LfIdValidator.ValidateContent(type, id) is { } contentError)
+            throw new ArgumentException(contentError);
 
         if (type is TagSpecificType.FarpointePyramid or TagSpecificType.Paradox)
         {
             if (type == TagSpecificType.Paradox)
-            {
-                if (!ParadoxFrame.TryDecode(id, out _, out _))
-                    throw new ArgumentException(string.Format(Strings.Device_CannotWriteT55xx, type.DisplayName()));
                 await RequireParadoxReaderAsync(ct);
-            }
             if (oldKeys.Any(k => k.Length != 4)) throw new ArgumentException(Strings.Device_T55xxKeyLength);
             // Use the existing raw-block command, so Pyramid writing also works on
             // firmware that can scan Pyramid but has no dedicated clone command.

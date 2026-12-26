@@ -5901,4 +5901,34 @@ B - импортируемый объект</value>
   <data name="Cards_DesfireProbedHint" xml:space="preserve">
     <value>Обнаружен чип DESFire. Прочитайте каталог приложений и открытые файлы.</value>
   </data>
+  <data name="Cards_LfInvalidIndala" xml:space="preserve">
+    <value>ID Indala должен начинаться с A0 00 00 00.</value>
+  </data>
+  <data name="Cards_LfInvalidIdteck" xml:space="preserve">
+    <value>ID IDTECK должен начинаться с 49 44 54 4B (IDTK).</value>
+  </data>
+  <data name="Cards_LfInvalidJablotron" xml:space="preserve">
+    <value>ID Jablotron должен начинаться с байта от 00 до 7F.</value>
+  </data>
+  <data name="Cards_LfInvalidPac" xml:space="preserve">
+    <value>ID PAC / Stanley должен содержать только 7-битные ASCII-байты (00-7F).</value>
+  </data>
+  <data name="Cards_LfInvalidElectra" xml:space="preserve">
+    <value>Расширение EM410x Electra (последние 8 байт) не может быть валидным кадром EM410x.</value>
+  </data>
+  <data name="Cards_LfInvalidPyramid" xml:space="preserve">
+    <value>Некорректный кадр Farpointe / Pyramid (преамбула 00 01 01, нечетная четность или CRC-8).</value>
+  </data>
+  <data name="Cards_LfInvalidParadox" xml:space="preserve">
+    <value>Некорректный кадр Paradox (заголовок 0F, конечный ниббл A, манчестерское кодирование или контрольная сумма).</value>
+  </data>
+  <data name="Cards_LfInvalidIoProx" xml:space="preserve">
+    <value>Некорректный кадр ioProx (структура кадра, контрольная сумма или поля заголовка не совпадают).</value>
+  </data>
+  <data name="Cards_LfUnsupportedHidFormat" xml:space="preserve">
+    <value>Неподдерживаемый формат Wiegand для HID Prox ({0}).</value>
+  </data>
+  <data name="Cards_LfHidFieldRange" xml:space="preserve">
+    <value>HID Prox {0}: {1} должно быть от 0 до {2}.</value>
+  </data>
 </root>

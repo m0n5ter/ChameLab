@@ -216,7 +216,8 @@ static uint8_t write_t55xx(uint32_t *blks, uint8_t blk_count, uint8_t *new_passw
     uint32_t passwd = bytes_to_num(new_passwd, 4);
 
     start_lf_125khz_radio();
-    bsp_delay_ms(1);  // Delays for a while after starting the field
+    // Allow a discharged tag to power up before the first command gap (matches lf_t55xx_write_block).
+    bsp_delay_ms(10);
 
     try_reset_t55xx_passwd(passwd, old_passwds, old_passwd_count);
     t55xx_write_data(passwd, blks, blk_count);

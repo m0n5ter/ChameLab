@@ -56,7 +56,7 @@ public static class T55xxPasswordRecovery
         if (target.Length != 4 || keys.Any(k => k.Length != 4))
             throw new ArgumentException(Strings.Device_T55xxKeyLength);
         keys = keys.DistinctBy(Convert.ToHexString).ToArray();
-        if (requested is not null) ValidateCard(requested);
+        if (requested is not null) ValidateCard(requested, checkContent: true);
         ct.ThrowIfCancellationRequested();
         progress?.Invoke(0, keys.Length);
         // Drain in-flight replies. Honor Cancel between attempts, never between a probe
@@ -79,7 +79,7 @@ public static class T55xxPasswordRecovery
                 throw new InvalidOperationException(Strings.Tools_T55xxReadOriginalFailed);
             if (original is not null)
             {
-                ValidateCard(original);
+                ValidateCard(original, checkContent: false);
                 originalRead?.Invoke(original);
                 // The password this tag was last given goes first, then the chosen keys.
                 var resolvedKnown = knownPasswordAsync is not null
@@ -227,7 +227,7 @@ public static class T55xxPasswordRecovery
                     TagSpecificType.IoProx => 0x00147040u,
                     TagSpecificType.Viking => 0x00088040u,
                     TagSpecificType.Pac => 0x00080080u,
-                    TagSpecificType.Jablotron => 0x00158040u,
+                    TagSpecificType.Jablotron => 0x00150040u,
                     TagSpecificType.FarpointePyramid => 0x00107080u,
                     TagSpecificType.Paradox => ParadoxFrame.T55xxConfig,
                     TagSpecificType.Idteck => 0x00081040u,
@@ -256,11 +256,12 @@ public static class T55xxPasswordRecovery
     private static bool SameId(LfScanResult? card, byte[] id) =>
         card is not null && card.Type.IsEm410x() && card.Id.AsSpan().SequenceEqual(id);
 
-    private static void ValidateCard(LfScanResult card)
+    private static void ValidateCard(LfScanResult card, bool checkContent)
     {
-        if ((!card.Type.IsEm410x() && !ReadableTypes.Contains(card.Type)) || card.Id.Length != card.Type.LfIdLength()
-            || (card.Type == TagSpecificType.Paradox && !ParadoxFrame.TryDecode(card.Id, out _, out _)))
+        if ((!card.Type.IsEm410x() && !ReadableTypes.Contains(card.Type)) || card.Id.Length != card.Type.LfIdLength())
             throw new NotSupportedException(string.Format(Strings.Device_CannotWriteT55xx, card.Type.DisplayName()));
+        if (checkContent && LfIdValidator.ValidateContent(card.Type, card.Id) is { } contentError)
+            throw new ArgumentException(contentError);
     }
 
     private static byte FormatHint(LfScanResult card) =>

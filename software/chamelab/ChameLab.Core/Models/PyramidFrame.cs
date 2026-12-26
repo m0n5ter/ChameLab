@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 
 namespace ChameLab.Models;
 
@@ -10,6 +11,19 @@ namespace ChameLab.Models;
 public static class PyramidFrame
 {
     public const int Length = 16;
+
+    /// <summary>
+    /// Validates the 24-bit preamble (<c>00 01 01</c>), odd parity on payload bytes 1..14,
+    /// and the CRC-8/Maxim trailer in byte 15.
+    /// </summary>
+    public static bool TryValidate(ReadOnlySpan<byte> frame)
+    {
+        if (frame.Length != Length || frame[0] != 0x00 || frame[1] != 0x01 || frame[2] != 0x01)
+            return false;
+        for (var i = 1; i <= 14; i++)
+            if ((BitOperations.PopCount(frame[i]) & 1) == 0) return false;
+        return frame[15] == Crc8Maxim(frame.Slice(2, 13));
+    }
 
     /// <summary>
     /// Format length, facility code (26- and 42-bit formats only) and card number of a frame.

@@ -176,6 +176,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         this.RaisePropertyChanged(nameof(UidLabel));
         this.RaisePropertyChanged(nameof(UidHint));
         this.RaisePropertyChanged(nameof(UidLengths));
+        this.RaisePropertyChanged(nameof(UidError));
+        this.RaisePropertyChanged(nameof(HasUidError));
         this.RaisePropertyChanged(nameof(CanGenerateUid));
         this.RaisePropertyChanged(nameof(IsMifareClassic));
         this.RaisePropertyChanged(nameof(IsUltralight));
@@ -356,6 +358,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             if (ShowDesfireSection) RefreshDesfireViewModel();
             if (!IsHf)
             {
+                this.RaisePropertyChanged(nameof(UidError));
+                this.RaisePropertyChanged(nameof(HasUidError));
                 this.RaisePropertyChanged(nameof(LfFields));
                 this.RaisePropertyChanged(nameof(HasLfFields));
                 if (HasLfFacilityFields) RaiseLfFacilityFields();
@@ -363,6 +367,14 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
             Touch();
         }
     }
+
+    /// <summary>Live protocol-specific validation error for the typed LF ID; null when empty or valid so far.</summary>
+    public string? UidError =>
+        IsHf || string.IsNullOrWhiteSpace(_uid) || !Hex.TryParse(_uid, out var uid)
+            ? null
+            : LfIdValidator.ValidateInput(_tag, uid);
+
+    public bool HasUidError => UidError is not null;
 
     /// <summary>A random UID / ID can be made for the type (see <see cref="RandomUid.Supports"/>).</summary>
     public bool CanGenerateUid => RandomUid.Supports(_tag);
@@ -432,6 +444,7 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         if (!HasLfFacilityFields || !Hex.TryParse(_uid, out var id) || id.Length != _tag.LfIdLength()) return null;
         if (_tag == TagSpecificType.Paradox)
             return ParadoxFrame.TryDecode(id, out var paradoxFacility, out var paradoxCard) ? (paradoxFacility, paradoxCard) : null;
+        if (!PyramidFrame.TryValidate(id)) return null;
         var (format, fc, cn) = PyramidFrame.Decode(id);
         return format == 26 && fc is { } facility ? ((byte)facility, (ushort)cn) : null;
     }
@@ -1237,9 +1250,8 @@ public sealed class CardEditorViewModel : ViewModelBase, IProtectionSettings
         }
         else
         {
-            var len = _tag.LfIdLength();
-            if (len > 0 && uid.Length != len)
-                return string.Format(Strings.Cards_IdLength, _tag.DisplayName(), len);
+            if (LfIdValidator.Validate(_tag, uid) is { } lfError)
+                return lfError;
         }
 
         identity = (uid, sak, atqa, ats);
