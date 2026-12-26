@@ -284,6 +284,7 @@ public class CommandTests
         await using var cli = new CliSession(TextWriter.Null, TextWriter.Null);
         var device = new ScriptedTransport(r => ScriptedTransport.Reply(r,
             r.Command == Command.GetDeviceMode ? [1] : r.RawCommand == 3030 ? [1] : r.RawCommand == 3036 ? Convert.FromHexString("12345678") : [],
+            r.Command == Command.Em410xScan ? Status.LfTagNoFound :
             r.RawCommand is 3030 or (ushort)Command.Em410xWriteToEm4x05 or 3035 or 3036 ? Status.LfTagOk : Status.Success));
         await cli.AttachAsync(device);
         Assert.Equal(0, await cli.ExecuteAsync("lf em 410x write --id 0102030405 --em4305 --pwd AABBCCDD"));
