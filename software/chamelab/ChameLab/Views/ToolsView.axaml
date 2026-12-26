@@ -214,6 +214,16 @@
       <Setter Property="Background" Value="{actipro:ThemeResource ControlBackgroundBrushSoftAccentPressed}" />
       <Setter Property="Foreground" Value="{actipro:ThemeResource ControlForegroundBrushSoftAccent}" />
     </Style>
+    <Style Selector="ScrollViewer.consolehints">
+      <Setter Property="Theme" Value="{actipro:ControlTheme ScrollViewer}" />
+      <Setter Property="AllowAutoHide" Value="False" />
+    </Style>
+    <Style Selector="ScrollViewer.consolehints /template/ ScrollBar:horizontal">
+      <Setter Property="Height" Value="8" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+      <Setter Property="actipro:ThemeProperties.ScrollBarHasLineButtons" Value="False" />
+    </Style>
 
     <Style Selector="ScrollViewer.samples">
       <Setter Property="Height" Value="320" />
@@ -1473,22 +1483,28 @@
             </Border>
 
             <!-- What may come next in the line, a badge per word (Tab takes it); else what the command does. -->
-            <Panel Grid.Row="2" MinHeight="22" ClipToBounds="True">
-              <ItemsControl Name="ConsoleHints" ItemsSource="{Binding ConsoleHintWords}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="4" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="x:String">
-                    <Button Classes="hintword" Content="{Binding}" Focusable="False" />
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Classes="caption" Text="{Binding ConsoleHint}" ToolTip.Tip="{Binding ConsoleHint}"
-                         TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
-            </Panel>
+            <ScrollViewer Name="ConsoleHintsScroller" Grid.Row="2" Classes="consolehints"
+                          Background="Transparent" Focusable="False"
+                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                          IsScrollChainingEnabled="False">
+              <Panel MinHeight="22">
+                <ItemsControl Name="ConsoleHints" ItemsSource="{Binding ConsoleHintWords}" VerticalAlignment="Center">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="4" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Button Classes="hintword" Content="{Binding}" Focusable="False" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Classes="caption" Text="{Binding ConsoleHint}" ToolTip.Tip="{Binding ConsoleHint}"
+                           TextWrapping="NoWrap" VerticalAlignment="Center"
+                           IsVisible="{Binding ConsoleHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </Panel>
+            </ScrollViewer>
 
             <!-- Short of room, Clear and then Run / Cancel drop their labels before the line gets narrow. -->
             <c:SideDock Grid.Row="3">

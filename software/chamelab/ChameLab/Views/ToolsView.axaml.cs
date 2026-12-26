@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Media;
@@ -82,6 +83,7 @@ public partial class ToolsView : UserControl
         ActualThemeVariantChanged += (_, _) => { if (_vm is not null) ShowConsoleOutput(_vm.ConsoleText); };
         // Tunnel: Tab would move focus and Up/Down move the caret before the box sees them.
         ConsoleInput.AddHandler(KeyDownEvent, OnConsoleKey, RoutingStrategies.Tunnel);
+        ConsoleHintsScroller.AddHandler(PointerWheelChangedEvent, OnConsoleHintsWheel, RoutingStrategies.Tunnel);
         // A hint badge clicked: its word goes into the line, and typing carries on there.
         ConsoleHints.AddHandler(Button.ClickEvent, (_, e) =>
         {
@@ -157,8 +159,13 @@ public partial class ToolsView : UserControl
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => LfBitsScroller.ScrollToEnd(), Avalonia.Threading.DispatcherPriority.Loaded);
                 break;
             // On a phone, focusing would pop the keyboard over the output before anything is asked for.
-            case nameof(ToolsViewModel.IsConsole) when vm.IsConsole && !ToolsViewModel.IsTouchConsole:
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => ConsoleInput.Focus());
+            case nameof(ToolsViewModel.IsConsole) when vm.IsConsole:
+                ConsoleHintsScroller.Offset = default;
+                if (!ToolsViewModel.IsTouchConsole)
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() => ConsoleInput.Focus());
+                break;
+            case nameof(ToolsViewModel.ConsoleHintWords) or nameof(ToolsViewModel.ConsoleHint):
+                ConsoleHintsScroller.Offset = default;
                 break;
             case nameof(ToolsViewModel.ConsoleText):
                 ShowConsoleOutput(vm.ConsoleText);
@@ -206,6 +213,16 @@ public partial class ToolsView : UserControl
         ConsoleScroller.HorizontalScrollBarVisibility = wrap
             ? Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
             : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+    }
+
+    private void OnConsoleHintsWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.Delta.X != 0 || e.Delta.Y == 0 || e.KeyModifiers.HasFlag(KeyModifiers.Shift)) return;
+        var max = Math.Max(0, ConsoleHintsScroller.Extent.Width - ConsoleHintsScroller.Viewport.Width);
+        if (max <= 0) return;
+        var x = Math.Clamp(ConsoleHintsScroller.Offset.X - e.Delta.Y * 48, 0, max);
+        ConsoleHintsScroller.Offset = new Vector(x, ConsoleHintsScroller.Offset.Y);
+        e.Handled = true;
     }
 
     private void OnConsoleKey(object? sender, KeyEventArgs e)
