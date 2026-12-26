@@ -9,6 +9,7 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Set the matching MIME type when saving files on Android so duplicate filenames keep their extension (for example `chamelab-backup (1).json` instead of `chamelab-backup.json (1)`).
  - Fix ISO 14443-4 reader-side response chaining in `HF14A_4_READER_APDU` (command `6004`): check the `0x10` chaining bit and invert the `R(ACK)` block number (upstream PR #485).
  - Speed up tag emulation startup on wake-up by skipping the bootloader CRC check when waking from System OFF, starting emulation before Bluetooth initialization, omitting the 60 ms reader-shutdown delay when not leaving reader mode, and using the non-interrupt CC310 crypto library build (ported from upstream PRs #514 and #515).
  - Add persistent ISO 14443-4 T=CL session support (command `2901`) on ChameleonUltra with PCD/PICC chaining, WTX handling, and connection-scoped lifecycle cleanup.

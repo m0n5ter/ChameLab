@@ -5,6 +5,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Views;
+using Android.Webkit;
 using AndroidX.Core.View;
 using Avalonia;
 using Avalonia.Android;
@@ -112,6 +113,13 @@ public class MainActivity : AvaloniaMainActivity
         }
         if (picker?.Action != Intent.ActionCreateDocument) return intent;
 
+        // Avalonia sets "*/*" on ActionCreateDocument, which fails Android's MIME/extension
+        // check in FileUtils.buildUniqueFile and turns duplicates into "name.ext (1)".
+        // Match the MIME type Android's own MimeTypeMap derives for the title extension so
+        // duplicates become "name (1).ext" for both known and custom extensions.
+        if (string.IsNullOrWhiteSpace(picker.Type) || picker.Type == "*/*")
+            picker.SetType(ResolveSaveMimeType(picker.GetStringExtra(Intent.ExtraTitle)));
+
         // Some OEM file managers handle Avalonia's chooser but return a FileProvider URI
         // with only read access. Use the system DocumentsUI save activity when available.
         // Keep Avalonia's request code and result handling, including cancellation.
@@ -136,6 +144,22 @@ public class MainActivity : AvaloniaMainActivity
             intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
         }
         return intent;
+    }
+
+    private static string ResolveSaveMimeType(string? title)
+    {
+        if (!string.IsNullOrWhiteSpace(title))
+        {
+            var dot = title.LastIndexOf('.');
+            if (dot > 0 && dot < title.Length - 1)
+            {
+                var ext = title[(dot + 1)..].ToLowerInvariant();
+                var mime = MimeTypeMap.Singleton?.GetMimeTypeFromExtension(ext);
+                if (!string.IsNullOrWhiteSpace(mime))
+                    return mime;
+            }
+        }
+        return "application/octet-stream";
     }
 
     // ---- Layout after another activity covered the app ----------------------------------------
