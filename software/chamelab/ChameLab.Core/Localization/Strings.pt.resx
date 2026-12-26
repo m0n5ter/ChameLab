@@ -4944,12 +4944,6 @@ B - importado</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>A etiqueta EM4305 mudou durante a operação. Recoloque a etiqueta original no leitor e tente novamente.</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>A senha do cartão de origem é desconhecida. Digite-a ou recupere-a primeiro.</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>Copiar senha do cartão de origem</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>Senha EM4305</value>
   </data>

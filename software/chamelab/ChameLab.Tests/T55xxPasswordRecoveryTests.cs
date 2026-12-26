@@ -637,6 +637,64 @@ public class T55xxPasswordRecoveryTests
         Assert.True(vm.WriteNowCommand.CanExecute(null));
     }
 
+    [Fact]
+    public async Task LfWriteSavesBothOldAndNewKnownPairsAndExportsBothPasswords()
+    {
+        var store = new MemoryKeyValueStore();
+        var library = new CardLibrary(store);
+        var dictionaries = new DictionaryLibrary(store);
+        var desiredId = Hex.Parse("AABBCCDDEE");
+        var card = new CardSave { Name = "LF", Tag = TagSpecificType.Em410x, Uid = desiredId };
+        library.Add(card);
+
+        var transport = new PasswordTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, new ChameleonClient(connection));
+
+        var vm = new CardsViewModel(device, library, dictionaries);
+        vm.OpenCard(card.Id);
+        typeof(CardsViewModel).GetProperty(nameof(CardsViewModel.IsConnected))!.SetValue(vm, true);
+        vm.WriteCommand.Execute(null);
+
+        // Protected tag (OriginalId / 12345678) overwritten with desiredId / AABBCCDD.
+        vm.WriteT55xxSettings.KnowKey = true;
+        vm.WriteT55xxSettings.KnownKey = "12345678";
+        vm.WriteT55xxSettings.SetNewKey = true;
+        vm.WriteT55xxSettings.NewKey = "AABBCCDD";
+        await vm.WriteAsync();
+
+        Assert.True(vm.IsWriteSuccessful);
+        Assert.True(vm.ShowSaveWriteT55xxKey);
+        Assert.True(vm.CanSaveWriteT55xxKey);
+        Assert.Equal(["12345678", "AABBCCDD"], vm.WriteT55xxActionKeys().Select(Convert.ToHexString).ToArray());
+        Assert.Equal("12345678\nAABBCCDD\n", vm.WriteT55xxFoundKeyText());
+        Assert.Equal(Hex.Parse("12345678"), dictionaries.KnownKeys.T55xxPasswordForId(PasswordTransport.OriginalId));
+        Assert.Equal(Hex.Parse("AABBCCDD"), dictionaries.KnownKeys.T55xxPasswordForId(desiredId));
+
+        // Same old and new password -> deduplicated in export.
+        transport.Protected = true;
+        vm.WriteT55xxSettings.KnownKey = "AABBCCDD";
+        vm.WriteT55xxSettings.NewKey = "AABBCCDD";
+        vm.WriteT55xxSettings.SetNewKey = true;
+        await vm.WriteAsync();
+
+        Assert.True(vm.CanSaveWriteT55xxKey);
+        Assert.Equal(["AABBCCDD"], vm.WriteT55xxActionKeys().Select(Convert.ToHexString).ToArray());
+
+        // Unprotected tag with Clear -> neither old nor new password exists, export button is disabled.
+        transport.Protected = false;
+        vm.WriteT55xxSettings.ClearKey = true;
+        await vm.WriteAsync();
+
+        Assert.True(vm.IsWriteSuccessful);
+        Assert.True(vm.ShowSaveWriteT55xxKey);
+        Assert.False(vm.CanSaveWriteT55xxKey);
+        Assert.Empty(vm.WriteT55xxActionKeys());
+        Assert.Null(vm.WriteT55xxFoundKeyText());
+    }
+
     private sealed class PasswordTransport : ITransport
     {
         private readonly Channel<byte[]> _replies = Channel.CreateUnbounded<byte[]>();

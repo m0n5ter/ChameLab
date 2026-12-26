@@ -4944,12 +4944,6 @@ B - importato</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>Il tag EM4305 è cambiato durante l’operazione. Riposizionare il tag originale sul lettore e riprovare.</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>La password della scheda sorgente è sconosciuta. Inserirla o recuperarla prima.</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>Copia password della scheda sorgente</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>Password EM4305</value>
   </data>

@@ -180,7 +180,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         WriteEm4305Settings = new(dictionaries, em4305: true) { KeepKey = true };
         WriteEm4305Settings.WhenAnyValue(x => x.ReadyToStart, x => x.NewKeyError)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(WriteLfSettingsReady)));
-        CopyLfSourcePasswordCommand = AsyncCommand(CopyLfSourcePasswordAsync);
         WriteT55xxSettings.WhenAnyValue(x => x.ReadyToStart, x => x.NewKeyError)
             .Subscribe(_ => this.RaisePropertyChanged(nameof(WriteLfSettingsReady)));
         _isConnected = device.State == ConnectionState.Connected;
@@ -2792,15 +2791,24 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
     }
 
-    private async Task RememberT55xxPasswordAsync(T55xxPasswordResult result)
+    private async Task RememberLfPasswordsAsync(LfScanResult? original, byte[]? oldKey, LfScanResult written, byte[]? newKey)
     {
+        if (!_dictionaries.IsReady) return;
         try
         {
-            if (result.NewKey is not null)
-                await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(result.Card.Id, result.NewKey, result.Card.Type);
-            else
-                await _dictionaries.KnownKeys.ForgetT55xxPasswordAsync(result.Card.Id);
+            var sameId = original is not null && original.Id.AsSpan().SequenceEqual(written.Id);
+            if (original is not null && oldKey is { Length: 4 } && !(sameId && newKey is { Length: 4 }))
+                await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(original.Id, oldKey, original.Type);
+            if (newKey is { Length: 4 })
+                await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(written.Id, newKey, written.Type);
         }
+        catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
+    }
+
+    private async Task RememberLfOriginalPasswordAsync(LfScanResult? original, byte[]? oldKey)
+    {
+        if (!_dictionaries.IsReady || original is null || oldKey is not { Length: 4 }) return;
+        try { await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(original.Id, oldKey, original.Type); }
         catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
     }
 
@@ -3646,16 +3654,6 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     public T55xxPasswordSettingsViewModel WriteT55xxSettings { get; }
     public T55xxPasswordSettingsViewModel WriteEm4305Settings { get; }
     public T55xxPasswordSettingsViewModel WriteLfSettings => IsEm4305Write ? WriteEm4305Settings : WriteT55xxSettings;
-    public ICommand CopyLfSourcePasswordCommand { get; }
-
-    private async Task CopyLfSourcePasswordAsync()
-    {
-        if (ActionCard() is not { } card || !_dictionaries.IsReady) return;
-        var key = await _dictionaries.KnownKeys.T55xxPasswordForIdAsync(card.Uid);
-        if (key is null) { ReportError(Strings.Cards_LfSourcePasswordUnknown); return; }
-        WriteLfSettings.NewKey = Hex.Spaced(key);
-        WriteLfSettings.SetNewKey = true;
-    }
     public T55xxKeySelectionViewModel WriteT55xxKeys => WriteT55xxSettings.Keys;
     public bool WriteLfSettingsReady => !IsLfWrite || WriteLfSettings.NewKeyError is null &&
         (IsEm4305Write && !WriteLfSettings.KnowKey || WriteLfSettings.ReadyToStart);
@@ -3673,13 +3671,18 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
     /// <summary>The recovered password, as bytes; null when the target had none or nothing was found.</summary>
     private byte[]? _writeT55xxFoundKeyBytes;
 
+    /// <summary>The password written to the target tag, as bytes; null when unprotected or not written.</summary>
+    private byte[]? _writeT55xxSetKeyBytes;
+
     private void ClearWriteT55xxResult()
     {
         WriteT55xxUid = null;
         WriteT55xxFoundKey = null;
         WriteT55xxSetKey = null;
         _writeT55xxFoundKeyBytes = null;
+        _writeT55xxSetKeyBytes = null;
         this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
+        this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
     }
 
     private Task _writeTask = Task.CompletedTask;
@@ -3694,6 +3697,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(IsT55xxWrite));
         this.RaisePropertyChanged(nameof(IsT55xxWriting));
         this.RaisePropertyChanged(nameof(WriteLfSettingsReady));
+        this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
         this.RaisePropertyChanged(nameof(WriteKind));
         this.RaisePropertyChanged(nameof(WriteInstructions));
     }
@@ -3818,6 +3822,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         this.RaisePropertyChanged(nameof(WriteCardIdError));
         this.RaisePropertyChanged(nameof(CanWriteProtection));
         this.RaisePropertyChanged(nameof(WriteLfSettingsReady));
+        this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
         this.RaisePropertyChanged(nameof(WriteKind));
         this.RaisePropertyChanged(nameof(WriteInstructions));
         this.RaisePropertyChanged(nameof(WriteWarning));
@@ -4012,14 +4017,25 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
 
     public bool HasWriteT55xxKeysTargets => WriteT55xxKeysTargets.Count > 0;
 
-    /// <summary>A recovered password is available to save.</summary>
-    public bool CanSaveWriteT55xxKey => _writeT55xxFoundKeyBytes is not null;
+    /// <summary>At least one LF password (old or new) is available to save.</summary>
+    public bool CanSaveWriteT55xxKey => _writeT55xxFoundKeyBytes is not null || _writeT55xxSetKeyBytes is not null;
+
+    /// <summary>Shows the Save keys button after an LF write (disabled when neither password exists).</summary>
+    public bool ShowSaveWriteT55xxKey => IsLfWrite && (IsWriteSuccessful || CanSaveWriteT55xxKey);
 
     public ICommand SaveWriteT55xxKeyToNewDictionaryCommand { get; }
     public ICommand SaveWriteT55xxKeyToFileCommand { get; }
 
-    private IReadOnlyList<byte[]> WriteT55xxActionKeys() =>
-        _writeT55xxFoundKeyBytes is { } k ? new[] { k } : Array.Empty<byte[]>();
+    internal IReadOnlyList<byte[]> WriteT55xxActionKeys()
+    {
+        var keys = new List<byte[]>(2);
+        if (_writeT55xxFoundKeyBytes is { Length: 4 } oldKey)
+            keys.Add(oldKey);
+        if (_writeT55xxSetKeyBytes is { Length: 4 } newKey &&
+            (keys.Count == 0 || !keys[0].AsSpan().SequenceEqual(newKey)))
+            keys.Add(newKey);
+        return keys;
+    }
 
     /// <summary>The recovered password, as a hex line for the clipboard; null when there is none.</summary>
     public string? WriteT55xxFoundKeyText() => WriteT55xxActionKeys() is { Count: > 0 } keys ? KeysText(keys) : null;
@@ -4073,7 +4089,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
         foreach (var info in _slotInfos) SlotTargets.Add(new SlotTargetViewModel(info, sense, _library));
     }
 
-    private Task WriteAsync() => _writeTask = RunAwakeAsync(async () =>
+    internal Task WriteAsync() => _writeTask = RunAwakeAsync(async () =>
     {
         var client = _device.Client;
         if (client is null || ActionCard() is not { } card) return;
@@ -4123,7 +4139,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (version == _writeVersion) WriteRecovery.ApplyKey(p);
         });
         var writeKeys = Array.Empty<byte[]>();
-        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        DispatchOrRun(() =>
         {
             if (version != _writeVersion) return;
             WriteBlockStates = [];
@@ -4145,38 +4161,59 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                     var emKeys = await settings.BuildOldKeysAsync();
                     var mode = settings.SetNewKey ? Em4x05PasswordMode.Set :
                         settings.ClearKey ? Em4x05PasswordMode.Clear : Em4x05PasswordMode.Keep;
-                    var emResult = await Em4x05PasswordRecovery.WriteAsync(client, card.Uid, emKeys, mode,
-                        settings.BuildNewKey(), (done, total) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    var useEmKnownKeys = !settings.KnowKey && settings.Keys.IncludeKnownCardKeys && _dictionaries.IsReady;
+                    LfScanResult? originalEmTag = null;
+                    byte[]? foundEmKey = null;
+                    var emKnownSaved = false;
+                    try
+                    {
+                        var emResult = await Em4x05PasswordRecovery.WriteAsync(client, card.Uid, emKeys, mode,
+                            settings.BuildNewKey(), (done, total) => DispatchOrRun(() =>
+                            {
+                                if (version != _writeVersion) return;
+                                WriteT55xxProgress = total == 0 ? 0 : 100.0 * done / total;
+                                WriteProgressText = string.Format(Strings.Tools_T55xxProgress, done, total);
+                            }), key =>
+                            {
+                                foundEmKey = key;
+                                DispatchOrRun(() =>
+                                {
+                                    if (version != _writeVersion) return;
+                                    _writeT55xxFoundKeyBytes = key;
+                                    WriteT55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
+                                    this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
+                                    this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
+                                });
+                            }, cts.Token,
+                            originalRead: original => originalEmTag = original,
+                            knownPasswordAsync: useEmKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForIdAsync(original.Id) : null);
+                        // LF known passwords are keyed by the broadcast ID for both writable chip families.
+                        // Clear removes protection but retains the stored secret, which is still needed to re-key.
+                        var storedKey = settings.SetNewKey ? emResult.NewKey : emResult.Key;
+                        await RememberLfPasswordsAsync(emResult.Original ?? originalEmTag, emResult.Key,
+                            new LfScanResult(card.Tag, card.Uid), storedKey);
+                        emKnownSaved = true;
+                        DispatchOrRun(() =>
                         {
                             if (version != _writeVersion) return;
-                            WriteT55xxProgress = total == 0 ? 0 : 100.0 * done / total;
-                            WriteProgressText = string.Format(Strings.Tools_T55xxProgress, done, total);
-                        }), key => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                        {
-                            if (version != _writeVersion) return;
-                            _writeT55xxFoundKeyBytes = key;
-                            WriteT55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
+                            _writeT55xxFoundKeyBytes = emResult.Key;
+                            _writeT55xxSetKeyBytes = emResult.NewKey;
+                            WriteT55xxUid = emResult.Uid.ToString("X8");
+                            WriteT55xxProgress = 100;
+                            WriteT55xxSetKey = emResult.NewKey is { } final ? Hex.Spaced(final) : Strings.Tools_T55xxUnprotected;
                             this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
-                        }), cts.Token);
-                    // LF known passwords are keyed by the broadcast ID for both writable chip families.
-                    // Clear removes protection but retains the stored secret, which is still needed to re-key.
-                    var storedKey = settings.SetNewKey ? emResult.NewKey : emResult.Key;
-                    if (storedKey is not null)
-                    {
-                        try { await _dictionaries.KnownKeys.RememberT55xxPasswordAsync(card.Uid, storedKey, card.Tag); }
-                        catch (Exception ex) { ReportError(string.Format(Strings.Cards_CouldNotSavePassword, ex.Message)); }
+                            this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
+                        });
+                        succeeded = true;
+                        ScanFeedback.Found();
+                        Notify(string.Format(Strings.Cards_WroteEm4305, card.Name));
+                        return;
                     }
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    finally
                     {
-                        if (version != _writeVersion) return;
-                        WriteT55xxUid = emResult.Uid.ToString("X8");
-                        WriteT55xxProgress = 100;
-                        WriteT55xxSetKey = emResult.NewKey is { } final ? Hex.Spaced(final) : Strings.Tools_T55xxUnprotected;
-                    });
-                    succeeded = true;
-                    ScanFeedback.Found();
-                    Notify(string.Format(Strings.Cards_WroteEm4305, card.Name));
-                    return;
+                        if (!emKnownSaved)
+                            await RememberLfOriginalPasswordAsync(originalEmTag, foundEmKey);
+                    }
                 }
                 var oldKeys = await WriteT55xxSettings.BuildOldKeysAsync();
                 var newKey = WriteT55xxSettings.BuildNewKey();
@@ -4184,39 +4221,64 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
                 var clearPassword = WriteT55xxSettings.ClearKey;
                 // The target tag's own learned password rides along only while the known keys are chosen.
                 var useKnownKeys = !WriteT55xxSettings.KnowKey && WriteT55xxSettings.Keys.IncludeKnownCardKeys && _dictionaries.IsReady;
-                var result = await T55xxPasswordRecovery.WriteAsync(client, card.Tag, card.Uid, oldKeys, newKey,
-                    (done, total) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                    {
-                        if (version != _writeVersion) return;
-                        WriteT55xxProgress = total == 0 ? 0 : 100.0 * done / total;
-                        if (!cts.IsCancellationRequested)
-                            WriteProgressText = string.Format(Strings.Tools_T55xxProgress, done, total);
-                    }), original => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                    {
-                        if (version == _writeVersion) WriteT55xxUid = Hex.Spaced(original.Id);
-                    }), key => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                    {
-                        if (version != _writeVersion) return;
-                        _writeT55xxFoundKeyBytes = key;
-                        WriteT55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
-                        this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
-                    }), knownPassword: null,
-                    cts.Token, keepPassword, clearPassword,
-                    knownPasswordAsync: useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForIdAsync(original.Id) : null);
-                if (result is null) throw new InvalidOperationException(Strings.Tools_T55xxNoMatch);
-                await RememberT55xxPasswordAsync(result);
-                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                LfScanResult? originalT55Tag = null;
+                byte[]? foundT55Key = null;
+                var t55KnownSaved = false;
+                try
                 {
-                    if (version != _writeVersion) return;
-                    WriteT55xxProgress = 100;
-                    WriteT55xxSetKey = keepPassword ? null
-                        : result.NewKey is { } written ? Hex.Spaced(written)
-                        : Strings.Tools_T55xxUnprotected;
-                });
-                succeeded = true;
-                ScanFeedback.Found();
-                Notify(string.Format(Strings.Cards_WroteT55xx, card.Name));
-                return;
+                    var result = await T55xxPasswordRecovery.WriteAsync(client, card.Tag, card.Uid, oldKeys, newKey,
+                        (done, total) => DispatchOrRun(() =>
+                        {
+                            if (version != _writeVersion) return;
+                            WriteT55xxProgress = total == 0 ? 0 : 100.0 * done / total;
+                            if (!cts.IsCancellationRequested)
+                                WriteProgressText = string.Format(Strings.Tools_T55xxProgress, done, total);
+                        }), original =>
+                        {
+                            originalT55Tag = original;
+                            DispatchOrRun(() =>
+                            {
+                                if (version == _writeVersion) WriteT55xxUid = Hex.Spaced(original.Id);
+                            });
+                        }, key =>
+                        {
+                            foundT55Key = key;
+                            DispatchOrRun(() =>
+                            {
+                                if (version != _writeVersion) return;
+                                _writeT55xxFoundKeyBytes = key;
+                                WriteT55xxFoundKey = key is null ? Strings.Tools_T55xxUnprotected : Hex.Spaced(key);
+                                this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
+                                this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
+                            });
+                        }, knownPassword: null,
+                        cts.Token, keepPassword, clearPassword,
+                        knownPasswordAsync: useKnownKeys ? original => _dictionaries.KnownKeys.T55xxPasswordForIdAsync(original.Id) : null);
+                    if (result is null) throw new InvalidOperationException(Strings.Tools_T55xxNoMatch);
+                    await RememberLfPasswordsAsync(result.Original ?? originalT55Tag, result.Key, result.Card, result.NewKey);
+                    t55KnownSaved = true;
+                    DispatchOrRun(() =>
+                    {
+                        if (version != _writeVersion) return;
+                        _writeT55xxFoundKeyBytes = result.Key;
+                        _writeT55xxSetKeyBytes = result.NewKey;
+                        WriteT55xxProgress = 100;
+                        WriteT55xxSetKey = keepPassword ? null
+                            : result.NewKey is { } written ? Hex.Spaced(written)
+                            : Strings.Tools_T55xxUnprotected;
+                        this.RaisePropertyChanged(nameof(CanSaveWriteT55xxKey));
+                        this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
+                    });
+                    succeeded = true;
+                    ScanFeedback.Found();
+                    Notify(string.Format(Strings.Cards_WroteT55xx, card.Name));
+                    return;
+                }
+                finally
+                {
+                    if (!t55KnownSaved)
+                        await RememberLfOriginalPasswordAsync(originalT55Tag, foundT55Key);
+                }
             }
 
             IReadOnlyList<int> failed;
@@ -4259,7 +4321,7 @@ public sealed partial class CardsViewModel : PageViewModelBase, IReorderableList
             if (confirmedPassword is { } confirmed)
                 await RememberCardPasswordAsync(confirmed.Uid, confirmed.Password, card.Tag);
             if (ReferenceEquals(_writeCts, cts)) _writeCts = null;
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            DispatchOrRun(() =>
             {
                 if (version != _writeVersion) return;
                 WriteBlockStates = WithBlocks(_writeBlockStates, 0, _writeBlockStates.Count,

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using ChameLab.Models;
 using ChameLab.Protocol;
 using ChameLab.Services;
 using ChameLab.Transport;
@@ -102,6 +103,37 @@ public class Em4x05PasswordTests
     }
 
     [Fact]
+    public async Task CapturesOriginalBroadcastIdAndTriesItsKnownPasswordFirst()
+    {
+        var originalId = Convert.FromHexString("AABBCCDDEE");
+        var oldPwd = Convert.FromHexString("11223344");
+        var newPwd = Convert.FromHexString("55667788");
+        var transport = new TagTransport
+        {
+            Password = 0x11223344,
+            Config = 0x0015805F,
+            OriginalEm410xId = originalId,
+        };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+
+        LfScanResult? observedOriginal = null;
+        var result = await Em4x05PasswordRecovery.WriteAsync(new(connection), Electra,
+            [Convert.FromHexString("CAFEBABE")], Em4x05PasswordMode.Set, newPwd,
+            originalRead: orig => observedOriginal = orig,
+            knownPasswordAsync: orig => Task.FromResult<byte[]?>(orig.Id.SequenceEqual(originalId) ? oldPwd : null));
+
+        Assert.NotNull(observedOriginal);
+        Assert.Equal(originalId, observedOriginal!.Id);
+        Assert.NotNull(result.Original);
+        Assert.Equal(originalId, result.Original!.Id);
+        Assert.Equal(oldPwd, result.Key);
+        Assert.Equal(newPwd, result.NewKey);
+        // The known password was prepended, so only one LOGIN check was needed.
+        Assert.Single(transport.Requests, r => r.Command == Command.Em4x05Scan && r.Data.Length == 5);
+    }
+
+    [Fact]
     public async Task StandalonePasswordChangeVerifiesZeroAndKeepsCardData()
     {
         var transport = new TagTransport { Password = 0xCAFEBABE, Config = 0x0015805F };
@@ -124,6 +156,7 @@ public class Em4x05PasswordTests
         public bool Extension { get; init; } = true;
         public uint Password { get; set; }
         public uint Config { get; set; } = 0x0001805F;
+        public byte[]? OriginalEm410xId { get; init; }
         public DeviceMode Mode { get; private set; } = DeviceMode.Tag;
         public List<ChameleonFrame> Requests { get; } = [];
         public TransportKind Kind => TransportKind.Tcp;
@@ -141,6 +174,18 @@ public class Em4x05PasswordTests
                 {
                     case Command.ChangeDeviceMode: Mode = (DeviceMode)r.Data[0]; break;
                     case Command.GetDeviceMode: reply = [(byte)Mode]; break;
+                    case Command.Em410xScan:
+                        if (OriginalEm410xId is { } origId)
+                        {
+                            status = Status.LfTagOk;
+                            var type = (ushort)TagSpecificType.Em410x64;
+                            reply = [(byte)(type >> 8), (byte)type, .. origId];
+                        }
+                        else
+                        {
+                            status = Status.LfTagNoFound;
+                        }
+                        break;
                     case Command.Em4x05Scan:
                         status = Status.LfTagOk;
                         reply = !Extension ? new byte[14] : r.Data.Length == 1 ? [1] :

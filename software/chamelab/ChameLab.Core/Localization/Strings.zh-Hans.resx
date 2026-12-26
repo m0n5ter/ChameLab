@@ -4944,12 +4944,6 @@ B - 导入</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>操作期间 EM4305 标签已更换。请将原标签放回读卡器并重试。</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>源卡密码未知。请先输入或恢复密码。</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>复制源卡密码</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>EM4305 密码</value>
   </data>

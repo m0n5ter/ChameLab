@@ -4944,12 +4944,6 @@ B - importé</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>Le badge EM4305 a changé pendant l’opération. Replacez le badge initial sur le lecteur et réessayez.</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>Le mot de passe de la carte source est inconnu. Saisissez-le ou retrouvez-le d’abord.</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>Copier le mot de passe de la carte source</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>Mot de passe EM4305</value>
   </data>

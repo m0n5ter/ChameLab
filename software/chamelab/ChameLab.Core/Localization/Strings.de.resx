@@ -4944,12 +4944,6 @@ B - importiert</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>Der EM4305-Tag wurde während des Vorgangs ausgetauscht. Legen Sie den ursprünglichen Tag auf das Lesegerät und versuchen Sie es erneut.</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>Das Passwort der Quellkarte ist unbekannt. Geben Sie es zuerst ein oder ermitteln Sie es.</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>Passwort der Quellkarte kopieren</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>EM4305-Passwort</value>
   </data>

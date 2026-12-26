@@ -4944,12 +4944,6 @@ B - インポート</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>操作中にEM4305タグが変更されました。元のタグをリーダーに置いて再試行してください。</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>コピー元カードのパスワードが不明です。先に入力または復元してください。</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>コピー元カードのパスワードをコピー</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>EM4305パスワード</value>
   </data>

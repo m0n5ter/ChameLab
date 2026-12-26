@@ -10,8 +10,8 @@ using ChameLab.Protocol;
 
 namespace ChameLab.Services;
 
-/// <summary>The matched key, the final password (null when unprotected), and the card it now broadcasts.</summary>
-public sealed record T55xxPasswordResult(byte[]? Key, byte[]? NewKey, LfScanResult Card);
+/// <summary>The matched key, the final password (null when unprotected), the card it now broadcasts, and the original tag read before writing.</summary>
+public sealed record T55xxPasswordResult(byte[]? Key, byte[]? NewKey, LfScanResult Card, LfScanResult? Original = null);
 
 /// <summary>
 /// Proves write access by writing a different EM410x ID and reading it back. Probes do not
@@ -97,13 +97,13 @@ public static class T55xxPasswordRecovery
             while (SameId(original, probeId) || SameId(final, probeId)) probeId[4]++;
 
             // Open writes identify unprotected tags without claiming a dictionary key matched.
-            if (await AttemptAsync(null)) return new(null, keepPassword || clearPassword ? null : target, final);
+            if (await AttemptAsync(null)) return new(null, keepPassword || clearPassword ? null : target, final, original);
             if (original is null) throw new InvalidOperationException(Strings.Tools_T55xxReadOriginalFailed);
             for (var i = 0; i < keys.Length; i++)
             {
                 var matched = await AttemptAsync(keys[i]);
                 progress?.Invoke(i + 1, keys.Length);
-                if (matched) return new(keys[i], clearPassword ? null : keepPassword ? keys[i] : target, final);
+                if (matched) return new(keys[i], clearPassword ? null : keepPassword ? keys[i] : target, final, original);
             }
             ct.ThrowIfCancellationRequested();
             return null;

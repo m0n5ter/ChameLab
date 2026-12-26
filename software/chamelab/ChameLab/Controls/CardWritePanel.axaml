@@ -98,10 +98,6 @@
           </Grid>
         </StackPanel>
 
-        <Button IsVisible="{Binding IsLfWrite}" IsEnabled="{Binding !IsBusy}"
-                Command="{Binding CopyLfSourcePasswordCommand}"
-                Content="{x:Static loc:Strings.Cards_CopyLfSourcePassword}" />
-
         <Border Classes="inset">
           <StackPanel Spacing="8">
             <TextBlock Text="{Binding WriteInstructions}" TextWrapping="Wrap" />
@@ -167,8 +163,9 @@
              its label first, then Write / Write another; the progress caption takes what is left. -->
         <DockPanel IsVisible="{Binding !IsLfWriting}">
           <c:ActionRow DockPanel.Dock="Right" HorizontalAlignment="Right" Margin="8,0,0,0">
-          <!-- A T55xx password recovered by the write can be saved, as in Tools / T55xx. -->
-          <DropDownButton IsVisible="{Binding CanSaveWriteT55xxKey}"
+          <!-- Old and new LF passwords from the write can be saved, as in Tools / T55xx. -->
+          <DropDownButton IsVisible="{Binding ShowSaveWriteT55xxKey}"
+                          IsEnabled="{Binding CanSaveWriteT55xxKey}"
                           ToolTip.Tip="{x:Static loc:Strings.Cards_SaveTheCardsKeys}">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource Icon.key}" />

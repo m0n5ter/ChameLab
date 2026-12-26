@@ -23,6 +23,7 @@ public sealed partial class CardsViewModel
             this.RaiseAndSetIfChanged(ref field, value);
             MifareWrite.IsWriteSuccessful = value;
             this.RaisePropertyChanged(nameof(CanChangeWriteOptions));
+            this.RaisePropertyChanged(nameof(ShowSaveWriteT55xxKey));
         }
     }
 

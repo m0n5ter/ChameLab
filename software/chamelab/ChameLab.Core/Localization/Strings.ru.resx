@@ -4944,12 +4944,6 @@ B - импортируемый объект</value>
   <data name="Device_Em4305TagChanged" xml:space="preserve">
     <value>Метка EM4305 сменилась во время операции. Верните исходную метку на считыватель и повторите попытку.</value>
   </data>
-  <data name="Cards_LfSourcePasswordUnknown" xml:space="preserve">
-    <value>Пароль исходной карты неизвестен. Сначала введите или подберите его.</value>
-  </data>
-  <data name="Cards_CopyLfSourcePassword" xml:space="preserve">
-    <value>Копировать пароль исходной карты</value>
-  </data>
   <data name="Cards_Em4305Password" xml:space="preserve">
     <value>Пароль EM4305</value>
   </data>

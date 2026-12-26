@@ -24,6 +24,9 @@ public sealed partial class ToolsViewModel
     /// <summary>The recovered password, as bytes; null when the tag has none or nothing was found.</summary>
     private byte[]? _t55xxFoundKeyBytes;
 
+    /// <summary>The new password set on the tag, as bytes; null when unprotected or not set.</summary>
+    private byte[]? _t55xxSetKeyBytes;
+
     private void InitT55xx(DictionaryLibrary dictionaries, IObservable<bool> idle)
     {
         _dictionaries = dictionaries;
@@ -86,17 +89,25 @@ public sealed partial class ToolsViewModel
     public ObservableCollection<KeysTargetViewModel> T55xxKeysTargets { get; } = [];
     public bool HasT55xxKeysTargets => T55xxKeysTargets.Count > 0;
 
-    /// <summary>A recovered password is available to save.</summary>
-    public bool CanSaveT55xxKey => _t55xxFoundKeyBytes is not null;
+    /// <summary>At least one password (old or new) is available to save.</summary>
+    public bool CanSaveT55xxKey => _t55xxFoundKeyBytes is not null || _t55xxSetKeyBytes is not null;
 
-    private IReadOnlyList<byte[]> T55xxActionKeys() =>
-        _t55xxFoundKeyBytes is { } k ? new[] { k } : Array.Empty<byte[]>();
+    private IReadOnlyList<byte[]> T55xxActionKeys()
+    {
+        var keys = new List<byte[]>(2);
+        if (_t55xxFoundKeyBytes is { Length: 4 } oldKey)
+            keys.Add(oldKey);
+        if (_t55xxSetKeyBytes is { Length: 4 } newKey &&
+            (keys.Count == 0 || !keys[0].AsSpan().SequenceEqual(newKey)))
+            keys.Add(newKey);
+        return keys;
+    }
 
     internal static string FormatKeysText(IEnumerable<byte[]> keys) =>
         string.Concat(keys.Select(k => Convert.ToHexString(k) + "\n"));
 
-    /// <summary>The recovered key, one hex key per line, for the clipboard; null when there is none.</summary>
-    public string? T55xxFoundKeyText() => _t55xxFoundKeyBytes is { } k ? FormatKeysText([k]) : null;
+    /// <summary>The recovered and new passwords, one hex key per line, for the clipboard; null when there are none.</summary>
+    public string? T55xxFoundKeyText() => T55xxActionKeys() is { Count: > 0 } keys ? FormatKeysText(keys) : null;
 
     public void NotifyKeysCopied(int count) =>
         Notify(string.Format(Strings.Cards_KeysCopied, Loc.Plural(Strings.Plural_Keys, count)));
@@ -189,6 +200,7 @@ public sealed partial class ToolsViewModel
             T55xxResult = null;
             T55xxFoundKey = null;
             _t55xxFoundKeyBytes = null;
+            _t55xxSetKeyBytes = null;
             this.RaisePropertyChanged(nameof(CanSaveT55xxKey));
             T55xxUid = null;
             T55xxSetKey = null;
@@ -236,11 +248,14 @@ public sealed partial class ToolsViewModel
                     }
                     else
                     {
+                        _t55xxFoundKeyBytes = result.Key;
+                        _t55xxSetKeyBytes = result.NewKey;
                         T55xxResult = Strings.Tools_T55xxComplete;
                         T55xxSetKey = keepPassword ? null
                             : result.NewKey is { } written ? Hex.Spaced(written)
                             : Strings.Tools_T55xxUnprotected;
                         T55xxProgress = 100;
+                        this.RaisePropertyChanged(nameof(CanSaveT55xxKey));
                     }
                 });
             }
