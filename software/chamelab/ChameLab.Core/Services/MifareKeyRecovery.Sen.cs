@@ -113,6 +113,8 @@ public sealed partial class MifareKeyRecovery
             await VerifyCard();
             if (confirmation.Uid != data.Uid || data.Uid != ReadUid(dump.Uid))
                 throw new InvalidOperationException(Strings.Recovery_CardRemoved);
+            if (acceptedBackdoor is not null)
+                session.AcceptedBackdoorKey = acceptedBackdoor;
             if (normalSeed is { } proof)
             {
                 var pair = data.Sectors[proof.Sector];

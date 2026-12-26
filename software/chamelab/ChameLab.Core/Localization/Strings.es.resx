@@ -2463,6 +2463,9 @@
   <data name="Recovery_CollectingStaticNestedNonces" xml:space="preserve">
     <value>Recopilando nonces static nested…</value>
   </data>
+  <data name="Recovery_DarksideCantFixNt" xml:space="preserve">
+    <value>No se pudieron sincronizar los nonces de darkside. Ajusta la posición de la tarjeta e inténtalo de nuevo.</value>
+  </data>
   <data name="Recovery_Finished" xml:space="preserve">
     <value>Recuperación terminada.</value>
   </data>

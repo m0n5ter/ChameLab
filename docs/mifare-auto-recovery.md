@@ -48,6 +48,9 @@ take as long as the preceding one. The current order is:
    If no seeded family is available, it continues the untested SEN tail.
    An unsuccessful list is exhausted, without widening it.
 5. Use the cached PRNG profile to select Nested, Static nested or Hardnested.
+   If a `0x64/0x65` backdoor authenticated during SEN probing on a card whose
+   nested nonces are not static (such as FM11RF08) and the PRNG is Weak, Auto
+   uses that backdoor key directly to seed Nested before falling back to Darkside.
    Without a seed, use applicable Darkside, then search the selected dictionaries
    until a seed appears. Ordinary-key SEN collection is a fallback after an
    applicable seeded family, rather than a prerequisite for running it.
@@ -118,10 +121,13 @@ single-sample candidates are not retained.
 
 Scanning and the read/write recovery panels inspect PRNG and reuse cached results;
 they do not execute Darkside to decide which buttons to offer. The firmware's
-Darkside check is a full parity sweep, not a quick capability query. A weak PRNG
-offers Darkside as an attempt until a cached result rules it out. The attack itself
-confirms vulnerability when selected or when Auto needs a seed after SEN.
-Auto limits this seed attempt to one target instead of probing every sector.
+Darkside command performs a full parity sweep, not a quick capability query. A
+weak PRNG offers Darkside as an attempt until a definitive result (`NotSendingNack`
+or `Fixed`) rules it out. Recovery runs the first Darkside round directly with
+`syncMax = 15` and reuses its capture instead of running a separate low-tolerance
+probe pass. A transient nonce-synchronization failure (`CantFixNt`) is reported
+separately and is not cached as non-vulnerable. Auto limits this seed attempt to
+one target instead of probing every sector.
 
 Darkside captures drain their reply before honoring Stop, keeping a cancelled
 request's late response out of the next collection. The host waits up to 120s:

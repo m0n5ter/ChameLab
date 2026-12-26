@@ -2463,6 +2463,9 @@
   <data name="Recovery_CollectingStaticNestedNonces" xml:space="preserve">
     <value>static nested の nonce を収集中…</value>
   </data>
+  <data name="Recovery_DarksideCantFixNt" xml:space="preserve">
+    <value>darkside の nonce を同期できませんでした。カードの位置を調整して再試行してください。</value>
+  </data>
   <data name="Recovery_Finished" xml:space="preserve">
     <value>復元が完了しました。</value>
   </data>

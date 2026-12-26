@@ -30,6 +30,9 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
     KnownCardKeys? knownKeys = null, IKeyRecoveryEngine? keyRecovery = null, TimeProvider? timeProvider = null,
     MifareSectorControl? sectorControl = null)
 {
+    private const byte BackdoorKeyTypeA = 0x64;
+    private readonly record struct NestedSeed(int Block, byte KeyTypeWire, byte[] Key, bool IsBackdoor = false);
+
     private readonly object _rememberGate = new();
     private readonly List<Task> _pendingRemember = [];
     private readonly MifareSectorControl _sectors = sectorControl ?? new();
@@ -128,7 +131,11 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                 isStatic ? MifareClassicPrngType.Static : MifareClassicPrngType.Weak) &&
             !(isHardnested && session?.NestedUnreliable == true && prng == MifareClassicPrngType.Weak))
             throw new InvalidOperationException(Strings.Recovery_PrngUnsupported);
-        if (FirstKnownKey(dump) is null)
+        NestedSeed? ResolveSeed() => FirstKnownKey(dump) ?? (
+            method == MifareRecoveryMethod.Nested && session is { AcceptedBackdoorKey: { } backdoor, BackdoorNestedFailed: false }
+                ? new NestedSeed(0, BackdoorKeyTypeA, backdoor, IsBackdoor: true)
+                : null);
+        if (ResolveSeed() is null)
             throw new InvalidOperationException(Strings.Recovery_NeedOneKey);
         if (isHardnested && !(await client.GetCapabilitiesAsync(ct)).Contains((ushort)Command.Mf1HardnestedAcquire))
             throw new NotSupportedException(Strings.Recovery_NoHardnestedFirmware);
@@ -169,7 +176,11 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                             progress?.Report(new KeyRecoveryProgress(Strings.Recovery_UsingNested, s, kt,
                                 KeyMark.Checking, Detail: $"Known keys ({untestedKeys}): {knownCost.TotalMilliseconds:F0} ms · " +
                                 $"nested: {nestedCost.TotalMilliseconds:F0} ms"));
-                        var seed = FirstKnownKey(dump)!.Value;
+                        if (ResolveSeed() is not { } seed)
+                        {
+                            abortFamily = true;
+                            return;
+                        }
                         Mark(s, kt, KeyMark.Checking,
                             isHardnested ? Strings.Recovery_CollectingHardnested :
                             isStatic ? Strings.Recovery_CollectingStaticNested : Strings.Recovery_CollectingNested);
@@ -179,11 +190,27 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                         {
                             try
                             {
-                                var candidates = isHardnested
-                                    ? await HardnestedSectorAsync(dump.Uid, authUid, seed, target, kt, progress, token)
-                                    : isStatic
-                                    ? await StaticNestedSectorAsync(seed, target, kt, progress, token)
-                                    : await NestedSectorAsync(seed, target, kt, progress, token, session);
+                                IReadOnlyList<ulong> candidates;
+                                if (isHardnested)
+                                    candidates = await HardnestedSectorAsync(dump.Uid, authUid, seed, target, kt, progress, token);
+                                else if (isStatic)
+                                    candidates = await StaticNestedSectorAsync(seed, target, kt, progress, token);
+                                else
+                                {
+                                    var (nestedCandidates, backdoorUnavailable) = await NestedSectorAsync(seed, target, kt, progress, token, session);
+                                    if (backdoorUnavailable)
+                                    {
+                                        if (session is not null)
+                                        {
+                                            session.BackdoorNestedFailed = true;
+                                            session.BackdoorDistance = null;
+                                        }
+                                        Mark(s, kt, KeyMark.None, Strings.Recovery_NonceFailed);
+                                        abortFamily = true;
+                                        return;
+                                    }
+                                    candidates = nestedCandidates;
+                                }
                                 Mark(s, kt, KeyMark.Checking, string.Format(Strings.Recovery_CheckingCandidatesN, candidates.Count));
                                 var hit = await FirstWorkingKeyAsync(target, kt, candidates, progress, token, rejected: rejected, session: session);
                                 if (hit is { } key)
@@ -206,13 +233,36 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                             {
                                 if (session is not null && ex.Status == Status.HfTagNo) throw;
                                 Mark(s, kt, KeyMark.None, Strings.Recovery_NonceFailed);
+                                if (seed.IsBackdoor)
+                                {
+                                    if (session is not null)
+                                    {
+                                        session.BackdoorNestedFailed = true;
+                                        session.BackdoorDistance = null;
+                                    }
+                                    abortFamily = true;
+                                    return;
+                                }
                                 if (session is not null && ex.Status == Status.MfErrAuth)
                                 { session.Refused.Add((target, kt)); break; }
                             }
                             if (session is not null && method == MifareRecoveryMethod.Nested)
                             {
-                                session.Distances.Clear();
-                                if (attempt == attempts - 1) session.NestedUnreliable = true;
+                                if (seed.IsBackdoor)
+                                {
+                                    session.BackdoorDistance = null;
+                                    if (attempt == attempts - 1)
+                                    {
+                                        session.BackdoorNestedFailed = true;
+                                        abortFamily = true;
+                                        return;
+                                    }
+                                }
+                                else
+                                {
+                                    session.Distances.Clear();
+                                    if (attempt == attempts - 1) session.NestedUnreliable = true;
+                                }
                             }
                         }
                         // A fast attack is only the preferred first path. Preserve reuse
@@ -295,12 +345,12 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
     }
 
     private async Task<IReadOnlyList<ulong>> HardnestedSectorAsync(
-        byte[] uid, uint authenticationUid, (int Block, MfKeyType Type, byte[] Key) seed,
+        byte[] uid, uint authenticationUid, NestedSeed seed,
         int target, MfKeyType targetType, IProgress<KeyRecoveryProgress>? progress, CancellationToken ct)
     {
         var sector = MifareClassic.SectorOfBlock(target);
         var updates = new RecoveryProgress(progress, sector, targetType);
-        var source = new ChameleonHardnestedSource(client, uid, seed.Block, seed.Type, seed.Key, target, targetType);
+        var source = new ChameleonHardnestedSource(client, uid, seed.Block, (MfKeyType)seed.KeyTypeWire, seed.Key, target, targetType);
         var capture = await HardnestedCollector.CollectAsync(source, authenticationUid, updates, ct);
         updates.Report(Strings.Recovery_CalcHardnested);
         var candidate = await _hardnested.RecoverAsync(capture, updates, ct);
@@ -339,14 +389,8 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                 var completed = await _sectors.RunAsync(sector, ct, async token =>
                 {
                     var target = MifareClassic.SectorTrailerBlock(sector);
-                    progress?.Report(new KeyRecoveryProgress(Strings.Recovery_CheckingDarkside, sector, kt, KeyMark.Checking));
-                    var vulnerability = session?.Darkside.GetValueOrDefault((target, kt));
-                    if (session is null || !session.Darkside.ContainsKey((target, kt)))
-                    {
-                        vulnerability = await client.CheckDarksideAsync(token, target, kt);
-                        if (session is not null) session.Darkside[(target, kt)] = vulnerability.Value;
-                    }
-                    if (vulnerability != DarksideResult.Vulnerable)
+                    if (session is not null && session.Darkside.TryGetValue((target, kt), out var cached) &&
+                        cached is DarksideResult.NotSendingNack or DarksideResult.Fixed)
                     {
                         progress?.Report(new KeyRecoveryProgress(Strings.Recovery_NotDarksideVulnerable, sector, kt));
                         return;
@@ -358,9 +402,31 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
                         token.ThrowIfCancellationRequested();
                         var detail = string.Format(Strings.Recovery_AttemptOf5, tries + 1);
                         progress?.Report(new KeyRecoveryProgress(Strings.Recovery_CollectingDarkside, sector, kt, KeyMark.Checking, Detail: detail));
-                        var (uid, item) = await client.GetDarksideAsync(target, kt, tries == 0, 15, token);
-                        items.Add(item);
-                        if (uid != 0) authUid = uid;
+                        var capture = await client.TryGetDarksideAsync(target, kt, tries == 0, 15, token);
+                        if (capture.Status != DarksideResult.Vulnerable || capture.Item is null)
+                        {
+                            if (capture.Status is DarksideResult.NotSendingNack or DarksideResult.Fixed)
+                            {
+                                if (session is not null) session.Darkside[(target, kt)] = capture.Status;
+                                progress?.Report(new KeyRecoveryProgress(Strings.Recovery_NotDarksideVulnerable, sector, kt));
+                            }
+                            else if (capture.Status == DarksideResult.CantFixNt)
+                            {
+                                progress?.Report(new KeyRecoveryProgress(Strings.Recovery_DarksideCantFixNt, sector, kt));
+                            }
+                            else if (capture.Status == DarksideResult.TagChanged)
+                            {
+                                progress?.Report(new KeyRecoveryProgress(Strings.Recovery_CardChanged, sector, kt));
+                            }
+                            else
+                            {
+                                progress?.Report(new KeyRecoveryProgress(Strings.Recovery_KeyNotRecovered, sector, kt));
+                            }
+                            return;
+                        }
+                        if (session is not null) session.Darkside[(target, kt)] = DarksideResult.Vulnerable;
+                        items.Add(capture.Item);
+                        if (capture.Uid != 0) authUid = capture.Uid;
                         progress?.Report(new KeyRecoveryProgress(Strings.Recovery_CalcDarkside, sector, kt, KeyMark.Checking, Detail: detail));
                         var candidates = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.Darkside)
                             { Uid = authUid, Items = items.ToArray() }, token);
@@ -377,34 +443,50 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
         }
     }
 
-    private async Task<IReadOnlyList<ulong>> NestedSectorAsync(
-        (int Block, MfKeyType Type, byte[] Key) seed, int target, MfKeyType targetKeyType,
+    private async Task<(IReadOnlyList<ulong> Candidates, bool BackdoorUnavailable)> NestedSectorAsync(
+        NestedSeed seed, int target, MfKeyType targetKeyType,
         IProgress<KeyRecoveryProgress>? progress, CancellationToken ct, MifareRecoverySession? session = null)
     {
         var updates = new RecoveryProgress(progress, MifareClassic.SectorOfBlock(target), targetKeyType);
         updates.Report(Strings.Recovery_MeasuringDistance);
-        var seedId = (seed.Block, seed.Type, KeyValue(seed.Key));
         NtDistance dist;
-        if (session is not null && session.Distances.TryGetValue(seedId, out var cached)) dist = cached;
+        if (seed.IsBackdoor)
+        {
+            if (session?.BackdoorDistance is { } cachedBackdoor) dist = cachedBackdoor;
+            else
+            {
+                dist = await client.GetNtDistanceAsync(seed.Block, seed.KeyTypeWire, seed.Key, ct);
+                if (dist.Distance == 0) return ([], true);
+                if (session is not null) session.BackdoorDistance = dist;
+            }
+        }
         else
         {
-            dist = await client.GetNtDistanceAsync(seed.Block, seed.Type, seed.Key, ct);
-            if (session is not null) session.Distances[seedId] = dist;
+            var seedType = (MfKeyType)seed.KeyTypeWire;
+            var seedId = (seed.Block, seedType, KeyValue(seed.Key));
+            if (session is not null && session.Distances.TryGetValue(seedId, out var cached)) dist = cached;
+            else
+            {
+                dist = await client.GetNtDistanceAsync(seed.Block, seedType, seed.Key, ct);
+                if (session is not null) session.Distances[seedId] = dist;
+            }
         }
         updates.Report(Strings.Recovery_CollectingNestedNonces);
-        var nonces = await client.GetNestedNoncesAsync(seed.Block, seed.Type, seed.Key, target, targetKeyType, isStatic: false, ct);
-        if (nonces.Count < 2) return [];
+        var nonces = await client.GetNestedNoncesAsync(seed.Block, seed.KeyTypeWire, seed.Key, target, targetKeyType, ct);
+        if (nonces.Count < 2) return ([], false);
         updates.Report(Strings.Recovery_CalcNested);
-        return await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.Nested)
+        var candidates = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.Nested)
             { Uid = dist.Uid, Distance = dist.Distance, Nonces = [nonces[0], nonces[1]] }, ct);
+        return (candidates, false);
     }
 
     private async Task<IReadOnlyList<ulong>> StaticNestedSectorAsync(
-        (int Block, MfKeyType Type, byte[] Key) seed, int target, MfKeyType targetKeyType,
+        NestedSeed seed, int target, MfKeyType targetKeyType,
         IProgress<KeyRecoveryProgress>? progress, CancellationToken ct)
     {
         const int attempts = 3;
         var sector = MifareClassic.SectorOfBlock(target);
+        var seedType = (MfKeyType)seed.KeyTypeWire;
         for (var attempt = 0; attempt < attempts; attempt++)
         {
             ct.ThrowIfCancellationRequested();
@@ -412,11 +494,11 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
             progress?.Report(new KeyRecoveryProgress(
                 attempt == 0 ? Strings.Recovery_CollectingStaticNestedNonces : Strings.Recovery_CollectingAgain,
                 sector, targetKeyType, KeyMark.Checking, Detail: detail));
-            var capture = await client.GetStaticNestedNoncesAsync(seed.Block, seed.Type, seed.Key, target, targetKeyType, ct);
+            var capture = await client.GetStaticNestedNoncesAsync(seed.Block, seedType, seed.Key, target, targetKeyType, ct);
             var nonces = capture.Nonces;
             progress?.Report(new KeyRecoveryProgress(Strings.Recovery_CalcStaticNested, sector, targetKeyType, KeyMark.Checking, Detail: detail));
             var candidates = await _keyRecovery.RecoverAsync(new(KeyRecoveryOperation.StaticNested)
-                { Uid = capture.Uid, KeyType = seed.Type, Nonces = [nonces[0], nonces[1]] }, ct);
+                { Uid = capture.Uid, KeyType = seedType, Nonces = [nonces[0], nonces[1]] }, ct);
             if (candidates.Count > 0) return candidates;
         }
         return [];
@@ -468,12 +550,12 @@ public sealed partial class MifareKeyRecovery(ChameleonClient client, IHardneste
 
     // ---- small helpers ----------------------------------------------------
 
-    private static (int Block, MfKeyType Type, byte[] Key)? FirstKnownKey(MifareDump r)
+    private static NestedSeed? FirstKnownKey(MifareDump r)
     {
         for (var s = 0; s < r.KeyA.Length; s++)
         {
-            if (r.KeyA[s] is { } a) return (MifareClassic.SectorTrailerBlock(s), MfKeyType.A, a);
-            if (r.KeyB[s] is { } b) return (MifareClassic.SectorTrailerBlock(s), MfKeyType.B, b);
+            if (r.KeyA[s] is { } a) return new(MifareClassic.SectorTrailerBlock(s), MfKeyType.A.ToWire(), a);
+            if (r.KeyB[s] is { } b) return new(MifareClassic.SectorTrailerBlock(s), MfKeyType.B.ToWire(), b);
         }
         return null;
     }

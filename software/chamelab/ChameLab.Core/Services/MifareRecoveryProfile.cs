@@ -16,6 +16,7 @@ public sealed record MifareRecoveryProfile(MifareClassicPrngType Prng, bool CanT
         // The firmware's "Darkside check" performs a full parity collection.
         // Scanning must not spend a minute on it before Auto can attempt SEN.
         return new(prng, prng == MifareClassicPrngType.Weak &&
-            (!session.Darkside.TryGetValue((3, MfKeyType.B), out var result) || result == DarksideResult.Vulnerable));
+            (!session.Darkside.TryGetValue((3, MfKeyType.B), out var result) ||
+             result is not (DarksideResult.NotSendingNack or DarksideResult.Fixed)));
     }
 }

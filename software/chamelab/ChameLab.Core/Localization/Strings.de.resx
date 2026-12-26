@@ -2463,6 +2463,9 @@
   <data name="Recovery_CollectingStaticNestedNonces" xml:space="preserve">
     <value>Static-Nested-Nonces werden gesammelt…</value>
   </data>
+  <data name="Recovery_DarksideCantFixNt" xml:space="preserve">
+    <value>Darkside-Nonces konnten nicht synchronisiert werden. Kartenposition anpassen und erneut versuchen.</value>
+  </data>
   <data name="Recovery_Finished" xml:space="preserve">
     <value>Wiederherstellung abgeschlossen.</value>
   </data>

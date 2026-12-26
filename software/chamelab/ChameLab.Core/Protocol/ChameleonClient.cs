@@ -761,11 +761,14 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// Measures the PRNG distance between the known key's nonce and the target, needed to seed
     /// the nested attack's nonce sweep. <paramref name="key"/> is a working 6-byte sector key.
     /// </summary>
-    public async Task<NtDistance> GetNtDistanceAsync(int block, MfKeyType keyType, byte[] key, CancellationToken ct = default)
+    public Task<NtDistance> GetNtDistanceAsync(int block, MfKeyType keyType, byte[] key, CancellationToken ct = default) =>
+        GetNtDistanceAsync(block, keyType.ToWire(), key, ct);
+
+    internal async Task<NtDistance> GetNtDistanceAsync(int block, byte keyTypeWire, byte[] key, CancellationToken ct = default)
     {
         if (key.Length != 6) throw new ArgumentException("Key must be 6 bytes.");
         var data = new byte[8];
-        data[0] = keyType.ToWire();
+        data[0] = keyTypeWire;
         data[1] = (byte)block;
         key.CopyTo(data, 2);
         // Finish the firmware reply before a skipped sector can start another measurement.
@@ -784,13 +787,22 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     /// authenticating through the known key on <paramref name="block"/>. <paramref name="isStatic"/>
     /// selects the static-nonce variant (records carry no parity then).
     /// </summary>
-    public async Task<IReadOnlyList<NestedNonce>> GetNestedNoncesAsync(
+    public Task<IReadOnlyList<NestedNonce>> GetNestedNoncesAsync(
         int block, MfKeyType keyType, byte[] key, int targetBlock, MfKeyType targetKeyType,
-        bool isStatic = false, CancellationToken ct = default)
+        bool isStatic = false, CancellationToken ct = default) =>
+        isStatic
+            ? GetStaticNestedNoncesOnlyAsync(block, keyType, key, targetBlock, targetKeyType, ct)
+            : GetNestedNoncesAsync(block, keyType.ToWire(), key, targetBlock, targetKeyType, ct);
+
+    private async Task<IReadOnlyList<NestedNonce>> GetStaticNestedNoncesOnlyAsync(
+        int block, MfKeyType keyType, byte[] key, int targetBlock, MfKeyType targetKeyType, CancellationToken ct) =>
+        (await GetStaticNestedNoncesAsync(block, keyType, key, targetBlock, targetKeyType, ct)).Nonces;
+
+    internal async Task<IReadOnlyList<NestedNonce>> GetNestedNoncesAsync(
+        int block, byte keyTypeWire, byte[] key, int targetBlock, MfKeyType targetKeyType,
+        CancellationToken ct = default)
     {
-        if (isStatic)
-            return (await GetStaticNestedNoncesAsync(block, keyType, key, targetBlock, targetKeyType, ct)).Nonces;
-        var f = await AcquireNestedAsync(block, keyType, key, targetBlock, targetKeyType, false, ct);
+        var f = await AcquireNestedAsync(block, keyTypeWire, key, targetBlock, targetKeyType, false, ct);
         if (f.Data.Length < 18 || f.Data.Length % 9 != 0)
             throw new ChameleonException(Strings.Device_IncompleteNested, f.Status);
         var nonces = new List<NestedNonce>();
@@ -805,7 +817,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public async Task<(uint Uid, IReadOnlyList<NestedNonce> Nonces)> GetStaticNestedNoncesAsync(
         int block, MfKeyType keyType, byte[] key, int targetBlock, MfKeyType targetKeyType, CancellationToken ct = default)
     {
-        var f = await AcquireNestedAsync(block, keyType, key, targetBlock, targetKeyType, true, ct);
+        var f = await AcquireNestedAsync(block, keyType.ToWire(), key, targetBlock, targetKeyType, true, ct);
         if (f.Data.Length < 20 || (f.Data.Length - 4) % 8 != 0)
             throw new ChameleonException(Strings.Device_IncompleteStaticNested, f.Status);
         var uid = BinaryPrimitives.ReadUInt32BigEndian(f.Data.AsSpan(0, 4));
@@ -1086,12 +1098,12 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     }
 
     private async Task<ChameleonFrame> AcquireNestedAsync(
-        int block, MfKeyType keyType, byte[] key, int targetBlock, MfKeyType targetKeyType,
+        int block, byte keyTypeWire, byte[] key, int targetBlock, MfKeyType targetKeyType,
         bool isStatic, CancellationToken ct)
     {
         if (key.Length != 6) throw new ArgumentException("Key must be 6 bytes.");
         var data = new byte[10];
-        data[0] = keyType.ToWire();
+        data[0] = keyTypeWire;
         data[1] = (byte)block;
         key.CopyTo(data, 2);
         data[8] = targetKeyType.ToWire();
@@ -1141,10 +1153,39 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
 
     public async Task<DarksideResult> CheckDarksideAsync(CancellationToken ct = default, int block = 3, MfKeyType keyType = MfKeyType.B)
     {
-        var f = await CollectDarksideAsync([(byte)keyType, (byte)block, 1, 2], ct);
+        var f = await CollectDarksideAsync([(byte)keyType, (byte)block, 1, 15], ct);
         if (f.Status != Status.HfTagOk || f.Data.Length == 0) return DarksideResult.Fixed;
         var status = f.Data[0];
         return status <= 4 ? (DarksideResult)status : DarksideResult.Fixed;
+    }
+
+    /// <summary>
+    /// Collects one darkside round for <paramref name="targetBlock"/>/<paramref name="targetKeyType"/>,
+    /// returning the firmware status and, when <see cref="DarksideResult.Vulnerable"/>, the captured data.
+    /// </summary>
+    public async Task<DarksideCapture> TryGetDarksideAsync(
+        int targetBlock, MfKeyType targetKeyType, bool firstRecover, int syncMax, CancellationToken ct = default)
+    {
+        var data = new byte[] { targetKeyType.ToWire(), (byte)targetBlock, (byte)(firstRecover ? 1 : 0), (byte)syncMax };
+        var f = await CollectDarksideAsync(data, ct);
+        if (f.Status != Status.HfTagOk)
+            throw new ChameleonException(Strings.Device_NotDarkside, f.Status);
+        if (f.Data.Length == 0)
+            return new(DarksideResult.Fixed);
+        var status = f.Data[0] <= 4 ? (DarksideResult)f.Data[0] : DarksideResult.Fixed;
+        if (status != DarksideResult.Vulnerable)
+            return new(status);
+        if (f.Data.Length != 33)
+            throw new ChameleonException(Strings.Device_NotDarkside, f.Status);
+
+        var d = f.Data.AsSpan(1);
+        var uid = BinaryPrimitives.ReadUInt32BigEndian(d[..4]);
+        var nt1 = BinaryPrimitives.ReadUInt32BigEndian(d.Slice(4, 4));
+        var par = BinaryPrimitives.ReadUInt64BigEndian(d.Slice(8, 8));
+        var ks1 = BinaryPrimitives.ReadUInt64BigEndian(d.Slice(16, 8));
+        var nr = BinaryPrimitives.ReadUInt32BigEndian(d.Slice(24, 4));
+        var ar = BinaryPrimitives.ReadUInt32BigEndian(d.Slice(28, 4));
+        return new(DarksideResult.Vulnerable, uid, new DarksideItem(nt1, ks1, par, nr, ar));
     }
 
     /// <summary>
@@ -1155,19 +1196,10 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public async Task<(uint Uid, DarksideItem Item)> GetDarksideAsync(
         int targetBlock, MfKeyType targetKeyType, bool firstRecover, int syncMax, CancellationToken ct = default)
     {
-        var data = new byte[] { targetKeyType.ToWire(), (byte)targetBlock, (byte)(firstRecover ? 1 : 0), (byte)syncMax };
-        var f = await CollectDarksideAsync(data, ct);
-        if (f.Status != Status.HfTagOk || f.Data.Length != 33 || f.Data[0] != 0)
-            throw new ChameleonException(Strings.Device_NotDarkside, f.Status);
-
-        var d = f.Data.AsSpan(1);
-        var uid = BinaryPrimitives.ReadUInt32BigEndian(d[..4]);
-        var nt1 = BinaryPrimitives.ReadUInt32BigEndian(d.Slice(4, 4));
-        var par = BinaryPrimitives.ReadUInt64BigEndian(d.Slice(8, 8));
-        var ks1 = BinaryPrimitives.ReadUInt64BigEndian(d.Slice(16, 8));
-        var nr = BinaryPrimitives.ReadUInt32BigEndian(d.Slice(24, 4));
-        var ar = BinaryPrimitives.ReadUInt32BigEndian(d.Slice(28, 4));
-        return (uid, new DarksideItem(nt1, ks1, par, nr, ar));
+        var capture = await TryGetDarksideAsync(targetBlock, targetKeyType, firstRecover, syncMax, ct);
+        if (capture.Status != DarksideResult.Vulnerable || capture.Item is null)
+            throw new ChameleonException(Strings.Device_NotDarkside, Status.HfTagOk);
+        return (capture.Uid, capture.Item);
     }
 
     private async Task<ChameleonFrame> CollectDarksideAsync(byte[] data, CancellationToken ct)

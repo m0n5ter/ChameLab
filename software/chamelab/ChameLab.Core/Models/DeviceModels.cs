@@ -171,6 +171,9 @@ public sealed record NestedNonce(uint Nt, uint NtEnc, byte Parity);
 /// <summary>One darkside round captured from the card (device <c>Mf1DarksideAcquire</c>), fed to <see cref="Services.DarksideRecovery"/>.</summary>
 public sealed record DarksideItem(uint Nt, ulong Ks1, ulong Par, uint Nr, uint Ar);
 
+/// <summary>Result of a single darkside acquisition round: firmware status and captured data when <see cref="DarksideResult.Vulnerable"/>.</summary>
+public sealed record DarksideCapture(DarksideResult Status, uint Uid = 0, DarksideItem? Item = null);
+
 /// <summary>How a darkside acquisition ended; only <see cref="Vulnerable"/> yields usable data.</summary>
 public enum DarksideResult
 {

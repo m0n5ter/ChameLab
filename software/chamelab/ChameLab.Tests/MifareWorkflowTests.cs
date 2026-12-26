@@ -1371,7 +1371,43 @@ public partial class MifareWorkflowTests
         await new MifareKeyRecovery(new ChameleonClient(connection)).RecoverAsync(dump, MifareRecoveryMethod.Darkside);
 
         var request = Assert.Single(transport.Requests, r => r.Command == Command.Mf1DarksideAcquire);
-        Assert.Equal(new byte[] { (byte)MfKeyType.A, 19, 1, 2 }, request.Data);
+        Assert.Equal(new byte[] { (byte)MfKeyType.A, 19, 1, 15 }, request.Data);
+    }
+
+    [Fact]
+    public async Task Darkside_DistinguishesCantFixNtFromNotSendingNackAndDoesNotCacheSyncFailure()
+    {
+        var dump = new MifareDump(MifareClassicType.Mini, [1, 2, 3, 4]);
+        var responses = new Queue<DarksideResult>([DarksideResult.CantFixNt, DarksideResult.NotSendingNack]);
+        var transport = new CardTransport
+        {
+            Response = r => r.Command switch
+            {
+                Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07D4")),
+                Command.Mf1DarksideAcquire => (Status.HfTagOk, [(byte)responses.Dequeue()]),
+                _ => null,
+            },
+        };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var session = MifareRecoverySession.For(dump, client);
+        var updates = new List<string>();
+        var progress = new CallbackProgress<KeyRecoveryProgress>(p => updates.Add(p.Status));
+
+        await new MifareKeyRecovery(client).RecoverAutomaticallyAsync(dump, [], progress);
+
+        Assert.Contains(Localization.Strings.Recovery_DarksideCantFixNt, updates);
+        Assert.DoesNotContain(Localization.Strings.Recovery_NotDarksideVulnerable, updates);
+        Assert.False(session.Darkside.ContainsKey((3, MfKeyType.B)));
+        Assert.True((await MifareRecoveryProfile.ReadAsync(client, session)).CanTryDarkside);
+
+        updates.Clear();
+        await new MifareKeyRecovery(client).RecoverAutomaticallyAsync(dump, [], progress);
+
+        Assert.Contains(Localization.Strings.Recovery_NotDarksideVulnerable, updates);
+        Assert.Equal(DarksideResult.NotSendingNack, session.Darkside[(3, MfKeyType.B)]);
+        Assert.False((await MifareRecoveryProfile.ReadAsync(client, session)).CanTryDarkside);
     }
 
     [Fact]

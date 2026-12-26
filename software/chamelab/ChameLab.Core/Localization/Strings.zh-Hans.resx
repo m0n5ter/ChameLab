@@ -2463,6 +2463,9 @@
   <data name="Recovery_CollectingStaticNestedNonces" xml:space="preserve">
     <value>正在收集 static nested nonce…</value>
   </data>
+  <data name="Recovery_DarksideCantFixNt" xml:space="preserve">
+    <value>无法同步 darkside nonce。请调整卡片位置后重试。</value>
+  </data>
   <data name="Recovery_Finished" xml:space="preserve">
     <value>恢复完成。</value>
   </data>

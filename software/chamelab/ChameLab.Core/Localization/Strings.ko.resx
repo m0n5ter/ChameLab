@@ -2463,6 +2463,9 @@
   <data name="Recovery_CollectingStaticNestedNonces" xml:space="preserve">
     <value>static nested nonce 수집 중…</value>
   </data>
+  <data name="Recovery_DarksideCantFixNt" xml:space="preserve">
+    <value>darkside nonce를 동기화하지 못했습니다. 카드 위치를 조정하고 다시 시도하세요.</value>
+  </data>
   <data name="Recovery_Finished" xml:space="preserve">
     <value>복구가 완료되었습니다.</value>
   </data>

@@ -182,6 +182,20 @@ public sealed partial class MifareKeyRecovery
             var seededMethod = Method(prng);
             var canAttack = CanUseSeededFamily(prng);
 
+            // Cards with a 0x64/0x65 backdoor and dynamic weak PRNG (such as FM11RF08)
+            // cannot use SEN, but the confirmed backdoor key can seed Nested directly
+            // without running a slow Darkside sweep.
+            var ranNestedFromBackdoor = false;
+            if (!HasSeed() && seededMethod == MifareRecoveryMethod.Nested && canAttack &&
+                session.AcceptedBackdoorKey is not null && !session.BackdoorNestedFailed)
+            {
+                Choosing("Nested");
+                await RecoverCoreAsync(dump, MifareRecoveryMethod.Nested, progress, ct, spreadKeys: true, rejected, session);
+                RecordMethod("Nested");
+                ranNestedFromBackdoor = HasSeed();
+                if (Missing() == 0) return Finish();
+            }
+
             if (!HasSeed() && prng == MifareClassicPrngType.Weak &&
                 capabilities.Contains((ushort)Command.Mf1DarksideAcquire))
             {
@@ -210,16 +224,19 @@ public sealed partial class MifareKeyRecovery
             }
             if (HasSeed() && canAttack)
             {
-                var methodName = seededMethod switch
+                if (!ranNestedFromBackdoor)
                 {
-                    MifareRecoveryMethod.StaticNested => "Static nested",
-                    MifareRecoveryMethod.Hardnested => "Hardnested",
-                    _ => "Nested",
-                };
-                Choosing(methodName);
-                await RecoverCoreAsync(dump, seededMethod!.Value, progress, ct, spreadKeys: true, rejected, session);
-                RecordMethod(methodName);
-                if (Missing() == 0) return Finish();
+                    var methodName = seededMethod switch
+                    {
+                        MifareRecoveryMethod.StaticNested => "Static nested",
+                        MifareRecoveryMethod.Hardnested => "Hardnested",
+                        _ => "Nested",
+                    };
+                    Choosing(methodName);
+                    await RecoverCoreAsync(dump, seededMethod!.Value, progress, ct, spreadKeys: true, rejected, session);
+                    RecordMethod(methodName);
+                    if (Missing() == 0) return Finish();
+                }
                 if (seededMethod == MifareRecoveryMethod.Nested && session.NestedUnreliable &&
                     _hardnested.UnavailableReason is null && capabilities.Contains((ushort)Command.Mf1HardnestedAcquire))
                 {

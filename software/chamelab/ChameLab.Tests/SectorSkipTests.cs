@@ -211,8 +211,6 @@ public partial class MifareWorkflowTests
         var engine = new SkipTestEngine(control);
         var transport = new CardTransport { Response = r => r.Command switch
         {
-            Command.Mf1DarksideAcquire when r.Data.Length == 4 && r.Data[2] == 1 && r.Data[3] == 2 =>
-                (Status.HfTagOk, [(byte)DarksideResult.Vulnerable]),
             Command.Mf1DarksideAcquire => (Status.HfTagOk, new byte[33]),
             Command.Mf1AuthOneKeyBlock => (Status.HfTagOk, []),
             _ => null,

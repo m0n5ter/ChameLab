@@ -31,6 +31,9 @@ public sealed class MifareRecoverySession
     public bool NestedUnreliable { get; set; }
     public bool BackdoorsChecked { get; set; }
     public HashSet<ulong> RejectedBackdoors { get; } = [];
+    internal byte[]? AcceptedBackdoorKey { get; set; }
+    internal bool BackdoorNestedFailed { get; set; }
+    internal NtDistance? BackdoorDistance { get; set; }
     public HashSet<(int Block, MfKeyType Type, ulong Key)> NormalSenSeedsChecked { get; } = [];
     internal MifareSenCapture? SenCapture { get; set; }
     internal Dictionary<(int Sector, MfKeyType Type), IReadOnlyList<ulong>> SenCandidates { get; } = [];

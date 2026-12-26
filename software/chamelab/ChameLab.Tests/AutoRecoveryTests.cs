@@ -233,8 +233,7 @@ public partial class MifareWorkflowTests
         transport.Response = r => r.Command switch
         {
             Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07D407D507D6")),
-            Command.Mf1DarksideAcquire => (Status.HfTagOk,
-                r.Data[3] == 2 ? [(byte)DarksideResult.Vulnerable] : new byte[33]),
+            Command.Mf1DarksideAcquire => (Status.HfTagOk, new byte[33]),
             _ => reply(r),
         };
         await using var connection = new ChameleonConnection(transport);
@@ -244,8 +243,96 @@ public partial class MifareWorkflowTests
 
         Assert.True(result.Complete);
         Assert.Equal(KeyRecoveryOperation.Darkside, Assert.Single(engine.Operations));
-        Assert.Equal(2, transport.Requests.Count(r => r.Command == Command.Mf1DarksideAcquire));
+        var darkside = Assert.Single(transport.Requests, r => r.Command == Command.Mf1DarksideAcquire);
+        Assert.Equal(new byte[] { (byte)MfKeyType.B, 3, 1, 15 }, darkside.Data);
         Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1NestedAcquire);
+    }
+
+    [Fact]
+    public async Task Auto_NonStaticBackdoorWeakPrng_UsesBackdoorForNestedWithoutDarkside()
+    {
+        var dump = new MifareDump(MifareClassicType.Mini, [1, 2, 3, 4]);
+        var engine = new AutoTestEngine([0xFFFFFFFFFFFFUL]);
+        var backdoor = Convert.FromHexString("A396EFA4E24F");
+        var transport = AutoTransport(MifareClassicPrngType.Weak, (_, _) => Key, backdoor: true);
+        var reply = transport.Response!;
+        var senCalls = 0;
+        byte[] NonStaticCapture()
+        {
+            var payload = AutoEncryptedCapture(5);
+            if (++senCalls == 2) payload[7] ^= 1;
+            return payload;
+        }
+        transport.Response = r => r.Command switch
+        {
+            Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DD07DE07DF07D307D407D507D6")),
+            Command.Mf1EncNestedAcquire when r.Data.AsSpan(0, 6).SequenceEqual(backdoor) =>
+                (Status.HfTagOk, NonStaticCapture()),
+            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
+            Command.Mf1DetectNtDist => (Status.HfTagOk, [1, 2, 3, 4, 0, 0, 0x01, 0x20]),
+            _ => reply(r),
+        };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var result = await new MifareKeyRecovery(new ChameleonClient(connection), keyRecovery: engine)
+            .RecoverAutomaticallyAsync(dump, []);
+
+        Assert.True(result.Complete);
+        Assert.Equal(KeyRecoveryOperation.Nested, Assert.Single(engine.Operations));
+        Assert.DoesNotContain(transport.Requests, r => r.Command == Command.Mf1DarksideAcquire);
+        var dist = Assert.Single(transport.Requests, r => r.Command == Command.Mf1DetectNtDist);
+        Assert.Equal(0x64, dist.Data[0]);
+        Assert.Equal(0, dist.Data[1]);
+        Assert.Equal(backdoor, dist.Data[2..8]);
+        var nested = Assert.Single(transport.Requests, r => r.Command == Command.Mf1NestedAcquire);
+        Assert.Equal(0x64, nested.Data[0]);
+        Assert.Equal(0, nested.Data[1]);
+        Assert.Equal(backdoor, nested.Data[2..8]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Auto_NonStaticBackdoorNestedFailure_FallsBackToDarksideAndNormalNested(bool zeroDistance)
+    {
+        var key0 = Convert.FromHexString("112233445566");
+        var key1 = Convert.FromHexString("AABBCCDDEEFF");
+        var dump = new MifareDump(MifareClassicType.Mini, [1, 2, 3, 4]);
+        var engine = new AutoTestEngine([0x112233445566UL, 0xAABBCCDDEEFFUL]);
+        var backdoor = Convert.FromHexString("A396EFA4E24F");
+        var transport = AutoTransport(MifareClassicPrngType.Weak, (sector, _) => sector == 0 ? key0 : key1, backdoor: true);
+        var reply = transport.Response!;
+        var senCalls = 0;
+        byte[] NonStaticCapture()
+        {
+            var payload = AutoEncryptedCapture(5);
+            if (++senCalls == 2) payload[7] ^= 1;
+            return payload;
+        }
+        transport.Response = r => r.Command switch
+        {
+            Command.GetDeviceCapabilities => (Status.Success, Convert.FromHexString("07DC07DD07DE07DF07D307D407D507D6")),
+            Command.Mf1EncNestedAcquire when r.Data.AsSpan(0, 6).SequenceEqual(backdoor) =>
+                (Status.HfTagOk, NonStaticCapture()),
+            Command.Mf1EncNestedAcquire => (Status.MfErrAuth, []),
+            Command.Mf1DetectNtDist when r.Data[0] == 0x64 =>
+                zeroDistance ? (Status.HfTagOk, new byte[8]) : (Status.MfErrAuth, []),
+            Command.Mf1DetectNtDist => (Status.HfTagOk, [1, 2, 3, 4, 0, 0, 0x01, 0x20]),
+            Command.Mf1DarksideAcquire => (Status.HfTagOk, new byte[33]),
+            _ => reply(r),
+        };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var result = await new MifareKeyRecovery(client, keyRecovery: engine)
+            .RecoverAutomaticallyAsync(dump, []);
+
+        Assert.True(result.Complete);
+        Assert.Single(transport.Requests, r => r.Command == Command.Mf1DarksideAcquire);
+        Assert.Contains(transport.Requests, r => r.Command == Command.Mf1NestedAcquire && r.Data[0] is (byte)MfKeyType.A or (byte)MfKeyType.B);
+        var session = MifareRecoverySession.For(dump, client);
+        Assert.False(session.NestedUnreliable);
+        Assert.Empty(session.Refused);
     }
 
     [Theory]
