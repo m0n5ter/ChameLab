@@ -9,14 +9,21 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.1.96][2026-12-28] · firmware v2.6.60-cl
+
+### Summary
+
+ - Firmware & ChameLab: **LED brightness setting** - adjust slot and animation LED brightness (10-100%, CIE 1931 curve) with live preview, CLI `hw settings brightness`, and device backup support.
+ - ChameLab: **eMRTD reader & image dialogs** - read contactless biometric passports and view portraits with the new eMRTD Lua plugin and Proxmark3-compatible `hf emrtd info` / `hf emrtd dump` commands.
+ - ChameLab: **Storage indicator, downloads & fixes** - show used storage percentage with an 85%+ alert, fix iOS file/plugin ZIP import hangs, redesign the downloads page, and fix the NFC field generator button label.
+
+### Details
+
+ - ChameLab: Rename the "Toggle NFC field detector" button action label to "Toggle NFC field generator" across all languages to match what the firmware actually does.
  - ChameLab: The download page now has release and platform tabs, with firmware and plugins available across platforms. Tagged releases also go to dev. macOS and iOS keep their previous downloads until the new Apple build is ready.
-
  - ChameLab: Show used device storage percentage instead of free space in the header and Chameleon page, highlight the storage meter in red when nearly full (85%+), and display remaining free KiB on the Chameleon page card.
-
  - ChameLab: Fix file and plugin ZIP import hanging on iOS by using a native document picker with `asCopy: true`, background `NSFileCoordinator` reads, and topmost view-controller presentation.
-
  - ChameLab: Read contactless eMRTDs and display portraits with the eMRTD reader Lua plugin. Added image dialogs and Proxmark3-compatible `hf emrtd info` and `hf emrtd dump` commands.
-
  - Firmware & ChameLab: Add a perceptual (CIE 1931) LED brightness setting affecting slot indicators and all LED animations (commands `1910-1911`, CLI `hw settings brightness`, device backup support, and a 10-100% step-10 live-preview stepper in Chameleon -> Device settings).
 
 ## [v2.1.95][2026-12-27] · firmware v2.6.59-cl
