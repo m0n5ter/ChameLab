@@ -177,6 +177,12 @@ static void tag_emulation_load_by_buffer(tag_specific_type_t type, bool crc) {
     assert(type == types.tag_lf && !crc && !sensing);
     sequence_ready = true;
 }
+static void tag_emulation_restore_lf_sequence(void) {
+    assert(!sensing);
+    if (types.tag_lf != TAG_TYPE_UNDEFINED) {
+        sequence_ready = true;
+    }
+}
 static ret_code_t tag_emulation_save(void) { saves++; return NRF_SUCCESS; }
 static void get_fds_map_by_slot_sense_type_for_nick(uint8_t slot, tag_sense_type_t sense,
                                                   fds_slot_record_map_t *map) {

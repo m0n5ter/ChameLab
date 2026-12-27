@@ -4,7 +4,9 @@
 #include "bsp_delay.h"
 #include "rgb_marquee.h"
 #include "bsp_time.h"
+#include "nfc_14a.h"
 #include "settings.h"
+#include "tag_emulation.h"
 
 
 #define NRF_LOG_MODULE_NAME rgb
@@ -58,6 +60,17 @@ static uint8_t rgb_marquee_usb_idle_color = RGB_RED;
 static uint8_t rgb_marquee_usb_open_step = 0;
 extern bool g_usb_led_marquee_enable;
 
+
+// Keep card cycling and HF clock updates responsive while wake-up animations run.
+static void rgb_marquee_delay_ms(uint16_t ms) {
+    while (ms > 0) {
+        uint16_t slice = ms > 10u ? 10u : ms;
+        bsp_delay_ms(slice);
+        ms -= slice;
+        nfc_tag_14a_process();
+        tag_emulation_cycle_process();
+    }
+}
 
 void rgb_marquee_init(void) {
     timer = bsp_obtain_timer(0);
@@ -337,7 +350,7 @@ void rgb_marquee_sweep_to(uint32_t color, uint8_t dir, uint8_t end) {
         nrfx_pwm_uninit(&pwm0_ins);
         nrf_drv_pwm_init(&pwm0_ins, &pwm_config, NULL);
         nrf_drv_pwm_simple_playback(&pwm0_ins, &seq, 1, NRF_DRV_PWM_FLAG_LOOP);
-        bsp_delay_ms(40);
+        rgb_marquee_delay_ms(40);
         startled++;
         if (startled - end >= 4)break;
         if (startled > 11)break;
@@ -692,7 +705,7 @@ void rgb_marquee_symmetric_out(uint32_t color, uint8_t slot) {
         nrfx_pwm_uninit(&pwm0_ins);
         nrf_drv_pwm_init(&pwm0_ins, &pwm_config, NULL);
         nrf_drv_pwm_simple_playback(&pwm0_ins, &seq, 1, NRF_DRV_PWM_FLAG_LOOP);
-        bsp_delay_ms(60);
+        rgb_marquee_delay_ms(60);
     }
 }
 

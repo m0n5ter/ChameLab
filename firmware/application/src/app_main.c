@@ -814,6 +814,9 @@ static void lfclk_wait(void) {
             ((stat & CLOCK_LFCLKSTAT_SRC_Msk) >> CLOCK_LFCLKSTAT_SRC_Pos) == NRF_SDH_CLOCK_LF_SRC) {
             return;
         }
+        if ((i & 0x3Fu) == 0u) {
+            tag_emulation_cycle_process();
+        }
         nrf_delay_us(100);
     }
 }
@@ -1625,6 +1628,8 @@ int main(void) {
     lfclk_wait();             // Must come before ble_slave_init(), see lfclk_wait()
 
     ble_slave_init();         // Bluetooth protocol stack initialization
+    tag_emulation_cycle_process();
+    nfc_tag_14a_process();
     rng_drv_and_srand_init(); // Random number generator initialization
     ble_passkey_init();       // init ble connect key.
 
@@ -1632,6 +1637,8 @@ int main(void) {
     on_data_frame_complete(on_data_frame_received);
 
     check_wakeup_src();       // Detect wake-up source and decide BLE broadcast and subsequent hibernation action according to the wake-up source
+    tag_emulation_cycle_process();
+    nfc_tag_14a_process();
     // Refresh battery reading once power rails, boot animations, and radios have settled.
     battery_level_refresh_and_notify();
 

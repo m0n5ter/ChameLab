@@ -105,6 +105,7 @@ bool tag_emulation_factory_data(uint8_t slot, tag_specific_type_t tag_type);
 void tag_emulation_change_type(uint8_t slot, tag_specific_type_t tag_type);
 // Load the data from the memory to the emulation card buffer
 bool tag_emulation_load_by_buffer(tag_specific_type_t tag_type, bool update_crc);
+void tag_emulation_restore_lf_sequence(void);
 
 tag_sense_type_t get_sense_type_from_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type);

@@ -687,6 +687,33 @@ bool lf_tag_load_profile_list(uint8_t slot, uint16_t count, uint16_t start_index
     return true;
 }
 
+void lf_tag_clear_profile_state(void) {
+    m_profile_mode = false;
+    m_profile_count = 0;
+    m_profile_index = 0;
+    m_profile_next_ready = false;
+    m_profile_prefetch_needed = false;
+    m_profile_reload_needed = false;
+    m_profile_advance_on_lost = false;
+}
+
+bool lf_tag_has_pwm_seq(void) {
+    return m_pwm_seq != NULL;
+}
+
+bool lf_tag_restore_profile_sequence(uint8_t slot) {
+    if (m_profile_count == 0 || m_profile_slot != slot) {
+        return false;
+    }
+    if (m_profile_reload_needed) {
+        if (profile_lf_entry(m_profile_slot, m_profile_index, m_profile_cur)) {
+            m_profile_reload_needed = false;
+            m_profile_prefetch_needed = true;
+        }
+    }
+    return lf_modulate_profile_entry(m_profile_cur);
+}
+
 void lf_tag_profile_process(void) {
     if (!m_profile_mode || m_profile_count <= 1) return;
     if (m_profile_reload_needed && !m_is_lf_emulating) {
