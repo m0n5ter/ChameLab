@@ -70,7 +70,7 @@
     <value>Lire puis émuler l'UID</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>Activer/désactiver le détecteur de champ NFC</value>
+    <value>Activer/désactiver le générateur de champ NFC</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>Emplacement suivant</value>

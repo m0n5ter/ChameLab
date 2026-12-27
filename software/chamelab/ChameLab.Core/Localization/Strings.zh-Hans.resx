@@ -70,7 +70,7 @@
     <value>读取后模拟 UID</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>切换 NFC 场检测器</value>
+    <value>切换 NFC 场发生器</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>选择下一个卡槽</value>

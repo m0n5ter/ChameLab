@@ -70,7 +70,7 @@
     <value>Ler e depois emular o UID</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>Alternar o detector de campo NFC</value>
+    <value>Alternar o gerador de campo NFC</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>Selecionar o próximo slot</value>

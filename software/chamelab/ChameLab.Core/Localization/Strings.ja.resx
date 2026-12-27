@@ -70,7 +70,7 @@
     <value>読み取ってから UID をエミュレート</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>NFC フィールド検出器を切り替え</value>
+    <value>NFC フィールドジェネレーターを切り替え</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>次のスロットを選択</value>

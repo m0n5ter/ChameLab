@@ -2848,7 +2848,7 @@
     <value>Прочитать и эмулировать UID</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>Вкл./выкл. детектор поля NFC</value>
+    <value>Вкл./выкл. генератор поля NFC</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>Следующий слот</value>

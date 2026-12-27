@@ -70,7 +70,7 @@
     <value>읽은 후 UID 에뮬레이트</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>NFC 필드 감지기 전환</value>
+    <value>NFC 필드 생성기 전환</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>다음 슬롯 선택</value>

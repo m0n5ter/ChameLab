@@ -2851,7 +2851,7 @@
     <value>Read then emulate UID</value>
   </data>
   <data name="Button_FieldGen" xml:space="preserve">
-    <value>Toggle NFC field detector</value>
+    <value>Toggle NFC field generator</value>
   </data>
   <data name="Button_NextSlot" xml:space="preserve">
     <value>Select next slot</value>
