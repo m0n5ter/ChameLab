@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: The download page now has release and platform tabs, with firmware and plugins available across platforms. Tagged releases also go to dev. macOS and iOS keep their previous downloads until the new Apple build is ready.
+
  - ChameLab: Show used device storage percentage instead of free space in the header and Chameleon page, highlight the storage meter in red when nearly full (85%+), and display remaining free KiB on the Chameleon page card.
 
  - ChameLab: Fix file and plugin ZIP import hanging on iOS by using a native document picker with `asCopy: true`, background `NSFileCoordinator` reads, and topmost view-controller presentation.

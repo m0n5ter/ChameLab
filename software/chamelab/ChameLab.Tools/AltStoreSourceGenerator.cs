@@ -44,7 +44,7 @@ internal static partial class AltStoreSourceGenerator
     [GeneratedRegex(@"\bv?(\d+\.\d+(?:\.\d+)?(?:-dev\.\d+)?)\b")]
     private static partial Regex VersionInText();
 
-    [GeneratedRegex(@"^chamelab-.*ios\.ipa$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^chamelab-(?:(?<version>.+)-)?ios\.ipa$", RegexOptions.IgnoreCase)]
     private static partial Regex IpaAssetPattern();
 
     [GeneratedRegex(@"<!-- ios-bundle-version: (\d+\.\d+\.\d+) -->")]
@@ -210,9 +210,15 @@ internal static partial class AltStoreSourceGenerator
 
         var tag = GetString(release, "tag_name") ?? "";
         var name = GetString(release, "name") ?? tag;
-        var versionText = isDevEntry
-            ? (VersionInText().Match(name) is { Success: true } m ? "v" + m.Groups[1].Value : tag)
-            : tag;
+        // The dev release can still carry the previous IPA while the Apple build runs.
+        var ipaName = GetString(ipa, "name") ?? "";
+        var ipaVersion = IpaAssetPattern().Match(ipaName).Groups["version"].Value;
+        var versionText = tag;
+        if (isDevEntry)
+        {
+            var namedVersion = VersionInText().Match(name);
+            versionText = TryParseVersion(ipaVersion, out _) ? ipaVersion : namedVersion.Groups[1].Value;
+        }
 
         if (!TryParseVersion(versionText, out var parsed)) return null;
 
@@ -231,7 +237,6 @@ internal static partial class AltStoreSourceGenerator
         if (BundleVersionPattern().Matches(body).LastOrDefault() is { } bundleVersion)
             parsed = parsed with { ShortVersion = bundleVersion.Groups[1].Value, BuildVersion = bundleVersion.Groups[1].Value };
 
-        var ipaName = GetString(ipa, "name") ?? "";
         var sha256 = ExtractSha256(ipa, ipaName, body);
         var notes = BuildReleaseNotes(changelogLines, parsed.DisplayTag, isDevEntry, parsed.DevCommits > 0);
 

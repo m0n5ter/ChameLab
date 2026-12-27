@@ -6,6 +6,13 @@ on:
       checkout-sha:
         required: false
         type: string
+      apple:
+        type: boolean
+        default: false
+      app-version:
+        type: string
+      ios-version:
+        type: string
     outputs:
       version:
         description: The app version, e.g. 1.0.7, or 1.0.7-dev.N with N commits after the release
@@ -21,17 +28,28 @@ jobs:
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.version.outputs.version }}
-      ios-version: ${{ steps.version.outputs.ios-version }}
+      version: ${{ steps.version.outputs.version || steps.apple.outputs.version }}
+      ios-version: ${{ steps.version.outputs.ios-version || steps.apple.outputs.ios-version }}
       android-code: ${{ steps.version.outputs.android-code }}
     steps:
+      - name: Use the versions from the published build
+        id: apple
+        if: inputs.apple
+        env:
+          VERSION: ${{ inputs.app-version }}
+          IOS_VERSION: ${{ inputs.ios-version }}
+        run: |
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "ios-version=$IOS_VERSION" >> "$GITHUB_OUTPUT"
       - name: Check out the repo
+        if: "!inputs.apple"
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.checkout-sha == null && github.sha || inputs.checkout-sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Work out the version
+        if: "!inputs.apple"
         id: version
         run: |
           # Release tags carry the app version (the firmware has its own in firmware/VERSION):
@@ -61,6 +79,7 @@ jobs:
           echo "android-code=$android_code" >> "$GITHUB_OUTPUT"
 
   test_managed_hardnested:
+    if: "!inputs.apple"
     name: Managed hardnested (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     permissions:
@@ -83,6 +102,7 @@ jobs:
     name: Build GUI (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     needs: [version, test_managed_hardnested]
+    if: always() && needs.version.result == 'success' && (inputs.apple || needs.test_managed_hardnested.result == 'success')
     permissions:
       contents: read
     concurrency:
@@ -91,15 +111,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - rid: win-x64
-            os: windows-latest
-          - rid: linux-x64
-            os: ubuntu-latest
-          - rid: osx-arm64
-            os: macos-latest
-          - rid: osx-x64
-            os: macos-15-intel
+        include: >-
+          ${{ fromJSON(inputs.apple
+            && '[{"rid":"osx-arm64","os":"macos-latest"},{"rid":"osx-x64","os":"macos-15-intel"}]'
+            || '[{"rid":"win-x64","os":"windows-latest"},{"rid":"linux-x64","os":"ubuntu-latest"}]') }}
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -285,10 +300,12 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-artifacts-gui-${{ matrix.rid }}
+          overwrite: true
           path: installers/*
           if-no-files-found: error
 
   build_browser:
+    if: "!inputs.apple"
     name: Build GUI (browser)
     runs-on: ubuntu-latest
     needs: [version, test_managed_hardnested]
@@ -330,6 +347,7 @@ jobs:
           path: chamelab-web.zip
 
   build_android:
+    if: "!inputs.apple"
     name: Build GUI (android)
     runs-on: ubuntu-latest
     needs: version
@@ -420,6 +438,7 @@ jobs:
           path: chamelab-google-play.aab
 
   build_ios:
+    if: inputs.apple
     name: Build GUI (iOS)
     runs-on: xcode-27
     needs: version
@@ -469,10 +488,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: gui-ios-arm64-unsigned
+          overwrite: true
           path: software/chamelab/ChameLab.iOS/bin/Release/net11.0-ios/ios-arm64/*.app
       - name: Package the .ipa for sideloading
-        # A packaging problem leaves the release without the .ipa instead of holding it up
-        continue-on-error: true
         # Apple only installs apps signed for the device, so the .ipa is ad-hoc signed: a
         # well-formed placeholder that AltStore, SideStore or Sideloadly re-sign with the
         # user's own Apple ID. Nested code is signed first, the app bundle last.
@@ -494,4 +512,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-artifacts-gui-ios
+          overwrite: true
           path: chamelab-ios.ipa
+          if-no-files-found: error

@@ -65,7 +65,6 @@ jobs:
                 '## Client',
                 '',
                 `- [Linux](${baseUrl}/client-linux.zip)`,
-                `- [macOS](${baseUrl}/client-macos.zip)`,
                 `- [Windows](${baseUrl}/client-windows.zip)`,
               );
             } else {

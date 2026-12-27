@@ -4,120 +4,47 @@ on:
   push:
 
 concurrency:
-  group: push-${{ github.ref }}
+  group: push-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && github.run_id || 'branch' }}
   cancel-in-progress: true
 
 jobs:
   firmware_pipeline:
+    if: "!github.event.deleted && github.ref != 'refs/tags/dev'"
     name: Build Firmware
     permissions:
       packages: write
       contents: read
     uses: ./.github/workflows/build_firmware.yml
   client_pipeline:
+    if: "!github.event.deleted && github.ref != 'refs/tags/dev'"
     name: Build Client
     permissions:
       contents: read
     uses: ./.github/workflows/build_client.yml
   gui_pipeline:
+    if: "!github.event.deleted && github.ref != 'refs/tags/dev'"
     name: Build GUI
     permissions:
       contents: read
     uses: ./.github/workflows/build_gui.yml
     # The Android signing key (ANDROID_KEYSTORE_*) lives in the repository secrets
     secrets: inherit
-  create_dev_release:
-    permissions:
-      contents: write
-    name: Create dev pre-release with artifacts
-    runs-on: ubuntu-latest
-    # The CLI build is optional: hosted macOS runners are sometimes not available at all
-    if: always() && github.ref == 'refs/heads/main' && needs.firmware_pipeline.result == 'success' && needs.gui_pipeline.result == 'success'
-    needs:
-      - firmware_pipeline
-      - client_pipeline
-      - gui_pipeline
-    steps:
-      - name: Check out the repo
-        uses: actions/checkout@v7
-      - name: Download release artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: release-artifacts-*
-          merge-multiple: true
-          path: release-artifacts
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - name: Put the versions into the file names
-        env:
-          APP_VERSION: ${{ needs.gui_pipeline.outputs.version }}
-          FW_VERSION: ${{ needs.firmware_pipeline.outputs.version }}
-        run: dotnet run --project software/chamelab/ChameLab.Tools -c Release -- name-release-files release-artifacts "$APP_VERSION" "$FW_VERSION"
-      - name: Checksum the files
-        id: checksums
-        run: |
-          # Lets people check a download that won't install or unpack
-          {
-            echo 'sha256<<EOF'
-            (cd release-artifacts && sha256sum -- *)
-            echo EOF
-          } >> "$GITHUB_OUTPUT"
-      - name: Drop the previous dev release
-        # Uploading only adds and replaces files, so renamed or dropped ones would linger
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release delete dev --yes || true
-      - name: Upload to dev release
-        uses: softprops/action-gh-release@v3
-        with:
-          # The app version counts the commits since the last release (1.0.7-dev.N)
-          body: |
-            ChameLab v${{ needs.gui_pipeline.outputs.version }} with firmware v${{ needs.firmware_pipeline.outputs.version }}, built from the latest `main` commit.
-            For development purposes only.
-            These are not tested, here be dragons.
-            Built from commit ${{ github.sha }}
-            <!-- ios-bundle-version: ${{ needs.gui_pipeline.outputs.ios-version }} -->
-
-            SHA-256:
-            ```
-            ${{ steps.checksums.outputs.sha256 }}
-            ```
-          tag_name: dev
-          name: ChameLab v${{ needs.gui_pipeline.outputs.version }} (development)
-          draft: false
-          prerelease: true
-          target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          files: release-artifacts/*
-      - name: Fix up release tag
-        run: |
-          git tag -f dev
-          git push origin refs/tags/dev --force
-  deploy_site:
-    name: Deploy the website
-    # After the dev release, whose web app the site serves; the site's own changes go out even
-    # when the dev release failed
-    if: always() && github.ref == 'refs/heads/main' && needs.gui_pipeline.result == 'success'
-    needs: [gui_pipeline, create_dev_release]
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/deploy_site.yml
   create_release:
+    name: Publish release artifacts
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: [firmware_pipeline, client_pipeline, gui_pipeline]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-publication
+      queue: max
     permissions:
       contents: write
-      # Starts the website deployment with this release's web app
       actions: write
-    name: Create tagged release with artifacts
-    runs-on: ubuntu-latest
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.firmware_pipeline.result == 'success' && needs.gui_pipeline.result == 'success'
-    needs:
-      - firmware_pipeline
-      - client_pipeline
-      - gui_pipeline
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APP_VERSION: ${{ needs.gui_pipeline.outputs.version }}
+      IOS_VERSION: ${{ needs.gui_pipeline.outputs.ios-version }}
+      FW_VERSION: ${{ needs.firmware_pipeline.outputs.version }}
     steps:
       - name: Check out the repo
         uses: actions/checkout@v7
@@ -134,13 +61,11 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: Put the versions into the file names
-        env:
-          APP_VERSION: ${{ needs.gui_pipeline.outputs.version }}
-          FW_VERSION: ${{ needs.firmware_pipeline.outputs.version }}
         run: dotnet run --project software/chamelab/ChameLab.Tools -c Release -- name-release-files release-artifacts "$APP_VERSION" "$FW_VERSION"
-      - name: Add the Lua demo packages
+      - name: Add the Lua plugin packages
         run: cp software/chamelab/ChameLab.Plugins/Examples/{api-demo,device-demo,metrodroid-card-parser,emrtd}.zip release-artifacts/
       - name: Read the changelog summary
+        if: github.ref_type == 'tag'
         id: notes
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -166,6 +91,7 @@ jobs:
             echo EOF
           } >> "$GITHUB_OUTPUT"
       - name: Upload to tagged release
+        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v3
         with:
           # The tag is the app version; ChameLab reads the firmware version from the first line
@@ -176,9 +102,9 @@ jobs:
 
             [Full changelog](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.md) · [Список изменений](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/CHANGELOG.ru.md)
 
-            ### Lua plugin demos
+            ### Lua plugins
 
-            Download [API Demo](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/api-demo.zip) or [Device Demo](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/device-demo.zip). In ChameLab, open **Tools > Add tool > Import ZIP**, select the downloaded ZIP, and review its permissions before enabling it.
+            Download [API Demo](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/api-demo.zip), [Device Demo](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/device-demo.zip), [Metrodroid Card Parser](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/metrodroid-card-parser.zip) or [eMRTD](${{ github.server_url }}/${{ github.repository }}/releases/download/${{ github.ref_name }}/emrtd.zip). In ChameLab, open **Tools > Add tool > Import ZIP**, select the downloaded ZIP, and review its permissions before enabling it.
 
             ### Downloads
 
@@ -192,7 +118,7 @@ jobs:
             - `client-<version>-<os>.zip`: command line client
             - `chamelab-<version>-web.zip`: the web app, as the website serves it
             Built from commit ${{ github.sha }}
-            <!-- ios-bundle-version: ${{ needs.gui_pipeline.outputs.ios-version }} -->
+            <!-- apple-pending -->
 
             SHA-256:
             ```
@@ -204,17 +130,66 @@ jobs:
           make_latest: true
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          append_body: true
           files: release-artifacts/*
-      - name: Deploy the website with this web app
-        # From main: the github-pages environment takes deployments from main only
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy_site.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - name: Publish the same files to dev and retain the last successful Apple build
+        id: dev
+        shell: bash
+        run: |
+          # Keep the dev release and its Apple downloads available while uploading.
+          # Versioned files from an older run are removed only after the new upload.
+          if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/dev" > dev.json 2>error; then
+            grep -q 'HTTP 404' error || { cat error; exit 1; }
+            echo '{}' > dev.json
+          fi
+          previous=$(jq -r '.body // ""' dev.json)
+          previous_run=$(sed -n 's/^<!-- push-run: \([0-9]*\) -->$/\1/p' <<< "$previous")
+          if (( ${previous_run:-0} > GITHUB_RUN_NUMBER )); then
+            echo "A newer push already published dev"
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          {
+            echo "ChameLab v$APP_VERSION with firmware v$FW_VERSION"
+            echo "Built from commit $GITHUB_SHA"
+            echo "<!-- push-run: $GITHUB_RUN_NUMBER -->"
+            echo "<!-- published: $(date -u +%FT%TZ) -->"
+            if [[ $GITHUB_REF_TYPE == tag ]]; then
+              echo "Same build as $GITHUB_REF_NAME."
+            else
+              echo "Development build from main."
+            fi
+            echo
+            echo "SHA-256:"
+            echo '```'
+            (cd release-artifacts && sha256sum -- *)
+            grep -E '^[0-9a-f]{64}  (chamelab-.*-(osx-|ios\.ipa)|client-.*-macos\.zip)' <<< "$previous" || true
+            echo '```'
+            grep -E '^<!-- (apple-version|ios-bundle-version): ' <<< "$previous" || true
+          } > notes.md
+          title="ChameLab v$APP_VERSION (development)"
+          if jq -e '.id' dev.json >/dev/null; then
+            gh release upload dev release-artifacts/* --clobber
+            gh release edit dev --title "$title" --notes-file notes.md --prerelease
+            jq -r '.assets[].name | select(test("-(osx-|ios\\.ipa$|macos\\.zip$)") | not)' dev.json |
+              while read -r name; do
+                if [[ ! -f release-artifacts/$name ]]; then
+                  gh release delete-asset dev "$name" --yes
+                fi
+              done
+          else
+            gh release create dev release-artifacts/* --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --prerelease
+          fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+      - name: Deploy the website from main, then start the Apple build
+        if: github.ref_type == 'tag' || steps.dev.outputs.superseded != 'true'
+        run: |
+          target=dev
+          if [[ $GITHUB_REF_TYPE == tag ]]; then target=$GITHUB_REF_NAME; fi
+          gh workflow run deploy_site.yml --ref main -f target="$target" -f source="$GITHUB_SHA" \
+            -f app-version="$APP_VERSION" -f ios-version="$IOS_VERSION"
 
   announce_release:
     name: Announce the release
-    # always(): an optional job that did not run (the macOS CLI) would otherwise skip this one
     if: always() && startsWith(github.ref, 'refs/tags/v') && needs.create_release.result == 'success'
     needs: create_release
     permissions:

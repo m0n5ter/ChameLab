@@ -1,17 +1,25 @@
 name: Deploy the website
 
-# The download page and guide from main, with two web apps from the releases: the latest
-# release's at app/ and the dev pre-release's at dev/. Runs after every dev release on main
-# and is started on main by a tagged release, so the new stable web app goes out at once.
+# Pages accepts deployments from main. Only a publication requests an Apple build.
 on:
-  workflow_call:
   workflow_dispatch:
+    inputs:
+      target:
+        type: string
+        description: Release tag to finish after deployment
+      source:
+        type: string
+        description: Commit to build
+      app-version:
+        type: string
+      ios-version:
+        type: string
 
 permissions: {}
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   build:
@@ -49,15 +57,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          pick='{tag_name,name,body,html_url,assets:[.assets[]|{name,browser_download_url,size,digest}]}'
+          pick='{tag_name,name,body,html_url,prerelease,draft,published_at,created_at,assets:[.assets[]|{name,browser_download_url,size,digest}]}'
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq "$pick" > "$RUNNER_TEMP/latest.json" || printf 'null\n' > "$RUNNER_TEMP/latest.json"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/dev" --jq "$pick" > "$RUNNER_TEMP/dev.json" 2>/dev/null || printf 'null\n' > "$RUNNER_TEMP/dev.json"
-          jq -n --slurpfile latest "$RUNNER_TEMP/latest.json" --slurpfile dev "$RUNNER_TEMP/dev.json" '{latest:$latest[0],dev:$dev[0]}' > _site/version.json
-
-          alt_pick='{tag_name,name,body,html_url,prerelease,draft,published_at,created_at,assets:[.assets[]|{name,browser_download_url,size,digest}]}'
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq "[.[]|$alt_pick]" > "$RUNNER_TEMP/releases.json" || echo '[]' > "$RUNNER_TEMP/releases.json"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/dev" --jq "$alt_pick" > "$RUNNER_TEMP/dev.json" 2>/dev/null || printf 'null\n' > "$RUNNER_TEMP/dev.json"
-          jq -n --slurpfile releases "$RUNNER_TEMP/releases.json" --slurpfile dev "$RUNNER_TEMP/dev.json" '{releases:$releases[0],dev:$dev[0]}' > "$RUNNER_TEMP/altstore-input.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq "[.[]|$pick]" > "$RUNNER_TEMP/releases.json"
+          jq -n --slurpfile latest "$RUNNER_TEMP/latest.json" --slurpfile dev "$RUNNER_TEMP/dev.json" \
+            --slurpfile releases "$RUNNER_TEMP/releases.json" '
+              {latest:$latest[0], dev:$dev[0], apple: (
+                [$latest[0], $releases[0][]] | map(select(. and (.draft or .prerelease | not)
+                  and ((.body // "") | contains("<!-- apple-pending -->") | not)
+                  and any(.assets[]; .name | endswith("-ios.ipa"))
+                  and any(.assets[]; .name | endswith(".dmg")))) | first
+              )}' > _site/version.json
+          jq -n --slurpfile releases "$RUNNER_TEMP/releases.json" --slurpfile dev "$RUNNER_TEMP/dev.json" \
+            '{releases:[$releases[0][] | select((.body // "") | contains("<!-- apple-pending -->") | not)],dev:$dev[0]}' > "$RUNNER_TEMP/altstore-input.json"
           dotnet run --project software/chamelab/ChameLab.Tools -c Release -- generate-altstore "$RUNNER_TEMP/altstore-input.json" _site
       - name: Add the web apps
         env:
@@ -100,3 +113,21 @@ jobs:
         uses: actions/deploy-pages@v5
         with:
           artifact_name: ${{ needs.build.outputs.artifact-name }}
+
+  start_apple:
+    name: Start macOS and iOS builds
+    if: inputs.target != ''
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET: ${{ inputs.target }}
+      SOURCE: ${{ inputs.source }}
+      APP_VERSION: ${{ inputs.app-version }}
+      IOS_VERSION: ${{ inputs.ios-version }}
+    steps:
+      - run: |
+          gh workflow run build_apple.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f target="$TARGET" -f source="$SOURCE" -f app-version="$APP_VERSION" -f ios-version="$IOS_VERSION"

@@ -14,6 +14,7 @@
     if (/^#(stable|dev)$/.test(location.hash)) location.replace(`download/${location.search}${location.hash}`);
   </script>
   <script src="i18n.js"></script>
+  <script src="icons.js" defer></script>
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "7cca38a46a8343549564c3277c5cb102"}'></script>
 </head>
@@ -37,30 +38,44 @@
   <header class="hero">
     <div>
       <p class="eyebrow" data-i18n="index.hero.1"><span class="status-dot" aria-hidden="true"></span> Built for ChameleonUltra &amp; ChameleonLite</p>
-      <h1 data-i18n="index.hero.2"><small>The lab for your</small> <span>Chameleon</span></h1>
-      <p data-i18n="index.hero.3">Desktop, mobile and web app for ChameleonUltra and ChameleonLite, together with
-        an extended firmware and the command line client.</p>
+      <h1>Chame<span>Lab</span></h1>
+      <p data-i18n="index.hero.3">Read, organize and emulate RFID and NFC cards. Manage your device and update its firmware from your computer, phone or browser.</p>
       <div class="actions">
-        <a class="button" href="app/" data-i18n="index.hero.4">Open web app <span aria-hidden="true">↗</span></a>
-        <a class="button secondary" href="download/" data-i18n="index.hero.5">Download app <span aria-hidden="true">↓</span></a>
-        <a class="button secondary" href="https://play.google.com/store/apps/details?id=io.github.m0n5ter.chamelab">Google Play <span aria-hidden="true">↗</span></a>
+        <a class="button" href="download/" data-i18n="index.hero.5">Download app <span aria-hidden="true">↓</span></a>
+        <a class="button secondary" href="app/" data-i18n="index.hero.4">Open web app <span aria-hidden="true">↗</span></a>
       </div>
     </div>
-    <div class="hero-logo"><img src="chamelab-mark.svg" alt="ChameLab logo" width="354" height="365" fetchpriority="high" data-i18n-attr="alt:index.hero.logo.alt"></div>
+    <div class="hero-device">
+      <img src="chameleon-hero.webp" alt="ChameleonUltra" width="1254" height="1254" fetchpriority="high">
+    </div>
   </header>
 
-  <div class="platforms" aria-label="Supported platforms" data-i18n-attr="aria-label:index.platforms.1.aria-label"><span data-i18n="index.platforms.2">One app. Everywhere.</span><ul><li>Windows</li><li>macOS</li><li>Linux</li><li>Android</li><li data-i18n="index.platforms.3">Web</li></ul><span class="platform-license" data-i18n="index.platforms.4">Open source · GPL v3</span></div>
+  <div class="platforms" aria-label="Supported platforms" data-i18n-attr="aria-label:index.platforms.1.aria-label">
+    <ul>
+      <li data-icon="windows">Windows</li>
+      <li data-icon="apple">macOS</li>
+      <li data-icon="linux">Linux</li>
+      <li data-icon="android">Android</li>
+      <li data-icon="apple">iOS</li>
+      <li data-icon="web"><span data-i18n="index.platforms.3">Web</span></li>
+    </ul>
+    <a class="platform-license" href="https://github.com/m0n5ter/ChameLab" data-i18n="index.platforms.4">Open source · GPL v3</a>
+  </div>
 
   <p class="note authorized-note" data-i18n="index.authorized">For RFID/NFC research, diagnostics, education and compatibility testing on your own or explicitly authorized systems only. Read <a href="authorized-use/">Authorized use</a>.</p>
 
   <section id="app">
-    <p class="eyebrow" data-i18n="index.app.1">01 / Your workspace</p>
-    <h2 data-i18n="index.app.2">Everything your device can do<br>In one place</h2>
-    <p class="meta" data-i18n="index.app.3">One app for Windows, macOS, Linux, Android and the browser. USB on desktop and in
-      the browser, Bluetooth on phones, TCP everywhere.</p>
+    <div class="app-preview">
+      <div>
+        <p class="eyebrow" data-i18n="index.app.1">Your workspace</p>
+        <h2 data-i18n="index.app.2">Everything your device can do<br>In one place</h2>
+        <p class="meta" data-i18n="index.app.3">One app for Windows, macOS, Linux, Android and the browser. USB on desktop and in
+          the browser, Bluetooth on phones, TCP everywhere.</p>
 
-    <!-- Filled in from the releases; this is what shows until they load -->
-    <div class="release-head"><h3 id="app-version">v1.5.43</h3><span id="app-date">Nov 13, 2026</span></div>
+        <div class="release-head"><h3 id="app-version"></h3><span id="app-date"></span></div>
+      </div>
+      <a href="guide/chameleon.webp" class="app-shot"><img src="guide/chameleon.webp" width="1386" height="1098" loading="lazy" alt="ChameLab"></a>
+    </div>
     <div class="grid">
       <div class="tile"><h3 data-i18n="index.app.4">Slots</h3>
         <p data-i18n="index.app.5">All eight slots at a glance, with each card's name and LED color. Drag to reorder,
@@ -97,7 +112,7 @@
   </section>
 
   <section id="why">
-    <p class="eyebrow" data-i18n="index.why.1">02 / The difference</p>
+    <p class="eyebrow" data-i18n="index.why.1">The difference</p>
     <h2 data-i18n="index.why.2">Why ChameLab</h2>
     <p class="meta" data-i18n="index.why.3">How the app compares with ChameleonUltraGUI and the command line client.</p>
     <div class="table-wrap" role="region" aria-label="Feature comparison, scroll horizontally on small screens" tabindex="0" data-i18n-attr="aria-label:index.why.4.aria-label">
@@ -132,13 +147,13 @@
   </section>
 
   <section id="firmware">
-    <p class="eyebrow" data-i18n="index.firmware.1">03 / Under the hood</p>
+    <p class="eyebrow" data-i18n="index.firmware.1">Under the hood</p>
     <h2 data-i18n="index.firmware.2">The firmware</h2>
     <p class="meta" data-i18n="index.firmware.3">The ChameLab firmware runs on both ChameleonUltra and ChameleonLite. Here is
       what is new in it.</p>
 
     <!-- Filled in from the releases below; this is what shows until they load -->
-    <div class="release-head"><h3 id="fw-version">v2.3.4-cl</h3><span id="fw-date">Oct 30, 2026</span></div>
+    <div class="release-head"><h3 id="fw-version"></h3><span id="fw-date"></span></div>
 
     <h3 data-i18n="index.firmware.4">Multi-card LF <span class="badge">New</span> <span class="badge">Only here</span></h3>
     <p data-i18n="index.firmware.5">An LF slot can hold up to eight cards of any emulated LF type (EM410x, Electra, HID Prox,
@@ -209,7 +224,7 @@
       update. See the full <a href="https://github.com/m0n5ter/ChameLab/blob/main/CHANGELOG.md">changelog</a>.</p>
   </section>
 
-  <div class="download-intro"><p class="eyebrow" data-i18n="index.download-intro.1">04 / Get started</p><h2 data-i18n="index.download-intro.2">Make it yours</h2><p class="meta" data-i18n="index.download-intro.3">Get ChameLab for your platform, or open the web app and connect your device.</p>
+  <div class="download-intro"><p class="eyebrow" data-i18n="index.download-intro.1">Get started</p><h2 data-i18n="index.download-intro.2">Make it yours</h2><p class="meta" data-i18n="index.download-intro.3">Get ChameLab for your platform, or open the web app and connect your device.</p>
     <div class="actions">
       <a class="button" href="download/" data-i18n="index.hero.5">Download app <span aria-hidden="true">↓</span></a>
       <a class="button secondary" href="app/" data-i18n="index.hero.4">Open web app <span aria-hidden="true">↗</span></a>

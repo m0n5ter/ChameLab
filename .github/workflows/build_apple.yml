@@ -1,0 +1,124 @@
+name: Apple build
+run-name: Apple build ${{ inputs.app-version }} (${{ inputs.target }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Release tag or dev
+        required: true
+        type: string
+      source:
+        description: Published commit SHA
+        required: true
+        type: string
+      app-version:
+        required: true
+        type: string
+      ios-version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gui:
+    uses: ./.github/workflows/build_gui.yml
+    with:
+      apple: true
+      checkout-sha: ${{ inputs.source }}
+      app-version: ${{ inputs.app-version }}
+      ios-version: ${{ inputs.ios-version }}
+  client:
+    uses: ./.github/workflows/build_client.yml
+    with:
+      apple: true
+      checkout-sha: ${{ inputs.source }}
+  publish:
+    name: Verify and publish Apple packages
+    needs: [gui, client]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-publication
+      queue: max
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: ${{ inputs.source }}
+      TARGET: ${{ inputs.target }}
+      APP_VERSION: ${{ inputs.app-version }}
+      IOS_VERSION: ${{ inputs.ios-version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-artifacts-*
+          merge-multiple: true
+          path: packages
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Check the full set and name it for the published version
+        run: |
+          [[ $SOURCE =~ ^[a-f0-9]{40}$ ]]
+          [[ $APP_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]
+          [[ $IOS_VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          dotnet run --project software/chamelab/ChameLab.Tools -c Release -- name-release-files packages "$APP_VERSION" "$APP_VERSION"
+          cd packages
+          for file in chamelab-"$APP_VERSION"-osx-{arm64,x64}.{pkg,dmg} chamelab-"$APP_VERSION"-ios.ipa client-"$APP_VERSION"-macos.zip; do
+            test -s "$file"
+          done
+          sha256sum -- * > ../apple.sha256
+      - name: Attach Apple packages without replacing newer builds
+        shell: bash
+        run: |
+          publish() {
+            local tag=$1
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
+            jq -r .body release.json > notes.md
+            if [[ $tag == dev ]]; then
+              # The iOS revision encodes the commit count, including tagged builds.
+              local previous
+              previous=$(sed -n 's/^<!-- ios-bundle-version: [0-9]*\.[0-9]*\.\([0-9]*\) -->$/\1/p' notes.md)
+              if (( ${previous:-0} > ${IOS_VERSION##*.} )); then
+                echo "Dev already has newer Apple packages"
+                return
+              fi
+            else
+              grep -Fx "Built from commit $SOURCE" notes.md
+            fi
+            gh release upload "$tag" packages/* --clobber
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[] | select(.state == "uploaded") | .name' > uploaded
+            while read -r _ name; do
+              grep -Fxq "$name" uploaded
+            done < apple.sha256
+            # Preserve the firmware header, changelog, non-Apple hashes and release notes.
+            sed -i -E '/^<!-- (apple-pending|apple-version: |ios-bundle-version: )/d; /^[0-9a-f]{64}  (chamelab-.*-(osx-|ios\.ipa)|client-.*-macos\.zip)/d' notes.md
+            sed -i '/^SHA-256:$/,/^```$/ { /^```$/r apple.sha256
+            }' notes.md
+            echo "<!-- apple-version: $APP_VERSION -->" >> notes.md
+            echo "<!-- ios-bundle-version: $IOS_VERSION -->" >> notes.md
+            gh release edit "$tag" --notes-file notes.md
+            if [[ $tag == dev ]]; then
+              jq -r '.assets[].name | select(test("-(osx-|ios\\.ipa$|macos\\.zip$)"))' release.json |
+                while read -r name; do
+                  if [[ ! -f packages/$name ]]; then
+                    gh release delete-asset dev "$name" --yes
+                  fi
+                done
+            fi
+          }
+
+          if [[ $TARGET != dev ]]; then
+            [[ $TARGET == v* ]]
+            publish "$TARGET"
+          fi
+          publish dev
+      - name: Refresh the download page and AltStore feeds
+        run: gh workflow run deploy_site.yml --repo "$GITHUB_REPOSITORY" --ref main
