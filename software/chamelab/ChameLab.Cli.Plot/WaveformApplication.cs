@@ -11,9 +11,31 @@ public sealed class WaveformApplication : Application
 {
     private static byte[] _samples = [];
     private static int _offset;
+    private static byte[]? _image;
+
+    public static void ShowImage()
+    {
+        using var input = Console.OpenStandardInput();
+        using var data = new MemoryStream();
+        var buffer = new byte[8192];
+        int count;
+        while ((count = input.Read(buffer)) > 0)
+        {
+            if (data.Length + count > Plugins.PluginImage.MaxBytes) throw new InvalidDataException("Image exceeds 1 MiB.");
+            data.Write(buffer, 0, count);
+        }
+        _image = data.ToArray();
+        Start();
+    }
+
     public static void Run(string file, int offset)
     {
         _samples = File.ReadAllBytes(file); _offset = offset;
+        Start();
+    }
+
+    private static void Start()
+    {
         var builder = AppBuilder.Configure<WaveformApplication>().UsePlatformDetect();
         if (OperatingSystem.IsMacOS() && NativeLibraryBundle.TryGetLibraryPath("libAvaloniaNative.dylib") is { } avaloniaNative)
             builder = builder.With(new AvaloniaNativePlatformOptions { AvaloniaNativeLibraryPath = avaloniaNative });
@@ -21,8 +43,19 @@ public sealed class WaveformApplication : Application
     }
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && _image != null)
+        {
+            var bitmap = PluginImageDecoder.Decode(_image);
             desktop.MainWindow = new Window
+            {
+                Title = "ChameLab",
+                Width = 540, Height = 680,
+                Content = new Image { Source = bitmap, Stretch = Stretch.Uniform },
+            };
+            desktop.MainWindow.Closed += (_, _) => bitmap.Dispose();
+        }
+        else if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime waveform)
+            waveform.MainWindow = new Window
             {
                 Title = $"ChameLab LF waveform · {_samples.Length} samples · wheel to zoom, drag to pan, Home to reset",
                 Width = 1100, Height = 550, MinWidth = 450, MinHeight = 300,

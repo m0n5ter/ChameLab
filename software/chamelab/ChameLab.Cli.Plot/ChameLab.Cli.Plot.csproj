@@ -7,6 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="CSJ2K" />
+    <Compile Include="../ChameLab/Services/PluginImageDecoder.cs" Link="PluginImageDecoder.cs" />
+    <None Include="../ChameLab/Services/CSJ2K-NOTICE.txt" Link="notices/csj2k.txt" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../ChameLab.Plugins/ChameLab.Plugins.csproj" />
     <ProjectReference Include="../ChameLab.Core/ChameLab.Core.csproj" />
   </ItemGroup>
 </Project>

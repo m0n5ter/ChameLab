@@ -13,10 +13,12 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <None Update="Services/CSJ2K-NOTICE.txt" Link="notices/csj2k.txt" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" />
+    <PackageReference Include="CSJ2K" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Svg.Controls.Skia.Avalonia" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport">

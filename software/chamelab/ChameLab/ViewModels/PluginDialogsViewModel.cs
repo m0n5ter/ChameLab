@@ -131,6 +131,7 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     {
         _owner = owner;
         _question = request;
+        if (request.Image is { } image) Image = PluginImageDecoder.Decode(image);
         PluginName = request.PluginName;
         Title = request.Title.Length > 0 ? request.Title : request.Kind switch
         {
@@ -190,6 +191,9 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
     public string Message => _state.Message.Length > 0 ? _state.Message : _question?.Message
         ?? (_progress is { NonceCollection: true, Message.Length: 0 } ? Strings.Plugins_NonceInstructions : _progress?.Message) ?? "";
     public bool IsQuestion => _question is not null;
+    public Avalonia.Media.Imaging.Bitmap? Image { get; }
+    public bool IsMessage => _question?.Kind == PluginDialogKind.Message;
+    public bool HasControls => !IsMessage && !IsCard;
     public bool IsInput => _question?.Kind == PluginDialogKind.Input;
     public bool IsChoice => _question?.Kind == PluginDialogKind.Choice;
     public bool IsSlot => _question?.Kind == PluginDialogKind.Slot;
@@ -326,6 +330,7 @@ public sealed class PluginDialogViewModel : ViewModelBase, IPluginProgressDialog
 
     internal void Detach()
     {
+        Image?.Dispose();
         _cancel = null;
         foreach (var dictionary in Dictionaries) dictionary.PropertyChanged -= OnDictionaryChanged;
     }

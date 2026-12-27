@@ -2059,10 +2059,17 @@
                 <c:DialogHeader Title="{Binding Title}" Icon="{StaticResource Icon.cards}" IsVisible="{Binding IsCard}" />
                 <TextBlock Text="{Binding PluginName}" Classes="caption" TextWrapping="Wrap" />
               </StackPanel>
-              <TextBlock Grid.Row="1" Text="{Binding Message}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Text="{Binding Message}" TextWrapping="Wrap" IsVisible="{Binding !IsMessage}" />
+              <ScrollViewer Grid.Row="2" IsVisible="{Binding IsMessage}" VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="12">
+                  <Image Source="{Binding Image}" IsVisible="{Binding !!Image}" MaxHeight="240" Stretch="Uniform" />
+                  <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                </StackPanel>
+              </ScrollViewer>
               <c:CardPicker Grid.Row="2" ItemsSource="{Binding Cards}" SelectedItem="{Binding SelectedCard}"
                             IsVisible="{Binding IsCard}" EmptyText="{x:Static loc:Strings.Cards_NoCardsMatchTheSearchAnd}" />
-              <StackPanel Grid.Row="2" Spacing="10" MaxHeight="420" IsVisible="{Binding !IsCard}">
+              <StackPanel Grid.Row="2" Spacing="10" MaxHeight="420" IsVisible="{Binding HasControls}">
                 <StackPanel IsVisible="{Binding IsCombinationTrial}" Spacing="6">
                   <TextBlock Text="{Binding TrialStatus}" FontWeight="SemiBold" />
                   <TextBlock Text="{Binding TrialInstructions}" TextWrapping="Wrap" />

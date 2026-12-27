@@ -317,6 +317,7 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
         }),
         ["active_slot"] = new LuaFunction(async (context, ct) =>
             context.Return(await Device(PluginPermissions.DeviceRead).GetActiveSlotAsync(ct).ConfigureAwait(false))),
+        ["read_emrtd"] = new LuaFunction(ReadEmrtdAsync),
         ["scan_hf"] = new LuaFunction(ScanHfAsync),
         ["wait_for_tap"] = new LuaFunction(WaitForTapAsync),
         ["set_active_slot"] = new LuaFunction(async (context, ct) =>
@@ -328,6 +329,36 @@ internal sealed class PluginRunner(PluginPackage package, PluginHost host, Dicti
             return context.Return();
         }),
     };
+
+    private async ValueTask<int> ReadEmrtdAsync(LuaFunctionExecutionContext context, CancellationToken ct)
+    {
+        Demand(PluginPermissions.EmrtdRead);
+        var client = Device(PluginPermissions.DeviceRead);
+        Demand(PluginPermissions.DeviceWrite);
+        var args = context.GetArgument<LuaTable>(0);
+        if ((args["can"].Type != LuaValueType.Nil || args["mrz"].Type != LuaValueType.Nil) && args.Count() != 1)
+            throw new ArgumentException("Provide one access method for the document.");
+        var access = args["can"].TryRead<string>(out var can) ? EmrtdAccess.FromCan(can)
+            : args["mrz"].TryRead<string>(out var line) ? EmrtdAccess.FromLine(line)
+            : EmrtdAccess.FromMrz(args["number"].Read<string>(), args["birth"].Read<string>(), args["expiry"].Read<string>());
+        var document = await client.RunIso14443SessionAsync(
+            session => new EmrtdReader(session, ct).ReadAsync(access), ct: ct).ConfigureAwait(false);
+        var result = new LuaTable
+        {
+            ["authentication"] = document.Authentication,
+            ["hashes"] = document.Hashes,
+            ["number"] = document.Number,
+            ["surname"] = document.Surname,
+            ["given_names"] = document.GivenNames,
+            ["issuer"] = document.Issuer,
+            ["nationality"] = document.Nationality,
+            ["birth"] = document.Birth,
+            ["expiry"] = document.Expiry,
+            ["sex"] = document.Sex,
+        };
+        if (document.Portrait is { } photo) result["portrait"] = Convert.ToBase64String(photo);
+        return context.Return(result);
+    }
 
     private async ValueTask<int> WaitForTapAsync(LuaFunctionExecutionContext context, CancellationToken ct)
     {

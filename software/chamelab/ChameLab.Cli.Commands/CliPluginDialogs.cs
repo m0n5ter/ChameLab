@@ -44,6 +44,11 @@ internal sealed class CliPluginDialogs(CliHost host, TextWriter output) : IPlugi
     {
         output.WriteLine($"[{request.PluginName}] {request.Title}");
         output.WriteLine(request.Message);
+        if (request.Image is { } image)
+        {
+            await host.ShowImageAsync(image, ct);
+            return new(true);
+        }
         if (request is { Kind: PluginDialogKind.Dictionary, AllowMultiple: true })
         {
             for (var i = 0; i < request.Options.Count; i++)

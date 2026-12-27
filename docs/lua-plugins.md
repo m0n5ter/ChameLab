@@ -38,6 +38,8 @@ For a broader tour, the [API demo](../software/chamelab/ChameLab.Plugins/Example
 
 For device-info, connect first, install the `device-info` example, enable its fingerprint with `--grant device.read`, then run action `inspect`.
 
+The [eMRTD reader](../software/chamelab/ChameLab.Plugins/Examples/emrtd/README.md) reads DG1 and the DG2 portrait using BAC or PACE. The standalone CLI and embedded console also provide `hf emrtd info` and `hf emrtd dump`.
+
 For a complete device workflow, see the [MFC1K capture example](../software/chamelab/ChameLab.Plugins/Examples/mfc1k-capture/README.md). It generates a random UID, replaces a chosen HF slot with a blank MFC1K, captures reader authentications for the selected duration, recovers keys, and merges them into Known card keys. Its additional permissions are `recovery.mfkey32` and `known-keys.write`.
 
 Use `plugin list`, `plugin disable --id ID`, `plugin rollback --id ID`, and `plugin remove --id ID` to manage installations. Removal also deletes the plugin's data. Rollback keeps data and requires the restored package to be reviewed and enabled again. Updates retain one previous package and always disable changed bytes, including changes that request no additional permissions. Reimporting identical bytes keeps existing consent. Version ordering is not enforced; the user explicitly chooses each local package.
@@ -81,7 +83,7 @@ return {
 }
 ```
 
-Actions receive a table of validated inputs. Input types are `string`, `boolean`, `number`, `integer`, `bytes`, and `choice`; `required` defaults to false. Defaults must match the declared type. Missing optional fields without defaults are absent. Unknown or duplicate arguments fail before Lua execution. Strings are limited to 8192 characters, numbers must be finite, and integers must be within the exact double range (+/- 9007199254740991).
+Actions receive a table of validated inputs. The GUI keeps each action's form values while the tool is open, including after a failed run or a change of action. Input types are `string`, `boolean`, `number`, `integer`, `bytes`, and `choice`; `required` defaults to false. Defaults must match the declared type. Missing optional fields without defaults are absent. Unknown or duplicate arguments fail before Lua execution. Strings are limited to 8192 characters, numbers must be finite, and integers must be within the exact double range (+/- 9007199254740991).
 
 A choice input declares `choices` with 1-64 unique `{value,label,description?}` records and a `presentation` of `dropdown` (default), `radio`, or `pills`. Its value and optional default are strings matching a declared value. For example: `{"name":"mode","label":"Mode","type":"choice","presentation":"pills","default":"a","choices":[{"value":"a","label":"Option A"},{"value":"b","label":"Option B"}]}`. The same ChoiceSelector renders action forms and dialogs. The dialog-demo package exercises all three presentations in both places.
 
@@ -201,6 +203,7 @@ return chamelab.ui.save_report("dump-summary.txt", table.concat(lines, "\n") .. 
 | Function | Result |
 | --- | --- |
 | `ui.message(title, message)` | Show a message and wait for acknowledgement |
+| `ui.image(title, message, base64)` | Display an image and caption until dismissed. Supply standard base64 without a data URL prefix. PNG, JPEG and 8-bit grayscale or RGB JPEG 2000 are supported, up to 1 MiB, 4096 pixels per side and 4 megapixels. The terminal opens a separate image window. |
 | `ui.confirm(title, message)` | True on confirmation, false on decline |
 | `ui.input(title, message, default_value)` | Entered string, or nil on cancellation |
 | `ui.choose(title, message, choices, options)` | Chosen ID, or nil; each choice has `id`, `label`, and optional `description`; options accept `presentation` (`dropdown`, `radio`, `pills`) and `default` |
@@ -268,6 +271,7 @@ All calls use dot syntax. Host functions can await work internally; Lua resumes 
 | `chamelab.device.info()` | `device.read` | Return model, firmware, git version, and mode |
 | `chamelab.device.capabilities()` | `device.read` | Sorted array of supported command IDs |
 | `chamelab.device.active_slot()` | `device.read` | Read the active slot, 1-8 |
+| `chamelab.device.read_emrtd(access)` | `emrtd.read`, `device.read`, `device.write` | Read an ISO 14443-A eMRTD in a persistent session. Supply `{mrz="..."}` for the second TD3 line, `{number="...",birth="YYMMDD",expiry="YYMMDD"}` or `{can="123456"}`. Returns `authentication`, `number`, `surname`, `given_names`, `issuer`, `nationality`, `birth`, `expiry`, `sex`, `hashes` (EF.SOD comparison) and optional base64 `portrait` for `ui.image`. Restores the previous reader mode. |
 | `chamelab.device.scan_hf()` | `device.read`, plus `device.write` if the device must switch to Reader mode | Scan for ISO 14443-A tags and return public `uid`, `atqa`, `sak`, and `ats` as hex strings. Returns an empty table when no card is found and restores the prior device mode after the scan. |
 | `chamelab.device.wait_for_tap(timeout_seconds)` | `device.read` | Wait for one RF field entry and removal in emulator mode. Return true after 850 ms outside the field, or false after the timeout (an integer from 1 to 60 seconds). Requires firmware with `DeviceState` support. |
 | `chamelab.device.set_active_slot(slot)` | `device.write` | Select a slot, 1-8 |

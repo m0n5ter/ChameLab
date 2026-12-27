@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "chamelab.emrtd",
+  "name": "eMRTD reader",
+  "version": "1.1.0",
+  "description": "Read the MRZ and portrait from a contactless eMRTD using BAC or PACE. Requires a ChameleonUltra with ISO 14443-4 session support.",
+  "permissions": ["device.read", "device.write", "emrtd.read"],
+  "actions": [
+    {
+      "id": "read",
+      "name": "Document number and dates",
+      "description": "Use the values from the machine-readable zone. Place the document on the HF antenna before pressing Run.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "number", "label": "Document number", "required": true },
+        { "name": "birth", "label": "Date of birth (YYMMDD)", "required": true },
+        { "name": "expiry", "label": "Expiration date (YYMMDD)", "required": true }
+      ]
+    },
+    {
+      "id": "mrz",
+      "name": "Second MRZ line",
+      "description": "Enter all 44 characters including <. Place the document on the HF antenna before pressing Run.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "mrz", "label": "Second MRZ line", "required": true }
+      ]
+    },
+    {
+      "id": "can",
+      "name": "Card access number (CAN)",
+      "description": "Use the CAN printed on the document. Place the document on the HF antenna before pressing Run.",
+      "timeoutSeconds": 300,
+      "inputs": [
+        { "name": "can", "label": "CAN (1 to 14 digits)", "required": true }
+      ]
+    }
+  ]
+}

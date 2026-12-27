@@ -52,6 +52,7 @@ public static class PluginPermissions
     public const string Storage = "storage";
     public const string DeviceRead = "device.read";
     public const string DeviceWrite = "device.write";
+    public const string EmrtdRead = "emrtd.read";
     public const string LibraryRead = "library.read";
     public const string LibraryWrite = "library.write";
     public const string SettingsRead = "settings.read";
@@ -60,7 +61,7 @@ public static class PluginPermissions
     public const string Mfkey32 = "recovery.mfkey32";
     public const string DeviceRecovery = "recovery.device";
     public const string KnownKeysWrite = "known-keys.write";
-    internal static readonly string[] All = [Storage, DeviceRead, DeviceWrite, LibraryRead, LibraryWrite,
+    internal static readonly string[] All = [Storage, DeviceRead, DeviceWrite, EmrtdRead, LibraryRead, LibraryWrite,
         SettingsRead, SettingsWrite, OfflineRecovery, Mfkey32, DeviceRecovery, KnownKeysWrite];
 }
 

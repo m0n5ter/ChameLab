@@ -5169,6 +5169,289 @@
     "scopedSlot": true
   },
   {
+    "name": "hf emrtd info",
+    "description": "Read eMRTD information from the chip or an offline dump.",
+    "options": [
+      {
+        "names": [
+          "-n",
+          "--doc"
+        ],
+        "dest": "doc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Document number, up to 9 characters",
+        "const": null
+      },
+      {
+        "names": [
+          "-d",
+          "--date"
+        ],
+        "dest": "date",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Date of birth (YYMMDD)",
+        "const": null
+      },
+      {
+        "names": [
+          "-e",
+          "--expiry"
+        ],
+        "dest": "expiry",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Expiration date (YYMMDD)",
+        "const": null
+      },
+      {
+        "names": [
+          "-m",
+          "--mrz"
+        ],
+        "dest": "mrz",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Second MRZ line, 44 characters",
+        "const": null
+      },
+      {
+        "names": [
+          "--can"
+        ],
+        "dest": "can",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card access number for PACE (1 to 14 digits)",
+        "const": null
+      },
+      {
+        "names": [
+          "--pace"
+        ],
+        "dest": "pace",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": null,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Require PACE",
+        "const": true
+      },
+      {
+        "names": [
+          "--bac"
+        ],
+        "dest": "bac",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": null,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Force BAC",
+        "const": true
+      },
+      {
+        "names": [
+          "--dir"
+        ],
+        "dest": "dir",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Read an offline dump from this directory",
+        "const": null
+      },
+      {
+        "names": [
+          "-i",
+          "--images"
+        ],
+        "dest": "images",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": null,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Show the portrait in an image viewer",
+        "const": true
+      }
+    ],
+    "groups": [
+      {
+        "required": false,
+        "members": [
+          5,
+          6
+        ]
+      }
+    ],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
+    "name": "hf emrtd dump",
+    "description": "Save readable eMRTD files and portrait in Proxmark3 format.",
+    "options": [
+      {
+        "names": [
+          "-n",
+          "--doc"
+        ],
+        "dest": "doc",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Document number, up to 9 characters",
+        "const": null
+      },
+      {
+        "names": [
+          "-d",
+          "--date"
+        ],
+        "dest": "date",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Date of birth (YYMMDD)",
+        "const": null
+      },
+      {
+        "names": [
+          "-e",
+          "--expiry"
+        ],
+        "dest": "expiry",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Expiration date (YYMMDD)",
+        "const": null
+      },
+      {
+        "names": [
+          "-m",
+          "--mrz"
+        ],
+        "dest": "mrz",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Second MRZ line, 44 characters",
+        "const": null
+      },
+      {
+        "names": [
+          "--can"
+        ],
+        "dest": "can",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Card access number for PACE (1 to 14 digits)",
+        "const": null
+      },
+      {
+        "names": [
+          "--pace"
+        ],
+        "dest": "pace",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": null,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Require PACE",
+        "const": true
+      },
+      {
+        "names": [
+          "--bac"
+        ],
+        "dest": "bac",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": null,
+        "type": null,
+        "default": false,
+        "choices": null,
+        "help": "Force BAC",
+        "const": true
+      },
+      {
+        "names": [
+          "--dir"
+        ],
+        "dest": "dir",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "str",
+        "default": null,
+        "choices": null,
+        "help": "Write binary files to this directory (default current directory)",
+        "const": null
+      }
+    ],
+    "groups": [
+      {
+        "required": false,
+        "members": [
+          5,
+          6
+        ]
+      }
+    ],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hf des info",
     "description": "Get MIFARE DESFire card information (version, UID, AIDs).",
     "options": [],

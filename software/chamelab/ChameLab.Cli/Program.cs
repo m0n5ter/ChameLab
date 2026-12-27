@@ -10,6 +10,11 @@ public static class Program
     {
         Services.NativeLibraryBundle.EnsureExtracted(typeof(Program).Assembly);
         Sqlite.NativeSqliteRegistration.Register();
+        if (args is ["--show-image"])
+        {
+            Plot.WaveformApplication.ShowImage();
+            return 0;
+        }
         if (args.Length == 3 && args[0] == "--plot-capture")
         {
             Plot.WaveformApplication.Run(args[1], int.Parse(args[2], CultureInfo.InvariantCulture));

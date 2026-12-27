@@ -11,4 +11,5 @@ internal sealed class TerminalCliHost : StandaloneCliHost
     protected override ITransportScanner SerialScanner { get; } = new SerialScanner();
 
     public override Task ShowWaveformAsync(byte[] samples, int offset, CancellationToken ct) => WaveformPlot.ShowAsync(samples, offset, ct);
+    public override Task ShowImageAsync(byte[] image, CancellationToken ct) => WaveformPlot.ShowImageAsync(image, ct);
 }

@@ -25,6 +25,8 @@ public sealed class CommandHistory
     public void Add(string line)
     {
         if (line.Length == 0) return;
+        // Never persist emrtd access credentials, including commands with extra whitespace.
+        if (line.Contains("emrtd", StringComparison.OrdinalIgnoreCase)) return;
         _lines.Add(line);
         if (_lines.Count > Limit) _lines.RemoveRange(0, _lines.Count - Limit);
         if (_file is null) return;

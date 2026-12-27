@@ -101,6 +101,7 @@ public sealed partial class ToolsViewModel : PageViewModelBase
         private set
         {
             if (_tool == value) return;
+            if (_tool == SniffTool.Plugin) _actionInputs.Clear();
             ClearMessages();
             this.RaiseAndSetIfChanged(ref _tool, value);
             this.RaisePropertyChanged(nameof(IsHome));

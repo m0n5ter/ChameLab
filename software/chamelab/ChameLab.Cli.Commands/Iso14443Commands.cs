@@ -73,6 +73,8 @@ public sealed partial class CliSession
                 var response = HexText(line); await Wire(6001, [.. U16(response.Length), .. response], ct);
             }
         });
+        Add("hf emrtd info", (args, ct) => EmrtdAsync(args, false, ct));
+        Add("hf emrtd dump", (args, ct) => EmrtdAsync(args, true, ct));
         Add("hf des info", DesInfoAsync);
         Add("hf des read", DesReadAsync);
         Add("hf des chk", DesCheckAsync);

@@ -37,6 +37,9 @@ public abstract class CliHost : IAsyncDisposable
     public virtual Task ShowWaveformAsync(byte[] samples, int offset, CancellationToken ct) =>
         throw new NotSupportedException("No waveform viewer here; use data plot --ascii.");
 
+    public virtual Task ShowImageAsync(byte[] image, CancellationToken ct) =>
+        throw new NotSupportedException("The image viewer is unavailable in this host.");
+
     /// <summary>A line typed while a command runs (manual APDU responses); null at end of input.</summary>
     public virtual async Task<string?> ReadLineAsync(CancellationToken ct)
     {

@@ -43,6 +43,18 @@ internal sealed partial class PluginUiApi(string pluginName, PluginHost host, Pl
             await Dialogs().ShowAsync(Request(PluginDialogKind.Message, context), ct).ConfigureAwait(false);
             return context.Return();
         }),
+        ["image"] = new LuaFunction(async (context, ct) =>
+        {
+            checkCall();
+            var request = Request(PluginDialogKind.Message, context);
+            var encoded = context.GetArgument<string>(2);
+            if (encoded.Length is 0 or > 4 * ((PluginImage.MaxBytes + 2) / 3))
+                throw new ArgumentException("Expected a base64 image of up to 1 MiB.");
+            var image = Convert.FromBase64String(encoded);
+            PluginImage.Validate(image);
+            await Dialogs().ShowAsync(request with { Image = image }, ct).ConfigureAwait(false);
+            return context.Return();
+        }),
         ["confirm"] = new LuaFunction(async (context, ct) =>
         {
             checkCall();

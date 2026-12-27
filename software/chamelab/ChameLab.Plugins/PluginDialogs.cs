@@ -8,6 +8,7 @@ public enum PluginDialogKind { Message, Confirm, Input, Choice, Slot, Card, Dict
 public sealed record PluginDialogOption(string Value, string Label, string Description = "");
 public sealed record PluginDialogRequest(PluginDialogKind Kind, string PluginName, string Title, string Message)
 {
+    public byte[]? Image { get; init; }
     public IReadOnlyList<PluginDialogOption> Options { get; init; } = [];
     public string DefaultValue { get; init; } = "";
     public string? AcceptLabel { get; init; }

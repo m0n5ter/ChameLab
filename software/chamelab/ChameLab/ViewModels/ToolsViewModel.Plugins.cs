@@ -52,6 +52,7 @@ public sealed partial class ToolsViewModel
     public PluginEditorViewModel PluginEditor { get; private set; } = null!;
     public ObservableCollection<ToolTileViewModel> ToolTiles { get; } = [];
     public ObservableCollection<PluginInputValue> PluginInputs { get; } = [];
+    private readonly Dictionary<string, PluginInputValue[]> _actionInputs = new(StringComparer.Ordinal);
     public bool HasPluginInputs => PluginInputs.Count > 0;
     public IReadOnlyList<PluginAction> PluginActions => SelectedPlugin?.Manifest.Actions ?? [];
     public bool HasPluginActions => PluginActions.Count > 0;
@@ -108,6 +109,7 @@ public sealed partial class ToolsViewModel
             ResetPluginOutput();
             SetPluginRunState(PluginRunState.Idle);
             // The picker must receive the new items before we select one of them.
+            _actionInputs.Clear();
             this.RaisePropertyChanged(nameof(PluginActions));
             this.RaisePropertyChanged(nameof(HasPluginActions));
             this.RaisePropertyChanged(nameof(IsCardParserPlugin));
@@ -141,7 +143,15 @@ public sealed partial class ToolsViewModel
         {
             this.RaiseAndSetIfChanged(ref field, value);
             PluginInputs.Clear();
-            foreach (var input in value?.Inputs ?? []) PluginInputs.Add(new(input));
+            if (value is not null)
+            {
+                if (!_actionInputs.TryGetValue(value.Id, out var inputs))
+                {
+                    inputs = value.Inputs.Select(input => new PluginInputValue(input)).ToArray();
+                    _actionInputs.Add(value.Id, inputs);
+                }
+                foreach (var input in inputs) PluginInputs.Add(input);
+            }
             this.RaisePropertyChanged(nameof(HasPluginInputs));
             this.RaisePropertyChanged(nameof(CanRunPlugin));
             this.RaisePropertyChanged(nameof(PluginActionDescription));

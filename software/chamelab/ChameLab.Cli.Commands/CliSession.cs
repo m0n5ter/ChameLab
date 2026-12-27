@@ -72,7 +72,8 @@ public sealed partial class CliSession : IAsyncDisposable
             var parsed = CliArguments.Parse(spec, args);
             if (!_handlers.TryGetValue(spec.Name, out var handler)) throw new NotSupportedException("Command is not migrated: " + spec.Name);
             var offline = spec.Name == "hf mfu ulcg" && parsed.Flag("offline")
-                || spec.Name == "hf mf view" && parsed.Has("dump_file");
+                || spec.Name == "hf mf view" && parsed.Has("dump_file")
+                || spec.Name == "hf emrtd info" && parsed.Has("dir");
             if (spec.Device && !offline)
             {
                 // Nothing else (the app's own pages) may talk to the device in the middle of a command.
