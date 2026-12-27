@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Show used device storage percentage instead of free space in the header and Chameleon page, highlight the storage meter in red when nearly full (85%+), and display remaining free KiB on the Chameleon page card.
+
  - ChameLab: Fix file and plugin ZIP import hanging on iOS by using a native document picker with `asCopy: true`, background `NSFileCoordinator` reads, and topmost view-controller presentation.
 
  - ChameLab: Read contactless eMRTDs and display portraits with the eMRTD reader Lua plugin. Added image dialogs and Proxmark3-compatible `hf emrtd info` and `hf emrtd dump` commands.

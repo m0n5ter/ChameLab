@@ -5592,8 +5592,8 @@ B - importiert</value>
   <data name="Storage_Header" xml:space="preserve">
     <value>Speicher</value>
   </data>
-  <data name="Storage_FreeTotalFormat" xml:space="preserve">
-    <value>{0:0.0} / {1:0.0} KiB</value>
+  <data name="Storage_FreeFormat" xml:space="preserve">
+    <value>{0:0.0} KiB frei</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>FDS-Speicher</value>

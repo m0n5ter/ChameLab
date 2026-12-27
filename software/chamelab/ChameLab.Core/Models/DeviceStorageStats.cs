@@ -22,13 +22,17 @@ public sealed class DeviceStorageStats
     public IReadOnlyList<uint> SlotLfBytes { get; private init; } = [];
 
     public uint FreeNowBytes => TotalBytes - UsedBytes;
+    public uint UsedAfterGcBytes => TotalBytes - FreeAfterGcBytes;
     public uint LiveBytes => UsedBytes - DirtyBytes - ReservedBytes;
     public double LiveKiB => LiveBytes / 1024d;
     public double UsedKiB => UsedBytes / 1024d;
+    public double UsedAfterGcKiB => UsedAfterGcBytes / 1024d;
     public double TotalKiB => TotalBytes / 1024d;
     public double FreeAfterGcKiB => FreeAfterGcBytes / 1024d;
     public int FreeAfterGcPercent => TotalBytes == 0 ? 0
         : (int)Math.Round(100d * FreeAfterGcBytes / TotalBytes, MidpointRounding.AwayFromZero);
+    public int UsedAfterGcPercent => TotalBytes == 0 ? 0
+        : Math.Clamp((int)Math.Round(100d * UsedAfterGcBytes / TotalBytes, MidpointRounding.AwayFromZero), 0, 100);
     public double LivePercent => TotalBytes == 0 ? 0 : 100d * LiveBytes / TotalBytes;
     public double UsedPercent => TotalBytes == 0 ? 0 : 100d * UsedBytes / TotalBytes;
 

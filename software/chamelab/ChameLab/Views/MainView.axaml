@@ -82,7 +82,7 @@
           </Button>
         </StackPanel>
 
-        <!-- Battery and available storage share vertically aligned meters at every header width. -->
+        <!-- Battery and storage usage share vertically aligned meters at every header width. -->
         <Border Grid.Column="3" VerticalAlignment="Center"
                 Classes="header-pill" CornerRadius="12"
                 Background="{actipro:ThemeResource Container2BackgroundBrush}">
@@ -104,13 +104,13 @@
               </Grid>
               <Grid Classes="header-resource-row" ColumnDefinitions="12,Auto,Auto" IsVisible="{Binding HasHeaderStorage}">
                 <PathIcon Data="{StaticResource Icon.database}" Width="12" Height="12"
-                          Foreground="{DynamicResource BrandBlueBrush}" />
+                          Foreground="{Binding HeaderStoragePercent, Converter={x:Static conv:StorageBrushConverter.Instance}}" />
                 <ProgressBar Grid.Column="1" Classes="header-resource-meter" Value="{Binding HeaderStoragePercent}"
-                             Foreground="{DynamicResource BrandBlueBrush}"
+                             Foreground="{Binding HeaderStoragePercent, Converter={x:Static conv:StorageBrushConverter.Instance}}"
                              AutomationProperties.Name="{x:Static loc:Strings.Storage_FdsHeader}" />
                 <TextBlock Grid.Column="2" Classes="header-resource-percent"
                            Text="{Binding HeaderStoragePercent, StringFormat='{}{0}%'}"
-                           Foreground="{DynamicResource BrandBlueBrush}" />
+                           Foreground="{Binding HeaderStoragePercent, Converter={x:Static conv:StorageBrushConverter.Instance}}" />
               </Grid>
             </StackPanel>
             <Border Classes="header-connection-label header-device-label" Classes.has-resources="{Binding HasHeaderResources}"

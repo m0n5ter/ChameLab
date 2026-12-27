@@ -137,6 +137,24 @@ public sealed class BatteryBrushConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>Storage usage percentage -> blue / red brush (red when nearly full).</summary>
+public sealed class StorageBrushConverter : IValueConverter
+{
+    public static readonly StorageBrushConverter Instance = new();
+    public const int HighUsagePercent = 85;
+    private static readonly IBrush Normal = new SolidColorBrush(Color.FromRgb(0x3D, 0xA9, 0xFC));
+    private static readonly IBrush High = new SolidColorBrush(Color.FromRgb(0xE5, 0x48, 0x4D));
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
+    {
+        int pct when pct >= HighUsagePercent => High,
+        _ => Normal,
+    };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 /// <summary>
 /// <c>#RRGGBB</c> card / LED color → solid brush, toned down the way the app shows card
 /// colors (<see cref="SlotColors.Muted"/>); the device gets the color itself.

@@ -12,26 +12,21 @@
     <Panel Width="44" Height="44" VerticalAlignment="Center">
       <Ellipse StrokeThickness="4" Stroke="{actipro:ThemeResource Container3BackgroundBrush}" />
       <Arc StartAngle="-90" StrokeThickness="4" StrokeLineCap="Round"
-           SweepAngle="{Binding FreeAfterGcPercent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
-           Stroke="{DynamicResource BrandBlueBrush}" />
-      <PathIcon Data="{StaticResource Icon.database}" Width="16" Height="16" Foreground="{DynamicResource BrandBlueBrush}" />
+           SweepAngle="{Binding UsedAfterGcPercent, Converter={x:Static conv:PercentToSweepConverter.Instance}}"
+           Stroke="{Binding UsedAfterGcPercent, Converter={x:Static conv:StorageBrushConverter.Instance}}" />
+      <PathIcon Data="{StaticResource Icon.database}" Width="16" Height="16"
+                Foreground="{Binding UsedAfterGcPercent, Converter={x:Static conv:StorageBrushConverter.Instance}}" />
     </Panel>
     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
       <c:HorizontalFit>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="{x:Static loc:Strings.Storage_Header}" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding FreeAfterGcPercent, StringFormat='{}{0}%'}" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding UsedAfterGcPercent, StringFormat='{}{0}%'}" FontSize="18" FontWeight="SemiBold" />
         </StackPanel>
       </c:HorizontalFit>
       <c:HorizontalFit>
-        <TextBlock Classes="caption">
-          <TextBlock.Text>
-            <MultiBinding StringFormat="{x:Static loc:Strings.Storage_FreeTotalFormat}">
-              <Binding Path="FreeAfterGcKiB" />
-              <Binding Path="TotalKiB" />
-            </MultiBinding>
-          </TextBlock.Text>
-        </TextBlock>
+        <TextBlock Classes="caption"
+                   Text="{Binding FreeAfterGcKiB, StringFormat={x:Static loc:Strings.Storage_FreeFormat}}" />
       </c:HorizontalFit>
     </StackPanel>
   </Grid>

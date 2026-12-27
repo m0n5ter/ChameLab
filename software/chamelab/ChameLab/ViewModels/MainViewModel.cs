@@ -658,7 +658,7 @@ public sealed class MainViewModel : ViewModelBase
     public bool HasHeaderResources => HasHeaderBattery || HasHeaderStorage;
     public bool ShowConnectedDot => IsConnected && !HasHeaderResources;
     public int HeaderBatteryPercent => Math.Clamp(Chameleon.Battery?.Percent ?? 0, 0, 100);
-    public int HeaderStoragePercent => Chameleon.StorageStats?.FreeAfterGcPercent ?? 0;
+    public int HeaderStoragePercent => Chameleon.StorageStats?.UsedAfterGcPercent ?? 0;
     public string HeaderDeviceName => _device.DeviceInfo?.ModelName ?? Strings.Main_Connected;
     public string? HeaderFirmwareVersion => _device.DeviceInfo?.FullFirmwareVersion;
 

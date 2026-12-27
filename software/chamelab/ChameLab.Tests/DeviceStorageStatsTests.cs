@@ -25,6 +25,9 @@ public class DeviceStorageStatsTests
         Assert.Equal(9400u, stats.LiveBytes);
         Assert.Equal(159864u, stats.FreeNowBytes);
         Assert.Equal(161864u, stats.FreeAfterGcBytes);
+        Assert.Equal(10000u, stats.UsedAfterGcBytes);
+        Assert.Equal(94, stats.FreeAfterGcPercent);
+        Assert.Equal(6, stats.UsedAfterGcPercent);
         Assert.Equal(600u, stats.ReservedBytes);
         Assert.Equal(1316u, stats.SlotHfBytes[0]);
         Assert.Equal(196u, stats.SlotLfBytes[7]);
@@ -41,8 +44,11 @@ public class DeviceStorageStatsTests
 
         var stats = DeviceStorageStats.Decode(data);
         Assert.Equal(0u, stats.UsedBytes);
+        Assert.Equal(0u, stats.UsedAfterGcBytes);
+        Assert.Equal(0, stats.UsedAfterGcPercent);
         Assert.Equal(stats.TotalBytes, stats.FreeNowBytes);
         Assert.Equal(stats.TotalBytes, stats.FreeAfterGcBytes);
+        Assert.Equal(100, stats.FreeAfterGcPercent);
     }
 
     [Theory]

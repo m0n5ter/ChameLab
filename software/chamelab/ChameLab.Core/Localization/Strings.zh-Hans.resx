@@ -5592,8 +5592,8 @@ B - 导入</value>
   <data name="Storage_Header" xml:space="preserve">
     <value>存储空间</value>
   </data>
-  <data name="Storage_FreeTotalFormat" xml:space="preserve">
-    <value>{0:0.0} / {1:0.0} KiB</value>
+  <data name="Storage_FreeFormat" xml:space="preserve">
+    <value>剩余 {0:0.0} KiB</value>
   </data>
   <data name="Storage_FdsHeader" xml:space="preserve">
     <value>FDS 存储空间</value>
