@@ -19,10 +19,17 @@ public readonly record struct PickedFile(string Name, byte[] Data);
 /// </summary>
 public static class StorageService
 {
+    public delegate Task<PickedFile?> PlatformFileOpener(string title, int? maxBytes, string[] extensions,
+        CancellationToken ct, string? sizeError);
+
     /// <summary>Set by the shell view; resolves the current top-level window.</summary>
     public static Func<TopLevel?>? TopLevelAccessor { get; set; }
 
-    public static bool IsAvailable => TopLevelAccessor?.Invoke()?.StorageProvider is { CanOpen: true };
+    /// <summary>Optional platform-native file open picker override (e.g. iOS <c>asCopy: true</c>).</summary>
+    public static PlatformFileOpener? PlatformOpenAsync { get; set; }
+
+    public static bool IsAvailable =>
+        PlatformOpenAsync is not null || TopLevelAccessor?.Invoke()?.StorageProvider is { CanOpen: true };
     public static bool CanSave => TopLevelAccessor?.Invoke()?.StorageProvider is { CanSave: true };
 
     private static IStorageProvider Provider =>
@@ -42,6 +49,9 @@ public static class StorageService
         CancellationToken ct = default, string? sizeError = null)
     {
         ct.ThrowIfCancellationRequested();
+        if (PlatformOpenAsync is { } open)
+            return await open(title, maxBytes, extensions, ct, sizeError);
+
         var files = await Provider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = title,

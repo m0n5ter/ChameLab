@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+ - ChameLab: Fix file and plugin ZIP import hanging on iOS by using a native document picker with `asCopy: true`, background `NSFileCoordinator` reads, and topmost view-controller presentation.
+
  - Firmware & ChameLab: Add a perceptual (CIE 1931) LED brightness setting affecting slot indicators and all LED animations (commands `1910-1911`, CLI `hw settings brightness`, device backup support, and a 10-100% step-10 live-preview stepper in Chameleon -> Device settings).
 
 ## [v2.1.95][2026-12-27] · firmware v2.6.59-cl

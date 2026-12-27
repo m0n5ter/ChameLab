@@ -21,6 +21,7 @@ public partial class AppDelegate : AvaloniaAppDelegate<App>
     {
         DiagnosticLog.Initialize(new FileKeyValueStore());
         Sqlite.NativeSqliteRegistration.Register();
+        StorageService.PlatformOpenAsync = IosFilePicker.OpenAsync;
         AppServices.Register([new BleScanner()], dfu: [new BleDfuLocator()],
             feedback: new IosFeedbackPlayer(), hardnested: new ManagedHardnestedEngine(),
             wakeLock: new WakeLockService(IosWakeLock.AcquireAsync), qrCamera: new IosQrCamera());
