@@ -33,10 +33,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private Values _saved;
     private CancellationTokenSource? _batteryRetryCts;
     private CancellationTokenSource? _settingsDebounce;
+    private CancellationTokenSource? _brightnessPreviewDebounce;
     private readonly SemaphoreSlim _settingsGate = new(1, 1);
     private ChameleonClient? _settingsClient;
     private bool _loadingSettings;
     private bool _settingsNeedRetry;
+    private int? _lastPreviewedBrightness;
     private bool? _pendingMode;
     private DeviceBackup? _pendingImportBackup;
     private string? _pendingImportFileName;
@@ -92,13 +94,17 @@ public sealed class ChameleonViewModel : PageViewModelBase
         _saved = Current;
         PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(AnimationMode) or nameof(SleepTimeout) or nameof(ButtonAShort)
+            if (e.PropertyName is nameof(AnimationMode) or nameof(LedBrightness) or nameof(SleepTimeout) or nameof(ButtonAShort)
                 or nameof(ButtonBShort) or nameof(ButtonALong) or nameof(ButtonBLong)
                 or nameof(LongPressThreshold) or nameof(ButtonWakeLock)
                 or nameof(BlePairingEnabled) or nameof(BlePin))
             {
                 if (e.PropertyName == nameof(BlePin)) this.RaisePropertyChanged(nameof(BlePinError));
-                if (!_loadingSettings) ScheduleSettingsSave();
+                if (!_loadingSettings)
+                {
+                    if (e.PropertyName == nameof(LedBrightness)) ScheduleBrightnessPreview();
+                    ScheduleSettingsSave();
+                }
             }
         };
 
@@ -110,12 +116,14 @@ public sealed class ChameleonViewModel : PageViewModelBase
             Battery = null;
             PendingDanger = ChameleonDangerAction.None;
             SupportsBle = false;
+            SupportsLedBrightness = false;
             SupportsSleepTimeout = false;
             SupportsLongPressThreshold = false;
             SupportsButtonWakeLock = false;
             CancelSettingsDebounce();
             _settingsClient = null;
             _settingsNeedRetry = false;
+            _lastPreviewedBrightness = null;
             _pendingMode = null;
             // Edits meant for that device are dropped; the next connection loads fresh values.
             BlePin = string.Empty;
@@ -280,6 +288,21 @@ public sealed class ChameleonViewModel : PageViewModelBase
         set => this.RaiseAndSetIfChanged(ref field, value);
     } = AnimationMode.Full;
 
+    private static int NormalizeLedBrightness(int percent) =>
+        Math.Clamp((int)Math.Round(percent / 10.0) * 10, 10, 100);
+
+    public int LedBrightness
+    {
+        get;
+        set => this.RaiseAndSetIfChanged(ref field, NormalizeLedBrightness(value));
+    } = DeviceBackupService.DefaultLedBrightness;
+
+    public bool SupportsLedBrightness
+    {
+        get;
+        private set => this.RaiseAndSetIfChanged(ref field, value);
+    }
+
     public int SleepTimeout
     {
         get;
@@ -364,16 +387,17 @@ public sealed class ChameleonViewModel : PageViewModelBase
         ? null : Strings.Chameleon_PinLength;
 
     private bool HasPendingSettings => _settingsNeedRetry || Current != _saved
+        || (SupportsLedBrightness && _lastPreviewedBrightness is { } preview && preview != LedBrightness)
         || (SupportsBle && IsValidPin(BlePin)) || _pendingMode is not null;
 
     // Settings as loaded or last persisted; a complete PIN is saved independently.
     private readonly record struct Values(
-        AnimationMode AnimationMode, int SleepTimeout,
+        AnimationMode AnimationMode, int LedBrightness, int SleepTimeout,
         ButtonPressFunction ButtonAShort, ButtonPressFunction ButtonBShort,
         ButtonPressFunction ButtonALong, ButtonPressFunction ButtonBLong,
         int LongPressThreshold, bool ButtonWakeLock, bool BlePairingEnabled);
 
-    private Values Current => new(AnimationMode, SleepTimeout, ButtonAShort, ButtonBShort,
+    private Values Current => new(AnimationMode, LedBrightness, SleepTimeout, ButtonAShort, ButtonBShort,
         ButtonALong, ButtonBLong, LongPressThreshold, ButtonWakeLock, BlePairingEnabled);
 
     public ICommand AskResetCommand { get; }
@@ -594,6 +618,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
     private async Task ReadSettingsAsync(ChameleonClient client)
     {
         var (anim, _) = await TryReadSettingAsync(() => client.GetAnimationModeAsync(), AnimationMode.Full);
+        var (ledBrightness, hasLedBrightness) = await TryReadSettingAsync(
+            () => client.GetLedBrightnessAsync(), DeviceBackupService.DefaultLedBrightness);
         var (sleep, hasSleepTimeout) = await TryReadSettingAsync(
             () => client.GetSleepTimeoutAsync(), DeviceBackupService.DefaultSleepTimeoutSeconds);
         var (a, _) = await TryReadSettingAsync(
@@ -627,6 +653,8 @@ public sealed class ChameleonViewModel : PageViewModelBase
             try
             {
                 AnimationMode = anim;
+                LedBrightness = NormalizeLedBrightness(ledBrightness);
+                SupportsLedBrightness = hasLedBrightness;
                 SleepTimeout = sleep;
                 SupportsSleepTimeout = hasSleepTimeout;
                 ButtonAShort = a;
@@ -641,6 +669,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 SupportsBle = hasBle;
                 BlePin = string.Empty;
                 _saved = Current;
+                _lastPreviewedBrightness = null;
                 _settingsNeedRetry = false;
                 _settingsClient = client;
             }
@@ -648,11 +677,52 @@ public sealed class ChameleonViewModel : PageViewModelBase
         });
     }
 
+    private void CancelBrightnessPreviewDebounce()
+    {
+        var previous = Interlocked.Exchange(ref _brightnessPreviewDebounce, null);
+        previous?.Cancel();
+        previous?.Dispose();
+    }
+
     private void CancelSettingsDebounce()
     {
+        CancelBrightnessPreviewDebounce();
         var previous = Interlocked.Exchange(ref _settingsDebounce, null);
         previous?.Cancel();
         previous?.Dispose();
+    }
+
+    private void ScheduleBrightnessPreview()
+    {
+        CancelBrightnessPreviewDebounce();
+        if (_loadingSettings || !SupportsLedBrightness || _settingsClient is null
+            || !ReferenceEquals(_device.Client, _settingsClient)) return;
+        var cts = new CancellationTokenSource();
+        _brightnessPreviewDebounce = cts;
+        _ = PreviewBrightnessAsync(cts.Token);
+    }
+
+    private async Task PreviewBrightnessAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(80, ct);
+            await _settingsGate.WaitAsync(ct);
+            var client = _settingsClient;
+            try
+            {
+                if (client is null || client.Connection.IsClosed || !ReferenceEquals(_device.Client, client)
+                    || !SupportsLedBrightness) return;
+                var brightness = LedBrightness;
+                if (_lastPreviewedBrightness == brightness) return;
+                await client.Connection.RunExclusiveAsync(
+                    () => WriteSettingIfSupportedAsync(() => client.SetLedBrightnessAsync(brightness, ct)), ct);
+                _lastPreviewedBrightness = brightness;
+            }
+            finally { _settingsGate.Release(); }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch { /* full debounced save will retry and surface any error */ }
     }
 
     private void ScheduleSettingsSave(TimeSpan? delay = null)
@@ -688,6 +758,7 @@ public sealed class ChameleonViewModel : PageViewModelBase
             var saved = _saved;
             var pin = SupportsBle && IsValidPin(BlePin) ? BlePin : string.Empty;
             var mode = _pendingMode;
+            var hasLedBrightness = SupportsLedBrightness;
             var hasSleepTimeout = SupportsSleepTimeout;
             var hasThreshold = SupportsLongPressThreshold;
             var hasButtonWakeLock = SupportsButtonWakeLock;
@@ -700,6 +771,12 @@ public sealed class ChameleonViewModel : PageViewModelBase
                 if (mode is { } reader) await client.SetDeviceModeAsync(reader ? DeviceMode.Reader : DeviceMode.Tag);
                 if (retry || values.AnimationMode != saved.AnimationMode)
                     await WriteSettingIfSupportedAsync(() => client.SetAnimationModeAsync(values.AnimationMode));
+                if (hasLedBrightness && (retry || values.LedBrightness != saved.LedBrightness || _lastPreviewedBrightness is not null))
+                {
+                    if (retry || _lastPreviewedBrightness != values.LedBrightness)
+                        await WriteSettingIfSupportedAsync(() => client.SetLedBrightnessAsync(values.LedBrightness));
+                    _lastPreviewedBrightness = null;
+                }
                 if (hasSleepTimeout && (retry || values.SleepTimeout != saved.SleepTimeout))
                     await WriteSettingIfSupportedAsync(() => client.SetSleepTimeoutAsync(values.SleepTimeout));
                 if (retry || values.ButtonAShort != saved.ButtonAShort)

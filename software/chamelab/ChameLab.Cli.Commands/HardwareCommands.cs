@@ -175,6 +175,11 @@ public sealed partial class CliSession
             if (a.Has("mode")) await Client.SetAnimationModeAsync((AnimationMode)CommandCatalog.EnumValue("AnimationMode", a.Text("mode")), ct);
             Print(await Client.GetAnimationModeAsync(ct));
         });
+        Add("hw settings brightness", async (a, ct) =>
+        {
+            if (a.Has("brightness")) await Client.SetLedBrightnessAsync(Range(a.Int("brightness"), 0, 100, "brightness"), ct);
+            Print($"{await Client.GetLedBrightnessAsync(ct)}%");
+        });
         Add("hw settings sleeptimeout", async (a, ct) =>
         {
             if (a.Has("seconds")) await Client.SetSleepTimeoutAsync(Range(a.Int("seconds"), 5, 60, "seconds"), ct);

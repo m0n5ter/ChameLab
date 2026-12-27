@@ -244,7 +244,7 @@ __WEAK void hw_rgb_pwm_release(void) {
  * @brief Function for enter tag emulation mode
  * @param color: 0 means r, 1 means g, 2 means b
  */
-void set_slot_light_color(chameleon_rgb_type_t color) {
+__WEAK void set_slot_light_color(chameleon_rgb_type_t color) {
     hw_rgb_pwm_release();
     nrf_gpio_pin_set(LED_R);
     nrf_gpio_pin_set(LED_G);

@@ -20,7 +20,8 @@ public sealed record DeviceSettingsBackup(
     int? LongPressThreshold = null,
     bool? BlePairingEnabled = null,
     string? BlePin = null,
-    bool? ButtonWakeLock = null);
+    bool? ButtonWakeLock = null,
+    int? LedBrightness = null);
 
 /// <summary>
 /// Full snapshot of a Chameleon device's data: device settings, operating mode,
@@ -58,6 +59,8 @@ public sealed record DeviceBackup(
             settings["longPressThreshold"] = threshold;
         if (Settings.ButtonWakeLock is { } wakeLock)
             settings["buttonWakeLock"] = wakeLock;
+        if (Settings.LedBrightness is { } ledBrightness)
+            settings["ledBrightness"] = Math.Clamp(ledBrightness, 0, 100);
         if (Settings.BlePairingEnabled is { } blePairing)
             settings["blePairingEnabled"] = blePairing;
         if (!string.IsNullOrEmpty(Settings.BlePin))
@@ -127,7 +130,8 @@ public sealed record DeviceBackup(
             LongPressThreshold: so["longPressThreshold"] is { } lpt ? Math.Clamp((int)lpt, 100, 2000) : null,
             BlePairingEnabled: (bool?)so["blePairingEnabled"],
             BlePin: blePin,
-            ButtonWakeLock: (bool?)so["buttonWakeLock"]);
+            ButtonWakeLock: (bool?)so["buttonWakeLock"],
+            LedBrightness: so["ledBrightness"] is { } lb ? Math.Clamp((int)lb, 0, 100) : null);
 
         if (o["slots"] is not JsonArray sa)
             throw new FormatException(Strings.DeviceBackup_Invalid);

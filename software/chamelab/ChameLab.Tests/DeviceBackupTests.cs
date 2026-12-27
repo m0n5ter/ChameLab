@@ -99,7 +99,8 @@ public sealed class DeviceBackupTests
                 LongPressThreshold: 750,
                 BlePairingEnabled: true,
                 BlePin: "654321",
-                ButtonWakeLock: true),
+                ButtonWakeLock: true,
+                LedBrightness: 42),
             Slots: slots);
 
         var bytes = original.ToBytes();
@@ -583,6 +584,7 @@ public sealed class DeviceBackupTests
                 Command.SetSleepTimeout,
                 Command.GetLongPressThreshold,
                 Command.GetButtonWakeLock,
+                Command.GetLedBrightness,
                 Command.GetAllSlotNicks,
                 Command.GetAllSlotColors,
                 Command.Mf1GetPrngType,

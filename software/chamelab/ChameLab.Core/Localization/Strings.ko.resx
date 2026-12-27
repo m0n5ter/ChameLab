@@ -1113,6 +1113,12 @@
   <data name="Chameleon_LEDAnimation" xml:space="preserve">
     <value>LED 애니메이션</value>
   </data>
+  <data name="Chameleon_LEDBrightness" xml:space="preserve">
+    <value>LED 밝기</value>
+  </data>
+  <data name="Chameleon_LEDBrightnessDescription" xml:space="preserve">
+    <value>슬롯 표시등 및 애니메이션 밝기 (10-100%).</value>
+  </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
     <value>깨어날 때, 절전 시 및 USB 연결 시 조명 패턴.</value>
   </data>

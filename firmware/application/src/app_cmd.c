@@ -419,6 +419,7 @@ static data_frame_tx_t *cmd_processor_save_settings(uint16_t cmd, uint16_t statu
 static data_frame_tx_t *cmd_processor_reset_settings(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
     settings_init_config();
     rgb_marquee_reset();
+    rgb_marquee_refresh_brightness();
     status = settings_save_config();
     return data_frame_make(cmd, status, 0, NULL);
 }
@@ -609,6 +610,24 @@ static data_frame_tx_t *cmd_processor_set_button_wake_lock(uint16_t cmd, uint16_
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
     settings_set_button_wake_lock(data[0] != 0);
+    return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
+}
+
+static data_frame_tx_t *cmd_processor_get_led_brightness(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    (void)length;
+    (void)data;
+    uint8_t brightness = settings_get_led_brightness();
+    return data_frame_make(cmd, STATUS_SUCCESS, 1, &brightness);
+}
+
+static data_frame_tx_t *cmd_processor_set_led_brightness(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    (void)status;
+    if (length != 1 || data[0] > SETTINGS_LED_BRIGHTNESS_MAX) {
+        return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
+    }
+    settings_set_led_brightness(data[0]);
+    rgb_marquee_refresh_brightness();
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
@@ -5191,6 +5210,8 @@ static cmd_data_map_t m_data_cmd_map[] = {
     {    DATA_CMD_SET_LONG_PRESS_THRESHOLD,     NULL,                        cmd_processor_set_long_press_threshold,      NULL                   },
     {    DATA_CMD_GET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_get_button_wake_lock,          NULL                   },
     {    DATA_CMD_SET_BUTTON_WAKE_LOCK,         NULL,                        cmd_processor_set_button_wake_lock,          NULL                   },
+    {    DATA_CMD_GET_LED_BRIGHTNESS,           NULL,                        cmd_processor_get_led_brightness,            NULL                   },
+    {    DATA_CMD_SET_LED_BRIGHTNESS,           NULL,                        cmd_processor_set_led_brightness,            NULL                   },
 
 #if defined(PROJECT_CHAMELEON_ULTRA)
 

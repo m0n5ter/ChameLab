@@ -16,6 +16,7 @@ namespace ChameLab.Services;
 public static class DeviceBackupService
 {
     public const int DefaultSleepTimeoutSeconds = 8;
+    public const int DefaultLedBrightness = 100;
 
     /// <summary>Reads all settings and all eight slots from the connected Chameleon.</summary>
     public static Task<DeviceBackup> ExportFromDeviceAsync(ChameleonClient client, CancellationToken ct = default)
@@ -173,6 +174,10 @@ public static class DeviceBackupService
         try { buttonWakeLock = await client.GetButtonWakeLockAsync(ct).ConfigureAwait(false); }
         catch (ChameleonException) { /* older firmware */ }
 
+        int? ledBrightness = null;
+        try { ledBrightness = await client.GetLedBrightnessAsync(ct).ConfigureAwait(false); }
+        catch (ChameleonException) { /* older firmware */ }
+
         bool? blePairing = null;
         string? blePin = null;
         try
@@ -187,7 +192,7 @@ public static class DeviceBackupService
         }
         catch (ChameleonException) { /* lite / older firmware */ }
 
-        return new DeviceSettingsBackup(anim, sleep, aShort, bShort, aLong, bLong, threshold, blePairing, blePin, buttonWakeLock);
+        return new DeviceSettingsBackup(anim, sleep, aShort, bShort, aLong, bLong, threshold, blePairing, blePin, buttonWakeLock, ledBrightness);
     }
 
     private static async Task WriteDeviceSettingsAsync(ChameleonClient client, DeviceSettingsBackup settings, CancellationToken ct)
@@ -208,6 +213,12 @@ public static class DeviceBackupService
         if (settings.ButtonWakeLock is { } wakeLock)
         {
             try { await client.SetButtonWakeLockAsync(wakeLock, ct).ConfigureAwait(false); }
+            catch (ChameleonException) { /* older firmware */ }
+        }
+
+        if (settings.LedBrightness is { } ledBrightness)
+        {
+            try { await client.SetLedBrightnessAsync(Math.Clamp(ledBrightness, 0, 100), ct).ConfigureAwait(false); }
             catch (ChameleonException) { /* older firmware */ }
         }
 

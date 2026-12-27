@@ -74,6 +74,13 @@ jobs:
             firmware/tests/test_wake_lock.c firmware/application/src/utils/wake_lock.c \
             -o "$RUNNER_TEMP/test-wake-lock"
           "$RUNNER_TEMP/test-wake-lock"
+      - name: Test LED brightness perceptual curve and PWM scaling
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror \
+            -I firmware/application/src/utils \
+            firmware/tests/test_led_brightness.c firmware/application/src/utils/led_brightness.c \
+            -lm -o "$RUNNER_TEMP/test-led-brightness"
+          "$RUNNER_TEMP/test-led-brightness"
       - name: Work out the firmware version
         id: version
         # firmware/VERSION is bumped only when the firmware changes; commits to firmware/ after

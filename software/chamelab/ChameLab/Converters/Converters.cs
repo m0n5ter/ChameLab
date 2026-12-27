@@ -95,6 +95,26 @@ public sealed class PercentToSweepConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>Formats and parses percentage values like <c>50%</c> for <c>NumericUpDown.TextConverter</c>.</summary>
+public sealed class PercentTextConverter : IValueConverter
+{
+    public static readonly PercentTextConverter Instance = new();
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        ConvertAny(value, culture);
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        ConvertAny(value, culture);
+
+    private static object? ConvertAny(object? value, CultureInfo culture) => value switch
+    {
+        string s when decimal.TryParse(s.Trim().TrimEnd('%').Trim(), NumberStyles.Integer, culture, out var parsed) => parsed,
+        decimal d => $"{Math.Round(d):0}%",
+        int i => $"{i}%",
+        _ => null,
+    };
+}
+
 /// <summary>Battery percentage or condition → green / amber / red brush.</summary>
 public sealed class BatteryBrushConverter : IValueConverter
 {

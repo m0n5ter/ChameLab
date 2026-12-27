@@ -521,6 +521,22 @@
     <Setter Property="TextAlignment" Value="Center" />
     <Setter Property="TextInputOptions.ContentType" Value="Digits" />
   </Style>
+  <!-- Stepper whose value changes only through the +/- buttons (non-editable text box). -->
+  <Style Selector="NumericUpDown.stepper.readonly /template/ TextBox#PART_TextBox,
+                   NumericUpDown.stepper.readonly /template/ TextBox#PART_TextBox:focus,
+                   NumericUpDown.stepper.readonly /template/ TextBox#PART_TextBox:pointerover">
+    <Setter Property="IsReadOnly" Value="True" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="SelectionBrush" Value="Transparent" />
+    <Setter Property="SelectionForegroundBrush" Value="{actipro:ThemeResource DefaultForegroundBrush}" />
+    <Setter Property="CaretBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="NumericUpDown.stepper.readonly /template/ TextBox#PART_TextBox /template/ TextPresenter#PART_TextPresenter">
+    <Setter Property="SelectionBrush" Value="Transparent" />
+    <Setter Property="SelectionForegroundBrush" Value="{actipro:ThemeResource DefaultForegroundBrush}" />
+    <Setter Property="CaretBrush" Value="Transparent" />
+  </Style>
   <Style Selector="NumericUpDown.stepper /template/ ButtonSpinner">
     <Setter Property="Template">
       <ControlTemplate>

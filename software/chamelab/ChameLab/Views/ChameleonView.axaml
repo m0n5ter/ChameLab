@@ -454,6 +454,19 @@
                 </ComboBox>
               </c:SettingRow>
 
+              <!-- LED brightness -->
+              <c:SettingRow Classes="setting" IsVisible="{Binding SupportsLedBrightness}">
+                <Border Classes="iconwell amber">
+                  <PathIcon Data="{StaticResource Icon.brightness}" />
+                </Border>
+                <TextBlock Text="{x:Static loc:Strings.Chameleon_LEDBrightness}" FontWeight="SemiBold" />
+                <TextBlock Classes="caption" Text="{x:Static loc:Strings.Chameleon_LEDBrightnessDescription}" />
+                <NumericUpDown Classes="control stepper readonly" Minimum="10" Maximum="100" Increment="10"
+                               ClipValueToMinMax="True"
+                               TextConverter="{x:Static conv:PercentTextConverter.Instance}"
+                               Value="{Binding LedBrightness}" />
+              </c:SettingRow>
+
               <!-- Sleep timeout -->
               <c:SettingRow Classes="setting" IsVisible="{Binding SupportsSleepTimeout}">
                 <Border Classes="iconwell blue">

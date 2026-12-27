@@ -1113,6 +1113,12 @@
   <data name="Chameleon_LEDAnimation" xml:space="preserve">
     <value>Animazione dei LED</value>
   </data>
+  <data name="Chameleon_LEDBrightness" xml:space="preserve">
+    <value>Luminosità LED</value>
+  </data>
+  <data name="Chameleon_LEDBrightnessDescription" xml:space="preserve">
+    <value>Luminosità degli indicatori di slot e delle animazioni (10-100%).</value>
+  </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
     <value>Effetti luminosi al risveglio, in sospensione e via USB.</value>
   </data>

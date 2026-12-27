@@ -636,6 +636,39 @@ public class CommandTests
     }
 
     [Fact]
+    public async Task HardwareSettingsLedBrightnessGetsAndSetsPercent()
+    {
+        byte brightness = 100;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        await using var cli = new CliSession(output, error);
+        var device = new ScriptedTransport(r =>
+        {
+            if (r.Command == Command.SetLedBrightness)
+            {
+                brightness = r.Data[0];
+                return ScriptedTransport.Reply(r);
+            }
+            if (r.Command == Command.GetLedBrightness)
+                return ScriptedTransport.Reply(r, [brightness]);
+            return ScriptedTransport.Reply(r);
+        });
+        await cli.AttachAsync(device);
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw settings brightness"));
+        Assert.Equal("100%", output.ToString().Trim());
+        output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw settings brightness -b 35"));
+        Assert.Equal("35%", output.ToString().Trim());
+        output.GetStringBuilder().Clear();
+
+        Assert.Equal(0, await cli.ExecuteAsync("hw settings brightness --brightness 0"));
+        Assert.Equal("0%", output.ToString().Trim());
+        Assert.Equal(2, await cli.ExecuteAsync("hw settings brightness -b 101"));
+    }
+
+    [Fact]
     public async Task MifareWriteBlock0AndCloneValidateBlock0AndSupportForce()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "chamelab-block0-cli-" + Guid.NewGuid().ToString("N"));

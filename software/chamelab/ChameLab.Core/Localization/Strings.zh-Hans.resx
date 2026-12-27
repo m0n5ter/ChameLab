@@ -1113,6 +1113,12 @@
   <data name="Chameleon_LEDAnimation" xml:space="preserve">
     <value>LED 动画</value>
   </data>
+  <data name="Chameleon_LEDBrightness" xml:space="preserve">
+    <value>LED 亮度</value>
+  </data>
+  <data name="Chameleon_LEDBrightnessDescription" xml:space="preserve">
+    <value>卡槽指示灯和动画的亮度 (10-100%)。</value>
+  </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
     <value>唤醒、休眠和 USB 连接时的灯光效果。</value>
   </data>

@@ -5,12 +5,14 @@
 
 #include "utils.h"
 
-#define SETTINGS_CURRENT_VERSION 8
+#define SETTINGS_CURRENT_VERSION 9
 #define SETTINGS_SLEEP_TIMEOUT_DEFAULT_S 8   // default wake timeout in seconds
 #define SETTINGS_SLEEP_TIMEOUT_MIN_S      5
 #define SETTINGS_SLEEP_TIMEOUT_MAX_S      60
 #define SETTINGS_LONG_PRESS_THRESHOLD_DEFAULT_MS 1000
 #define SETTINGS_LONG_PRESS_THRESHOLD_MIN_MS     200
+#define SETTINGS_LED_BRIGHTNESS_DEFAULT 100
+#define SETTINGS_LED_BRIGHTNESS_MAX     100
 #define BLE_PAIRING_KEY_LEN 6
 #define DEFAULT_BLE_PAIRING_KEY "123456"  // length must == 6
 
@@ -63,6 +65,9 @@ typedef struct ALIGN_U32 {
     // 2 bytes (add on version7)
     uint16_t long_press_threshold; // long button press threshold in ms
 
+    // 1 byte (add on version9, uses existing trailing alignment padding)
+    uint8_t led_brightness; // LED brightness percentage (0-100)
+
     /*
      * Warning !!!!!!!!!!!!!!!!!!!!!! <-------------
      * If you need to add settings,
@@ -96,4 +101,7 @@ void settings_init_long_press_threshold_config(void);
 bool settings_get_button_wake_lock(void);
 void settings_set_button_wake_lock(bool enable);
 void settings_init_button_wake_lock_config(void);
+uint8_t settings_get_led_brightness(void);
+void settings_set_led_brightness(uint8_t percent);
+void settings_init_led_brightness_config(void);
 #endif

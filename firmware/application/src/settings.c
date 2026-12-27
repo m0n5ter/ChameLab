@@ -68,6 +68,11 @@ void settings_init_button_wake_lock_config(void) {
     config.button_wake_lock = false;
 }
 
+// add on version9
+void settings_init_led_brightness_config(void) {
+    config.led_brightness = SETTINGS_LED_BRIGHTNESS_DEFAULT;
+}
+
 void settings_init_config(void) {
     settings_update_version_for_config();
     config.animation_config = SettingsAnimationModeFull; // add on version1
@@ -78,6 +83,7 @@ void settings_init_config(void) {
     settings_init_sleep_timeout_config();
     settings_init_long_press_threshold_config();
     settings_init_button_wake_lock_config();
+    settings_init_led_brightness_config();
 }
 
 void settings_migrate(void) {
@@ -106,6 +112,9 @@ void settings_migrate(void) {
 
         case 7:
             settings_init_button_wake_lock_config();
+
+        case 8:
+            settings_init_led_brightness_config();
 
             /*
              * Add new migration steps ABOVE THIS COMMENT
@@ -344,4 +353,17 @@ bool settings_get_button_wake_lock(void) {
 
 void settings_set_button_wake_lock(bool enable) {
     config.button_wake_lock = enable ? 1 : 0;
+}
+
+uint8_t settings_get_led_brightness(void) {
+    return config.led_brightness > SETTINGS_LED_BRIGHTNESS_MAX
+        ? SETTINGS_LED_BRIGHTNESS_MAX
+        : config.led_brightness;
+}
+
+void settings_set_led_brightness(uint8_t percent) {
+    if (percent > SETTINGS_LED_BRIGHTNESS_MAX) {
+        percent = SETTINGS_LED_BRIGHTNESS_MAX;
+    }
+    config.led_brightness = percent;
 }

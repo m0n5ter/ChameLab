@@ -1113,6 +1113,12 @@
   <data name="Chameleon_LEDAnimation" xml:space="preserve">
     <value>LED アニメーション</value>
   </data>
+  <data name="Chameleon_LEDBrightness" xml:space="preserve">
+    <value>LEDの明るさ</value>
+  </data>
+  <data name="Chameleon_LEDBrightnessDescription" xml:space="preserve">
+    <value>スロットインジケーターとアニメーションの明るさ (10-100%)。</value>
+  </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
     <value>起動時、スリープ時、USB接続時の点灯パターン。</value>
   </data>

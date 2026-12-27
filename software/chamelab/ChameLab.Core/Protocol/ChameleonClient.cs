@@ -3788,6 +3788,19 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
     public Task SetButtonWakeLockAsync(bool enabled, CancellationToken ct = default) =>
         conn.SendExpectAsync(Command.SetButtonWakeLock, Status.Success, [(byte)(enabled ? 1 : 0)], ct: ct);
 
+    public async Task<int> GetLedBrightnessAsync(CancellationToken ct = default)
+    {
+        var f = await conn.SendExpectAsync(Command.GetLedBrightness, Status.Success, ct: ct);
+        return f.Data.Length > 0 ? Math.Clamp((int)f.Data[0], 0, 100) : 100;
+    }
+
+    public Task SetLedBrightnessAsync(int percent, CancellationToken ct = default)
+    {
+        if (percent is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(percent), "LED brightness must be between 0 and 100.");
+        return conn.SendExpectAsync(Command.SetLedBrightness, Status.Success, [(byte)percent], ct: ct);
+    }
+
     // ---- BLE -----------------------------------------------------------
 
     public async Task<bool> GetBlePairingEnableAsync(CancellationToken ct = default)

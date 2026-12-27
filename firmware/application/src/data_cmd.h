@@ -64,6 +64,8 @@
 #define DATA_CMD_SET_BUTTON_WAKE_LOCK           (1907)
 #define DATA_CMD_SET_SLOT_COLOR_MODE            (1908)
 #define DATA_CMD_GET_ALL_SLOT_COLOR_MODES       (1909)
+#define DATA_CMD_GET_LED_BRIGHTNESS             (1910)
+#define DATA_CMD_SET_LED_BRIGHTNESS             (1911)
 #define DATA_CMD_HF_GET_SLOT_PROFILES            (4914)
 #define DATA_CMD_HF_SET_SLOT_PROFILES            (4915)
 #define DATA_CMD_HF_READ_PROFILE                 (4916)

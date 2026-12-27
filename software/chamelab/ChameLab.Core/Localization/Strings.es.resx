@@ -1113,6 +1113,12 @@
   <data name="Chameleon_LEDAnimation" xml:space="preserve">
     <value>Animación LED</value>
   </data>
+  <data name="Chameleon_LEDBrightness" xml:space="preserve">
+    <value>Brillo de los LED</value>
+  </data>
+  <data name="Chameleon_LEDBrightnessDescription" xml:space="preserve">
+    <value>Brillo de los indicadores de ranura y animaciones (10-100%).</value>
+  </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
     <value>Efectos de luz al despertar, suspender y por USB.</value>
   </data>

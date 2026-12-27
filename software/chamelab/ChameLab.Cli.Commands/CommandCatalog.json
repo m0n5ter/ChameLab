@@ -1292,6 +1292,31 @@
     "scopedSlot": false
   },
   {
+    "name": "hw settings brightness",
+    "description": "Get or set LED brightness (0-100%)",
+    "options": [
+      {
+        "names": [
+          "-b",
+          "--brightness"
+        ],
+        "dest": "brightness",
+        "required": false,
+        "action": "_StoreAction",
+        "nargs": null,
+        "type": "int",
+        "default": null,
+        "choices": null,
+        "help": "LED brightness percentage (0-100)",
+        "const": null
+      }
+    ],
+    "groups": [],
+    "reader": false,
+    "device": true,
+    "scopedSlot": false
+  },
+  {
     "name": "hw settings sleeptimeout",
     "description": "Get or set the inactivity timeout before deep sleep (5-60 seconds)",
     "options": [

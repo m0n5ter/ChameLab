@@ -582,6 +582,12 @@
   <data name="Chameleon_LEDAnimation" xml:space="preserve">
     <value>Анимация светодиодов</value>
   </data>
+  <data name="Chameleon_LEDBrightness" xml:space="preserve">
+    <value>Яркость светодиодов</value>
+  </data>
+  <data name="Chameleon_LEDBrightnessDescription" xml:space="preserve">
+    <value>Яркость индикаторов слотов и анимаций (10-100%).</value>
+  </data>
   <data name="Chameleon_LightPatternOnWakeUp" xml:space="preserve">
     <value>Световые эффекты при пробуждении, сне и подключении USB.</value>
   </data>
