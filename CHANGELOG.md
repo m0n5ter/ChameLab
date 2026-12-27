@@ -9,6 +9,16 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.1.95][2026-12-27] · firmware v2.6.59-cl
+
+### Summary
+
+ - Firmware: **Field wake-up card switching** - fix LF and HF multi-card switching after sleep and when waking from a reader field.
+
+### Details
+
+ - Firmware: Fix LF and HF multi-card switching after waking from sleep or a reader field: preserve native LF profile cycling state when entering tag mode (and restore the LF PWM sequence without clearing profile mode or marking the buffer dirty), and start and process HF tap debounce and card switching immediately during wake-up instead of waiting for BLE startup and boot LED animations.
+
 ## [v2.1.94][2026-12-27] · firmware v2.6.58-cl
 
 ### Summary
