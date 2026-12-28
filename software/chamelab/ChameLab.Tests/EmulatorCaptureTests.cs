@@ -249,15 +249,18 @@ public class EmulatorCaptureTests
         var capture = new EmulatorCaptureViewModel(() => client, 1, true,
             new DictionaryLibrary(new MemoryKeyValueStore()), engine);
         await capture.RefreshAsync();
+        await WaitForAsync(() => capture.HasKeys && !capture.IsRecovering);
         var rows = capture.KeyRows;
         await capture.RefreshAsync();
         Assert.Single(engine.Requests);
         Assert.Same(rows, capture.KeyRows);
         transport.NonceBlock = 7;
         await capture.RefreshAsync();
+        await WaitForAsync(() => !capture.IsRecovering);
         Assert.Equal(2, engine.Requests.Count);
         capture.Clear();
         await capture.RefreshAsync();
+        await WaitForAsync(() => !capture.IsRecovering);
         Assert.Equal(3, engine.Requests.Count);
     }
 
