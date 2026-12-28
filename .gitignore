@@ -718,3 +718,6 @@ software/src/target_arch_detect.c
 /software/chamelab/ChameLab.Relay/Properties/launchSettings.json
 /software/chamelab/ChameLab.Desktop/Properties/launchSettings.json
 /local-plugins/
+/_dev_push.bat
+/_release.bat
+/_release_env.bat

@@ -32,8 +32,10 @@ internal static class Program
                 case ["package-desktop", var rid, var version, var source, var output]: await DesktopPackaging.Run(Root(), rid, version, source, output); break;
                 case ["package-universal", var rid, var version, var source, var output]: await DesktopPackaging.Universal(Root(), rid, version, source, output); break;
                 case ["name-release-files", var folder, var appVersion, var firmwareVersion]: NameReleaseFiles(folder, appVersion, firmwareVersion); break;
+                case ["dev-push", .. var rest]: await ReleaseAutomation.RunDevPushAsync(Root(), rest); break;
+                case ["release", .. var rest]: await ReleaseAutomation.RunReleaseAsync(Root(), rest); break;
                 case ["--help"] or []:
-                    Console.WriteLine("ChameLab development tools\n  generate-hardnested [--check]\n  generate-hardnested-partial-sums\n  prepare-hardnested-gui CHECKOUT OUTPUT_ADAPTER\n  import-hardnested-tables PROXMARK3_CHECKOUT\n  prepare-hardnested-reference DISPOSABLE_PROXMARK3_CHECKOUT\n  compare-hardnested MANAGED NATIVE OUTPUT [REPETITIONS] [--cases FILE] [--gui-root CHECKOUT] [--only CASE...]\n  reference-vectors --generator EXE --nested EXE --staticnested EXE --mfkey32v2 EXE [--output JSON]\n  benchmark nested|static-encrypted [ITERATIONS WARMUPS]\n  read-mfc4k --help\n  pr-review MODE\n  generate-altstore INPUT.json OUTPUT_DIR [--base-url URL]\n  package-desktop RID VERSION PUBLISH_DIRECTORY OUTPUT_DIRECTORY\n  package-universal RID VERSION PUBLISH_DIRECTORY OUTPUT_DIRECTORY\n  zip SOURCE_DIRECTORY OUTPUT.zip\n  name-release-files DIRECTORY APP_VERSION FIRMWARE_VERSION");
+                    Console.WriteLine("ChameLab development tools\n  generate-hardnested [--check]\n  generate-hardnested-partial-sums\n  prepare-hardnested-gui CHECKOUT OUTPUT_ADAPTER\n  import-hardnested-tables PROXMARK3_CHECKOUT\n  prepare-hardnested-reference DISPOSABLE_PROXMARK3_CHECKOUT\n  compare-hardnested MANAGED NATIVE OUTPUT [REPETITIONS] [--cases FILE] [--gui-root CHECKOUT] [--only CASE...]\n  reference-vectors --generator EXE --nested EXE --staticnested EXE --mfkey32v2 EXE [--output JSON]\n  benchmark nested|static-encrypted [ITERATIONS WARMUPS]\n  read-mfc4k --help\n  pr-review MODE\n  generate-altstore INPUT.json OUTPUT_DIR [--base-url URL]\n  package-desktop RID VERSION PUBLISH_DIRECTORY OUTPUT_DIRECTORY\n  package-universal RID VERSION PUBLISH_DIRECTORY OUTPUT_DIRECTORY\n  zip SOURCE_DIRECTORY OUTPUT.zip\n  name-release-files DIRECTORY APP_VERSION FIRMWARE_VERSION\n  dev-push [--help]\n  release [vX.Y.Z] [--help]");
                     break;
                 default: throw new ArgumentException("Unknown command. Run with --help.");
             }
@@ -49,7 +51,7 @@ internal static class Program
         throw new DirectoryNotFoundException("Run this tool inside the ChameLab checkout.");
     }
 
-    private static async Task CheckLanguages()
+    internal static async Task CheckLanguages()
     {
         var root = Root();
         var files = (await Run("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], root)).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct();
