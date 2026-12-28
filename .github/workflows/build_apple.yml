@@ -122,3 +122,18 @@ jobs:
           publish dev
       - name: Refresh the download page and AltStore feeds
         run: gh workflow run deploy_site.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  request_retry:
+    name: Request a retry of the failed jobs
+    needs: [gui, client, publish]
+    if: always() && !cancelled() && needs.publish.result != 'success' && github.run_attempt < 3
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Dispatch the retry after a failed Apple build
+        run: |
+          gh workflow run retry_apple.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f run-id="$GITHUB_RUN_ID" -f attempt="$GITHUB_RUN_ATTEMPT"

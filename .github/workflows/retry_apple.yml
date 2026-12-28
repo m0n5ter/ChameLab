@@ -1,24 +1,41 @@
 name: Retry failed Apple jobs
 
 on:
-  workflow_run:
-    workflows: [Apple build]
-    types: [completed]
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run-id:
+        required: true
+        type: string
+      attempt:
+        required: true
+        type: string
 
 permissions:
   actions: write
 
 jobs:
   retry:
-    if: >-
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
-      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ID: ${{ inputs.run-id }}
+      ATTEMPT: ${{ inputs.attempt }}
     steps:
       - name: Retry failed jobs and their dependents on the same commit
-        run: gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+        run: |
+          [[ $RUN_ID =~ ^[0-9]+$ && $ATTEMPT =~ ^[12]$ ]]
+          # The dispatch can arrive before the original run has finished.
+          while true; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+            jq -e '.path == ".github/workflows/build_apple.yml" and .event == "workflow_dispatch"' run.json
+            if [[ $(jq -r .run_attempt run.json) != "$ATTEMPT" ]]; then
+              echo "A newer attempt already started"
+              exit 0
+            fi
+            if [[ $(jq -r .status run.json) == completed ]]; then break; fi
+            sleep 5
+          done
+          if [[ $(jq -r .conclusion run.json) == failure ]]; then
+            gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
+          fi
