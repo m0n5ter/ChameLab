@@ -391,10 +391,11 @@ public class BleDfuTests
             return null;
         };
 
+        var expectTimeout = failureMode == "write_hangs";
         await using (var channel = await BleDfuChannel.OpenAsync(
             adapter.Object, device.Object, returnsPayloadLength: true, CancellationToken.None,
-            responseTimeout: TimeSpan.FromMilliseconds(100),
-            disconnectGrace: TimeSpan.FromMilliseconds(150)))
+            responseTimeout: TimeSpan.FromMilliseconds(expectTimeout ? 100 : 2000),
+            disconnectGrace: TimeSpan.FromMilliseconds(expectTimeout ? 150 : 2000)))
         {
             var package = new DfuPackage([1, 2, 3, 4], [5, 6, 7, 8, 9, 10, 11, 12]);
             var completed = await new SecureDfu(channel).FlashAsync(package);

@@ -696,7 +696,8 @@ public class EmulatorCaptureTests
         var capture = new EmulatorCaptureViewModel(() => new ChameleonClient(connection), 1, true,
             new DictionaryLibrary(new MemoryKeyValueStore()), engine);
         await capture.RefreshAsync();
-        await WaitForAsync(() => capture.KeyRows.Count(r => r.Key.Length > 0) == 2);
+        await WaitForAsync(() => capture.KeyRows.Count(r => r.Key.Length > 0) == 2
+            && !capture.IsRecovering && capture.KeyRows.All(r => !r.IsRecovering));
         Assert.Equal(["01020304  1A ", "02020304  2A "], capture.KeyRows.Select(r => r.Prefix));
         var otherKey = capture.KeyRows[1].Key;
 

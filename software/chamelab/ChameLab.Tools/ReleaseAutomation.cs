@@ -223,45 +223,52 @@ internal static partial class ReleaseAutomation
 
         Console.WriteLine($"Preparing release {nextTag} (previous: {prevTag ?? "none"})");
 
-        var includeDirtyInRelease = false;
-        var initialStatus = (await Program.Run("git", ["status", "--porcelain"], root)).Trim();
+        var includeDirtyInDryRun = false;
+        var initialStatus = (await Program.Run("git", ["status", "--porcelain"], root)).TrimEnd();
         if (initialStatus.Length > 0)
         {
             Console.WriteLine("\nUncommitted working-tree changes:");
             Console.WriteLine(initialStatus);
-            if (dryRun)
+
+            var diffStatDirty = await Program.Run("git", ["diff", "HEAD", "--stat"], root);
+            var diffBodyDirty = await Program.Run("git", ["diff", "HEAD"], root);
+            var recentSubjects = (await Program.Run("git", ["log", "-n", "10", "--format=%s"], root)).Trim();
+
+            string? autoCommitMessage = null;
+            if (!noAi)
             {
-                includeDirtyInRelease = true;
-            }
-            else if (autoAccept)
-            {
-                throw new InvalidOperationException("Working tree has uncommitted changes. Commit them first or run interactively.");
-            }
-            else
-            {
-                Console.WriteLine("\nHow should these uncommitted changes be handled?");
-                Console.WriteLine("  [1] Commit them first as a separate commit");
-                Console.WriteLine("  [2] Include them directly in the release commit");
-                Console.WriteLine("  [3] Abort");
-                Console.Write("Choice [1/2/3]: ");
-                var choice = Console.ReadLine()?.Trim();
-                if (choice == "1")
+                var generated = await ChangelogGenerator.GenerateCommitMessageWithLlmAsync(
+                    root, initialStatus, diffStatDirty, diffBodyDirty, recentSubjects);
+                if (!string.IsNullOrWhiteSpace(generated.Message))
                 {
-                    Console.Write("Commit message: ");
-                    var msg = Console.ReadLine()?.Trim();
-                    if (string.IsNullOrWhiteSpace(msg)) { Console.WriteLine("Aborted."); return; }
-                    await RunStreamingAsync("git", ["add", "-A"], root);
-                    await RunStreamingAsync("git", ["commit", "-m", msg], root);
-                }
-                else if (choice == "2")
-                {
-                    includeDirtyInRelease = true;
+                    autoCommitMessage = generated.Message;
+                    Console.WriteLine($"Generated commit message ({generated.Provider}): {autoCommitMessage}");
                 }
                 else
                 {
-                    Console.WriteLine("Aborted.");
-                    return;
+                    Console.WriteLine($"Could not auto-generate commit message ({generated.Error}).");
                 }
+            }
+
+            if (dryRun)
+            {
+                includeDirtyInDryRun = true;
+                Console.WriteLine($"[dry-run] Would first commit uncommitted changes as: \"{autoCommitMessage ?? "(manual message)"}\"");
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(autoCommitMessage))
+                {
+                    if (autoAccept)
+                        throw new InvalidOperationException("Uncommitted changes present and commit message could not be auto-generated.");
+                    Console.Write("Enter commit message for uncommitted changes (leave empty to abort): ");
+                    autoCommitMessage = Console.ReadLine()?.Trim();
+                    if (string.IsNullOrWhiteSpace(autoCommitMessage)) { Console.WriteLine("Aborted."); return; }
+                }
+
+                Console.WriteLine($"Committing uncommitted changes: {autoCommitMessage}");
+                await RunStreamingAsync("git", ["add", "-A"], root);
+                await RunStreamingAsync("git", ["commit", "-m", autoCommitMessage], root);
             }
         }
 
@@ -270,7 +277,7 @@ internal static partial class ReleaseAutomation
         var originalFwContent = await File.ReadAllTextAsync(fwVersionPath);
         var currentFw = originalFwContent.Trim();
         var (targetFw, firmwareChanged) = await ResolveTargetFirmwareVersionAsync(
-            root, currentFw, explicitFwVersion, includeDirtyInRelease, autoAccept || dryRun);
+            root, currentFw, explicitFwVersion, includeDirtyInDryRun, autoAccept || dryRun);
 
         Console.WriteLine($"Firmware version: v{targetFw}{(targetFw != currentFw ? $" (bumped from v{currentFw})" : " (unchanged)")}");
 
@@ -299,7 +306,7 @@ internal static partial class ReleaseAutomation
             var subjects = subjectsRaw.Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
-            var diffStat = includeDirtyInRelease ? await Program.Run("git", ["diff", "--stat"], root) : "";
+            var diffStat = includeDirtyInDryRun ? await Program.Run("git", ["diff", "--stat"], root) : "";
 
             string? extraHint = null;
             while (true)
@@ -423,18 +430,11 @@ internal static partial class ReleaseAutomation
             }
 
             // Commit and tag
-            if (includeDirtyInRelease)
-            {
-                await RunStreamingAsync("git", ["add", "-A"], root);
-            }
-            else
-            {
-                var filesToStage = new List<string> { "CHANGELOG.md", "CHANGELOG.ru.md" };
-                if (targetFw != currentFw) filesToStage.Add("firmware/VERSION");
-                var addArgs = new List<string> { "add", "--" };
-                addArgs.AddRange(filesToStage);
-                await RunStreamingAsync("git", addArgs, root);
-            }
+            var filesToStage = new List<string> { "CHANGELOG.md", "CHANGELOG.ru.md" };
+            if (targetFw != currentFw) filesToStage.Add("firmware/VERSION");
+            var addArgs = new List<string> { "add", "--" };
+            addArgs.AddRange(filesToStage);
+            await RunStreamingAsync("git", addArgs, root);
 
             var staged = (await Program.Run("git", ["diff", "--cached", "--name-only"], root)).Trim();
             if (staged.Length > 0)

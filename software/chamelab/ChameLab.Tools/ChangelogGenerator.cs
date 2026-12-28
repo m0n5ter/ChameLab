@@ -21,6 +21,28 @@ internal static partial class ChangelogGenerator
 {
     private const int MaxGitLogChars = 14000;
     private const int MaxDiffStatChars = 4000;
+    private const int MaxCommitDiffChars = 10000;
+    private const string ChangelogSchemaJson = """
+        {
+          "type": "object",
+          "properties": {
+            "en_summary": { "type": "array", "items": { "type": "string" } },
+            "en_details": { "type": "array", "items": { "type": "string" } },
+            "ru_summary": { "type": "array", "items": { "type": "string" } },
+            "ru_details": { "type": "array", "items": { "type": "string" } }
+          },
+          "required": ["en_summary", "en_details", "ru_summary", "ru_details"]
+        }
+        """;
+    private const string CommitMessageSchemaJson = """
+        {
+          "type": "object",
+          "properties": {
+            "commit_message": { "type": "string" }
+          },
+          "required": ["commit_message"]
+        }
+        """;
     private const int MinTypographicDashCodePoint = 0x2012;
     private const int MaxTypographicDashCodePoint = 0x2015;
 
@@ -225,7 +247,7 @@ internal static partial class ChangelogGenerator
             extraInstruction);
 
         var forcedProvider = Environment.GetEnvironmentVariable("CHAMELAB_LLM_PROVIDER")?.Trim().ToLowerInvariant();
-        var attempts = BuildProviderChain(forcedProvider);
+        var attempts = BuildProviderChain(forcedProvider, ChangelogSchemaJson);
         if (attempts.Count == 0)
             return new LlmGenerationResult(null, "none", "No LLM CLI (agy / claude / gemini / codex) or API key (GEMINI_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY) found.");
 
@@ -250,7 +272,85 @@ internal static partial class ChangelogGenerator
         return new LlmGenerationResult(null, "failed", string.Join(" | ", errors));
     }
 
-    private static List<(string Name, Func<string, string, Task<string>> Invoke)> BuildProviderChain(string? forced)
+    internal static string ParseCommitMessage(string rawOutput)
+    {
+        var jsonText = ExtractJsonObject(rawOutput);
+        using var doc = JsonDocument.Parse(jsonText);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+            !doc.RootElement.TryGetProperty("commit_message", out var prop) ||
+            prop.ValueKind != JsonValueKind.String)
+            throw new InvalidDataException("LLM response is missing string property 'commit_message'.");
+
+        var line = (prop.GetString() ?? "")
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault() ?? "";
+        line = SanitizeDashes(line).Trim().Trim('"', '\'', '`').TrimEnd('.');
+        if (line.Length == 0)
+            throw new InvalidDataException("LLM returned an empty commit message.");
+        return line;
+    }
+
+    public static async Task<(string? Message, string Provider, string? Error)> GenerateCommitMessageWithLlmAsync(
+        string root,
+        string gitStatus,
+        string diffStat,
+        string diffBody,
+        string recentSubjects)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Write a single concise Git commit subject line for the uncommitted changes in the ChameLab repository.");
+        sb.AppendLine();
+        sb.AppendLine("STRICT RULES:");
+        sb.AppendLine("1. Output ONLY a valid JSON object: {\"commit_message\": \"...\"}.");
+        sb.AppendLine("2. Imperative mood in English, matching the repository's recent commit style, at most 72 characters, no trailing period, no markdown.");
+        sb.AppendLine("3. NEVER use typographic dashes; use plain ASCII '-' if needed.");
+        sb.AppendLine();
+        sb.AppendLine("=== RECENT COMMIT SUBJECTS (STYLE REFERENCE) ===");
+        sb.AppendLine(string.IsNullOrWhiteSpace(recentSubjects) ? "(none)" : recentSubjects);
+        sb.AppendLine();
+        sb.AppendLine("=== GIT STATUS ===");
+        sb.AppendLine(gitStatus);
+        if (!string.IsNullOrWhiteSpace(diffStat))
+        {
+            sb.AppendLine();
+            sb.AppendLine("=== GIT DIFF --STAT ===");
+            sb.AppendLine(Truncate(diffStat, MaxDiffStatChars));
+        }
+        if (!string.IsNullOrWhiteSpace(diffBody))
+        {
+            sb.AppendLine();
+            sb.AppendLine("=== GIT DIFF ===");
+            sb.AppendLine(Truncate(diffBody, MaxCommitDiffChars));
+        }
+
+        var prompt = sb.ToString();
+        var forcedProvider = Environment.GetEnvironmentVariable("CHAMELAB_LLM_PROVIDER")?.Trim().ToLowerInvariant();
+        var attempts = BuildProviderChain(forcedProvider, CommitMessageSchemaJson);
+        if (attempts.Count == 0)
+            return (null, "none", "No LLM CLI (agy / claude / gemini / codex) or API key found.");
+
+        var errors = new List<string>();
+        foreach (var (name, invoke) in attempts)
+        {
+            try
+            {
+                Console.WriteLine($"Generating commit message via {name}...");
+                var raw = await invoke(prompt, root);
+                var message = ParseCommitMessage(raw);
+                return (message, name, null);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{name}: {ex.Message}");
+                Console.WriteLine($"  Provider {name} failed ({ex.Message}); trying next option...");
+            }
+        }
+
+        return (null, "failed", string.Join(" | ", errors));
+    }
+
+    private static List<(string Name, Func<string, string, Task<string>> Invoke)> BuildProviderChain(string? forced, string agySchemaJson)
     {
         var list = new List<(string Name, Func<string, string, Task<string>> Invoke)>();
         bool Allow(string id) => string.IsNullOrEmpty(forced) || forced == id;
@@ -260,7 +360,7 @@ internal static partial class ChangelogGenerator
             list.Add(("CHAMELAB_LLM_CMD", (prompt, root) => InvokeCustomShellCommandAsync(customCmd, prompt, root)));
 
         if (Allow("agy") && FindAgyExecutable() is { } agyPath)
-            list.Add(("Antigravity CLI (agy)", (prompt, root) => InvokeAgyCliAsync(agyPath, prompt, root)));
+            list.Add(("Antigravity CLI (agy)", (prompt, root) => InvokeAgyCliAsync(agyPath, prompt, root, agySchemaJson)));
 
         var geminiKey = FirstEnv("GEMINI_API_KEY", "GOOGLE_API_KEY");
         if (!string.IsNullOrWhiteSpace(geminiKey) && Allow("gemini-api") || (!string.IsNullOrWhiteSpace(geminiKey) && forced == "gemini"))
@@ -468,22 +568,9 @@ internal static partial class ChangelogGenerator
         throw new InvalidDataException("Empty response text from Anthropic API.");
     }
 
-    private static async Task<string> InvokeAgyCliAsync(string agyPath, string prompt, string workingDirectory)
+    private static async Task<string> InvokeAgyCliAsync(string agyPath, string prompt, string workingDirectory, string schemaJson)
     {
-        const string schemaJson = """
-            {
-              "type": "object",
-              "properties": {
-                "en_summary": { "type": "array", "items": { "type": "string" } },
-                "en_details": { "type": "array", "items": { "type": "string" } },
-                "ru_summary": { "type": "array", "items": { "type": "string" } },
-                "ru_details": { "type": "array", "items": { "type": "string" } }
-              },
-              "required": ["en_summary", "en_details", "ru_summary", "ru_details"]
-            }
-            """;
-
-        var schemaPath = Path.Combine(Path.GetTempPath(), $"chamelab-changelog-schema-{Guid.NewGuid():N}.json");
+        var schemaPath = Path.Combine(Path.GetTempPath(), $"chamelab-llm-schema-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(schemaPath, schemaJson, new UTF8Encoding(false));
         try
         {

@@ -120,4 +120,12 @@ public class ReleaseAutomationTests
         Assert.Equal(["ChameLab: **Title** - summary."], draft.EnSummary);
         Assert.Equal(["ChameLab: **Заголовок** - кратко."], draft.RuSummary);
     }
+
+    [Fact]
+    public void ParsesAndCleansCommitMessageJson()
+    {
+        var dash = (char)0x2014;
+        var raw = $$"""{"commit_message": "Fix timing race {{dash}} BleDfuTests."}""";
+        Assert.Equal("Fix timing race - BleDfuTests", ChangelogGenerator.ParseCommitMessage(raw));
+    }
 }
