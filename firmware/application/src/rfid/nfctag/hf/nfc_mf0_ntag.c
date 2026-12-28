@@ -1319,6 +1319,9 @@ int nfc_tag_mf0_ntag_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *bu
     if (buffer->length >= info_size) {
         // Convert the data buffer to MF0/NTAG structure type
         m_tag_information = (nfc_tag_mf0_ntag_information_t *)buffer->buffer;
+        if (m_tag_information->config.mode_block_write > NFC_TAG_MF0_NTAG_WRITE_SHADOW_REQ) {
+            m_tag_information->config.mode_block_write = NFC_TAG_MF0_NTAG_WRITE_NORMAL;
+        }
         // The specific type of MF0/NTAG tag that is emulated by the cache
         m_tag_type = type;
         // Register 14A communication management interface

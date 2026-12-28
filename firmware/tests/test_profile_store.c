@@ -80,6 +80,37 @@ int fds_delete_sync(uint16_t file, uint16_t key) {
     assert(!records[desc.index].opened); free(records[desc.index].data); memset(&records[desc.index], 0, sizeof(record_t)); return 1;
 }
 
+static bool background_pending;
+static fds_record_desc_t pending_record;
+
+bool fds_delete_background_pending(void) {
+    return background_pending;
+}
+
+ret_code_t fds_delete_background(fds_record_desc_t *desc) {
+    assert(!background_pending);
+    pending_record = *desc;
+    background_pending = true;
+    return NRF_SUCCESS;
+}
+
+static void test_startup_cleanup(void) {
+    reset();
+    uint32_t data = 0;
+    assert(fds_write_sync_result(0x1100, 2, sizeof(data), &data) == NRF_SUCCESS);
+    assert(fds_write_sync_result(0x1100, 0x10, sizeof(data), &data) == NRF_SUCCESS);
+    assert(profile_store_cleanup_step() && background_pending);
+    assert(records[pending_record.index].header.record_key == 0x10);
+    // A missing completion event must never block the caller or queue duplicates.
+    for (unsigned i = 0; i < 100; i++) assert(profile_store_cleanup_step());
+    assert(fds_is_exists(0x1100, 0x10));
+    assert(fds_delete_sync(0x1100, 0x10) == 1);
+    background_pending = false;
+    for (unsigned i = 0; i < 15; i++) assert(profile_store_cleanup_step());
+    assert(!profile_store_cleanup_step());
+    assert(!background_pending && fds_is_exists(0x1100, 2));
+}
+
 static void lf_cards(uint8_t *data, unsigned count, unsigned seed) {
     memset(data, 0, count * 22);
     for (unsigned i = 0; i < count; i++) {
@@ -336,6 +367,7 @@ static void test_v3_root_and_metadata_pages(void) {
 }
 
 int main(void) {
+    test_startup_cleanup();
     test_large_lf_and_selection(); test_power_loss_and_full_flash(); test_final_page_retry(); test_hf_upload_and_atomic_index();
     test_unchanged_pages_are_reused(); test_discard_reclaims_uncommitted_data();
     test_legacy_reclamation_and_deleted_transaction(); test_modes_v1_compat_and_odd_hf_shrink();

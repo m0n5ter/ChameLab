@@ -136,7 +136,7 @@
         </Grid>
       </Border>
 
-      <Expander Grid.Row="5" HorizontalAlignment="Stretch" CornerRadius="14"
+      <Expander Grid.Row="5" Classes="card" HorizontalAlignment="Stretch"
                 IsVisible="{Binding ShowBootloaderInstall}" IsEnabled="{Binding !IsBusy}">
         <Expander.Header>
           <TextBlock Text="{x:Static loc:Strings.Firmware_BootloaderInstall}" TextWrapping="Wrap" />
@@ -153,7 +153,7 @@
       </Expander>
 
       <!-- Manual TCP endpoint, tucked away as an advanced option. -->
-      <Expander Grid.Row="2" HorizontalAlignment="Stretch" CornerRadius="14" IsVisible="{Binding !IsSharing}">
+      <Expander Grid.Row="2" Classes="card" HorizontalAlignment="Stretch" IsVisible="{Binding !IsSharing}">
         <Expander.Header>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <PathIcon Data="{StaticResource Icon.tcp}" Width="16" Height="16" />
@@ -161,7 +161,7 @@
           </StackPanel>
         </Expander.Header>
         <StackPanel Spacing="10">
-          <TextBlock Classes="caption"
+          <TextBlock Classes="caption" TextWrapping="Wrap"
                      Text="{x:Static loc:Strings.Connect_ConnectThroughAUSBSerialTCP}" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox Grid.Column="0" Text="{Binding ManualEndpoint}" PlaceholderText="host:port"
@@ -177,7 +177,7 @@
       </Expander>
 
       <!-- A device someone shares over the internet, joined with the code they pass on. -->
-      <Expander Grid.Row="3" HorizontalAlignment="Stretch" CornerRadius="14" IsVisible="{Binding ShowJoinShared}">
+      <Expander Grid.Row="3" Classes="card" HorizontalAlignment="Stretch" IsVisible="{Binding ShowJoinShared}">
         <Expander.Header>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <PathIcon Data="{StaticResource Icon.remote}" Width="16" Height="16" />
@@ -199,7 +199,7 @@
       </Expander>
 
       <!-- Sharing the selected device of this computer (desktop only). -->
-      <Expander Grid.Row="4" HorizontalAlignment="Stretch" CornerRadius="14" IsVisible="{Binding ShowShareTile}">
+      <Expander Grid.Row="4" Classes="card" HorizontalAlignment="Stretch" IsVisible="{Binding ShowShareTile}">
         <Expander.Header>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <PathIcon Data="{StaticResource Icon.remote}" Width="16" Height="16" />

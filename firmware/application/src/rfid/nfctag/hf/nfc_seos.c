@@ -790,6 +790,9 @@ int nfc_tag_seos_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer
 }
 
 int nfc_tag_seos_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
+    (void)type;
+    (void)buffer;
+    if (m_tag_information == NULL) return 0;
     return sizeof(nfc_tag_seos_information_t);
 }
 

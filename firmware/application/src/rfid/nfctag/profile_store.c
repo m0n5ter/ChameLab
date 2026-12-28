@@ -415,33 +415,48 @@ static bool collect_references(uint8_t slot, tag_sense_type_t sense) {
     return fds_record_close(&root_desc) == NRF_SUCCESS && valid;
 }
 
+static bool find_orphan(uint8_t slot, tag_sense_type_t sense, fds_record_desc_t *desc, uint16_t *key) {
+    if (!collect_references(slot, sense)) return false;
+    fds_find_token_t token = {0};
+    while (fds_record_find_in_file(SLOT_FILE(slot), desc, &token) == NRF_SUCCESS) {
+        fds_flash_record_t record;
+        if (fds_record_open(desc, &record) != NRF_SUCCESS) return false;
+        *key = record.p_header->record_key;
+        if (fds_record_close(desc) != NRF_SUCCESS) return false;
+        bsp_wdt_feed();
+        if (*key == sense && !m_keep_legacy) return true;
+        if (*key < first_key(sense) || *key >= end_key(sense)) continue;
+        unsigned bit = *key - first_key(sense);
+        if (!(m_references[bit / 8] & (1u << (bit % 8)))) return true;
+    }
+    return false;
+}
+
 static void cleanup(uint8_t slot, tag_sense_type_t sense) {
-    if (!collect_references(slot, sense)) return;
-    // Restart enumeration after deletion, as FDS iteration tokens may point at a deleted record.
-    bool removed;
-    do {
-        removed = false;
-        fds_find_token_t token = {0};
-        fds_record_desc_t desc;
-        while (fds_record_find_in_file(SLOT_FILE(slot), &desc, &token) == NRF_SUCCESS) {
-            fds_flash_record_t record;
-            if (fds_record_open(&desc, &record) != NRF_SUCCESS) return;
-            uint16_t key = record.p_header->record_key;
-            if (fds_record_close(&desc) != NRF_SUCCESS) return;
-            bsp_wdt_feed();
-            if (key == sense && !m_keep_legacy) {
-                fds_delete_sync(SLOT_FILE(slot), key);
-                removed = true;
-                break;
-            }
-            if (key < first_key(sense) || key >= end_key(sense)) continue;
-            unsigned bit = key - first_key(sense);
-            if (m_references[bit / 8] & (1u << (bit % 8))) continue;
-            fds_delete_sync(SLOT_FILE(slot), key);
-            removed = true;
-            break;
-        }
-    } while (removed);
+    fds_record_desc_t desc;
+    uint16_t key;
+    // Rebuild the scan after deletion because the token may point at a deleted record.
+    while (find_orphan(slot, sense, &desc, &key)) {
+        if (!fds_delete_sync(SLOT_FILE(slot), key)) break;
+    }
+}
+
+bool profile_store_cleanup_step(void) {
+    static uint8_t next;
+    if (next >= 16) return false;
+    if (m_transaction.active || m_meta_tx.active || m_upload_state.active || fds_delete_background_pending()) {
+        return true;
+    }
+
+    // Recheck the current root each time. Commands can change it between iterations.
+    uint8_t slot = next / 2;
+    tag_sense_type_t sense = next % 2 ? TAG_SENSE_LF : TAG_SENSE_HF;
+    fds_record_desc_t desc;
+    uint16_t key;
+    if (!find_orphan(slot, sense, &desc, &key) || fds_delete_background(&desc) != NRF_SUCCESS) {
+        next++;
+    }
+    return next < 16;
 }
 
 void profile_store_cleanup(void) {

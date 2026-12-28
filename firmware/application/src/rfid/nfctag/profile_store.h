@@ -63,6 +63,8 @@ bool profile_hf_summary(uint8_t slot, uint16_t key, uint8_t summary[22]);
 bool profile_hf_read_part(uint8_t slot, uint16_t key, uint16_t offset, uint16_t length, uint8_t *data, uint16_t *total);
 void profile_list_forget(uint8_t slot, tag_sense_type_t sense);
 void profile_store_cleanup(void);
+// Startup only. Queue at most one delete and return whether more work remains.
+bool profile_store_cleanup_step(void);
 void profile_discard_staging(uint8_t slot, tag_sense_type_t sense);
 bool profile_storage_bytes(uint8_t slot, tag_sense_type_t sense, uint32_t *bytes);
 

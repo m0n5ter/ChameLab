@@ -234,6 +234,8 @@ static void usbd_user_ev_handler(app_usbd_event_type_t event) {
             if (!nrf_drv_usbd_is_enabled()) {
                 app_usbd_enable();
             }
+            // Match VBUS wake-up: keep BLE discoverable until a host actually opens USB CDC.
+            advertising_start(false);
             g_usb_led_marquee_enable = true;
             break;
 

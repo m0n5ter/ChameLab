@@ -610,16 +610,31 @@ static void button_init(void) {
     nrf_drv_gpiote_in_event_enable(BUTTON_2, true);
 }
 
+static uint8_t m_save_fail_sleep_retries = 0;
+
 /**@brief The implementation function to enter deep hibernation
  */
 static void system_off_enter(void) {
     ret_code_t ret;
     m_system_off_processing = true;
-    // Keep unsaved data in RAM if normal standby cannot persist it.
-    if (tag_emulation_save() != NRF_SUCCESS && !g_is_low_battery_shutdown) {
-        m_system_off_processing = false;
-        sleep_timer_start(settings_get_sleep_timeout());
-        return;
+    // Retry once on transient/storage save failure so BLE can connect before sleeping,
+    // but never stay awake forever draining the battery on persistent or invalid-data errors.
+    ret_code_t save_ret = tag_emulation_save();
+    if (save_ret == NRF_SUCCESS) {
+        m_save_fail_sleep_retries = 0;
+    } else if (!g_is_low_battery_shutdown) {
+        bool unrecoverable = (save_ret == NRF_ERROR_INVALID_DATA ||
+                              save_ret == NRF_ERROR_INVALID_PARAM ||
+                              save_ret == NRF_ERROR_INVALID_LENGTH ||
+                              save_ret == NRF_ERROR_NOT_SUPPORTED);
+        if (!unrecoverable && m_save_fail_sleep_retries < 1u) {
+            m_save_fail_sleep_retries++;
+            m_system_off_processing = false;
+            advertising_start(false);
+            sleep_timer_start(settings_get_sleep_timeout());
+            return;
+        }
+        m_save_fail_sleep_retries = 0;
     }
 
     if (g_is_low_battery_shutdown) {
@@ -1539,6 +1554,9 @@ static void button_press_process(void) {
         }
         // Disable led marquee for usb at button pressed.
         g_usb_led_marquee_enable = false;
+        m_save_fail_sleep_retries = 0;
+        // Ensure BLE advertising is active on manual interaction (e.g. after first-power boot).
+        advertising_start(false);
         // Re-delay into hibernation (unless field is on)
         if (!m_is_field_on) {
             sleep_timer_start(settings_get_sleep_timeout());
@@ -1673,8 +1691,7 @@ int main(void) {
 
         // Data pack process
         if (profile_cleanup_pending && !g_is_tag_emulating && !m_is_field_on) {
-            profile_cleanup_pending = false;
-            profile_store_cleanup();
+            profile_cleanup_pending = profile_store_cleanup_step();
         }
         tag_emulation_cycle_process();
         // USB event process before data_frame_process so newly received USB frames execute immediately

@@ -583,6 +583,9 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
         if (slot == m_hf_cycle.slot && m_hf_cycle.loaded_type != TAG_TYPE_UNDEFINED) {
             tag_type = m_hf_cycle.loaded_type;
             map_info.key = m_hf_cycle.loaded_key;
+        } else if (slot == m_hf_cycle.slot && m_hf_cycle.loaded_type == TAG_TYPE_UNDEFINED) {
+            // No HF record was loaded into RAM for this slot; nothing to save.
+            return NRF_SUCCESS;
         } else if (has_profiles && !profile_hf_key(slot, profiles.selected, &map_info.key)) {
             return NRF_ERROR_INVALID_DATA;
         }
@@ -614,8 +617,9 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     }
     uint16_t crc;
     calc_14a_crc_lut(buffer->buffer, data_byte_length, (uint8_t *)&crc);
-    // An unchanged legacy HF record still needs conversion on its next save.
-    if (crc == *buffer->crc && (sense_type != TAG_SENSE_HF || hf_storage_is_compact(map_info.id, map_info.key))) {
+    bool crc_changed = (crc != *buffer->crc);
+    // An unchanged legacy HF record still benefits from opportunistic compact conversion on save.
+    if (!crc_changed && (sense_type != TAG_SENSE_HF || hf_storage_is_compact(map_info.id, map_info.key))) {
         NRF_LOG_INFO("Tag slot data no change, length = %d", data_byte_length);
         return NRF_SUCCESS;
     }
@@ -635,6 +639,11 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
             m_lf_profile_dirty = false;
         }
         device_state_slot_changed(slot);
+    } else if (!crc_changed) {
+        // Card RAM did not change and the legacy flash record is still intact:
+        // do not block slot switching or standby when opportunistic conversion fails.
+        NRF_LOG_WARNING("Legacy HF compact conversion skipped: %d", ret);
+        return NRF_SUCCESS;
     } else {
         NRF_LOG_ERROR("Save tag slot data error.");
     }

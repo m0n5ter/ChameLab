@@ -421,6 +421,9 @@ int nfc_tag_14a_4_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffe
 }
 
 int nfc_tag_14a_4_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer) {
+    (void)type;
+    (void)buffer;
+    if (m_tag_information == NULL) return 0;
     return sizeof(nfc_tag_14a_4_information_t);
 }
 

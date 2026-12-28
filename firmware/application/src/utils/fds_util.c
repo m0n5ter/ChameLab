@@ -2,6 +2,8 @@
 #include "fds_util.h"
 #include "fds_internal_defs.h"
 #include "bsp_wdt.h"
+#include "app_timer.h"
+#include "nrf_sdh.h"
 #include "nrf_fstorage.h"
 #if (FDS_BACKEND == NRF_FSTORAGE_SD)
 #include "nrf_fstorage_sd.h"
@@ -23,15 +25,38 @@ static struct {
     uint32_t record_id; // record id, used for sync delete
     uint16_t id;        // file id
     uint16_t key;       // file key
-    volatile bool success;       // task is success
+    bool deleting;      // sync delete waiting
+    volatile bool delete_completed;
+    volatile ret_code_t delete_result;
     bool waiting;       // task waiting done.
-    bool ignore_pm;     // ignore peer manager records, defaults to true, set to false by fds_wipe
     volatile bool write_completed;
     volatile ret_code_t write_result;
     volatile bool gc_completed;
     volatile ret_code_t gc_result;
 } fds_operation_info;
 
+#define FDS_SYNC_DELETE_TIMEOUT_MS 1000U
+#define FDS_SYNC_WRITE_TIMEOUT_MS  5000U
+#define FDS_SYNC_GC_TIMEOUT_MS     10000U
+
+static uint32_t m_background_record_id;
+static volatile bool m_background_pending;
+static volatile bool m_background_failed;
+
+bool fds_delete_background_pending(void) {
+    return m_background_pending;
+}
+
+ret_code_t fds_delete_background(fds_record_desc_t *desc) {
+    if (m_background_pending || m_background_failed) return NRF_ERROR_BUSY;
+    ret_code_t rc = fds_record_id_from_desc(desc, &m_background_record_id);
+    if (rc != NRF_SUCCESS) return rc;
+    // Set the flag before submitting: the callback may run before delete returns.
+    m_background_pending = true;
+    rc = fds_record_delete(desc);
+    if (rc != NRF_SUCCESS) m_background_pending = false;
+    return rc;
+}
 
 /**
  *The query record exists, and get the handle of the record
@@ -126,6 +151,12 @@ static ret_code_t fds_write_record_nogc(uint16_t id, uint16_t key, uint16_t data
         .data = { .p_data = buffer, .length_words = data_length_words, }
     };
     if (fds_find_record(id, key, &record_desc)) {   // Find a record with specified characteristics
+        if (m_background_pending) {
+            uint32_t record_id;
+            err_code = fds_record_id_from_desc(&record_desc, &record_id);
+            if (err_code != NRF_SUCCESS) return err_code;
+            if (record_id == m_background_record_id) return NRF_ERROR_BUSY;
+        }
         //If you can find this record, we can perform the update operation
         NRF_LOG_INFO("Search FileID: 0x%04x, FileKey: 0x%04x is found, will update.", id, key);
         err_code = fds_record_update(&record_desc, &record);
@@ -172,7 +203,14 @@ ret_code_t fds_write_sync_result(uint16_t id, uint16_t key, uint16_t length, voi
         }
     }
     if (err_code == NRF_SUCCESS) {
+        bool sd_enabled = nrf_sdh_is_enabled();
+        uint32_t started = sd_enabled ? app_timer_cnt_get() : 0;
         while (!fds_operation_info.write_completed) {
+            if (sd_enabled && app_timer_cnt_diff_compute(app_timer_cnt_get(), started) >= APP_TIMER_TICKS(FDS_SYNC_WRITE_TIMEOUT_MS)) {
+                NRF_LOG_WARNING("FDS write timed out");
+                fds_operation_info.waiting = false;
+                return FDS_ERR_OPERATION_TIMEOUT;
+            }
             bsp_wdt_feed();
             __NOP();
         }
@@ -197,42 +235,43 @@ int fds_delete_sync(uint16_t id, uint16_t key) {
     fds_record_desc_t   record_desc;
     ret_code_t          err_code;
     while (fds_find_record(id, key, &record_desc)) {
-        fds_operation_info.success = false;
-        fds_record_id_from_desc(&record_desc, &fds_operation_info.record_id);
+        if (fds_record_id_from_desc(&record_desc, &fds_operation_info.record_id) != NRF_SUCCESS) break;
+        if (m_background_pending && m_background_record_id == fds_operation_info.record_id) break;
+        fds_operation_info.delete_completed = false;
+        fds_operation_info.delete_result = FDS_ERR_INTERNAL;
+        fds_operation_info.deleting = true;
         err_code = fds_record_delete(&record_desc);
-        APP_ERROR_CHECK(err_code);
-        delete_count++;
-        while (!fds_operation_info.success) {
+        if (err_code != NRF_SUCCESS) {
+            fds_operation_info.deleting = false;
+            break;
+        }
+        bool sd_enabled = nrf_sdh_is_enabled();
+        uint32_t started = sd_enabled ? app_timer_cnt_get() : 0;
+        while (!fds_operation_info.delete_completed) {
+            if (sd_enabled && app_timer_cnt_diff_compute(app_timer_cnt_get(), started) >= APP_TIMER_TICKS(FDS_SYNC_DELETE_TIMEOUT_MS)) {
+                NRF_LOG_WARNING("FDS delete timed out");
+                fds_operation_info.deleting = false;
+                return delete_count;
+            }
             bsp_wdt_feed();
             __NOP();
         }; //Waiting for operation to complete
+        fds_operation_info.deleting = false;
+        if (fds_operation_info.delete_result != NRF_SUCCESS) {
+            NRF_LOG_WARNING("FDS delete failed: %d", fds_operation_info.delete_result);
+            break;
+        }
+        delete_count++;
     }
     return delete_count;
-}
-
-static bool is_peer_manager_record(uint16_t id_or_key) {
-    if (id_or_key > 0xBFFF) {
-        return true;
-    }
-    return false;
 }
 
 /**
  *FDS event callback
  */
 static void fds_evt_handler(fds_evt_t const *p_evt) {
-    // Skip peermanager event
-    if (fds_operation_info.ignore_pm && (
-                is_peer_manager_record(p_evt->write.record_key)
-                || is_peer_manager_record(p_evt->write.file_id)
-                || is_peer_manager_record(p_evt->del.record_key)
-                || is_peer_manager_record(p_evt->del.file_id)
-            )
-       ) {
-        return;
-    }
-
-    // To process fds event
+    // Match only the active union member. Peer Manager events have different
+    // file/key pairs or record IDs, even when a record ID exceeds 0xBFFF.
     switch (p_evt->id) {
         case FDS_EVT_INIT: {
             if (p_evt->result == NRF_SUCCESS) {
@@ -253,20 +292,16 @@ static void fds_evt_handler(fds_evt_t const *p_evt) {
         }
         break;
         case FDS_EVT_DEL_RECORD: {
-            if (p_evt->result == NRF_SUCCESS) {
-                NRF_LOG_INFO(
-                    "Record remove: FileID: 0x%04x, RecordKey: 0x%04x, RecordID: %08x",
-                    p_evt->del.file_id, p_evt->del.record_key, p_evt->del.record_id
-                );
-                if (p_evt->del.record_id == fds_operation_info.record_id) {
-                    // Only check record id because fileID and recordKey aren't available
-                    // if deleting via fds_record_iterate. record id is guaranteed to be unique.
-                    NRF_LOG_INFO("Record delete success");
-                    fds_operation_info.success = true;
-                } else NRF_LOG_INFO("Record delete mismatch");
-            } else {
-                NRF_LOG_INFO("Record delete failed");
-                APP_ERROR_CHECK(p_evt->result);
+            if (m_background_pending && p_evt->del.record_id == m_background_record_id) {
+                m_background_failed = p_evt->result != NRF_SUCCESS;
+                m_background_pending = false;
+                if (m_background_failed) NRF_LOG_WARNING("Background delete failed");
+                break;
+            }
+            if (fds_operation_info.deleting && p_evt->del.record_id == fds_operation_info.record_id) {
+                // Only match our active sync delete; Peer Manager deletes are handled by PM itself.
+                fds_operation_info.delete_result = p_evt->result;
+                fds_operation_info.delete_completed = true;
             }
         }
         break;
@@ -285,9 +320,9 @@ static void fds_evt_handler(fds_evt_t const *p_evt) {
  *Initialize the FDS library of NRF52
  */
 void fds_util_init() {
-    fds_operation_info.ignore_pm = true;
-    // reset waiting flag
+    // reset waiting flags
     fds_operation_info.waiting = false;
+    fds_operation_info.deleting = false;
     //Register the incident first
     ret_code_t err_code = fds_register(fds_evt_handler);
     APP_ERROR_CHECK(err_code);
@@ -300,7 +335,13 @@ ret_code_t fds_gc_sync(void) {
     fds_operation_info.gc_completed = false;
     ret_code_t err_code = fds_gc();
     if (err_code != NRF_SUCCESS) return err_code;
+    bool sd_enabled = nrf_sdh_is_enabled();
+    uint32_t started = sd_enabled ? app_timer_cnt_get() : 0;
     while (!fds_operation_info.gc_completed) {
+        if (sd_enabled && app_timer_cnt_diff_compute(app_timer_cnt_get(), started) >= APP_TIMER_TICKS(FDS_SYNC_GC_TIMEOUT_MS)) {
+            NRF_LOG_WARNING("FDS gc timed out");
+            return FDS_ERR_OPERATION_TIMEOUT;
+        }
         bsp_wdt_feed();
         __NOP();
     }
@@ -315,18 +356,46 @@ static bool fds_next_record_delete_sync() {
         return false;
     }
 
-    fds_record_id_from_desc(&desc, &fds_operation_info.record_id);
+    if (fds_record_id_from_desc(&desc, &fds_operation_info.record_id) != NRF_SUCCESS) {
+        return false;
+    }
+    if (m_background_pending && m_background_record_id == fds_operation_info.record_id) {
+        uint32_t started = app_timer_cnt_get();
+        while (m_background_pending) {
+            if (app_timer_cnt_diff_compute(app_timer_cnt_get(), started) >= APP_TIMER_TICKS(FDS_SYNC_DELETE_TIMEOUT_MS)) {
+                return false;
+            }
+            bsp_wdt_feed();
+            __NOP();
+        }
+        return true;
+    }
     NRF_LOG_INFO("Deleting record with id=%08x", fds_operation_info.record_id);
 
-    fds_operation_info.success = false;
+    fds_operation_info.delete_completed = false;
+    fds_operation_info.delete_result = FDS_ERR_INTERNAL;
+    fds_operation_info.deleting = true;
     ret_code_t rc = fds_record_delete(&desc);
     if (rc != NRF_SUCCESS) {
+        fds_operation_info.deleting = false;
         NRF_LOG_WARNING("Record id=%08x deletion failed with rc=%d!", fds_operation_info.record_id, rc);
         return false;
     }
 
-    while (!fds_operation_info.success) {
+    uint32_t started = app_timer_cnt_get();
+    while (!fds_operation_info.delete_completed) {
+        if (app_timer_cnt_diff_compute(app_timer_cnt_get(), started) >= APP_TIMER_TICKS(FDS_SYNC_DELETE_TIMEOUT_MS)) {
+            fds_operation_info.deleting = false;
+            NRF_LOG_WARNING("Record id=%08x deletion timed out!", fds_operation_info.record_id);
+            return false;
+        }
+        bsp_wdt_feed();
         __NOP();
+    }
+    fds_operation_info.deleting = false;
+    if (fds_operation_info.delete_result != NRF_SUCCESS) {
+        NRF_LOG_WARNING("Record id=%08x deletion event failed: %d", fds_operation_info.record_id, fds_operation_info.delete_result);
+        return false;
     }
 
     NRF_LOG_INFO("Record id=%08x deleted successfully", fds_operation_info.record_id);
@@ -545,7 +614,6 @@ static bool fds_erase_undefined_pages(void) {
 
 bool fds_wipe(void) {
     NRF_LOG_INFO("Full fds wipe requested");
-    fds_operation_info.ignore_pm = false;  // wipe should also delete peer manager files.
     while (fds_next_record_delete_sync()) {
         bsp_wdt_feed();
     }

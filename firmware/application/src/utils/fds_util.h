@@ -18,6 +18,9 @@ bool fds_read_sync(uint16_t id, uint16_t key, uint16_t *length, uint8_t *buffer)
 ret_code_t fds_write_sync_result(uint16_t id, uint16_t key, uint16_t length, void *buffer);
 bool fds_write_sync(uint16_t id, uint16_t key, uint16_t length, void *buffer);
 int fds_delete_sync(uint16_t id, uint16_t key);
+// Queue one orphan deletion independently of synchronous FDS operations.
+ret_code_t fds_delete_background(fds_record_desc_t *desc);
+bool fds_delete_background_pending(void);
 bool fds_is_exists(uint16_t id, uint16_t key);
 // Physical bytes occupied by valid records with this file ID and key.
 bool fds_record_storage_bytes(uint16_t id, uint16_t key, uint32_t *bytes);

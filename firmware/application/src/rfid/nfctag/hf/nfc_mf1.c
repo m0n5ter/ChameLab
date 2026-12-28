@@ -436,6 +436,12 @@ void nfc_tag_mf1_write_static_nonce_to_buffer(tag_specific_type_t type, uint8_t 
 bool nfc_tag_mf1_normalize_buffer(tag_specific_type_t type, uint8_t *buffer) {
     nfc_tag_mf1_information_t *info = (nfc_tag_mf1_information_t *)buffer;
     uint8_t *ext = get_static_nonce_ext(buffer, type);
+    if (info->config.prng_type > 2) {
+        info->config.prng_type = 1;
+    }
+    if (info->config.mode_block_write > NFC_TAG_MF1_WRITE_SHADOW_REQ) {
+        info->config.mode_block_write = NFC_TAG_MF1_WRITE_NORMAL;
+    }
     if (info->config.legacy_shifted_nonce) {
         uint8_t saved_nonce[4];
         memcpy(saved_nonce, info->memory, sizeof(saved_nonce));
