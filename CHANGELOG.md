@@ -9,6 +9,19 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+## [v2.1.97][2026-12-28] · firmware v2.6.60-cl
+
+### Summary
+
+ - ChameLab: **Lighter Windows release (pure-C# installer)** - replace Inno Setup with a built-in C# installer/uninstaller and NativeAOT size optimizations, cutting the Windows download from ~109 MB to ~71 MB while keeping Hardnested recovery fast.
+ - ChameLab: **Website screenshots & Add card fix** - refresh all 15 website and guide screenshots to the current UI and hide the empty MIFARE DESFire section on the Add card screen.
+
+### Details
+
+ - ChameLab: Replace Inno Setup on Windows with a pure-C# self-installer and uninstaller and enable NativeAOT size optimizations for Desktop builds (keeping hot Hardnested loops speed-optimized), reducing the Windows release from ~109 MB to ~71 MB while preserving seamless upgrades from existing installations.
+ - ChameLab: Fix the MIFARE DESFire and card parser panels remaining visible with an empty header on the Add card screen when no card form is open.
+ - Website: Refresh all 15 desktop screenshots on the home page and user guide to reflect the current ChameLab interface (new logo, battery and storage meters, expanded tools, inline folders, 3-mode card switching, and LED brightness).
+
 ## [v2.1.96][2026-12-28] · firmware v2.6.60-cl
 
 ### Summary
