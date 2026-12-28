@@ -223,6 +223,9 @@ internal static partial class ReleaseAutomation
 
         Console.WriteLine($"Preparing release {nextTag} (previous: {prevTag ?? "none"})");
 
+        if (!skipChecks && !dryRun)
+            await RunLocalChecksAsync(root, runTests: !skipTests);
+
         var includeDirtyInDryRun = false;
         var initialStatus = (await Program.Run("git", ["status", "--porcelain"], root)).TrimEnd();
         if (initialStatus.Length > 0)
@@ -417,9 +420,6 @@ internal static partial class ReleaseAutomation
 
             Console.WriteLine("\n--- Announcement preview (dry-run) ---");
             await ReleaseAnnouncer.Run(nextTag, dryRun: true);
-
-            if (!skipChecks)
-                await RunLocalChecksAsync(root, runTests: !skipTests);
 
             if (!autoAccept)
             {
