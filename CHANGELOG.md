@@ -9,9 +9,18 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
- - ChameLab: added consistent padding to the expandable sections on the Connect page, including DFU installation.
- - Firmware: startup profile cleanup now runs between main loop iterations so a delayed flash deletion cannot block buttons, USB or sleep.
- - Firmware: FDS sync waits now time out safely without resetting on Peer Manager delete errors; failed legacy HF compact conversions or persistent save errors no longer block slot switching or standby, and button presses or USB power always enable BLE advertising.
+## [v2.1.98][2026-12-28] · firmware v2.6.62-cl
+
+### Summary
+
+ - Firmware: **Flash & wake reliability** - run startup profile cleanup incrementally, add safe FDS wait timeouts, prevent legacy HF conversion or save errors from blocking slot switching or sleep, and ensure buttons and USB always wake BLE advertising.
+ - ChameLab: **Connect page spacing** - apply consistent padding across expandable sections on the Connect page, including DFU firmware installation.
+
+### Details
+
+ - Firmware: Run startup profile cleanup incrementally between main loop iterations so a delayed flash deletion cannot block buttons, USB, or sleep.
+ - Firmware: Add safe timeouts to synchronous FDS waits without resetting on Peer Manager delete errors; prevent failed legacy HF compact conversions or persistent save errors from blocking slot switching or standby, and ensure button presses or USB power always enable BLE advertising.
+ - ChameLab: Add consistent padding to the expandable sections on the Connect page, including DFU firmware installation.
 
 ## [v2.1.97][2026-12-28] · firmware v2.6.61-cl
 
