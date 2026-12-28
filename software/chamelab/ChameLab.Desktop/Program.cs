@@ -1,5 +1,6 @@
 using ChameLab.Transport.Serial;
 using System;
+using System.IO;
 using System.Threading;
 using Avalonia;
 using ReactiveUI.Avalonia;
@@ -19,6 +20,23 @@ sealed class Program
         if (args is ["--extract-setup-package", var output])
         {
             DesktopSetup.ExtractPackageAsync(output, CancellationToken.None).GetAwaiter().GetResult();
+            return;
+        }
+        if (OperatingSystem.IsWindows()
+            && WindowsInstaller.TryParseSilentInstallArgs(args, Path.GetDirectoryName(DesktopSetup.TargetExecutable)!, out var silentInstall))
+        {
+            try
+            {
+                SingleInstance.RequestExitAsync(CancellationToken.None).GetAwaiter().GetResult();
+                WindowsInstaller.Install(Environment.ProcessPath!, silentInstall!.InstallDirectory, silentInstall.DesktopShortcut, DesktopSetup.ApplicationVersion);
+                WindowsInstaller.WriteLog(silentInstall.LogPath, $"Installed ChameLab {DesktopSetup.ApplicationVersion} to {silentInstall.InstallDirectory}");
+            }
+            catch (Exception ex)
+            {
+                WindowsInstaller.WriteLog(silentInstall?.LogPath, $"Install failed: {ex}");
+                Console.Error.WriteLine(ex.Message);
+                Environment.ExitCode = 1;
+            }
             return;
         }
         if (args.Contains("--uninstall"))
@@ -51,7 +69,7 @@ sealed class Program
             DesktopInstallation.UpdateAsync = DesktopSetup.ShowUpdateAsync;
             DesktopInstallation.Uninstall = DesktopUninstall.Open;
         }
-        else if (DesktopSetup.HasPackages) DesktopInstallation.OpenSetup = DesktopSetup.OpenWizard;
+        else if (DesktopSetup.HasInstaller) DesktopInstallation.OpenSetup = DesktopSetup.OpenWizard;
         var background = Array.Exists(args, static arg => arg == Autostart.BackgroundArgument);
         using var singleInstance = SingleInstance.TryAcquire(activateExisting: !background);
         if (singleInstance is null) return;

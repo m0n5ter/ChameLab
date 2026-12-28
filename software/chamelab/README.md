@@ -23,17 +23,20 @@ Package versions are centralized in [`Directory.Packages.props`](Directory.Packa
 
 ## Desktop release packages
 
-`build_gui.yml` publishes the app, builds native backend packages using
+`build_gui.yml` publishes the app. On macOS and Linux it builds native backend packages using
 `ChameLab.Tools package-desktop RID VERSION PUBLISH_DIR OUTPUT_DIR`, then publishes
 again with `-p:DesktopSetupPackages=<absolute native package directory>`. These resources
-contain only the first publish, so there is no recursive embedding.
+contain only the first publish, so there is no recursive embedding. On Windows the single
+published NativeAOT executable installs and uninstalls itself directly in C# without an
+embedded Inno Setup payload.
 `package-universal RID VERSION PUBLISH_DIR OUTPUT_DIR` creates the public Windows EXE,
 macOS DMG and Linux RUN. Windows has one download for portable use and installation.
 PKG/DEB/RPM remain available for direct package-manager installs and automatic updates.
 Release publication inserts the version into all public asset names.
 
-- Windows x64: Inno Setup 6.3+ (`ISCC_PATH` overrides the compiler path), per-user
-  installation in `%LOCALAPPDATA%\Programs\ChameLab`, mandatory desktop shortcut, stable AppId and uninstall entry.
+- Windows x64: pure-C# self-installer (`WindowsInstaller`), per-user installation in
+  `%LOCALAPPDATA%\Programs\ChameLab` (or a chosen folder), optional desktop shortcut,
+  Start Menu shortcuts, and stable `HKCU\...\Uninstall` registration.
 - macOS arm64/x64: `sips`, `iconutil`, `codesign`, `pkgbuild` and `productbuild` from
   Xcode tools; a PKG installs an ad-hoc-signed app bundle to `/Applications/ChameLab.app`
   and atomically replaces the previous bundle. The installer requires macOS 15 or newer.
@@ -53,9 +56,10 @@ exact platform/version asset from `version.json`, require its GitHub SHA-256 dig
 check its length/hash before execution. A helper acknowledges startup before the old
 app exits and waits for the old process before invoking the native package manager.
 A private copy of the running NativeAOT executable owns the entire wizard, including the
-download; the old app closes only after a verified package is ready. On Windows the new
-universal EXE exports its backend using `--extract-setup-package` without opening another
-window. Native package transactions are never killed midway.
+download; the old app closes only after a verified package is ready. On Windows the downloaded
+universal EXE runs its pure-C# silent installer directly (and keeps `--extract-setup-package`
+for compatibility with older installed versions updating to a newer release). Native package
+transactions are never killed midway.
 
 Stable and dev builds update the same installation. The custom uninstall wizard uses the same
 theme, language and animated background. It asks whether to keep personal data (the default)

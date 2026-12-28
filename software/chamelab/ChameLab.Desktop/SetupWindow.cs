@@ -82,7 +82,7 @@ internal sealed class SetupWindow : Window
                 else if (DesktopSetup.Request.Complete) ShowReady(portable: DesktopSetup.Request.Portable);
                 else if (DesktopSetup.Request.InstallingPreview) ShowInstalling(canCancel: false);
                 else if (DesktopSetup.Request.Apply) await ExecuteAsync();
-                else if (DesktopSetup.HasPackages && DesktopSetup.ExistingInstallation && !DesktopSetup.Request.Preview)
+                else if (DesktopSetup.HasInstaller && DesktopSetup.InstalledFormat is null && DesktopSetup.ExistingInstallation && !DesktopSetup.Request.Preview)
                 {
                     if (DesktopSetup.InstalledVersion() is { } installed && AppUpdateService.CompareVersions(AppUpdateService.CurrentVersion, installed) is <= 0)
                     { DesktopSetup.OpenInstalled(); Close(); }
@@ -317,17 +317,14 @@ internal sealed class SetupWindow : Window
             var directory = DesktopSetup.WorkDirectory();
             string package;
             if (DesktopSetup.Request.Download is { } update)
-            {
                 package = await DownloadAsync(update, directory);
-                package = await DesktopSetup.UnwrapDownloadAsync(package, Path.Combine(directory, "native"), _cancel.Token);
-            }
             else if (DesktopSetup.Request.Package is { } supplied) package = supplied;
+            else if (DesktopSetup.CanSelfInstall) package = Environment.ProcessPath!;
             else if (DesktopSetup.HasPackages) package = await DesktopSetup.ExtractPackageAsync(directory, _cancel.Token);
             else
             {
                 var release = await AppUpdateService.GetLatestAsync(AppUpdateService.Channel, _cancel.Token);
                 package = await DownloadAsync(DesktopSetup.SelectAsset(release), directory);
-                package = await DesktopSetup.UnwrapDownloadAsync(package, Path.Combine(directory, "native"), _cancel.Token);
             }
             if (DesktopSetup.Request.Apply)
             {

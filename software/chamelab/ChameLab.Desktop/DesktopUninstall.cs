@@ -37,7 +37,7 @@ internal static class DesktopUninstall
         File.WriteAllText(plan, new JsonObject
         {
             ["target"] = application.Executable, ["format"] = application.Format, ["version"] = application.Version,
-            ["uninstaller"] = application.Uninstaller, ["silent"] = args.Contains("--silent"), ["removeData"] = args.Contains("--remove-data"),
+            ["silent"] = args.Contains("--silent"), ["removeData"] = args.Contains("--remove-data"),
         }.ToJsonString());
         var start = Info(executable, ["--chamelab-uninstall", plan]);
         start.RedirectStandardOutput = false;
@@ -67,17 +67,14 @@ internal static class DesktopUninstall
         var application = _application ?? throw new IOException(Strings.Setup_NotInstalled);
         await SingleInstance.RequestExitAsync(ct);
         ct.ThrowIfCancellationRequested();
-        if (File.Exists(application.Executable))
+        if (OperatingSystem.IsWindows())
+        {
+            await Task.Run(() => { if (OperatingSystem.IsWindows()) WindowsInstaller.Uninstall(application.Executable); }, ct);
+        }
+        else if (File.Exists(application.Executable))
         {
             ProcessStartInfo start;
-            if (OperatingSystem.IsWindows())
-            {
-                var uninstaller = application.Uninstaller ?? throw new IOException(Strings.Setup_NotInstalled);
-                if (!File.Exists(uninstaller) || !InstalledApplication.SamePath(Path.GetDirectoryName(uninstaller)!, Path.GetDirectoryName(application.Executable)!))
-                    throw new IOException(Strings.Setup_InvalidPackage);
-                start = Info(uninstaller, ["/CHAMELAB_NATIVE=1", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=" + Path.Combine(_directory!, "native-uninstall.log")]);
-            }
-            else if (OperatingSystem.IsMacOS())
+            if (OperatingSystem.IsMacOS())
             {
                 const string command = "/usr/sbin/pkgutil --forget io.github.m0n5ter.chamelab >/dev/null 2>&1; /bin/rm -rf -- /Applications/ChameLab.app";
                 start = Environment.IsPrivilegedProcess ? Info("/bin/sh", ["-c", command])
@@ -99,7 +96,6 @@ internal static class DesktopUninstall
             var detail = await error;
             if (process.ExitCode != 0) throw new IOException(string.IsNullOrWhiteSpace(detail) ? process.ExitCode.ToString() : detail.Trim());
         }
-        if (OperatingSystem.IsWindows()) DeleteApplicationDirectory(application.Executable);
         if (File.Exists(application.Executable)) throw new IOException(Strings.Setup_CloseApp);
         RemoveAutostart(application.Executable);
         var data = new FileKeyValueStore().RootDirectory;
@@ -115,14 +111,6 @@ internal static class DesktopUninstall
             InstalledExecutable = null, InstalledVersion = null, PackageFormat = null, InstalledReadyVersion = null,
         });
         InstalledApplication.Refresh();
-    }
-
-    private static void DeleteApplicationDirectory(string executable)
-    {
-        var directory = Path.GetFullPath(Path.GetDirectoryName(executable)!);
-        // A user-selected folder may contain other software or documents, even when named
-        // ChameLab. The native backend removes recorded app files; only remove an empty folder.
-        if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any()) Directory.Delete(directory);
     }
 
     private static void DeleteDirectory(string directory)

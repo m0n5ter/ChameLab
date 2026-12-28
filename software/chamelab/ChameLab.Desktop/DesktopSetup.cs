@@ -30,6 +30,9 @@ internal static class DesktopSetup
     private static bool? _selectedDesktopShortcut;
     internal static SetupRequest Request { get; private set; } = new();
     internal static bool HasPackages => Assembly.GetExecutingAssembly().GetManifestResourceNames().Any(n => n.StartsWith(ResourcesPrefix, StringComparison.Ordinal));
+    internal static bool CanSelfInstall => OperatingSystem.IsWindows()
+        && Assembly.GetExecutingAssembly().GetManifestResourceInfo("ChameLab.NativeLibs.sha256") is not null;
+    internal static bool HasInstaller => HasPackages || CanSelfInstall;
     internal static string ApplicationVersion => typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
         ?.InformationalVersion?.Split('+')[0] ?? AppUpdateService.CurrentVersion;
     internal static string FirmwareVersion => Assembly.GetExecutingAssembly().GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -113,7 +116,7 @@ internal static class DesktopSetup
                 ParentStarted: long.Parse(started, CultureInfo.InvariantCulture), Target: target, Ready: ready, Version: version);
             return true;
         }
-        if (args is ["--chamelab-update", var pid2, var started2, var target2, var ready2, var version2] && HasPackages)
+        if (args is ["--chamelab-update", var pid2, var started2, var target2, var ready2, var version2] && HasInstaller)
         {
             Request = new(Apply: true, ParentId: int.Parse(pid2, CultureInfo.InvariantCulture),
                 ParentStarted: long.Parse(started2, CultureInfo.InvariantCulture), Target: target2, Ready: ready2, Version: version2);
@@ -126,7 +129,15 @@ internal static class DesktopSetup
         State.EnsureCreated();
         if (args.Contains("--run-portable") || args.Contains(Autostart.BackgroundArgument)) return false;
         var state = State.Read();
-        if (HasPackages)
+        if (InstalledFormat is not null)
+        {
+            // Native package-manager and Windows installations show the same completion page on first launch.
+            RememberInstallation();
+            if (state.InstalledReadyVersion != ApplicationVersion)
+            { Request = new(Complete: true); return true; }
+            return false;
+        }
+        if (HasInstaller)
         {
             if (!ExistingInstallation && state.PortableLaunchAccepted)
             {
@@ -134,14 +145,6 @@ internal static class DesktopSetup
                 Request = new(Complete: true, Portable: true);
             }
             return true;
-        }
-        if (InstalledFormat is not null)
-        {
-            // Native package-manager installations show the same completion page on first launch.
-            RememberInstallation();
-            if (state.InstalledReadyVersion != ApplicationVersion)
-            { Request = new(Complete: true); return true; }
-            return false;
         }
 #if DEBUG
         return false;
@@ -211,10 +214,17 @@ internal static class DesktopSetup
 
     internal static async Task<string> ExtractPackageAsync(string directory, CancellationToken ct)
     {
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "package" + NativeExtension);
+        if (OperatingSystem.IsWindows() && !HasPackages)
+        {
+            // Older installed versions call --extract-setup-package on the downloaded universal EXE.
+            File.Copy(Environment.ProcessPath!, path, overwrite: true);
+            return path;
+        }
         var assembly = Assembly.GetExecutingAssembly();
         var name = assembly.GetManifestResourceNames().SingleOrDefault(n => n.StartsWith(ResourcesPrefix, StringComparison.Ordinal)
             && n.EndsWith(NativeExtension, StringComparison.Ordinal)) ?? throw new InvalidOperationException(Strings.Setup_NoPackage);
-        var path = Path.Combine(directory, "package" + NativeExtension);
         await using var input = assembly.GetManifestResourceStream(name)!;
         await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
         await input.CopyToAsync(output, ct);
@@ -265,21 +275,6 @@ internal static class DesktopSetup
         finally { _updating = false; }
     }
 
-    internal static async Task<string> UnwrapDownloadAsync(string package, string directory, CancellationToken ct)
-    {
-        if (!OperatingSystem.IsWindows()) return package;
-        Directory.CreateDirectory(directory);
-        using var process = Process.Start(Info(package, ["--extract-setup-package", directory])) ?? throw new IOException(Strings.Setup_StartFailed);
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync(ct);
-        _ = await output;
-        _ = await error;
-        var native = Path.Combine(directory, "package.exe");
-        if (process.ExitCode != 0 || !File.Exists(native)) throw new InvalidDataException(Strings.Setup_InvalidPackage);
-        return native;
-    }
-
     internal static async Task WaitForParentAsync(CancellationToken ct)
     {
         if (Request.ParentId <= 0) return;
@@ -305,8 +300,20 @@ internal static class DesktopSetup
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(Strings.Setup_InvalidPackage);
         }
         var extension = Path.GetExtension(package);
+        if (OperatingSystem.IsWindows() && extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var installDir = Path.GetDirectoryName(TargetExecutable)!;
+            var desktopShortcut = _selectedDesktopShortcut ?? State.Read().DesktopShortcut;
+            if (InstalledApplication.SamePath(package, Environment.ProcessPath!))
+            {
+                await Task.Run(() => { if (OperatingSystem.IsWindows()) WindowsInstaller.Install(package, installDir, desktopShortcut, ApplicationVersion); }, ct);
+                InstalledApplication.Refresh();
+                if (!File.Exists(TargetExecutable)) throw new IOException(Strings.Setup_StartFailed);
+                return;
+            }
+        }
         ProcessStartInfo start;
-        if (OperatingSystem.IsWindows() && extension == ".exe")
+        if (OperatingSystem.IsWindows() && extension.Equals(".exe", StringComparison.OrdinalIgnoreCase))
         {
             start = Info(package, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTEXITCODE=3010", "/CLOSEAPPLICATIONS",
                 "/LOG=" + Path.Combine(Path.GetDirectoryName(package)!, "native-install.log"), "/DIR=" + Path.GetDirectoryName(TargetExecutable),

@@ -20,7 +20,13 @@ internal static partial class DesktopPackaging
         output = Path.GetFullPath(output);
         Directory.CreateDirectory(output);
         if (rid == "win-x64" && OperatingSystem.IsWindows())
-            File.Copy(Path.Combine(source, "ChameLab.Desktop.exe"), Path.Combine(output, "chamelab-win-x64.exe"), true);
+        {
+            var executable = File.Exists(Path.Combine(source, "ChameLab.exe"))
+                ? Path.Combine(source, "ChameLab.exe")
+                : Path.Combine(source, "ChameLab.Desktop.exe");
+            if (!File.Exists(executable)) throw new FileNotFoundException("ChameLab.exe", source);
+            File.Copy(executable, Path.Combine(output, "chamelab-win-x64.exe"), true);
+        }
         else if (rid == "linux-x64" && OperatingSystem.IsLinux())
         {
             var file = Path.Combine(output, "chamelab-linux-x64.run");
@@ -57,13 +63,14 @@ internal static partial class DesktopPackaging
     {
         var match = VersionPattern().Match(version);
         if (!match.Success) throw new ArgumentException("Expected MAJOR.MINOR.PATCH[-dev.N].");
-        if (!(rid == "win-x64" && OperatingSystem.IsWindows()
-            || rid == "linux-x64" && OperatingSystem.IsLinux()
+        if (rid == "win-x64")
+            throw new ArgumentException("Windows uses a single self-installing executable; use package-universal directly.");
+        if (!(rid == "linux-x64" && OperatingSystem.IsLinux()
             || rid is "osx-arm64" or "osx-x64" && OperatingSystem.IsMacOS()))
             throw new ArgumentException("Package on the target OS: " + rid);
         source = Path.GetFullPath(source);
         output = Path.GetFullPath(output);
-        var executable = rid == "win-x64" ? "ChameLab.exe" : "ChameLab";
+        var executable = "ChameLab";
         if (!File.Exists(Path.Combine(source, executable))) throw new FileNotFoundException(executable, source);
         // Output and staging must never become part of the application payload.
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -74,25 +81,10 @@ internal static partial class DesktopPackaging
         Directory.CreateDirectory(stage);
         try
         {
-            if (rid == "win-x64") await Windows(root, version, match.Groups["base"].Value, source, output, stage);
-            else if (rid == "linux-x64") await Linux(root, version, source, output, stage);
+            if (rid == "linux-x64") await Linux(root, version, source, output, stage);
             else await Mac(root, rid, version, match, source, output, stage);
         }
         finally { Directory.Delete(stage, recursive: true); }
-    }
-
-    private static async Task Windows(string root, string version, string numeric, string source, string output, string stage)
-    {
-        var compiler = Environment.GetEnvironmentVariable("ISCC_PATH");
-        if (string.IsNullOrEmpty(compiler))
-        {
-            compiler = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Inno Setup 6", "ISCC.exe");
-            if (!File.Exists(compiler)) compiler = "ISCC.exe";
-        }
-        Console.WriteLine(await Program.Run(compiler,
-            ["/Qp", "/DAppVersion=" + version, "/DNumericVersion=" + numeric,
-             "/DRepoRoot=" + root, "/DPublishDir=" + source, "/DOutputDir=" + output,
-             Path.Combine(root, "software/chamelab/ChameLab.Desktop/Packaging/windows.iss")]));
     }
 
     private static async Task Mac(string root, string rid, string version, Match match, string source, string output, string stage)

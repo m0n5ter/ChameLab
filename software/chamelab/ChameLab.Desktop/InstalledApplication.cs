@@ -7,7 +7,7 @@ using System.Xml.Linq;
 namespace ChameLab.Desktop;
 
 /// <summary>Native OS registration identifies installed apps; setup flags belong in installation.json.</summary>
-internal sealed record InstalledApplication(string Executable, string Format, string Version, string? Uninstaller = null)
+internal sealed record InstalledApplication(string Executable, string Format, string Version)
 {
     internal const string WindowsKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{5BF0772A-C8A2-4B65-ABE8-D796F173585B}_is1";
     internal const string BundleId = "io.github.m0n5ter.chamelab";
@@ -51,11 +51,7 @@ internal sealed record InstalledApplication(string Executable, string Format, st
             if (key?.GetValue("InstallLocation") is not string directory) return null;
             var executable = Path.Combine(directory, "ChameLab.exe");
             if (!File.Exists(executable)) return null;
-            var uninstaller = key.GetValue("ChameLabNativeUninstaller") as string;
-            // Installs made before the custom uninstaller registered the native command directly.
-            if (uninstaller is null && key.GetValue("UninstallString") is string command)
-                uninstaller = command.Trim().Trim('"');
-            return new(executable, "windows", key.GetValue("DisplayVersion") as string ?? "", uninstaller);
+            return new(executable, "windows", key.GetValue("DisplayVersion") as string ?? "");
         }
         if (OperatingSystem.IsMacOS())
         {

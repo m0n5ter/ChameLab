@@ -3,7 +3,13 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <EventSourceSupport>false</EventSourceSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <EmbedNativeLibraries>true</EmbedNativeLibraries>
     <Product>ChameLab</Product>
     <AssemblyTitle>ChameLab</AssemblyTitle>
@@ -17,8 +23,10 @@
 
   <ItemGroup>
     <AssemblyMetadata Include="ChameLabFirmwareVersion" Value="$(ChameLabFirmwareVersion)" />
-    <!-- Native packages contain the first publish; the universal executable is a second,
-         finite publish that can either run the app directly or install those packages. -->
+    <EmbeddedResource Include="..\ChameLab\Services\CSJ2K-NOTICE.txt" LogicalName="ChameLab.Notice.csj2k.txt" />
+    <EmbeddedResource Include="..\ChameLab.Plugins\NOTICE.md" LogicalName="ChameLab.Notice.lua.md" />
+    <!-- Native packages contain the first publish (macOS/Linux); the universal executable is a
+         second, finite publish that can either run the app directly or install those packages. -->
     <EmbeddedResource Include="$(DesktopSetupPackages)/*" LogicalName="ChameLab.Setup.%(Filename)%(Extension)"
                       Condition="'$(DesktopSetupPackages)' != ''" />
   </ItemGroup>

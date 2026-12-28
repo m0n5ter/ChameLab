@@ -24,6 +24,7 @@ internal static class HardnestedVector
     private static Bits Feedback(ReadOnlySpan<Bits> s) => s[47] ^ s[42] ^ s[38] ^ s[37] ^ s[35] ^ s[33]
         ^ s[32] ^ s[30] ^ s[28] ^ s[23] ^ s[22] ^ s[20] ^ s[18] ^ s[12] ^ s[8] ^ s[6] ^ s[5] ^ s[4];
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal static void Search(HardnestedSearch search, uint[] odd, uint[] even, int start, int end)
     {
         const int stateSize = 48;
