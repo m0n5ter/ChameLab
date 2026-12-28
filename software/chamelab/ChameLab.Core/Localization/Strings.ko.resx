@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>슬롯 {0}의 변경 사항을 저장할까요?</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>카드 “{0}”을(를) “{1}” 폴더에 저장했습니다.</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>“{0}”을(를) 저장된 카드에 저장했습니다.</value>
   </data>

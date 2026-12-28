@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
@@ -64,6 +65,9 @@ public abstract class SlotCardViewModel : ViewModelBase
 /// <summary>Common list + selected-card editor section shared by the HF and LF slot panes.</summary>
 public abstract class SlotCardSectionViewModel : ViewModelBase
 {
+    internal event Action<CardSave>? CardSaved;
+    internal void OnCardSaved(CardSave card) => CardSaved?.Invoke(card);
+
     public abstract string Label { get; }
     public abstract bool IsHf { get; }
     public abstract bool IsLf { get; }

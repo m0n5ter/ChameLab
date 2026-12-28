@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+- ChameLab: Saving a card or a copy from a slot now shows the saved name and destination folder in a green notification.
+
 ## [v2.1.98][2026-12-28] · firmware v2.6.62-cl
 
 ### Summary

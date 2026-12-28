@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>¿Guardar los cambios en la ranura {0}?</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>La tarjeta «{0}» se guardó en la carpeta «{1}».</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>«{0}» guardada en Tarjetas guardadas.</value>
   </data>

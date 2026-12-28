@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>スロット {0} への変更を保存しますか？</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>カード「{0}」をフォルダー「{1}」に保存しました。</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>「{0}」を保存済みカードに保存しました。</value>
   </data>

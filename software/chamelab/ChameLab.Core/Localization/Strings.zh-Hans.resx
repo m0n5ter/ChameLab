@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>保存对卡槽 {0} 的更改？</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>卡片“{0}”已保存到文件夹“{1}”。</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>已将“{0}”保存到已保存的卡片。</value>
   </data>

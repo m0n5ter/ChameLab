@@ -208,6 +208,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard, FlushLegacyAsync, onChanged);
         _hfProfileCards = new ProfileSlotListViewModel(HfProfiles, Hf, library, openCard, RaiseDirty, saveFolder, compareCards);
         _lfProfileCards = new ProfileSlotListViewModel(LfProfiles, Lf, library, openCard, RaiseDirty, saveFolder, compareCards);
+        LfCards.CardSaved += NotifyCardSaved;
+        _hfProfileCards.CardSaved += NotifyCardSaved;
+        _lfProfileCards.CardSaved += NotifyCardSaved;
         HfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Hf, HfProfiles);
         LfProfiles.ActiveCardChanged += () => SyncSideFromProfiles(Lf, LfProfiles);
         HfProfiles.RuntimePositionChanged += index => NotifyActiveCardPosition(true, index);
@@ -1450,8 +1453,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             // The nickname was already saved to the device, even if the library write failed.
             await OnUiAsync(() => side.Renamed(nick, card));
         }
-        Notify(string.Format(Strings.Slots_SavedToCards, card.Name));
+        NotifyCardSaved(card);
     });
+
+    private void NotifyCardSaved(CardSave card)
+    {
+        var message = string.IsNullOrEmpty(card.Folder)
+            ? string.Format(Strings.Slots_SavedToCards, card.Name)
+            : string.Format(Strings.Slots_SavedToFolder, card.Name, card.Folder);
+        Notify(message);
+    }
 
     private Task UpdateSavedAsync(SlotSideViewModel side) => RunAsync(async () =>
     {

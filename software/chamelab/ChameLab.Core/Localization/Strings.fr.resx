@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>Enregistrer les modifications de l'emplacement {0} ?</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>Carte « {0} » enregistrée dans le dossier « {1} ».</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>« {0} » ajoutée aux cartes enregistrées.</value>
   </data>

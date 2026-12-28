@@ -2340,6 +2340,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>Save changes to slot {0}?</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>Saved “{0}” to folder “{1}”.</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>Saved “{0}” to Saved cards.</value>
   </data>

@@ -458,6 +458,7 @@ public sealed class LfSlotCardViewModel : SlotCardViewModel
             var folder = saveFolder?.Invoke();
             copy.Folder = string.IsNullOrEmpty(folder) ? string.Empty : await _library.FindFolderAsync(folder) ?? string.Empty;
             await _library.AddAsync(copy);
+            section.OnCardSaved(copy);
             await RefreshAsync();
         });
         Refresh();

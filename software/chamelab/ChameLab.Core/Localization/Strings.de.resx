@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>Änderungen an Slot {0} speichern?</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>Karte „{0}“ im Ordner „{1}“ gespeichert.</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>„{0}“ in den gespeicherten Karten abgelegt.</value>
   </data>

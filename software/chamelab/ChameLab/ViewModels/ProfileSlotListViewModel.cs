@@ -196,6 +196,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
             var target = folder?.Invoke();
             copy.Folder = string.IsNullOrEmpty(target) ? string.Empty : await library.FindFolderAsync(target) ?? string.Empty;
             await library.AddAsync(copy);
+            section.OnCardSaved(copy);
             await RefreshAsync();
         });
         UpdateCommand = AsyncCommand(async () =>

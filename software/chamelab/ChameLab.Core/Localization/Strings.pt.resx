@@ -2817,6 +2817,9 @@
   <data name="Slots_SaveChangesTo" xml:space="preserve">
     <value>Salvar as alterações no slot {0}?</value>
   </data>
+  <data name="Slots_SavedToFolder" xml:space="preserve">
+    <value>Cartão “{0}” salvo na pasta “{1}”.</value>
+  </data>
   <data name="Slots_SavedToCards" xml:space="preserve">
     <value>“{0}” salvo nos Cartões salvos.</value>
   </data>
