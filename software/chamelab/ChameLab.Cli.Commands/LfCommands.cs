@@ -9,6 +9,35 @@ namespace ChameLab.Cli;
 
 public sealed partial class CliSession
 {
+    private async Task TraceEm4x05LoginAsync(byte[] password, CancellationToken ct)
+    {
+        var trace = await Wire((int)Command.Em4x05Scan, [2, .. password], ct, 5000);
+        if (trace.Length != 68 || trace[1] > 5 || trace[2] > 8)
+            throw new IOException("EM4305 LOGIN tracing requires updated ChameLab firmware.");
+
+        var intervals = new List<ushort>();
+        for (var offset = 4; offset < trace.Length; offset += 2)
+        {
+            var interval = BinaryPrimitives.ReadUInt16BigEndian(trace.AsSpan(offset));
+            if (interval == 0) break;
+            intervals.Add(interval);
+        }
+        Print($"Carrier cycles from end of TX, then between edges: {string.Join(" ", intervals)}");
+        if (trace[2] > 0)
+        {
+            var modulation = trace[1] < 2 ? "Manchester" : "Bi-phase";
+            var rate = trace[1] % 2 == 0 ? 64 : 32;
+            var prefix = Convert.ToString(trace[3], 2).PadLeft(trace[2], '0');
+            Print($"{modulation} RF/{rate} prefix: {prefix}");
+        }
+        if (trace[0] == 2)
+            throw new IOException("Reply matches the LOGIN error pattern. Check the password and RF signal.");
+        if (trace[0] != 1 && intervals.Count == 0)
+            throw new IOException("No reply edges captured.");
+        if (trace[0] != 1) throw new IOException("No valid LOGIN acknowledgement decoded.");
+        Print("Password verified by LOGIN.");
+    }
+
     private static readonly (string Path, TagSpecificType Type, int Scan, int Write)[] LfFamilies =
     [
         ("em 410x", TagSpecificType.Em410x, 3000, 3001),
@@ -111,7 +140,13 @@ public sealed partial class CliSession
         });
         Add("lf em 4x05 check", async (a, ct) =>
         {
-            if (!await Client.CheckEm4x05PasswordAsync(a.Hex("pwd", 4), ct)) throw new IOException("Password not accepted.");
+            var password = a.Hex("pwd", 4);
+            if (a.Flag("trace"))
+            {
+                await TraceEm4x05LoginAsync(password, ct);
+                return;
+            }
+            if (!await Client.CheckEm4x05PasswordAsync(password, ct)) throw new IOException("Password not accepted.");
             Print("Password verified by LOGIN.");
         });
         Add("lf em 4x05 recover", async (a, ct) =>

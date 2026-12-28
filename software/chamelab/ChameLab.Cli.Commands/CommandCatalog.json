@@ -8085,6 +8085,20 @@
         "const": null,
         "choices": null,
         "help": "Current EM4305 password (8 hex characters, including 00000000)"
+      },
+      {
+        "names": [
+          "--trace"
+        ],
+        "dest": "trace",
+        "required": false,
+        "action": "_StoreTrueAction",
+        "nargs": 0,
+        "type": null,
+        "default": false,
+        "const": null,
+        "choices": null,
+        "help": "Show the LOGIN reply prefix and carrier intervals"
       }
     ],
     "groups": [],

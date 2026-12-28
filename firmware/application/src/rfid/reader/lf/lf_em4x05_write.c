@@ -83,6 +83,9 @@ static void em4x05_tx_timeslot_cb(void) {
             bsp_delay_us(EM4X05_GAP_ON_US);
         }
     }
+    // GPIOTE IRQs resume immediately after the callback. The tag can start
+    // answering while request_timeslot is still closing the radio session.
+    em4x05_start_capture();
 }
 
 void em4x05_send_frame(const uint8_t *bits, uint8_t count) {

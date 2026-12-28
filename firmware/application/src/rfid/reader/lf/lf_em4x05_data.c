@@ -85,6 +85,7 @@ typedef struct {
     bool use_biphase;
     bool initial_boundary;
     bool exhausted;
+    bool error_pattern;
     uint64_t window;
     uint8_t count;
 } em4x05_rx_t;
@@ -99,6 +100,7 @@ static bool em4x05_rx_feed(em4x05_rx_t *rx, uint8_t interval, uint32_t *word, bo
         if (ack && rx->count > 0) rx->exhausted = true;
         manchester_reset(&rx->modem);
         rx->biphase.boundary = rx->initial_boundary;
+        rx->window = 0;
         rx->count = 0;
         return false;
     }
@@ -109,6 +111,13 @@ static bool em4x05_rx_feed(em4x05_rx_t *rx, uint8_t interval, uint32_t *word, bo
         // Edge acquisition can lose one or two leading zeroes of 00001010.
         if (ack) {
             if (rx->count >= 6 && rx->count <= 8 && rx->window == EM4X05_PREAMBLE) return true;
+            // 00000001 can end on the first of two bits emitted by a
+            // single interval. Preserve it before decoding default-read data.
+            if (rx->count >= 6 && rx->window == 1) {
+                rx->error_pattern = true;
+                rx->exhausted = true;
+                return false;
+            }
             if (rx->count >= 8) { rx->exhausted = true; return false; }
         } else if (rx->count == EM4X05_ANSWER_BITS && em4x05_match(rx->window, word)) {
             return true;
@@ -119,17 +128,28 @@ static bool em4x05_rx_feed(em4x05_rx_t *rx, uint8_t interval, uint32_t *word, bo
 
 static circular_buffer g_cb;
 static volatile bool m_em4x05_capturing = false;
+static bool m_first_edge;
+
+void em4x05_start_capture(void) {
+    lf_125khz_radio_edge_start();
+    m_first_edge = true;
+    m_em4x05_capturing = true;
+}
 
 static void em4x05_edge_cb(void) {
     if (!m_em4x05_capturing) {
         return;
     }
     uint32_t ticks = lf_125khz_radio_edge_interval();
+    // A pending IRQ can still refer to the last gap, before the TX reference.
+    if (m_first_edge && (ticks == 0 || ticks > UINT16_MAX)) return;
+    m_first_edge = false;
     uint16_t val = ticks > UINT16_MAX ? UINT16_MAX : (uint16_t)ticks;
     cb_push_back(&g_cb, &val);
 }
 
-static bool em4x05_exchange(uint8_t command, uint8_t addr, uint32_t data, uint32_t *word, uint32_t timeout_ms) {
+static bool em4x05_exchange(uint8_t command, uint8_t addr, uint32_t data, uint32_t *word, uint32_t timeout_ms,
+                            uint8_t *trace) {
     if (!cb_init(&g_cb, EM4X05_CB_SIZE, sizeof(uint16_t))) {
         return false;
     }
@@ -141,9 +161,6 @@ static bool em4x05_exchange(uint8_t command, uint8_t addr, uint32_t data, uint32
     else if (command == EM4X05_CMD_WRITE) em4x05_send_write(addr, data);
     else em4x05_send_read(addr);
 
-    (void)lf_125khz_radio_edge_interval();
-    m_em4x05_capturing = true;
-
     // Bi-phase can begin at a boundary or mid-bit depending on the initial envelope level.
     em4x05_rx_t rx[6] = {
         {.modem = {.sync = true, .rp = period_rf64}},
@@ -154,14 +171,32 @@ static bool em4x05_exchange(uint8_t command, uint8_t addr, uint32_t data, uint32
         {.biphase = {.boundary = true, .rp = period_rf32}, .use_biphase = true, .initial_boundary = true},
     };
     bool ok = false;
+    bool first = true;
+    uint8_t trace_size = 4;
     autotimer *p_at = bsp_obtain_timer(0);
     while (!ok && NO_TIMEOUT_1MS(p_at, timeout_ms)) {
         uint16_t interval = 0;
         if (!cb_pop_front(&g_cb, &interval)) {
             continue;
         }
+        if (trace && trace_size < EM4X05_TRACE_SIZE) {
+            trace[trace_size++] = interval >> 8;
+            trace[trace_size++] = interval;
+        }
+        // The first interval includes the processing pause. Only intervals
+        // between two reply edges represent symbols.
+        if (first) {
+            first = false;
+            continue;
+        }
         for (int i = 0; i < 6 && !ok; i++) {
             ok = em4x05_rx_feed(&rx[i], interval > 0xff ? 0xff : (uint8_t)interval, word, command != EM4X05_CMD_READ);
+            if (trace && (ok || (trace[0] != 2 && (rx[i].error_pattern || rx[i].count > trace[2])))) {
+                trace[0] = ok ? 1 : rx[i].error_pattern ? 2 : 0;
+                trace[1] = i;
+                trace[2] = rx[i].count;
+                trace[3] = (uint8_t)rx[i].window;
+            }
         }
     }
     bsp_return_timer(p_at);
@@ -174,19 +209,24 @@ static bool em4x05_exchange(uint8_t command, uint8_t addr, uint32_t data, uint32
 
 bool em4x05_read_word(uint8_t addr, uint32_t *word, uint32_t timeout_ms) {
     for (int i = 0; i < EM4X05_READ_ATTEMPTS; i++) {
-        if (em4x05_exchange(EM4X05_CMD_READ, addr, 0, word, timeout_ms)) {
+        if (em4x05_exchange(EM4X05_CMD_READ, addr, 0, word, timeout_ms, NULL)) {
             return true;
         }
     }
     return false;
 }
 
+void em4x05_login_trace(uint32_t password, uint8_t trace[EM4X05_TRACE_SIZE]) {
+    memset(trace, 0, EM4X05_TRACE_SIZE);
+    em4x05_exchange(EM4X05_CMD_LOGIN, 0, password, NULL, EM4X05_READ_TIMEOUT, trace);
+}
+
 bool em4x05_login(uint32_t password) {
-    return em4x05_exchange(EM4X05_CMD_LOGIN, 0, password, NULL, EM4X05_READ_TIMEOUT);
+    return em4x05_exchange(EM4X05_CMD_LOGIN, 0, password, NULL, EM4X05_READ_TIMEOUT, NULL);
 }
 
 bool em4x05_write_checked(uint8_t addr, uint32_t word) {
-    return em4x05_exchange(EM4X05_CMD_WRITE, addr, word, NULL, EM4X05_READ_TIMEOUT);
+    return em4x05_exchange(EM4X05_CMD_WRITE, addr, word, NULL, EM4X05_READ_TIMEOUT, NULL);
 }
 
 bool em4x05_read(em4x05_data_t *out, uint32_t timeout_ms) {

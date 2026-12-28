@@ -265,6 +265,11 @@ void lf_125khz_radio_gpiote_capture_enable(void) {
     nrfx_gpiote_in_event_enable(LF_OA_OUT, true);
 }
 
+void lf_125khz_radio_edge_start(void) {
+    // Reference the end of TX without overwriting the PPI edge latch in CC0.
+    m_last_edge_count = nrfx_timer_capture(&m_pwm_timer_counter, NRF_TIMER_CC_CHANNEL1);
+}
+
 uint32_t lf_125khz_radio_edge_interval(void) {
     uint32_t count = nrfx_timer_capture_get(&m_pwm_timer_counter, NRF_TIMER_CC_CHANNEL0);
     // Unsigned subtraction handles counter wrap; never clear it in the ISR.

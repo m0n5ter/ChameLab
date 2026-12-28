@@ -33,6 +33,8 @@ static uint16_t intervals[8192];
 static size_t interval_count, interval_index;
 static uint32_t elapsed_cycles;
 static autotimer timer;
+static RIO_CALLBACK_S edge_callback;
+static uint32_t edge_ticks;
 
 static unsigned rf_of(uint32_t cfg) { return ((cfg & 0x3F) + 1) * 2; }
 static bool manchester_of(uint32_t cfg) { return ((cfg >> 6) & 0xF) == 1; }
@@ -208,6 +210,11 @@ void request_timeslot(uint32_t duration, timeslot_callback_t callback) {
         assert(n <= sizeof(bits));
     }
     tag_receive(bits, n);
+    // The first edge can arrive before the radio session has closed.
+    if (edge_callback && interval_count) {
+        edge_ticks = 80;
+        edge_callback();
+    }
 }
 
 void bsp_delay_us(uint32_t us) {
@@ -233,9 +240,19 @@ void stop_lf_125khz_radio(void) {
 
 bool cb_init(circular_buffer *cb, size_t capacity, size_t size) { (void)cb; (void)capacity; (void)size; return true; }
 void cb_free(circular_buffer *cb) { (void)cb; }
-bool cb_push_back(circular_buffer *cb, const void *item) { (void)cb; (void)item; return true; }
+static uint16_t pending_edge;
+bool cb_push_back(circular_buffer *cb, const void *item) {
+    (void)cb;
+    pending_edge = *(const uint16_t *)item;
+    return true;
+}
 bool cb_pop_front(circular_buffer *cb, void *item) {
     (void)cb;
+    if (pending_edge) {
+        *(uint16_t *)item = pending_edge;
+        pending_edge = 0;
+        return true;
+    }
     if (interval_index == interval_count) { timer.time++; return false; }
     uint16_t value = intervals[interval_index++];
     elapsed_cycles += value;
@@ -245,13 +262,14 @@ bool cb_pop_front(circular_buffer *cb, void *item) {
 }
 autotimer *bsp_obtain_timer(uint32_t initial) { timer.time = initial; elapsed_cycles = 0; return &timer; }
 void bsp_return_timer(autotimer *value) { (void)value; }
-void register_rio_callback(RIO_CALLBACK_S callback) { (void)callback; }
-void unregister_rio_callback(void) {}
+void register_rio_callback(RIO_CALLBACK_S callback) { edge_callback = callback; }
+void unregister_rio_callback(void) { edge_callback = NULL; }
 uint32_t get_lf_counter_value(void) { return 0; }
 void clear_lf_counter_value(void) {}
 void lf_125khz_radio_gpiote_enable(void) {}
 void lf_125khz_radio_gpiote_capture_enable(void) {}
-uint32_t lf_125khz_radio_edge_interval(void) { return 0; }
+void lf_125khz_radio_edge_start(void) { pending_edge = 0; }
+uint32_t lf_125khz_radio_edge_interval(void) { return edge_ticks; }
 bool lf_125khz_radio_capture_bits(uint8_t *data, size_t size, uint32_t timeout_ms) {
     (void)data; (void)size; (void)timeout_ms;
     return false;
@@ -374,7 +392,11 @@ int main(void) {
     blank_tag(BLANK_CONFIG | EM4X05_CFG_WRITE_LOGIN, 0);
     start_lf_125khz_radio();
     assert(!em4x05_login(0x12345678));
-    assert(em4x05_login(0));
+    uint8_t trace[EM4X05_TRACE_SIZE];
+    em4x05_login_trace(0x12345678, trace);
+    assert(trace[0] == 2 && trace[3] == 1);
+    em4x05_login_trace(0, trace);
+    assert(trace[0] == 1 && trace[3] == 0x0A && trace[4] == 0 && trace[5] == 80);
     stop_lf_125khz_radio();
     assert(tag.writes == 0);
     assert(em4x05_clone(id, 5, 0, true, 0, 0) == STATUS_LF_TAG_OK);

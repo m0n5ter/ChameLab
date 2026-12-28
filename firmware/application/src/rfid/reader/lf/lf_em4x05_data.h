@@ -87,6 +87,7 @@ uint8_t em4x05_build_frame(uint8_t cmd, uint8_t addr, bool has_addr, uint32_t da
 
 /* Transmit a frame. The field must already be on; it is left on. */
 void em4x05_send_frame(const uint8_t *bits, uint8_t count);
+void em4x05_start_capture(void);
 
 void em4x05_send_login(uint32_t password);
 void em4x05_send_read(uint8_t addr);
@@ -111,6 +112,10 @@ uint8_t write_em410x_to_em4x05(const uint8_t *uid, uint32_t password, bool use_p
 
 /* Read one word. The field must already be on. */
 bool    em4x05_read_word(uint8_t addr, uint32_t *word, uint32_t timeout_ms);
+// Optional LOGIN diagnostics: result, decoder, bit count, prefix and up to 32
+// big-endian carrier intervals, starting at the end of TX. No password bytes.
+#define EM4X05_TRACE_SIZE (4 + 32 * 2)
+void em4x05_login_trace(uint32_t password, uint8_t trace[EM4X05_TRACE_SIZE]);
 bool    em4x05_login(uint32_t password);
 bool    em4x05_write_checked(uint8_t addr, uint32_t word);
 bool    em4x05_read(em4x05_data_t *out, uint32_t timeout_ms);

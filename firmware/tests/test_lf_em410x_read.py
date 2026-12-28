@@ -47,6 +47,7 @@ void start_lf_125khz_radio(void);
 void stop_lf_125khz_radio(void);
 void lf_125khz_radio_gpiote_enable(void);
 void lf_125khz_radio_gpiote_capture_enable(void);
+void lf_125khz_radio_edge_start(void);
 uint32_t lf_125khz_radio_edge_interval(void);
 bool lf_125khz_radio_capture_bits(uint8_t *, size_t, uint32_t);
 void lf_125khz_radio_gpiote_disable(void);

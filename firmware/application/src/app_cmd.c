@@ -3702,6 +3702,15 @@ static bool em4x05_take_password(const uint8_t *data, uint16_t length, uint16_t 
 }
 
 static data_frame_tx_t *cmd_processor_em4x05_scan(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    // Optional [2][pwd:4] runs the same read-only check with edge diagnostics.
+    if (length == 5 && data[0] == 2) {
+        uint8_t trace[EM4X05_TRACE_SIZE];
+        start_lf_125khz_radio();
+        bsp_delay_ms(10);
+        em4x05_login_trace(bytes_to_num(data + 1, 4), trace);
+        stop_lf_125khz_radio();
+        return data_frame_make(cmd, STATUS_LF_TAG_OK, sizeof(trace), trace);
+    }
     // Extension v1: [1] queries support; [1][pwd:4] checks LOGIN without writes.
     // Distinct one-byte responses let clients reject older firmware before mutation.
     if ((length == 1 || length == 5) && data[0] == 1) {

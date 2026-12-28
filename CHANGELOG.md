@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+- ChameLab: Fixed early EM4305 LOGIN reply capture and added `lf em 4x05 check --trace` to diagnose password checks.
+
 ## [v2.1.97][2026-12-28] · firmware v2.6.60-cl
 
 ### Summary
