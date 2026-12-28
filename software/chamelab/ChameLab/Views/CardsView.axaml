@@ -1413,25 +1413,15 @@
           </Border>
 
           <!-- MIFARE DESFire reader & snapshot viewer (available even without plugins). -->
-          <Panel>
-            <Panel.IsVisible>
-              <MultiBinding Converter="{x:Static BoolConverters.And}">
-                <Binding Path="ShowEditor" />
-                <Binding Path="Form?.ShowDesfireSection" TargetNullValue="False" />
-              </MultiBinding>
-            </Panel.IsVisible>
-            <c:DesfirePanel />
+          <Panel IsVisible="{Binding ShowEditor}">
+            <c:DesfirePanel IsVisible="{Binding Form?.ShowDesfireSection, TargetNullValue=False, FallbackValue=False}" />
           </Panel>
 
           <!-- Parsed card info from enabled card parser plugins (saved, scanned, and imported cards). -->
-          <Panel>
-            <Panel.IsVisible>
-              <MultiBinding Converter="{x:Static BoolConverters.And}">
-                <Binding Path="ShowEditor" />
-                <Binding Path="Form?.ParserResults.ShowPanel" TargetNullValue="False" />
-              </MultiBinding>
-            </Panel.IsVisible>
-            <c:CardParserResultsPanel DataContext="{Binding Form?.ParserResults}" />
+          <Panel IsVisible="{Binding ShowEditor}">
+            <Panel IsVisible="{Binding Form?.ParserResults.ShowPanel, TargetNullValue=False, FallbackValue=False}">
+              <c:CardParserResultsPanel DataContext="{Binding Form?.ParserResults}" />
+            </Panel>
           </Panel>
 
           <!-- ===================== Password protection (Ultralight EV1 / NTAG21x) ===================== -->
