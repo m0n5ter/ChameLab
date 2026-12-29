@@ -205,7 +205,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         HfCards = new HfSlotListViewModel(Hf);
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
         HfProfiles = new StoredProfilesViewModel(device, _slot, true, () => OpenProfilePicker(true), openCard,
-            FlushLegacyAsync, onChanged, () => Hf.SavedNick);
+            FlushLegacyAsync, onChanged, () => Hf.SavedNick) { ReadEmulatorSettings = true };
         LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard,
             FlushLegacyAsync, onChanged, () => Lf.SavedNick);
         _hfProfileCards = new ProfileSlotListViewModel(HfProfiles, Hf, library, openCard, RaiseDirty, saveFolder, compareCards);
@@ -265,7 +265,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         var profiles = hf ? HfProfiles : LfProfiles;
         var row = profiles.Cards.ElementAtOrDefault(index);
-        var type = hf ? row?.Hf?.Card.Type : row?.Lf?.Type;
+        var type = row?.Type;
         var freq = hf ? null : row?.Lf?.EffectiveFrequencyHz;
         ActiveCardPositionChanged?.Invoke(hf, index, type, freq);
     }
@@ -414,11 +414,11 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         : EmulatorKind.None;
 
     private bool HasMfcCard => HfProfiles.Supported
-        ? HfProfiles.Cards.Any(r => r.Hf?.Card.Type.IsMifareClassic() == true)
+        ? HfProfiles.Cards.Any(r => r.Type.IsMifareClassic())
         : Hf.Type.IsMifareClassic();
 
     private bool HasUlCard => HfProfiles.Supported
-        ? HfProfiles.Cards.Any(r => r.Hf?.Card.Type.IsUltralight() == true)
+        ? HfProfiles.Cards.Any(r => r.Type.IsUltralight())
         : Hf.Type.IsUltralight();
 
     public bool ShowMfcSettings => HasMfcCard;
@@ -430,17 +430,19 @@ public sealed class SlotEditorViewModel : PageViewModelBase
 
     private Mf1EmulatorSettings? ReadMfcFromProfiles()
     {
+        if (HfProfiles.SharedSettings?.Mf1 is { } shared) return shared;
         var card = HfProfiles.ActiveCard?.Hf?.Card is { } active && active.Type.IsMifareClassic()
             ? active
-            : HfProfiles.Cards.FirstOrDefault(r => r.Hf?.Card.Type.IsMifareClassic() == true)?.Hf?.Card;
+            : HfProfiles.Cards.FirstOrDefault(r => r.Type.IsMifareClassic())?.Hf?.Card;
         return card is null ? null : HfCompactCodec.ReadMf1Settings(card);
     }
 
     private Mf0EmulatorSettings? ReadUlFromProfiles()
     {
+        if (HfProfiles.SharedSettings?.Mf0 is { } shared) return shared;
         var card = HfProfiles.ActiveCard?.Hf?.Card is { } active && active.Type.IsUltralight()
             ? active
-            : HfProfiles.Cards.FirstOrDefault(r => r.Hf?.Card.Type.IsUltralight() == true)?.Hf?.Card;
+            : HfProfiles.Cards.FirstOrDefault(r => r.Type.IsUltralight())?.Hf?.Card;
         return card is null ? null : HfCompactCodec.ReadMf0Settings(card);
     }
 
@@ -487,7 +489,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var sideRow = !profiles.IsHf && !profiles.HasStoredList && !profiles.IsDirty
                 ? profiles.Cards.FirstOrDefault()
                 : profiles.ActiveCard;
-            var changed = side.SyncFromProfile(sideRow?.Card(), sideRow?.PreferredName, sideRow?.PreferredColor);
+            var changed = side.SyncFromProfile(sideRow?.Preview(), sideRow?.PreferredName, sideRow?.PreferredColor);
             Hf.RaiseLed();
             Lf.RaiseLed();
             var hasAny = HasAnyCard;
@@ -755,6 +757,8 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     {
         _autoSaveSuppression++;
         _loadingInitial = true;
+        _hfProfileCards.DeferRead = true;
+        _hfProfileCards.CancelRead();
         try
         {
             var client = _client;
@@ -848,15 +852,26 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                 await Task.WhenAll(
                     Hf.WaitForMatchAsync(),
                     Lf.WaitForMatchAsync(),
-                    HfProfiles.Supported ? _hfProfileCards.EnsureLoadedAsync() : HfCards.EnsureParsedAsync(),
+                    HfProfiles.Supported ? Task.CompletedTask : HfCards.EnsureParsedAsync(),
                     LfProfiles.Supported ? _lfProfileCards.EnsureLoadedAsync() : LfCards.WaitForRefreshAsync());
             }
         }
         finally
         {
             _loadingInitial = false;
-            await OnUiAsync(() => _autoSaveSuppression--);
+            await OnUiAsync(() =>
+            {
+                _autoSaveSuppression--;
+                if (activate) StartCardRead();
+            });
         }
+    }
+
+    internal void StartCardRead()
+    {
+        if (_closed || !_hfProfileCards.DeferRead) return;
+        _hfProfileCards.DeferRead = false;
+        _hfProfileCards.LoadSelection();
     }
 
     private Task<LfCardList> ReadLegacyLfAsync(ChameleonClient client) => client.WithSlotLockAsync(async () =>
@@ -1232,6 +1247,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
     internal void Abandon()
     {
         _closed = true;
+        _hfProfileCards.CancelRead();
         CancelDebounce();
     }
 
@@ -1271,14 +1287,16 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             bool mfcViaSlotCmd, ulViaSlotCmd, mfcViaProfiles, ulViaProfiles;
             if (HfProfiles.Supported)
             {
-                var activeIsMfc = HfProfiles.ActiveCard?.Hf?.Card.Type.IsMifareClassic() == true
+                var activeIsMfc = HfProfiles.ActiveCard?.Type.IsMifareClassic() == true
                     || (!HfProfiles.HasStoredList && Hf.Type.IsMifareClassic());
-                var activeIsUl = HfProfiles.ActiveCard?.Hf?.Card.Type.IsUltralight() == true
+                var activeIsUl = HfProfiles.ActiveCard?.Type.IsUltralight() == true
                     || (!HfProfiles.HasStoredList && Hf.Type.IsUltralight());
-                var mfcCount = HfProfiles.Cards.Count(r => r.Hf?.Card.Type.IsMifareClassic() == true);
-                var ulCount = HfProfiles.Cards.Count(r => r.Hf?.Card.Type.IsUltralight() == true);
-                mfcViaSlotCmd = mfcDirty && !HfProfiles.IsDirty && activeIsMfc && mfcCount <= 1;
-                ulViaSlotCmd = ulDirty && !HfProfiles.IsDirty && activeIsUl && ulCount <= 1;
+                var mfcCount = HfProfiles.Cards.Count(r => r.Type.IsMifareClassic());
+                var ulCount = HfProfiles.Cards.Count(r => r.Type.IsUltralight());
+                mfcViaSlotCmd = mfcDirty && (HfProfiles.SharedSettings?.Mf1 is not null ||
+                    !HfProfiles.IsDirty && activeIsMfc && mfcCount <= 1);
+                ulViaSlotCmd = ulDirty && (HfProfiles.SharedSettings?.Mf0 is not null ||
+                    !HfProfiles.IsDirty && activeIsUl && ulCount <= 1);
                 mfcViaProfiles = mfcDirty && !mfcViaSlotCmd;
                 ulViaProfiles = ulDirty && !ulViaSlotCmd;
             }
@@ -1300,7 +1318,9 @@ public sealed class SlotEditorViewModel : PageViewModelBase
             var mf0Settings = ulDirty
                 ? new Mf0EmulatorSettings(emulator.UlUidMagic, emulator.UlWriteMode, emulator.UlDetection)
                 : null;
-            var switchToCapture = mfcViaSlotCmd && emulator.MfcDetection;
+            if ((mfcViaProfiles || ulViaProfiles) && !await HfProfiles.LoadEmulatorCardsAsync(mfcViaProfiles, ulViaProfiles, ct))
+                return false;
+            var switchToCapture = mfcViaSlotCmd && emulator.MfcDetection && Hf.Type.IsMifareClassic();
             var captureModeActivated = false;
             var writeEnabled = IsSlotEnabled != _savedSlotEnabled;
             var enabled = IsSlotEnabled;
@@ -1351,7 +1371,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                     await client.SaveSlotConfigAsync();
                 });
                 await RefreshStorageStatsAsync(client);
-                if ((mfcViaSlotCmd || ulViaSlotCmd) && !mfcViaProfiles && !ulViaProfiles && HfProfiles.Supported && !HfProfiles.IsDirty)
+                if (HfProfiles.SharedSettings is null && (mfcViaSlotCmd || ulViaSlotCmd) && !mfcViaProfiles && !ulViaProfiles && HfProfiles.Supported && !HfProfiles.IsDirty)
                     await HfProfiles.LoadAsync();
             }
             if (mfcViaProfiles && emulator.MfcDetection) _switchToTagAfterProfileSave = true;
@@ -1374,6 +1394,7 @@ public sealed class SlotEditorViewModel : PageViewModelBase
                         Lf.SetSavedLfFrequency(cycle.EffectivePrimaryFrequencyHz);
                         SetCurrentCyclePosition(writtenCyclePos);
                     }
+                    HfProfiles.AcknowledgeSettings(mfcViaSlotCmd ? mf1Settings : null, ulViaSlotCmd ? mf0Settings : null);
                     if (mfcViaProfiles || ulViaProfiles)
                         HfProfiles.ApplyHfEmulatorSettings(mfcViaProfiles ? mf1Settings : null, ulViaProfiles ? mf0Settings : null);
                     if (mfcDirty)

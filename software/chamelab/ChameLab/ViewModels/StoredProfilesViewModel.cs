@@ -20,8 +20,9 @@ namespace ChameLab.ViewModels;
 public sealed class StoredProfileRow : ViewModelBase
 {
     private readonly Action _changed;
-    private int? _encodedLength;
+    private HfProfileHeader? _header;
     private string? _contentKey;
+
     public StoredProfileRow(StoredHfCard? hf, LfCycleCard? lf, Action changed, ProfileMetadata? meta = null,
         SlotCardMatch? initialMatch = null)
     {
@@ -31,16 +32,34 @@ public sealed class StoredProfileRow : ViewModelBase
         InitialMatch = initialMatch;
         _changed = changed;
     }
+
+    internal StoredProfileRow(HfProfileHeader header, Action changed) : this(null, null, changed, header.Meta)
+    {
+        _header = header;
+    }
+
     public StoredHfCard? Hf { get; private set; }
+    internal HfProfileHeader Header => _header ??= new HfProfileHeader(Hf!.Key, Hf.Card.Type, Hf.Card.Uid,
+        Hf.Card.Atqa, Hf.Card.Sak, (uint)Hf.FlashBytes, Meta);
+    internal bool HasData => IsLf || Hf is not null;
+    internal TagSpecificType Type => Lf?.Type ?? Header.Type;
+    internal ushort Key => IsLf ? (ushort)0 : Header.Key;
+
+    internal void SetData(StoredHfCard card)
+    {
+        Hf = card with { Meta = Meta };
+        this.RaisePropertyChanged(nameof(HasData));
+    }
+
     public LfCycleCard? Lf { get; private set; }
     public ProfileMetadata? Meta { get; private set; }
     internal SlotCardMatch? InitialMatch { get; }
     internal string? PreferredName => string.IsNullOrWhiteSpace(Meta?.Name) ? null : Meta!.Name;
     internal string? PreferredColor => ProfileMetadata.NormalizeColor(Meta?.Color);
-    public string Title => (Hf?.Card.Type ?? Lf!.Type).DisplayName();
-    public string Uid => Convert.ToHexString(Hf?.Card.Uid ?? Lf!.Id);
-    internal int EncodedLength => _encodedLength ??= Hf is { } hf ? HfCompactCodec.Encode(hf.Card).Length : 22;
-    public int FlashBytes => Hf is not null ? StorageBudgetCalculator.RecordFlashBytes(EncodedLength) : 22;
+    public string Title => Type.DisplayName();
+    public string Uid => Convert.ToHexString(Lf?.Id ?? Header.Uid);
+    internal int EncodedLength => HfCompactCodec.Encode(Hf!.Card).Length;
+    public int FlashBytes => IsLf ? 22 : checked((int)Header.FlashBytes);
     public string Size => $"{FlashBytes} B";
     public bool IsLf => Lf is not null;
     public bool IsActive { get; private set; }
@@ -64,14 +83,25 @@ public sealed class StoredProfileRow : ViewModelBase
         IsActive = active;
         this.RaisePropertyChanged(nameof(IsActive));
     }
-    internal string ContentKey => _contentKey ??= Hf is { } hf ? Convert.ToBase64String(HfCompactCodec.Encode(hf.Card))
-        : $"{(ushort)Lf!.Type}:{Convert.ToHexString(Lf.Id)}:{Lf.EffectiveFrequencyHz}";
+    internal string ContentKey => _contentKey ??= IsLf
+        ? $"{(ushort)Lf!.Type}:{Uid}:{Lf.EffectiveFrequencyHz}"
+        : $"{(ushort)Type}:{Uid}:{FlashBytes}";
+
+    internal void RefreshData(StoredProfileRow saved)
+    {
+        // An active record can change in place without changing its UID, key or size.
+        if (IsLf || ReferenceEquals(_header, saved.Header)) return;
+        _header = saved.Header;
+        if (!HasData && !saved.HasData) return;
+        Hf = saved.Hf;
+        this.RaisePropertyChanged(nameof(HasData));
+    }
 
     internal bool UpdateHfCard(HfCompactCard updated)
     {
         if (Hf is null || ReferenceEquals(Hf.Card, updated)) return false;
         Hf = Hf with { Key = 0, Card = updated };
-        _encodedLength = null;
+        _header = null;
         _contentKey = null;
         return true;
     }
@@ -79,8 +109,12 @@ public sealed class StoredProfileRow : ViewModelBase
     internal void AdoptStorageKey(StoredProfileRow saved)
     {
         // An upload assigns a key to a pending card; its editor and contents stay the same.
-        if (Hf is { } current && saved.Hf is { } stored && current.Key != stored.Key)
-            Hf = current with { Key = stored.Key, Meta = saved.Meta ?? current.Meta };
+        if (!IsLf && Key != saved.Key)
+        {
+            _header = saved.Header;
+            _contentKey = null;
+            if (Hf is not null) Hf = Hf with { Key = saved.Key, Meta = saved.Meta ?? Meta };
+        }
         if (saved.Meta is { IsEmpty: false } && (Meta is null || !Meta.HasGuid || Meta != saved.Meta))
         {
             Meta = saved.Meta;
@@ -116,13 +150,13 @@ public sealed class StoredProfileRow : ViewModelBase
         return ensured;
     }
 
-    internal CardSave Card()
+    internal CardSave Preview()
     {
         if (Hf is { } hf) return StoredCardLists.ToCardSave(hf.Card, Meta);
         var card = new CardSave
         {
-            Tag = Lf!.Type,
-            Uid = Lf.Id.ToArray(),
+            Tag = Type,
+            Uid = (Lf?.Id ?? Header.Uid).ToArray(),
             Name = !string.IsNullOrWhiteSpace(Meta?.Name) ? Meta!.Name : $"{Title} {Uid}",
         };
         if (Meta?.CardId is { } guid && guid != Guid.Empty) card.Id = guid.ToString();
@@ -141,7 +175,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     private readonly Action _saved;
     private readonly Func<string>? _slotNick;
     private StoredProfileRow? _active;
-    private HfCardList? _savedHf;
+    private HfProfileIndex? _savedHf;
     private LfCardList? _savedLf;
     private DeviceStorageStats? _stats;
     private uint _revision;
@@ -157,6 +191,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     private LfCycleCard[] _legacyLf = [];
     private int _legacyLfSelectedIndex;
     private CardSwitchSettings? _legacyLfSwitch;
+    private readonly SemaphoreSlim _readGate = new(1, 1);
     private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     public StoredProfilesViewModel(DeviceService device, int slot, bool hf, Action choose, Action<CardSave> open,
@@ -177,7 +212,10 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         UseCommand = ReactiveCommand.CreateFromTask(() => RunAsync(UseAsync));
         RemoveCommand = ReactiveCommand.Create(() => { if (Selected is { } row) Remove(row); });
         ClearCommand = ReactiveCommand.Create(() => { _active = null; Selected = null; Cards.Clear(); MarkListDirty(); ActiveCardChanged?.Invoke(); });
-        OpenCommand = ReactiveCommand.Create(() => { if (Selected is { } row) open(row.Card()); });
+        OpenCommand = AsyncCommand(async () =>
+        {
+            if (Selected is { } row && await EnsureDataAsync(row)) open(row.Preview());
+        });
         PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(IsBusy)) this.RaisePropertyChanged(nameof(CanSave));
@@ -186,6 +224,14 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
 
     public ObservableCollection<StoredProfileRow> Cards { get; } = [];
     internal event Action<StoredProfileRow>? CardAdded;
+    internal bool ReadEmulatorSettings { get; init; }
+    internal SlotEmulatorSettings? SharedSettings => _savedHf?.Emulator;
+
+    internal void AcknowledgeSettings(Mf1EmulatorSettings? mf1, Mf0EmulatorSettings? mf0)
+    {
+        if (_savedHf?.Emulator is { } current)
+            _savedHf = _savedHf with { Emulator = new SlotEmulatorSettings(mf1 ?? current.Mf1, mf0 ?? current.Mf0) };
+    }
     internal event Action? ActiveCardChanged;
     internal event Action<int>? RuntimePositionChanged;
     public string Header => $"{(_hf ? "HF" : "LF")} · {Strings.Profiles_Title}";
@@ -332,7 +378,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         get
         {
             if (_stats is null) return null;
-            byte[] HfEntry(StoredHfCard card) => [(byte)(card.Key >> 8), (byte)card.Key];
+            byte[] HfEntry(ushort key) => [(byte)(key >> 8), (byte)key];
             byte[] LfEntry(LfCycleCard card)
             {
                 var entry = new byte[22];
@@ -341,17 +387,19 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 BinaryPrimitives.WriteUInt32BigEndian(entry.AsSpan(18), (uint)card.EffectiveFrequencyHz);
                 return entry;
             }
-            var oldEntries = _hf ? (_savedHf?.Cards ?? []).Select(HfEntry).ToArray() : (_savedLf?.Cards ?? []).Select(LfEntry).ToArray();
-            var newEntries = _hf ? Cards.Select(row => HfEntry(row.Hf!)).ToArray() : Cards.Select(row => LfEntry(row.Lf!)).ToArray();
+            var oldEntries = _hf
+                ? (_savedHf?.Cards ?? []).Select(card => HfEntry(card.Key)).ToArray()
+                : (_savedLf?.Cards ?? []).Select(LfEntry).ToArray();
+            var newEntries = _hf ? Cards.Select(row => HfEntry(row.Key)).ToArray() : Cards.Select(row => LfEntry(row.Lf!)).ToArray();
             var pages = StorageBudgetCalculator.ProfilePages(oldEntries, newEntries, _hf ? _savedHf?.IsStored == true : _savedLf is not null);
             var sizes = pages.PayloadSizes.ToList();
             long replaced = pages.ReplacedBytes;
             if (_hf)
             {
-                sizes.AddRange(Cards.Where(row => row.Hf!.Key == 0).Select(row => row.EncodedLength));
+                sizes.AddRange(Cards.Where(row => row.Key == 0).Select(row => row.EncodedLength));
                 if (_savedHf is { } old)
                 {
-                    var retained = Cards.Select(row => row.Hf!.Key).ToHashSet();
+                    var retained = Cards.Select(row => row.Key).ToHashSet();
                     replaced += old.Cards.Where(card => !retained.Contains(card.Key)).Sum(card => card.FlashBytes);
                 }
             }
@@ -396,7 +444,9 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         _savedSwitch = snapshot._savedSwitch;
         ApplySwitchSettings(_savedSwitch, markDirty: false);
         var activeIndex = snapshot._active is null ? 0 : snapshot.Cards.IndexOf(snapshot._active);
-        ReconcileRows(snapshot.Cards.Select(row => new StoredProfileRow(row.Hf, row.Lf, MarkListDirty, row.Meta)), activeIndex);
+        ReconcileRows(snapshot.Cards.Select(row => row.HasData
+            ? new StoredProfileRow(row.Hf, row.Lf, MarkListDirty, row.Meta)
+            : new StoredProfileRow(row.Header with { Meta = row.Meta }, MarkListDirty)), activeIndex);
         RaiseState();
         ActiveCardChanged?.Invoke();
     }
@@ -405,17 +455,17 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     {
         var selected = Selected;
         var editingIndex = selected is null ? -1 : Cards.IndexOf(selected);
-        var existing = Cards.GroupBy(row => (row.Hf?.Key ?? 0, row.ContentKey))
+        var existing = Cards.GroupBy(row => (row.Key, row.ContentKey))
             .ToDictionary(group => group.Key, group => new Queue<StoredProfileRow>(group));
         var desired = incoming.Select(saved =>
         {
             var content = saved.ContentKey;
-            var key = saved.Hf?.Key ?? 0;
-            if ((!existing.TryGetValue((key, content), out var matching) || matching.Count == 0) && key != 0)
-                existing.TryGetValue((0, content), out matching);
+            var key = saved.Key;
+            existing.TryGetValue((key, content), out var matching);
             if (matching is not { Count: > 0 }) return saved;
             var retained = matching.Dequeue();
             retained.AdoptStorageKey(saved);
+            retained.RefreshData(saved);
             return retained;
         }).ToArray();
         var keep = desired.ToHashSet();
@@ -471,6 +521,52 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         ActiveCardChanged?.Invoke();
     }
 
+    internal async Task<bool> EnsureDataAsync(StoredProfileRow row, CancellationToken ct = default)
+    {
+        if (row.HasData) return true;
+        ClearError();
+        await _readGate.WaitAsync(ct);
+        try
+        {
+            if (!Cards.Contains(row) || _device.Client is not { } client) return false;
+            if (!row.HasData)
+            {
+                var header = row.Header;
+                var card = await client.ReadHfProfileAsync(_slot, header, _revision, ct);
+                ct.ThrowIfCancellationRequested();
+                if (!Cards.Contains(row) || _device.Client != client || !ReferenceEquals(header, row.Header)) return false;
+                row.SetData(SharedSettings is null ? card : card with { Card = HfCompactCodec.WithoutEmulatorSettings(card.Card) });
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ReportError(ex.Message);
+            return false;
+        }
+        finally { _readGate.Release(); }
+    }
+
+    private async Task ReadMixedEmulatorSettingsAsync()
+    {
+        // Mixed lists show both settings panels. Only one representative of each type is needed.
+        var mfc = Cards.FirstOrDefault(row => row.Type.IsMifareClassic());
+        var ul = Cards.FirstOrDefault(row => row.Type.IsUltralight());
+        if (mfc is null || ul is null) return;
+        await EnsureDataAsync(_active?.Type.IsMifareClassic() == true ? _active : mfc);
+        await EnsureDataAsync(_active?.Type.IsUltralight() == true ? _active : ul);
+    }
+
+    internal async Task<bool> LoadEmulatorCardsAsync(bool mfc, bool ul, CancellationToken ct)
+    {
+        foreach (var row in Cards.ToArray())
+        {
+            if ((mfc && row.Type.IsMifareClassic() || ul && row.Type.IsUltralight()) && !await EnsureDataAsync(row, ct))
+                return false;
+        }
+        return true;
+    }
+
     internal bool ApplyHfEmulatorSettings(Mf1EmulatorSettings? mf1, Mf0EmulatorSettings? mf0)
     {
         if (!_hf || (mf1 is null && mf0 is null)) return false;
@@ -490,17 +586,24 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         return changed;
     }
 
-    private void AdoptStorageKeysOnly(IEnumerable<StoredProfileRow> incoming)
+    private async Task AdoptStorageKeysOnlyAsync(ChameleonClient client, IEnumerable<StoredProfileRow> incoming)
     {
         if (!_hf) return;
-        var usedKeys = Cards.Where(r => r.Hf is { Key: > 0 }).Select(r => r.Hf!.Key).ToHashSet();
-        var byContent = incoming.Where(row => row.Hf is { Key: > 0 } hf && !usedKeys.Contains(hf.Key))
-            .GroupBy(row => row.ContentKey)
-            .ToDictionary(group => group.Key, group => new Queue<StoredProfileRow>(group));
-        foreach (var row in Cards)
+        var usedKeys = Cards.Where(r => r.Key > 0).Select(r => r.Key).ToHashSet();
+        var candidates = incoming.Where(row => row.Key > 0 && !usedKeys.Contains(row.Key)).ToList();
+        foreach (var row in Cards.ToArray())
         {
-            if (row.Hf is { Key: 0 } && byContent.TryGetValue(row.ContentKey, out var queue) && queue.Count > 0)
-                row.AdoptStorageKey(queue.Dequeue());
+            if (row.Hf is not { Key: 0 } pending) continue;
+            foreach (var candidate in candidates.Where(item => item.ContentKey == row.ContentKey).ToArray())
+            {
+                // After a partial commit, equal UID and size alone cannot identify a pending upload.
+                var stored = await client.ReadHfProfileAsync(_slot, candidate.Header, _revision);
+                var expected = SharedSettings is null ? pending.Card : HfCompactCodec.WithoutEmulatorSettings(pending.Card);
+                if (!HfCompactCodec.Encode(expected).AsSpan().SequenceEqual(HfCompactCodec.Encode(stored.Card))) continue;
+                row.AdoptStorageKey(candidate);
+                candidates.Remove(candidate);
+                break;
+            }
         }
     }
 
@@ -544,10 +647,10 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
         StoredProfileRow[] incoming;
         if (_hf)
         {
-            _savedHf = await client.GetHfProfilesAsync(_slot);
+            _savedHf = await client.GetHfProfileIndexAsync(_slot);
             _revision = _savedHf?.Revision ?? 0;
             HasStoredList = _savedHf?.IsStored == true;
-            _savedSwitch = _savedHf?.EffectiveSwitch ?? CardSwitchSettings.DefaultHf;
+            _savedSwitch = _savedHf?.Switch ?? CardSwitchSettings.DefaultHf;
             activeIndex = _savedHf?.SelectedIndex ?? 0;
             if (HasStoredList && (_savedHf?.Cards.Length ?? 0) > 1 && _savedSwitch.Mode != CardSwitchMode.Manual)
             {
@@ -558,7 +661,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 }
                 catch (ChameleonException) { }
             }
-            incoming = (_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, null, MarkListDirty, card.Meta)).ToArray();
+            incoming = (_savedHf?.Cards ?? []).Select(card => new StoredProfileRow(card, MarkListDirty)).ToArray();
         }
         else
         {
@@ -594,9 +697,10 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             // A slot nickname identifies a card only when the band holds a single legacy profile.
             if (incoming.Length == 1) incoming[0].ApplySlotNick(_slotNick?.Invoke());
             ReconcileRows(incoming, activeIndex);
+            if (ReadEmulatorSettings && SharedSettings is null) await ReadMixedEmulatorSettingsAsync();
         }
         else
-            AdoptStorageKeysOnly(incoming);
+            await AdoptStorageKeysOnlyAsync(client, incoming);
         if (applyModeToUi && !_modeDirty && _modeGen == startModeGen)
             ApplySwitchSettings(_savedSwitch, markDirty: false);
         else
@@ -736,8 +840,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 ? rowsSnapshot.Select(row => row.EnsureMetaForSave()).ToArray()
                 : null;
             var hfCardsToWrite = !modeOnly && _hf
-                ? rowsSnapshot.Select((row, idx) =>
-                    metaToWrite is not null ? row.Hf! with { Meta = metaToWrite[idx] } : row.Hf!).ToArray()
+                ? rowsSnapshot.Select(row => new HfProfileWrite(row.Key, row.Hf?.Card, row.Meta)).ToArray()
                 : null;
             var lfCardsToWrite = !modeOnly && !_hf
                 ? rowsSnapshot.Select(row => row.Lf!).ToArray()
@@ -746,6 +849,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             var newRevision = _revision;
             ushort[]? assignedHfKeys = null;
             var switchWritten = false;
+            var sharedSettings = SharedSettings;
             try
             {
                 await client.WithSlotLockAsync(async () =>
@@ -778,8 +882,8 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                     {
                         if (_hf)
                         {
-                            var result = await client.SetHfProfilesWithResultAsync(_slot,
-                                new HfCardList(hfCardsToWrite!, selected, _revision, Switch: switchToWrite), _stats);
+                            var result = await client.SetHfProfileEntriesAsync(_slot, hfCardsToWrite!,
+                                selected, _revision, switchToWrite, _stats);
                             newRevision = result.Revision;
                             assignedHfKeys = result.Keys;
                         }
@@ -804,11 +908,13 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                         if (wasEmpty || !HasStoredList)
                             await client.SetSlotEnableAsync(_slot, sense, true);
                         var activeRow = rowsSnapshot[selected];
-                        var nick = ChameleonClient.SlotNickFor(activeRow.Card());
+                        var nick = ChameleonClient.SlotNickFor(activeRow.Preview());
                         if (!string.IsNullOrEmpty(nick))
                             try { await client.SetSlotNickAsync(_slot, sense, nick); } catch (ChameleonException) { }
                     }
                     await client.SaveSlotConfigAsync();
+                    if (sharedSettings is not null && hfCardsToWrite?.Any(card => card.Key == 0) == true)
+                        sharedSettings = await client.GetSharedHfSettingsAsync(_slot);
                 });
             }
             catch
@@ -836,15 +942,15 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 HasStoredList = true;
                 if (_hf)
                 {
-                    var committedCards = new StoredHfCard[rowsSnapshot.Length];
+                    var committedCards = new HfProfileHeader[rowsSnapshot.Length];
                     for (var i = 0; i < rowsSnapshot.Length; i++)
                     {
                         var meta = metaToWrite is not null ? metaToWrite[i] : rowsSnapshot[i].Meta;
-                        var committed = hfCardsToWrite![i] with { Key = assignedHfKeys![i], Meta = meta };
+                        var committed = rowsSnapshot[i].Header with { Key = assignedHfKeys![i], Meta = meta };
                         committedCards[i] = committed;
-                        rowsSnapshot[i].AdoptStorageKey(new StoredProfileRow(committed, null, MarkListDirty, meta));
+                        rowsSnapshot[i].AdoptStorageKey(new StoredProfileRow(committed, MarkListDirty));
                     }
-                    _savedHf = new HfCardList(committedCards, selected, newRevision, true, _savedSwitch);
+                    _savedHf = new HfProfileIndex(committedCards, selected, newRevision, true, _savedSwitch, sharedSettings);
                 }
                 else
                 {
@@ -880,7 +986,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
             var index = Cards.IndexOf(target);
             if (index < 0) return;
             var sense = _hf ? TagSenseType.Hf : TagSenseType.Lf;
-            var activeCard = Cards[index].Card();
+            var activeCard = Cards[index].Preview();
             try
             {
                 await client.WithSlotLockAsync(async () =>

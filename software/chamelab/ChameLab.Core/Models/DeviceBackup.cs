@@ -168,6 +168,10 @@ public sealed record DeviceBackup(
             var cards = new JsonArray();
             foreach (var profile in hfProfiles.Cards) cards.Add((JsonNode?)JsonValue.Create(Convert.ToBase64String(HfCompactCodec.Encode(profile.Card))));
             var hpObj = new JsonObject { ["selected"] = hfProfiles.SelectedIndex, ["cards"] = cards };
+            if (hfProfiles.Emulator is { } shared && shared != slot.Emulator)
+                hpObj["emulator"] = EmulatorToJson(shared);
+            else if (hfProfiles.Emulator is not null)
+                hpObj["sharedEmulator"] = true;
             if (hfProfiles.Switch is { } hsw)
             {
                 hpObj["mode"] = (int)hsw.Mode;
@@ -226,7 +230,9 @@ public sealed record DeviceBackup(
                     (int?)hp["timingPrimary"] ?? CardSwitchSettings.HfDwellDefault,
                     (int?)hp["silenceSteps"] ?? CardSwitchSettings.HfSilenceDefault).Normalize(true)
                 : null;
-            hfProfiles = new HfCardList(profiles, selected, Switch: hsw);
+            hfProfiles = new HfCardList(profiles, selected, Switch: hsw)
+                { Emulator = hp["emulator"] is JsonObject settings ? EmulatorFromJson(settings)
+                    : (bool?)hp["sharedEmulator"] == true ? emulator : null };
         }
         LfCardList? lfProfiles = null;
         if (o["lfProfiles"] is JsonObject lp)
@@ -317,7 +323,7 @@ public sealed record DeviceBackup(
         return new SlotSide(card, nick, color, enabled, colorMode);
     }
 
-    private static JsonObject EmulatorToJson(SlotEmulatorSettings emu)
+    public static JsonObject EmulatorToJson(SlotEmulatorSettings emu)
     {
         var o = new JsonObject();
         if (emu.Mf1 is { } m)
@@ -348,7 +354,7 @@ public sealed record DeviceBackup(
         return o;
     }
 
-    private static SlotEmulatorSettings EmulatorFromJson(JsonObject o)
+    public static SlotEmulatorSettings EmulatorFromJson(JsonObject o)
     {
         Mf1EmulatorSettings? mf1 = null;
         if (o["mf1"] is JsonObject m)

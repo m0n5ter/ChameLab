@@ -76,6 +76,39 @@ Open in Cards exports the library model: card memory, UID/anticollision data and
 Ultralight metadata. Use profile export or device backup to retain the complete
 emulator configuration, ISO14443-4 responses and SEOS application data.
 
+## HF emulator settings
+
+Slot configuration v11 stores separate settings for MIFARE Classic and Ultralight / NTAG.
+Every card in a family uses the same settings, including after automatic switching.
+A settings change only updates the slot configuration. It leaves the card keys,
+dumps, metadata, selection and switching mode intact. Ultralight version, signature
+and counters remain card data.
+
+On upgrade, the firmware reads the persisted selection first. For each remaining
+family it uses the first matching card in list order. This also applies to old list
+imports. The v10 header, flags, colors and tag types retain their layout. The
+migration appends eight bytes per slot and does not rewrite the card records.
+If the flash update fails, the original records remain available for another attempt.
+
+The two-byte request `[slot0, 1]` to `4904` returns the settings of both families,
+even when neither is selected. The response contains eight bytes in order.
+
+| Offset | Field |
+| --- | --- |
+| 0 | Presence mask, bit 0 for Classic and bit 1 for Ultralight / NTAG |
+| 1 | Classic write mode |
+| 2 | Classic flags, using the compact HF v1 layout |
+| 3 | Ultralight / NTAG flags, using the compact HF v1 layout |
+| 4-7 | Classic static nonce, big endian |
+
+The one-byte request retains its selected-card response. Older firmware rejects
+the two-byte request with a parameter error. The client then uses the legacy
+per-card settings. Existing masked slot setters apply to the corresponding
+family. The slot save command persists the changes.
+
+HF list exports include an optional `emulator` object with `mf1` and `mf0` settings.
+Backups and slot copies retain these settings alongside the card records.
+
 ## Backups and compatibility
 
 Device backup version 2 includes every HF record, every LF entry and both selected
@@ -212,6 +245,11 @@ runtime cycle index in automatic modes, or `selected` in manual mode).
 Each 11-byte HF slot summary is
 `count:u16, mode:u8, timingPrimary:u8, timingSilence:u8, activeIndex:u16, flashBytes:u32`.
 Use the list page mode (`4914`) to detect whether that slot still uses legacy storage.
+
+The slot editor reads the profile pages and metadata before loading the selected
+card. It uses each summary's flash size minus the 12-byte FDS header to request
+the exact length. Other cards are read on selection. Reordering existing cards
+only requires their keys.
 
 HF upload key zero allocates a new immutable record; subsequent chunks supply the
 returned key. Total encoded length is at most 4416 bytes. Read length zero queries

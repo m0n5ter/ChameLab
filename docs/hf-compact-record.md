@@ -21,6 +21,13 @@ padding bytes and reject additional data, invalid sizes and unknown flags.
 | ATS length | 1 |
 | ATS | ATS length |
 
+For slot configuration v11, the configuration and nonce fields below remain in
+the portable layout for compatibility. New Classic records use normal write mode,
+weak PRNG and a zero nonce in these fields. New Ultralight / NTAG records clear
+the emulator flags. The firmware applies the slot settings when loading a card.
+Existing records retain their original bytes until card data changes. See
+[HF emulator settings](card-profiles.md#hf-emulator-settings).
+
 ## Classic payload
 
 Four configuration bytes, four static nonce bytes, an eight-byte sector bitmap,

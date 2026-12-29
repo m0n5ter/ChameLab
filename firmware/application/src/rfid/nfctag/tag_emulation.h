@@ -8,6 +8,7 @@
 #include "app_util.h"
 #include "sdk_errors.h"
 #include "tag_base_type.h"
+#include "hf_slot_settings.h"
 #include "utils.h"
 
 // Up to eight card slots
@@ -46,9 +47,9 @@ typedef struct {
  * This configuration can be preserved by persistently to Flash
  * 4 bytes a word, keep in mind the entire word alignment
  */
-#define TAG_SLOT_CONFIG_CURRENT_VERSION 10
+#define TAG_SLOT_CONFIG_CURRENT_VERSION 11
 // Intended struct size, for static assert
-#define TAG_SLOT_CONFIG_CURRENT_SIZE 68
+#define TAG_SLOT_CONFIG_CURRENT_SIZE 132
 
 typedef enum {
     SLOT_COLOR_MODE_DEFAULT = 0,
@@ -79,6 +80,8 @@ typedef struct {
             tag_specific_type_t tag_lf;
         };
     } slots[TAG_MAX_SLOT_NUM];
+    // Appended in v11. The first 68 bytes retain the v10 layout.
+    hf_slot_settings_t hf_settings[TAG_MAX_SLOT_NUM];
 } PACKED tag_slot_config_t;
 
 // Use the macro to check the struct size
@@ -111,6 +114,10 @@ tag_sense_type_t get_sense_type_from_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type);
 tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write);
 ret_code_t tag_emulation_flush_slot_hf_cache(void);
+const hf_slot_settings_t *tag_emulation_hf_settings(uint8_t slot);
+void tag_emulation_capture_hf_settings(uint8_t slot, tag_specific_type_t type, const uint8_t *buffer);
+void tag_emulation_set_hf_settings(uint8_t slot, const hf_slot_settings_t *settings);
+void tag_emulation_capture_active_settings(uint8_t family);
 // Flush pending edits before invalidating a cache whose stored profile list changed.
 void tag_emulation_invalidate_slot_hf_cache(uint8_t slot);
 ret_code_t tag_emulation_ensure_hf_compact(uint8_t slot, uint16_t key);

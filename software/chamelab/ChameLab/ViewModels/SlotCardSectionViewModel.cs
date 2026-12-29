@@ -27,6 +27,11 @@ public abstract class SlotCardViewModel : ViewModelBase
     public abstract string Subtitle { get; }
     public abstract IBrush ColorBrush { get; }
     public abstract bool HasReadCard { get; }
+    public bool IsReading
+    {
+        get;
+        internal set => this.RaiseAndSetIfChanged(ref field, value);
+    }
     public abstract bool HasMatch { get; }
     public virtual bool HasChangedMatch => false;
     public virtual string MatchStatus => Strings.Slots_MatchUnknown;

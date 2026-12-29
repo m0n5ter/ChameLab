@@ -2887,6 +2887,11 @@ static data_frame_tx_t *cmd_processor_mf1_read_slot_emu_block_data(uint16_t cmd,
 }
 
 static data_frame_tx_t *cmd_processor_mf1_get_slot_emulator_config(uint16_t cmd, uint16_t status, uint16_t length, uint8_t *data) {
+    // The two-byte form queries both slot-wide families, even when another type is selected.
+    if (length == 2 && data[0] < TAG_MAX_SLOT_NUM && data[1] == 1) {
+        hf_slot_settings_t settings = *tag_emulation_hf_settings(data[0]);
+        return data_frame_make(cmd, STATUS_SUCCESS, sizeof(settings), (uint8_t *)&settings);
+    }
     if (length != 1 || data[0] >= TAG_MAX_SLOT_NUM) return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     uint8_t slot = data[0];
     tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
@@ -2925,40 +2930,23 @@ static data_frame_tx_t *cmd_processor_mf1_set_slot_emulator_config(uint16_t cmd,
             ((mask & 0x40) && data[8] > 2)) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
-    tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
-    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
-    if (buffer == NULL || !is_mf1_tag_type(tag_hf)) {
-        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
-    }
-    nfc_tag_mf1_information_t *info = (nfc_tag_mf1_information_t *)buffer->buffer;
-    bool is_active = (slot == tag_emulation_get_slot());
-
-    if (mask & 0x01) {
-        if (is_active && info->config.detection_enable != (data[2] != 0)) {
-            nfc_tag_mf1_detection_log_clear();
+    hf_slot_settings_t settings = *tag_emulation_hf_settings(slot);
+    if (!(settings.present & HF_SLOT_MF1)) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    if (g_is_tag_emulating && slot == tag_emulation_get_slot()) return data_frame_make(cmd, STATUS_DEVICE_MODE_ERROR, 0, NULL);
+    if ((mask & 1u) && slot == tag_emulation_get_slot() &&
+            ((settings.mf1_flags >> 2) & 1u) != data[2]) nfc_tag_mf1_detection_log_clear();
+    const uint8_t bits[] = {2, 1, 3, 0};
+    for (unsigned i = 0; i < sizeof(bits); i++) {
+        if (mask & (1u << i)) {
+            uint8_t bit = bits[i];
+            settings.mf1_flags = (settings.mf1_flags & ~(1u << bit)) | (data[2 + i] << bit);
         }
-        info->config.detection_enable = data[2] != 0;
     }
-    if (mask & 0x02) info->config.mode_gen1a_magic = data[3] != 0;
-    if (mask & 0x04) info->config.mode_gen2_magic = data[4] != 0;
-    if (mask & 0x08) info->config.use_mf1_coll_res = data[5] != 0;
-    if (mask & 0x10) {
-        nfc_tag_mf1_write_mode_t write_mode = (nfc_tag_mf1_write_mode_t)data[6];
-        if (is_active && write_mode == NFC_TAG_MF1_WRITE_SHADOW) {
-            write_mode = NFC_TAG_MF1_WRITE_SHADOW_REQ;
-        }
-        info->config.mode_block_write = write_mode;
-    }
-    if (mask & 0x20) {
-        info->config.field_off_do_reset = data[7] != 0;
-        if (is_active) nfc_tag_14a_set_reset_enable(data[7] != 0);
-    }
-    if (mask & 0x40) info->config.prng_type = data[8];
-    if (mask & 0x80) {
-        uint32_t nonce = bytes_to_num(data + 9, 4);
-        nfc_tag_mf1_write_static_nonce_to_buffer(tag_hf, buffer->buffer, nonce);
-        if (is_active) nfc_tag_mf1_set_static_nonce_ram(nonce);
-    }
+    if (mask & 0x10) settings.mf1_mode = data[6];
+    if (mask & 0x20) settings.mf1_flags = (settings.mf1_flags & ~0x10u) | (data[7] << 4);
+    if (mask & 0x40) settings.mf1_flags = (settings.mf1_flags & ~0x60u) | (data[8] << 5);
+    if (mask & 0x80) memcpy(settings.nonce, data + 9, 4);
+    tag_emulation_set_hf_settings(slot, &settings);
     return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
 }
 
@@ -3101,11 +3089,15 @@ static data_frame_tx_t *cmd_processor_mf0_ntag_set_slot_emulator_config(uint16_t
             ((mask & 0x04) && data[4] > 3)) {
         return data_frame_make(cmd, STATUS_PAR_ERR, 0, NULL);
     }
+    hf_slot_settings_t settings = *tag_emulation_hf_settings(slot);
+    if (!(settings.present & HF_SLOT_MF0)) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    if (g_is_tag_emulating && slot == tag_emulation_get_slot()) return data_frame_make(cmd, STATUS_DEVICE_MODE_ERROR, 0, NULL);
     tag_specific_type_t tag_hf = TAG_TYPE_UNDEFINED;
-    tag_data_buffer_t *buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
-    int nr_pages = buffer != NULL ? nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) : -1;
-    if (nr_pages <= 0) {
-        return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
+    tag_data_buffer_t *buffer = NULL;
+    if (mask & 0x78) {
+        buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, false);
+        if (!buffer || nfc_tag_mf0_ntag_get_nr_pages_by_tag_type(tag_hf) <= 0)
+            return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
     }
     int ver_page = (mask & 0x08) ? nfc_tag_mf0_ntag_get_version_page_by_tag_type(tag_hf) : 0;
     if ((mask & 0x08) && ver_page <= 0) return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
@@ -3123,24 +3115,15 @@ static data_frame_tx_t *cmd_processor_mf0_ntag_set_slot_emulator_config(uint16_t
         return data_frame_make(cmd, STATUS_INVALID_SLOT_TYPE, 0, NULL);
     }
 
+    if ((mask & 1u) && slot == tag_emulation_get_slot() &&
+            ((settings.mf0_flags >> 4) & 1u) != data[2]) nfc_tag_mf0_ntag_detection_log_clear();
+    if (mask & 1u) settings.mf0_flags = (settings.mf0_flags & ~0x10u) | (data[2] << 4);
+    if (mask & 2u) settings.mf0_flags = (settings.mf0_flags & ~1u) | data[3];
+    if (mask & 4u) settings.mf0_flags = (settings.mf0_flags & ~0x0eu) | (data[4] << 1);
+    if (mask & 7u) tag_emulation_set_hf_settings(slot, &settings);
+    if (!buffer) return data_frame_make(cmd, STATUS_SUCCESS, 0, NULL);
     buffer = tag_emulation_get_slot_hf_buffer(slot, &tag_hf, true);
     nfc_tag_mf0_ntag_information_t *info = (nfc_tag_mf0_ntag_information_t *)buffer->buffer;
-    bool is_active = (slot == tag_emulation_get_slot());
-
-    if (mask & 0x01) {
-        if (is_active && info->config.detection_enable != (data[2] != 0)) {
-            nfc_tag_mf0_ntag_detection_log_clear();
-        }
-        info->config.detection_enable = data[2] != 0;
-    }
-    if (mask & 0x02) info->config.mode_uid_magic = data[3] != 0;
-    if (mask & 0x04) {
-        nfc_tag_mf0_ntag_write_mode_t write_mode = (nfc_tag_mf0_ntag_write_mode_t)data[4];
-        if (is_active && write_mode == NFC_TAG_MF0_NTAG_WRITE_SHADOW) {
-            write_mode = NFC_TAG_MF0_NTAG_WRITE_SHADOW_REQ;
-        }
-        info->config.mode_block_write = write_mode;
-    }
     if (mask & 0x08) memcpy(&info->memory[ver_page][0], data + 5, NFC_TAG_MF0_NTAG_VER_SIZE);
     if (mask & 0x10) memcpy(&info->memory[sig_page][0], data + 13, NFC_TAG_MF0_NTAG_SIG_SIZE);
     if (mask & 0x20) {
@@ -5433,6 +5416,23 @@ static void auto_response_data(data_frame_tx_t *resp) {
 /**@brief Function to process data frame(cmd)
  */
 static void device_state_command_changed(uint16_t cmd, uint16_t length, uint8_t *data) {
+    switch (cmd) {
+        case DATA_CMD_MF1_SET_DETECTION_ENABLE:
+        case DATA_CMD_MF1_SET_GEN1A_MODE:
+        case DATA_CMD_MF1_SET_GEN2_MODE:
+        case DATA_CMD_MF1_SET_BLOCK_ANTI_COLL_MODE:
+        case DATA_CMD_MF1_SET_WRITE_MODE:
+        case DATA_CMD_MF1_SET_FIELD_OFF_DO_RESET:
+        case DATA_CMD_MF1_SET_PRNG_TYPE:
+            tag_emulation_capture_active_settings(HF_SLOT_MF1);
+            break;
+        case DATA_CMD_MF0_NTAG_SET_UID_MAGIC_MODE:
+        case DATA_CMD_MF0_NTAG_SET_WRITE_MODE:
+        case DATA_CMD_MF0_NTAG_SET_DETECTION_ENABLE:
+            tag_emulation_capture_active_settings(HF_SLOT_MF0);
+            break;
+        default: break;
+    }
     switch (cmd) {
         case DATA_CMD_SET_SLOT_TAG_TYPE:
         case DATA_CMD_SET_SLOT_DATA_DEFAULT:

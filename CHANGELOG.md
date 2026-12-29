@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+- Firmware: MIFARE Classic and Ultralight / NTAG emulator settings now belong to the slot. Changing them no longer rewrites the cards. ChameLab preserves both sets of settings in backups, slot copies and profile exports.
+- ChameLab: The slot editor loads HF card details on selection, reducing Bluetooth traffic when opening slots with multiple cards.
 - ChameLab: Manually disconnecting a USB device on Android now keeps it disconnected when the Connect screen is recreated.
 - ChameLab: The slot editor now uses the slot nickname when opening or saving a single unknown card without profile metadata.
 - ChameLab: On Android, pressing Back twice to exit now waits for the Chameleon to disconnect.

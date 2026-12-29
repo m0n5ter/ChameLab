@@ -182,6 +182,7 @@ public sealed class SlotsViewModel : PageViewModelBase, IReorderableList, IDropO
             {
                 previous.Abandon();
                 Editor = editor;
+                editor.StartCardRead();
             }
             return true;
         }

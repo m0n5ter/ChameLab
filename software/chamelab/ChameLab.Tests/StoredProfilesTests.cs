@@ -25,6 +25,50 @@ public class StoredProfilesTests
     private static StoredHfCard Hf(int index) => new(0, HfCompactCodec.FromCardSave(new CardSave
         { Tag = index % 2 == 0 ? TagSpecificType.Mifare1024 : TagSpecificType.Ntag216, Uid = [4, 5, (byte)(index >> 8), (byte)index], Atqa = [4, 0], Sak = 8 }));
 
+    [Fact]
+    public async Task HfSlotReadsOnlySelectedCardAndReordersUnloadedRecordsByKey()
+    {
+        var transport = new ProfileTransport { SupportsMeta = true };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        var cards = Enumerable.Range(0, 20).Select(index => new StoredHfCard(0,
+            HfCompactCodec.FromCardSave(new CardSave
+            {
+                Tag = TagSpecificType.Mifare4096, Uid = [4, 5, 6, (byte)index], Atqa = [2, 0], Sak = 0x18,
+            }), new ProfileMetadata(Guid.NewGuid(), $"Card {index}"))).ToArray();
+        await client.SetHfProfilesAsync(1, new HfCardList(cards));
+        var uploads = transport.Uploads;
+        transport.Requests.Clear();
+        var bank = new StoredProfilesViewModel(device, 1, true, () => { }, _ => { }, () => Task.FromResult(true), () => { });
+        await bank.LoadAsync();
+        Assert.Equal(20, bank.Cards.Count);
+        Assert.DoesNotContain(Command.HfReadProfile, transport.Requests);
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var side = new SlotSideViewModel(TagSenseType.Hf, new SlotInfo { Index = 1 }, library,
+            false, () => { }, _ => { }, _ => Task.CompletedTask, _ => { });
+        var list = new ProfileSlotListViewModel(bank, side, library, _ => { }, () => { });
+        var selected = Assert.IsType<ProfileSlotCardViewModel>(list.SelectedCard);
+        await selected.WaitForMatchAsync();
+        Assert.Equal("Card 19", list.Cards[19].Title);
+        Assert.Single(list.Cards, row => row.HasReadCard);
+        var reads = transport.Requests.Count(command => command == Command.HfReadProfile);
+        Assert.InRange(reads, 1, 5);
+        list.SelectedCard = list.Cards[19];
+        await Assert.IsType<ProfileSlotCardViewModel>(list.SelectedCard).WaitForMatchAsync();
+        Assert.Equal(2 * reads, transport.Requests.Count(command => command == Command.HfReadProfile));
+        list.SelectedCard = selected;
+        bank.MoveItem(5, 6);
+        Assert.True(await bank.SavePendingAsync());
+        Assert.Equal(uploads, transport.Uploads);
+        Assert.Equal(2 * reads, transport.Requests.Count(command => command == Command.HfReadProfile));
+        var saved = await client.GetHfProfileIndexAsync(1);
+        Assert.Equal(cards[5].Card.Uid, saved!.Cards[6].Uid);
+        Assert.Equal(cards[5].Meta, saved.Cards[6].Meta);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -748,6 +792,71 @@ public class StoredProfilesTests
     }
 
     [Fact]
+    public void ImportUsesSelectedLegacySettingsAndReusesMatchingCardData()
+    {
+        var first = Hf(0);
+        var second = Hf(2);
+        var ul = Hf(1);
+        var mf1 = HfCompactCodec.ReadMf1Settings(second.Card) with { WriteMode = EmulatorWriteMode.Shadow, StaticNonce = 0x12345678 };
+        var mf0 = new Mf0EmulatorSettings(true, EmulatorWriteMode.Denied, true);
+        var source = new HfCardList([first, ul with { Card = HfCompactCodec.WithMf0Settings(ul.Card, mf0) },
+            second with { Card = HfCompactCodec.WithMf1Settings(second.Card, mf1) }], 2);
+        var target = new HfCardList(source.Cards.Select((card, index) =>
+            new StoredHfCard((ushort)(16 + index), HfCompactCodec.WithoutEmulatorSettings(card.Card))).ToArray())
+            { Emulator = SlotEmulatorSettings.None };
+        var imported = StoredCardLists.ReuseHfRecords(source, target);
+        Assert.Equal(new SlotEmulatorSettings(mf1, mf0), imported.Emulator);
+        Assert.Equal(new ushort[] { 16, 17, 18 }, imported.Cards.Select(card => card.Key));
+
+        var backup = Backup();
+        var slot = backup.Slots[0] with { Emulator = imported.Emulator!, HfProfiles = imported };
+        var restored = DeviceBackup.FromBytes((backup with { Slots = [slot] }).ToBytes()).Slots[0];
+        Assert.Equal(imported.Emulator, restored.HfProfiles!.Emulator);
+        Assert.Equal(imported.Emulator, restored.Emulator);
+        Assert.Equal(2, restored.HfProfiles.SelectedIndex);
+    }
+
+    [Fact]
+    public async Task SharedEmulatorSettingsChangeWithoutReadingOrWritingCards()
+    {
+        var transport = new ProfileTransport { SharedSettings = [3, 0, 32, 0, 1, 2, 3, 4] };
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        await client.SetHfProfilesAsync(1, new HfCardList(Enumerable.Range(0, 20).Select(Hf).ToArray()));
+        var original = await client.GetHfProfileIndexAsync(1);
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var info = new SlotInfo { Index = 1, HfType = TagSpecificType.Mifare1024 };
+        var editor = new SlotEditorViewModel(device, library, info, () => { }, _ => { })
+            { PostToUi = action => action(), AutoSaveDelay = TimeSpan.FromHours(1) };
+        try
+        {
+            await editor.HfProfiles.LoadAsync();
+            await Assert.IsType<ProfileSlotCardViewModel>(editor.HfCardSection.SelectedCard).WaitForMatchAsync();
+            Assert.Single(editor.HfProfiles.Cards, row => row.HasData);
+            transport.Requests.Clear();
+            editor.MfcWriteMode = EmulatorWriteMode.Denied;
+            editor.UlWriteMode = EmulatorWriteMode.Deceive;
+            Assert.True(await editor.FlushAsync());
+            Assert.Contains(Command.Mf1SetSlotEmulatorConfig, transport.Requests);
+            Assert.Contains(Command.Mf0NtagSetSlotEmulatorConfig, transport.Requests);
+            Assert.DoesNotContain(transport.Requests, cmd => cmd is Command.HfReadProfile or Command.HfWriteProfile
+                or Command.HfSetSlotProfiles or Command.HfSetProfileMeta);
+            var saved = await client.GetHfProfileIndexAsync(1);
+            Assert.Equal(original!.Revision, saved!.Revision);
+            Assert.Equal(original.Cards.Select(card => card.Key), saved.Cards.Select(card => card.Key));
+            Assert.Equal(EmulatorWriteMode.Denied, saved.Emulator!.Mf1!.WriteMode);
+            Assert.Equal(EmulatorWriteMode.Deceive, saved.Emulator.Mf0!.WriteMode);
+            await editor.HfProfiles.LoadAsync();
+            Assert.Equal(EmulatorWriteMode.Denied, editor.MfcWriteMode);
+            Assert.Equal(EmulatorWriteMode.Deceive, editor.UlWriteMode);
+        }
+        finally { editor.Abandon(); }
+    }
+
+    [Fact]
     public async Task SlotEditorShowsBothMfcAndUlSettingsWhenBothFamiliesPresent()
     {
         var transport = new ProfileTransport { SupportsMode = true };
@@ -1322,6 +1431,7 @@ public class StoredProfilesTests
         private int _uploadChunks;
         public bool Supported { get; init; } = true;
         public bool SupportsMode { get; init; }
+        public byte[]? SharedSettings { get; init; }
         public bool SupportsMeta { get; init; }
         public LfCycleCard? LegacyLfPrimary { get; init; }
         public LfCardCycle? LegacyLfCycle { get; init; }
@@ -1366,6 +1476,9 @@ public class StoredProfilesTests
             {
                 Command[] capabilities = Supported ? [Command.DiscardProfileStaging, Command.HfSelectProfile, Command.LfSelectProfile,
                     Command.HfGetProfilePosition, Command.LfGetProfilePosition, Command.HfGetProfilesSummary] : [];
+                if (SharedSettings is not null)
+                    capabilities = [.. capabilities, Command.Mf1GetSlotEmulatorConfig, Command.Mf1SetSlotEmulatorConfig,
+                        Command.Mf0NtagSetSlotEmulatorConfig];
                 if (Supported && SupportsMode)
                     capabilities = [.. capabilities, Command.HfSetProfileMode, Command.HfGetProfileMode, Command.LfSetProfileMode, Command.LfGetProfileMode];
                 if (Supported && SupportsMeta)
@@ -1377,6 +1490,21 @@ public class StoredProfilesTests
                 var result = new byte[capabilities.Length * 2];
                 for (var i = 0; i < capabilities.Length; i++) Put16(result, i * 2, (int)capabilities[i]);
                 return (Status.Success, result);
+            }
+            if (SharedSettings is { } settings)
+            {
+                if (command == Command.Mf1GetSlotEmulatorConfig && data.Length == 2 && data[1] == 1)
+                    return (Status.Success, settings.ToArray());
+                if (command == Command.Mf1SetSlotEmulatorConfig)
+                {
+                    if ((data[1] & 0x10) != 0) settings[1] = data[6];
+                    return (Status.Success, []);
+                }
+                if (command == Command.Mf0NtagSetSlotEmulatorConfig)
+                {
+                    if ((data[1] & 4) != 0) settings[3] = (byte)((settings[3] & ~14) | data[4] << 1);
+                    return (Status.Success, []);
+                }
             }
             if (LegacyLfPrimary is { } primary && command == Command.Em410xGetEmuId) return (Status.Success, primary.Id);
             if (LegacyLfCycle is { } cycle)

@@ -152,6 +152,7 @@ public sealed partial class CliSession
                 var slot = await Slot(args, ct);
                 var cards = new JsonArray();
                 JsonArray? metaJson = null;
+                SlotEmulatorSettings? emulator = null;
                 int selected;
                 CardSwitchSettings sw;
                 if (hf)
@@ -159,6 +160,7 @@ public sealed partial class CliSession
                     var list = await HfProfiles(slot, ct);
                     selected = list.SelectedIndex;
                     sw = list.EffectiveSwitch;
+                    emulator = list.Emulator;
                     foreach (var card in list.Cards) cards.Add((JsonNode?)JsonValue.Create(Convert.ToBase64String(HfCompactCodec.Encode(card.Card))));
                     if (list.Cards.Any(c => c.Meta is { IsEmpty: false }))
                     {
@@ -201,6 +203,7 @@ public sealed partial class CliSession
                     ["cards"] = cards,
                 };
                 if (metaJson is not null) root["metadata"] = metaJson;
+                if (emulator is not null) root["emulator"] = DeviceBackup.EmulatorToJson(emulator);
                 await File.WriteAllTextAsync(FilePath(args.Text("file")), root.ToJsonString(), ct);
             });
             Add(band + " profiles import", async (args, ct) =>
@@ -238,7 +241,9 @@ public sealed partial class CliSession
                     var profiles = cards.Select((node, idx) => new StoredHfCard(0,
                         HfCompactCodec.Decode(Convert.FromBase64String((string?)node ?? "")), importedMeta?[idx])).ToArray();
                     var current = await HfProfiles(slot, ct);
-                    await Client.SetHfProfilesAsync(slot, StoredCardLists.ReuseHfRecords(new HfCardList(profiles, selected, Switch: sw), current), ct);
+                    var list = new HfCardList(profiles, selected, Switch: sw)
+                        { Emulator = root["emulator"] is JsonObject settings ? DeviceBackup.EmulatorFromJson(settings) : null };
+                    await Client.SetHfProfilesAsync(slot, StoredCardLists.ReuseHfRecords(list, current), ct);
                 }
                 else
                 {

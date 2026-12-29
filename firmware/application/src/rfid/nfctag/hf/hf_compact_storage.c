@@ -1,5 +1,6 @@
 #include "hf_compact_storage.h"
 #include "hf_compact_record.h"
+#include "hf_slot_settings.h"
 #include "nfc_mf1.h"
 #include "nfc_mf0_ntag.h"
 #include "nfc_14a_4.h"
@@ -10,10 +11,6 @@
 // Main-loop-only storage scratch. FDS writes complete before these are reused.
 static hf_compact_card_t m_card;
 static uint8_t m_encoded[HF_COMPACT_MAX_RECORD] ALIGN_U32;
-
-bool hf_storage_validate_record(const uint8_t *data, uint16_t length) {
-    return hf_compact_decode(data, length, &m_card);
-}
 
 static bool classic(tag_specific_type_t type) {
     return type >= TAG_TYPE_MIFARE_Mini && type <= TAG_TYPE_MIFARE_4096;
@@ -206,11 +203,38 @@ bool hf_storage_is_compact(uint16_t file_id, uint16_t key) {
     return result == NRF_SUCCESS && compact;
 }
 
-ret_code_t hf_storage_write(uint16_t file_id, uint16_t key, tag_specific_type_t type,
-                           uint16_t length, const uint8_t *buffer) {
+static ret_code_t write_raw(uint16_t file_id, uint16_t key, tag_specific_type_t type,
+                            uint16_t length, const uint8_t *buffer, bool card_only) {
     if (!pack_raw(type, buffer, length)) return NRF_ERROR_INVALID_DATA;
     memset(m_encoded, 0, sizeof(m_encoded));
     size_t encoded_size = hf_compact_encode(&m_card, m_encoded, sizeof(m_encoded));
     if (!encoded_size) return NRF_ERROR_INVALID_DATA;
+    if (card_only) {
+        hf_slot_settings_t ignored = {0};
+        hf_slot_extract_settings(&ignored, m_encoded);
+    }
     return fds_write_sync_result(file_id, key, encoded_size, m_encoded);
+}
+
+
+ret_code_t hf_storage_write(uint16_t file_id, uint16_t key, tag_specific_type_t type,
+                           uint16_t length, const uint8_t *buffer) {
+    return write_raw(file_id, key, type, length, buffer, false);
+}
+
+ret_code_t hf_storage_write_card(uint16_t file_id, uint16_t key, tag_specific_type_t type,
+                                uint16_t length, const uint8_t *buffer) {
+    return write_raw(file_id, key, type, length, buffer, true);
+}
+
+ret_code_t hf_storage_write_profile(uint8_t slot, uint16_t key, const uint8_t *data, uint16_t length) {
+    if (length > sizeof(m_encoded) || !hf_compact_decode(data, length, &m_card)) return NRF_ERROR_INVALID_DATA;
+    // Keep the staging buffer intact for duplicate-chunk retries.
+    memcpy(m_encoded, data, length);
+    hf_slot_settings_t settings = *tag_emulation_hf_settings(slot);
+    hf_slot_extract_settings(&settings, m_encoded);
+    ret_code_t result = fds_write_sync_result(0x1100u + slot, key, length, m_encoded);
+    if (result == NRF_SUCCESS && settings.present != tag_emulation_hf_settings(slot)->present)
+        tag_emulation_set_hf_settings(slot, &settings);
+    return result;
 }

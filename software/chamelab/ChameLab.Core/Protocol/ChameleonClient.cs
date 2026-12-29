@@ -2705,6 +2705,7 @@ public sealed partial class ChameleonClient(ChameleonConnection conn)
             cycle = (await GetAllLfCyclesAsync(ct))[slot.Index - 1];
         }
         var hfProfiles = await GetHfProfilesAsync(slot.Index, ct);
+        if (hfProfiles?.Emulator is { } shared) emulator = shared;
         var lfProfiles = await GetLfProfilesAsync(slot.Index, ct);
         return new SlotContent(slot.Index, hf, lf, emulator, cycle, hfProfiles, lfProfiles);
     }

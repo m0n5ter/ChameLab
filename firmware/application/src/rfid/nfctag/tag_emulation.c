@@ -16,6 +16,8 @@
 #include "rgb_marquee.h"
 #include "tag_persistence.h"
 #include "hf_compact_storage.h"
+#include "hf_compact_record.h"
+#include <stddef.h>
 #include "profile_store.h"
 
 #define NRF_LOG_MODULE_NAME tag_emu
@@ -305,6 +307,95 @@ static int tag_hf_fds_save_size(tag_specific_type_t tag_type) {
     }
 }
 
+const hf_slot_settings_t *tag_emulation_hf_settings(uint8_t slot) {
+    return &slotConfig.hf_settings[slot];
+}
+
+void tag_emulation_capture_hf_settings(uint8_t slot, tag_specific_type_t type, const uint8_t *buffer) {
+    hf_slot_settings_t *settings = &slotConfig.hf_settings[slot];
+    uint8_t family = hf_slot_family(type);
+    if (family == HF_SLOT_MF1) {
+        const nfc_tag_mf1_information_t *info = (const void *)buffer;
+        const nfc_tag_mf1_configure_t *cfg = &info->config;
+        settings->mf1_mode = hf_slot_write_mode(cfg->mode_block_write);
+        settings->mf1_flags = cfg->use_mf1_coll_res | cfg->mode_gen1a_magic << 1 |
+            cfg->detection_enable << 2 | cfg->mode_gen2_magic << 3 |
+            cfg->field_off_do_reset << 4 | cfg->prng_type << 5;
+        uint32_t nonce = nfc_tag_mf1_read_static_nonce_from_buffer(type, buffer);
+        for (unsigned i = 0; i < 4; i++) settings->nonce[i] = nonce >> (24 - i * 8);
+    } else if (family == HF_SLOT_MF0) {
+        const nfc_tag_mf0_ntag_information_t *info = (const void *)buffer;
+        settings->mf0_flags = info->config.mode_uid_magic |
+            hf_slot_write_mode(info->config.mode_block_write) << 1 | info->config.detection_enable << 4;
+    }
+    settings->present |= family;
+}
+
+static void apply_hf_settings(uint8_t slot, tag_specific_type_t type, uint8_t *buffer) {
+    const hf_slot_settings_t *settings = &slotConfig.hf_settings[slot];
+    uint8_t family = hf_slot_family(type);
+    if (!(settings->present & family)) {
+        tag_emulation_capture_hf_settings(slot, type, buffer);
+        return;
+    }
+    if (family == HF_SLOT_MF1) {
+        nfc_tag_mf1_information_t *info = (void *)buffer;
+        nfc_tag_mf1_configure_t *cfg = &info->config;
+        uint8_t flags = settings->mf1_flags;
+        cfg->mode_block_write = settings->mf1_mode;
+        cfg->use_mf1_coll_res = flags & 1u;
+        cfg->mode_gen1a_magic = (flags >> 1) & 1u;
+        cfg->detection_enable = (flags >> 2) & 1u;
+        cfg->mode_gen2_magic = (flags >> 3) & 1u;
+        cfg->field_off_do_reset = (flags >> 4) & 1u;
+        cfg->prng_type = (flags >> 5) & 3u;
+        uint32_t nonce = 0;
+        for (unsigned i = 0; i < 4; i++) nonce = (nonce << 8) | settings->nonce[i];
+        nfc_tag_mf1_write_static_nonce_to_buffer(type, buffer, nonce);
+    } else if (family == HF_SLOT_MF0) {
+        nfc_tag_mf0_ntag_information_t *info = (void *)buffer;
+        uint8_t flags = settings->mf0_flags;
+        info->config.mode_uid_magic = flags & 1u;
+        info->config.mode_block_write = (flags >> 1) & 7u;
+        info->config.detection_enable = (flags >> 4) & 1u;
+    }
+}
+
+void tag_emulation_set_hf_settings(uint8_t slot, const hf_slot_settings_t *settings) {
+    slotConfig.hf_settings[slot] = *settings;
+    if (m_slot_cache_hf_valid && m_slot_cache_hf_slot == slot)
+        apply_hf_settings(slot, m_slot_cache_hf_type, m_slot_scratch_hf);
+    if (slot == m_hf_cycle.slot && m_hf_cycle.loaded_type != TAG_TYPE_UNDEFINED) {
+        tag_specific_type_t type = m_hf_cycle.loaded_type;
+        apply_hf_settings(slot, type, m_tag_data_hf.buffer);
+        if (hf_slot_family(type) == HF_SLOT_MF1) {
+            nfc_tag_mf1_set_static_nonce_ram(nfc_tag_mf1_read_static_nonce_from_buffer(type, m_tag_data_hf.buffer));
+            nfc_tag_14a_set_reset_enable(nfc_tag_mf1_is_field_off_do_reset());
+        }
+    }
+}
+
+void tag_emulation_capture_active_settings(uint8_t family) {
+    if (hf_slot_family(m_hf_cycle.loaded_type) == family)
+        tag_emulation_capture_hf_settings(m_hf_cycle.slot, m_hf_cycle.loaded_type, m_tag_data_hf.buffer);
+}
+
+// Only identity and card memory participate in the dirty check. The emulator configuration
+// and the trailing static nonce belong to the slot, even on records written by older firmware.
+static void card_crc(tag_specific_type_t type, uint8_t *buffer, int length, uint16_t *crc) {
+    uint8_t family = hf_slot_family(type);
+    if (!family) {
+        calc_14a_crc_lut(buffer, length, (uint8_t *)crc);
+        return;
+    }
+    size_t offset = family == HF_SLOT_MF1 ? offsetof(nfc_tag_mf1_information_t, memory)
+                                         : offsetof(nfc_tag_mf0_ntag_information_t, memory);
+    uint16_t memory_crc;
+    calc_14a_crc_lut(buffer, sizeof(nfc_tag_14a_coll_res_entity_t), (uint8_t *)crc);
+    calc_14a_crc_lut(buffer + offset, hf_compact_memory_size(type), (uint8_t *)&memory_crc);
+    *crc ^= memory_crc;
+}
+
 void tag_emulation_invalidate_slot_hf_cache(uint8_t slot) {
     if (m_slot_cache_hf_valid && m_slot_cache_hf_slot == slot) {
         m_slot_cache_hf_valid = false;
@@ -324,7 +415,7 @@ ret_code_t tag_emulation_flush_slot_hf_cache(void) {
     fds_slot_record_map_t map_info;
     get_fds_map_by_slot_sense_type_for_dump(m_slot_cache_hf_slot, TAG_SENSE_HF, &map_info);
     map_info.key = m_slot_cache_hf_key;
-    ret_code_t ret = hf_storage_write(map_info.id, map_info.key, m_slot_cache_hf_type, (uint16_t)save_len, m_slot_scratch_hf);
+    ret_code_t ret = hf_storage_write_card(map_info.id, map_info.key, m_slot_cache_hf_type, (uint16_t)save_len, m_slot_scratch_hf);
     if (ret == NRF_SUCCESS) {
         m_slot_cache_hf_dirty = false;
         device_state_slot_changed(m_slot_cache_hf_slot);
@@ -371,7 +462,7 @@ ret_code_t tag_emulation_ensure_hf_compact(uint8_t slot, uint16_t key) {
         }
         src = m_slot_scratch_hf;
     }
-    return hf_storage_write(map_info.id, map_info.key, tag_hf, (uint16_t)save_len, src);
+    return hf_storage_write_card(map_info.id, map_info.key, tag_hf, (uint16_t)save_len, src);
 }
 
 tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_type_t *type_out, bool write) {
@@ -410,11 +501,9 @@ tag_data_buffer_t *tag_emulation_get_slot_hf_buffer(uint8_t slot, tag_specific_t
         m_slot_cache_hf_type = tag_hf;
         m_slot_cache_hf_key = profile_key;
         m_slot_cache_hf_dirty = !hf_storage_is_compact(map_info.id, map_info.key);
-        if ((tag_hf == TAG_TYPE_MIFARE_Mini || tag_hf == TAG_TYPE_MIFARE_1024 ||
-             tag_hf == TAG_TYPE_MIFARE_2048 || tag_hf == TAG_TYPE_MIFARE_4096) &&
-                nfc_tag_mf1_normalize_buffer(tag_hf, m_slot_scratch_hf)) {
+        if (hf_slot_family(tag_hf) == HF_SLOT_MF1 && nfc_tag_mf1_normalize_buffer(tag_hf, m_slot_scratch_hf))
             m_slot_cache_hf_dirty = true;
-        }
+        apply_hf_settings(slot, tag_hf, m_slot_scratch_hf);
     }
     if (write) {
         m_slot_cache_hf_dirty = true;
@@ -445,7 +534,7 @@ bool tag_emulation_load_by_buffer(tag_specific_type_t tag_type, bool update_crc)
     }
     if (length > 0 && update_crc) {
         // afterReadingIsCompleted,WeCanSaveACrcOfTheCurrentDataWhenItIsStoredLater,ItCanBeUsedAsAReferenceForChangesComparison
-        calc_14a_crc_lut(buffer->buffer, length, (uint8_t *)buffer->crc);
+        card_crc(tag_type, buffer->buffer, length, buffer->crc);
         return true;
     }
     return false;
@@ -551,6 +640,10 @@ static void load_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_type) {
         NRF_LOG_INFO("tag slot data no exists.");
         return;
     }
+    if (sense_type == TAG_SENSE_HF) {
+        if (hf_slot_family(tag_type) == HF_SLOT_MF1) nfc_tag_mf1_normalize_buffer(tag_type, buffer->buffer);
+        apply_hf_settings(slot, tag_type, buffer->buffer);
+    }
     ret = tag_emulation_load_by_buffer(tag_type, true);
     if (ret) {
         if (sense_type == TAG_SENSE_HF) {
@@ -616,7 +709,7 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
         return NRF_ERROR_INVALID_LENGTH;
     }
     uint16_t crc;
-    calc_14a_crc_lut(buffer->buffer, data_byte_length, (uint8_t *)&crc);
+    card_crc(tag_type, buffer->buffer, data_byte_length, &crc);
     bool crc_changed = (crc != *buffer->crc);
     // An unchanged legacy HF record still benefits from opportunistic compact conversion on save.
     if (!crc_changed && (sense_type != TAG_SENSE_HF || hf_storage_is_compact(map_info.id, map_info.key))) {
@@ -630,7 +723,7 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t tag_ty
     ret_code_t ret = sense_type == TAG_SENSE_LF && has_profiles
         ? profile_lf_update_selected(slot, tag_type, buffer->buffer, lf_cycle_freq(buffer->buffer, buffer->length, 0))
         : sense_type == TAG_SENSE_HF
-        ? hf_storage_write(map_info.id, map_info.key, tag_type, data_byte_length, buffer->buffer)
+        ? hf_storage_write_card(map_info.id, map_info.key, tag_type, data_byte_length, buffer->buffer)
         : fds_write_sync_result(map_info.id, map_info.key, data_byte_length, buffer->buffer);
     if (ret == NRF_SUCCESS) {
         NRF_LOG_INFO("Save tag slot data success.");
@@ -681,6 +774,7 @@ static bool hf_cycle_load_card(uint16_t target_index, bool keep_silent) {
         map_info.key = next_key;
         uint16_t length = m_tag_data_hf.length;
         if (hf_storage_read(map_info.id, map_info.key, next_type, &length, m_tag_data_hf.buffer)) {
+            apply_hf_settings(m_hf_cycle.slot, next_type, m_tag_data_hf.buffer);
             if (tag_emulation_load_by_buffer(next_type, true)) {
                 bool changed = m_hf_cycle.index != target_index;
                 m_hf_cycle.index = target_index;
@@ -954,6 +1048,7 @@ void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
     switch (sense_type) {
         case TAG_SENSE_HF: {
             slotConfig.slots[slot].tag_hf = TAG_TYPE_UNDEFINED;
+            slotConfig.hf_settings[slot] = (hf_slot_settings_t){0};
             slotConfig.slots[slot].enabled_hf = false;
             slotConfig.slots[slot].color_hf = 0;
             slotConfig.color_from_card_hf &= (uint8_t)~(1u << slot);
@@ -973,6 +1068,9 @@ void tag_emulation_delete_data(uint8_t slot, tag_sense_type_t sense_type) {
     if (slotConfig.active_slot == slot) {
         if (sense_type == TAG_SENSE_LF) {
             lf_tag_clear_profile_state();
+        } else if (sense_type == TAG_SENSE_HF) {
+            m_hf_cycle.loaded_type = TAG_TYPE_UNDEFINED;
+            m_hf_cycle.loaded_key = 0;
         }
         tag_emulation_sense_switch(sense_type, false);
     }
@@ -1108,6 +1206,32 @@ static void tag_emulation_migrate_slot_config_v9_to_v10(void) {
     slotConfig.version = TAG_SLOT_CONFIG_CURRENT_VERSION;
 }
 
+// Prefer the persisted selection, then the first card of the other family. Read only;
+// the original records remain valid even if saving the expanded slot config fails.
+static void migrate_hf_settings(uint8_t slot) {
+    profile_list_info_t list = {0};
+    bool stored = profile_list_info(slot, TAG_SENSE_HF, &list);
+    uint16_t count = stored ? list.count : 1;
+    for (uint16_t i = 0; i < count; i++) {
+        uint16_t index = i == 0 ? list.selected : (i <= list.selected ? i - 1 : i);
+        uint16_t key;
+        tag_specific_type_t type = profile_resolve_index(slot, TAG_SENSE_HF, index, slotConfig.slots[slot].tag_hf, &key);
+        uint8_t family = hf_slot_family(type);
+        if (!family || (slotConfig.hf_settings[slot].present & family)) continue;
+        uint16_t length = sizeof(m_slot_scratch_hf);
+        if (!hf_storage_read(0x1100u + slot, key, type, &length, m_slot_scratch_hf)) continue;
+        if (family == HF_SLOT_MF1) nfc_tag_mf1_normalize_buffer(type, m_slot_scratch_hf);
+        tag_emulation_capture_hf_settings(slot, type, m_slot_scratch_hf);
+        if (slotConfig.hf_settings[slot].present == (HF_SLOT_MF1 | HF_SLOT_MF0)) break;
+    }
+}
+
+static void tag_emulation_migrate_slot_config_v10_to_v11(void) {
+    memset(slotConfig.hf_settings, 0, sizeof(slotConfig.hf_settings));
+    for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) migrate_hf_settings(slot);
+    slotConfig.version = TAG_SLOT_CONFIG_CURRENT_VERSION;
+}
+
 static void tag_emulation_migrate_slot_config(void) {
     switch (slotConfig.version) {
         case 0:
@@ -1123,6 +1247,8 @@ static void tag_emulation_migrate_slot_config(void) {
             tag_emulation_migrate_slot_config_v8_to_v9();
         case 9:
             tag_emulation_migrate_slot_config_v9_to_v10();
+        case 10:
+            tag_emulation_migrate_slot_config_v10_to_v11();
 
             /*
              * Add new migration steps ABOVE THIS COMMENT
@@ -1148,13 +1274,14 @@ static void tag_emulation_load_config(void) {
     bool ret = fds_read_sync(FDS_EMULATION_CONFIG_FILE_ID, FDS_EMULATION_CONFIG_RECORD_KEY, &length, (uint8_t *)&slotConfig);
     if (ret) {
         // After the reading is completed, we will save a BCC of the current configuration. When it is stored later, it can be used as a reference for the contrast between changes.
-        calc_14a_crc_lut((uint8_t *)&slotConfig, sizeof(slotConfig), (uint8_t *)&m_slot_config_crc);
+        calc_14a_crc_lut((uint8_t *)&slotConfig, length, (uint8_t *)&m_slot_config_crc);
         NRF_LOG_INFO("Load tag slot config done.");
         if (slotConfig.version < TAG_SLOT_CONFIG_CURRENT_VERSION) {  // old slotConfig, need to migrate
             tag_emulation_migrate_slot_config();
         }
     } else {
         NRF_LOG_INFO("Tag slot config does not exist.");
+        for (uint8_t slot = 0; slot < TAG_MAX_SLOT_NUM; slot++) migrate_hf_settings(slot);
     }
 }
 

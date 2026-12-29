@@ -163,6 +163,7 @@ public sealed record HfCardList(StoredHfCard[] Cards, int SelectedIndex = 0, uin
     CardSwitchSettings? Switch = null)
 {
     public CardSwitchSettings EffectiveSwitch => Switch ?? CardSwitchSettings.DefaultHf;
+    public SlotEmulatorSettings? Emulator { get; init; }
 }
 
 /// <summary>Stored LF card list with independent carrier frequencies and switching mode.</summary>
@@ -175,6 +176,12 @@ public sealed record LfCardList(LfCycleCard[] Cards, int SelectedIndex = 0, uint
 public sealed record CardProfilePosition(int SelectedIndex, int Count, bool IsEmulating, uint Revision);
 public sealed record HfProfileHeader(ushort Key, TagSpecificType Type, byte[] Uid, byte[] Atqa, byte Sak, uint FlashBytes,
     ProfileMetadata? Meta = null);
+public sealed record HfProfileIndex(HfProfileHeader[] Cards, int SelectedIndex, uint Revision, bool IsStored,
+    CardSwitchSettings Switch, SlotEmulatorSettings? Emulator = null);
+
+/// <summary>Existing records need only their key. New records require the complete card.</summary>
+public sealed record HfProfileWrite(ushort Key, HfCompactCard? Card, ProfileMetadata? Meta);
+
 public sealed record LfProfileSummary(TagSpecificType Type, byte[] Id, int FrequencyHz, ProfileMetadata? Meta = null);
 public sealed record HfProfilesSummary(int Count, int SelectedIndex, uint FlashBytes, CardSwitchSettings? Switch = null)
 {
@@ -204,9 +211,24 @@ public static class StoredCardLists
         return sizes;
     }
 
+    /// <summary>Legacy exports stored settings on each card. Use the selected card first, as on firmware upgrade.</summary>
+    public static SlotEmulatorSettings ImportEmulatorSettings(HfCardList source)
+    {
+        if (source.Emulator is { } shared) return shared;
+        var selected = source.Cards.ElementAtOrDefault(source.SelectedIndex)?.Card;
+        var classic = selected?.Type.IsMifareClassic() == true ? selected
+            : source.Cards.FirstOrDefault(card => card.Card.Type.IsMifareClassic())?.Card;
+        var ultralight = selected?.Type.IsUltralight() == true ? selected
+            : source.Cards.FirstOrDefault(card => card.Card.Type.IsUltralight())?.Card;
+        return new SlotEmulatorSettings(classic is null ? null : HfCompactCodec.ReadMf1Settings(classic),
+            ultralight is null ? null : HfCompactCodec.ReadMf0Settings(ultralight));
+    }
+
     /// <summary>Reuses identical target records during import without carrying keys between slots.</summary>
     public static HfCardList ReuseHfRecords(HfCardList source, HfCardList? target)
     {
+        if (target?.Emulator is not null)
+            source = source with { Emulator = ImportEmulatorSettings(source) };
         var available = new Dictionary<string, Queue<ushort>>(StringComparer.Ordinal);
         foreach (var profile in target?.Cards ?? [])
         {
@@ -216,7 +238,8 @@ public static class StoredCardLists
         }
         var cards = source.Cards.Select(profile =>
         {
-            var encoded = Convert.ToBase64String(HfCompactCodec.Encode(profile.Card));
+            var card = target?.Emulator is null ? profile.Card : HfCompactCodec.WithoutEmulatorSettings(profile.Card);
+            var encoded = Convert.ToBase64String(HfCompactCodec.Encode(card));
             var key = available.TryGetValue(encoded, out var keys) && keys.Count > 0 ? keys.Dequeue() : (ushort)0;
             return profile with { Key = key };
         }).ToArray();

@@ -121,6 +121,28 @@ public sealed partial class ChameleonClient
         return f.Data;
     }
 
+    /// <summary>Null indicates older firmware with per-card settings. An empty response is a supported empty slot.</summary>
+    public async Task<SlotEmulatorSettings?> GetSharedHfSettingsAsync(int slot, CancellationToken ct = default)
+    {
+        ValidateProfileSlot(slot);
+        if (!await HasCommandAsync(Command.Mf1GetSlotEmulatorConfig, ct)) return null;
+        byte[] data;
+        try
+        {
+            data = (await conn.SendExpectAsync(Command.Mf1GetSlotEmulatorConfig, Status.Success,
+                [(byte)(slot - 1), 1], ct: ct)).Data;
+        }
+        catch (ChameleonException ex) when (ex.Status == Status.ParErr || ex.IsUnsupportedCommand)
+        {
+            return null;
+        }
+        if (data.Length != 8 || data[0] > 3) throw new System.IO.InvalidDataException(Strings.Device_IncompleteResponse);
+        var mf1 = (data[0] & 1) != 0
+            ? HfCompactCodec.ReadMf1Settings(data[1], data[2], BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(4))) : null;
+        var mf0 = (data[0] & 2) != 0 ? HfCompactCodec.ReadMf0Settings(data[3]) : null;
+        return new SlotEmulatorSettings(mf1, mf0);
+    }
+
     public async Task<Mf1EmulatorSettings> GetMf1SlotEmulatorConfigAsync(int slot1Based, CancellationToken ct = default)
     {
         if (await HasCommandAsync(Command.Mf1GetSlotEmulatorConfig, ct))
@@ -353,7 +375,7 @@ public sealed partial class ChameleonClient
             byte mask = 0x1F;
             if (m.FieldOffReset is not null) mask |= 0x20;
             if (m.Prng is not null) mask |= 0x40;
-            if (m.Prng == MifareClassicPrngType.Static && m.StaticNonce is not null) mask |= 0x80;
+            if (m.StaticNonce is not null) mask |= 0x80;
             await SetMf1SlotEmulatorConfigAsync(
                 slot1Based,
                 mask,

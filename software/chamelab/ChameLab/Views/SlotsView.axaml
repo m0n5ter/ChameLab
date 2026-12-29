@@ -306,6 +306,7 @@
           <!-- Selected card editing area -->
           <Border Classes="inset" Padding="12" IsVisible="{Binding HasSelectedCard}">
             <StackPanel Spacing="10" DataContext="{Binding SelectedCard}" x:DataType="vm:SlotCardViewModel">
+              <TextBlock Classes="caption" Text="{x:Static loc:Strings.Common_Loading}" IsVisible="{Binding IsReading}" />
               <!-- LF carrier frequency presets + custom kHz editor -->
               <StackPanel Spacing="6" IsVisible="{Binding SupportsFrequency}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -358,7 +359,7 @@
                     <TextBlock Text="{x:Static loc:Strings.Slots_EmulateCard}" VerticalAlignment="Center" />
                   </StackPanel>
                 </Button>
-                <Button Command="{Binding OpenCommand}" IsVisible="{Binding HasReadCard}"
+                <Button Command="{Binding OpenCommand}" IsVisible="{Binding !IsReading}"
                         c:ActionRow.Priority="4" c:ActionRow.PushRight="True"
                         ToolTip.Tip="{Binding EditTip}" AutomationProperties.Name="{Binding EditTip}">
                   <StackPanel Orientation="Horizontal" Spacing="6">

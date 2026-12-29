@@ -13,9 +13,10 @@ static unsigned writes;
 static size_t capacity = 171864;
 
 void bsp_wdt_feed(void) { }
-bool hf_storage_validate_record(const uint8_t *data, uint16_t length) {
+ret_code_t hf_storage_write_profile(uint8_t slot, uint16_t key, const uint8_t *data, uint16_t length) {
     hf_compact_card_t card;
-    return hf_compact_decode(data, length, &card);
+    if (!hf_compact_decode(data, length, &card)) return NRF_ERROR_INVALID_DATA;
+    return fds_write_sync_result(0x1100 + slot, key, length, (void *)data);
 }
 uint16_t lf_tag_id_size(tag_specific_type_t type) { return type == 100 ? 5 : type == 200 ? 13 : 0; }
 

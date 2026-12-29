@@ -551,11 +551,7 @@ ret_code_t profile_hf_upload(uint8_t slot, uint16_t *key, uint16_t total, uint16
     memcpy(m_upload + offset, data, length);
     m_upload_state.received += length;
     if (m_upload_state.received != total) return NRF_SUCCESS;
-    if (!hf_storage_validate_record(m_upload, total)) {
-        m_upload_state.received = offset;
-        return NRF_ERROR_INVALID_DATA;
-    }
-    ret_code_t result = fds_write_sync_result(SLOT_FILE(slot), *key, total, m_upload);
+    ret_code_t result = hf_storage_write_profile(slot, *key, m_upload, total);
     if (result == NRF_SUCCESS) m_upload_state.complete = true;
     else m_upload_state.received = offset;
     return result;

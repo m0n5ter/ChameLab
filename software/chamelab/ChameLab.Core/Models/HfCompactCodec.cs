@@ -28,12 +28,14 @@ public static class HfCompactCodec
         ArgumentNullException.ThrowIfNull(card);
         if (!Classic(card.Type) || card.Configuration.Length != 4 || card.StaticNonce.Length != 4)
             throw new ArgumentException("Not a MIFARE Classic HF profile.", nameof(card));
-        var rawWrite = card.Configuration[0];
+        return ReadMf1Settings(card.Configuration[0], card.Configuration[1], BinaryPrimitives.ReadUInt32BigEndian(card.StaticNonce));
+    }
+
+    internal static Mf1EmulatorSettings ReadMf1Settings(byte rawWrite, byte flags, uint staticNonce)
+    {
         var writeMode = (EmulatorWriteMode)(rawWrite == 4 ? 3 : Math.Clamp(rawWrite, (byte)0, (byte)3));
-        var flags = card.Configuration[1];
         var rawPrng = (flags >> 5) & 0x03;
         var prng = rawPrng <= 2 ? (MifareClassicPrngType)rawPrng : MifareClassicPrngType.Weak;
-        var staticNonce = BinaryPrimitives.ReadUInt32BigEndian(card.StaticNonce);
         return new Mf1EmulatorSettings(
             Gen1a: (flags & 0x02) != 0,
             Gen2: (flags & 0x08) != 0,
@@ -75,7 +77,11 @@ public static class HfCompactCodec
         ArgumentNullException.ThrowIfNull(card);
         if (!Ntag(card.Type) || card.Configuration.Length != 4)
             throw new ArgumentException("Not an Ultralight / NTAG HF profile.", nameof(card));
-        var flags = card.Configuration[0];
+        return ReadMf0Settings(card.Configuration[0]);
+    }
+
+    internal static Mf0EmulatorSettings ReadMf0Settings(byte flags)
+    {
         var rawWrite = (flags >> 1) & 0x07;
         var writeMode = (EmulatorWriteMode)(rawWrite == 4 ? 3 : Math.Clamp(rawWrite, 0, 3));
         return new Mf0EmulatorSettings(
@@ -101,6 +107,15 @@ public static class HfCompactCodec
         if (cfg.SequenceEqual(card.Configuration))
             return card;
         return card with { Configuration = cfg };
+    }
+
+    public static HfCompactCard WithoutEmulatorSettings(HfCompactCard card)
+    {
+        if (Classic(card.Type))
+            return card with { Configuration = [0, 32, card.Configuration[2], card.Configuration[3]], StaticNonce = new byte[4] };
+        if (Ntag(card.Type))
+            return card with { Configuration = [(byte)(card.Configuration[0] & 0xe0), card.Configuration[1], card.Configuration[2], 0] };
+        return card;
     }
 
     public static int MemorySize(TagSpecificType type)

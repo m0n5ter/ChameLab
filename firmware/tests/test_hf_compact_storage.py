@@ -2,6 +2,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+from test_mifare_recovery import function
 
 
 source = Path(__file__).resolve().parents[1] / "application/src"
@@ -30,6 +31,14 @@ ret_code_t fds_record_find(uint16_t, uint16_t, fds_record_desc_t *, fds_find_tok
 ret_code_t fds_record_open(fds_record_desc_t *, fds_flash_record_t *);
 ret_code_t fds_record_close(fds_record_desc_t *);
 """)
+    tag_emulation = (source / "rfid/nfctag/tag_emulation.c").read_text(encoding="utf-8")
+    extracted = "\n\n".join(function(tag_emulation, signature) for signature in (
+        "void tag_emulation_capture_hf_settings(",
+        "static void apply_hf_settings(",
+        "static void migrate_hf_settings(",
+        "static void tag_emulation_migrate_slot_config_v10_to_v11(",
+    ))
+    (temp / "slot_settings_under_test.c").write_text(extracted, encoding="utf-8")
     binary = temp / "test-hf-storage"
     subprocess.run([
         "gcc", "-std=c99", "-fshort-enums", "-Wall", "-Wextra", "-Werror",

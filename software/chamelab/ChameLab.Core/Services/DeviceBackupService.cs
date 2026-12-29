@@ -81,6 +81,7 @@ public static class DeviceBackupService
 
                     var hfProfiles = await client.GetHfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
                     if (hfProfiles is not { IsStored: true }) hfProfiles = null;
+                    else if (hfProfiles.Emulator is { } shared) emulator = shared;
                     var lfProfiles = await client.GetLfProfilesAsync(slot.Index, ct).ConfigureAwait(false);
                     // The legacy cycle is a truncated projection of a stored LF profile list.
                     if (lfProfiles is not null) lfCycle = null;

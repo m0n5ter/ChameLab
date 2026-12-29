@@ -121,7 +121,7 @@ public sealed record Mf1PrngConfig(MifareClassicPrngType Type, uint? StaticNonce
 /// <summary>Ultralight / NTAG emulator settings of a slot; null where the firmware can't tell.</summary>
 public sealed record Mf0EmulatorSettings(bool UidMagic, EmulatorWriteMode WriteMode, bool? Detection);
 
-/// <summary>The emulator settings of a slot's HF card (at most one is set, matching its type).</summary>
+/// <summary>Independent emulator settings for Classic and Ultralight / NTAG cards in a slot.</summary>
 public sealed record SlotEmulatorSettings(Mf1EmulatorSettings? Mf1, Mf0EmulatorSettings? Mf0)
 {
     public static readonly SlotEmulatorSettings None = new(null, null);

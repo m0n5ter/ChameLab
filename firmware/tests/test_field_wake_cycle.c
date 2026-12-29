@@ -260,6 +260,12 @@ static ret_code_t save_data_by_tag_type(uint8_t slot, tag_specific_type_t type) 
     return NRF_SUCCESS;
 }
 
+static void apply_hf_settings(uint8_t slot, tag_specific_type_t type, uint8_t *buffer) {
+    (void)slot;
+    (void)type;
+    (void)buffer;
+}
+
 #include "field_wake_cycle_under_test.c"
 
 static void make_lf_entry(uint8_t idx, uint8_t tag_byte) {

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Media;
@@ -30,6 +31,8 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
     private bool _syncing;
     private SlotCardViewModel? _selectedCard;
     private SlotCardViewModel? _revealCard;
+    private CancellationTokenSource? _selectionRead;
+    internal bool DeferRead { get; set; }
 
     public ProfileSlotListViewModel(StoredProfilesViewModel store, SlotSideViewModel side, CardLibrary library,
         Action<CardSave> open, Action changed, Func<string>? saveFolder = null, Action<CardSave, CardSave>? compare = null)
@@ -102,11 +105,49 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
             .FirstOrDefault(row => ReferenceEquals(row.Source, _store.Selected));
         if (ReferenceEquals(_selectedCard, next)) return;
         var hadSelected = _selectedCard is not null;
+        if (_selectedCard is ProfileSlotCardViewModel previous) previous.Source.PropertyChanged -= OnSelectedChanged;
+        CancelRead();
         _selectedCard = next;
-        ParserResults.ScheduleParse((_selectedCard as ProfileSlotCardViewModel)?.Card);
+        if (next is not null) next.Source.PropertyChanged += OnSelectedChanged;
+        LoadSelection();
         this.RaisePropertyChanged(nameof(SelectedCard));
         if (hadSelected != (_selectedCard is not null))
             this.RaisePropertyChanged(nameof(HasSelectedCard));
+    }
+
+    private void OnSelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(StoredProfileRow.HasData)) LoadSelection();
+    }
+
+    internal void CancelRead()
+    {
+        if (_selectionRead is null) return;
+        if (_selectedCard is { } row) row.IsReading = false;
+        _selectionRead.Cancel();
+        _selectionRead.Dispose();
+        _selectionRead = null;
+    }
+
+    internal void LoadSelection()
+    {
+        CancelRead();
+        if (DeferRead) return;
+        var next = _selectedCard as ProfileSlotCardViewModel;
+        ParserResults.ScheduleParse(next is { HasReadCard: true } ? next.Card : null);
+        if (next is { HasReadCard: false })
+        {
+            _selectionRead = new CancellationTokenSource();
+            _ = LoadSelectedAsync(next, _selectionRead.Token);
+        }
+    }
+
+    private async Task LoadSelectedAsync(ProfileSlotCardViewModel row, CancellationToken ct)
+    {
+        row.IsReading = true;
+        try { await _store.EnsureDataAsync(row.Source, ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        finally { if (!ct.IsCancellationRequested) row.IsReading = false; }
     }
 
     private void OnCardsChanged(object? sender, NotifyCollectionChangedEventArgs args)
@@ -145,10 +186,9 @@ public sealed class ProfileSlotListViewModel : SlotCardSectionViewModel, IReorde
 
     internal async Task EnsureLoadedAsync()
     {
-        var rows = Cards.OfType<ProfileSlotCardViewModel>().ToArray();
-        if (rows.Length > 0)
-            await Task.WhenAll(rows.Select(row => row.WaitForMatchAsync()));
-        if (SelectedCard is ProfileSlotCardViewModel selected)
+        var rows = Cards.OfType<ProfileSlotCardViewModel>().Where(row => row.HasReadCard);
+        await Task.WhenAll(rows.Select(row => row.WaitForMatchAsync()));
+        if (SelectedCard is ProfileSlotCardViewModel { HasReadCard: true } selected)
             await ParserResults.ParseAsync(selected.Card);
     }
     public IList ReorderItems => Cards;
@@ -163,7 +203,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
 {
     private readonly StoredProfilesViewModel _store;
     private readonly CardLibrary _library;
-    private readonly CardSave _card;
+    private CardSave _card;
     private CardSave? _match;
     private SlotCardMatchKind _kind;
     private bool _customFrequency;
@@ -174,10 +214,15 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         CardLibrary library, CardParserResultsViewModel parserResults, Action<CardSave> open, Func<string>? folder,
         Action<CardSave, CardSave>? compare) : base(section)
     {
-        Source = source; _store = store; _library = library; _card = source.Card();
+        Source = source; _store = store; _library = library; _card = source.Preview();
         ParserResults = parserResults;
         _customFrequency = LfFrequencies.FindPreset(FrequencyHz) is null;
-        OpenCommand = ReactiveCommand.Create(() => open(_match ?? _card.Clone()));
+        OpenCommand = AsyncCommand(async () =>
+        {
+            if (!await store.EnsureDataAsync(source)) return;
+            await _matchTask;
+            open(_match ?? _card.Clone());
+        });
         RemoveCommand = ReactiveCommand.Create(() => store.Remove(source));
         UseCommand = ReactiveCommand.Create(() =>
         {
@@ -186,7 +231,8 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         });
         SaveCommand = AsyncCommand(async () =>
         {
-            if (!library.IsReady) return;
+            if (!library.IsReady || !await store.EnsureDataAsync(source)) return;
+            await _matchTask;
             var copy = _card.Clone();
             if (_match is null && source.Meta is { HasGuid: true } meta)
                 copy.Id = meta.CardId!.Value.ToString();
@@ -209,6 +255,18 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         source.PropertyChanged += (_, args) =>
         {
             RefreshState();
+            if (args.PropertyName == nameof(StoredProfileRow.HasData))
+            {
+                _card = source.Preview();
+                _match = null;
+                _kind = SlotCardMatchKind.Unknown;
+                this.RaisePropertyChanged(nameof(HasReadCard));
+                this.RaisePropertyChanged(nameof(Title));
+                this.RaisePropertyChanged(nameof(ColorBrush));
+                this.RaisePropertyChanged(nameof(HasMatch));
+                this.RaisePropertyChanged(nameof(HasChangedMatch));
+                Refresh();
+            }
             if (args.PropertyName == nameof(StoredProfileRow.Meta))
             {
                 if (source.PreferredName is { } name) _card.Name = name;
@@ -230,10 +288,14 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
 
     internal StoredProfileRow Source { get; }
     internal CardSave Card => _card;
-    public override string Title => _match?.Name ?? _card.Name;
+    public override string Title => _match?.Name
+        ?? (Source.Meta?.CardId is { } id ? _library.FindNameById(id.ToString()) : null)
+        ?? _card.Name;
     public override string Subtitle => $"{_card.Tag.DisplayName()} · {(_card.Sense == Protocol.TagSenseType.Hf ? "UID" : "ID")} {Hex.Spaced(_card.Uid)}";
-    public override IBrush ColorBrush => HexBrushConverter.Brush(_match?.Color ?? _card.Color) ?? Brushes.OrangeRed;
-    public override bool HasReadCard => true;
+    public override IBrush ColorBrush => HexBrushConverter.Brush(_match?.Color
+        ?? (Source.Meta?.CardId is { } id ? _library.FindColorById(id.ToString()) : null)
+        ?? _card.Color) ?? Brushes.OrangeRed;
+    public override bool HasReadCard => Source.HasData;
     public override bool HasMatch => _match is not null;
     public override bool IsFullMatch => _kind == SlotCardMatchKind.Full;
     public override bool IsDataChanged => _kind == SlotCardMatchKind.DataChanged;
@@ -284,22 +346,34 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
         foreach (var name in new[] { nameof(IsCurrentCycleCard), nameof(CanUse), nameof(FrequencyPrefix), nameof(FrequencyPrefixSeparator),
                      nameof(SelectedFrequencyOption), nameof(IsCustomFrequency), nameof(FrequencyKHz) }) this.RaisePropertyChanged(name);
     }
-    internal void Refresh() => RunAsyncOrSyncInTests(RefreshAsync);
-    internal Task WaitForMatchAsync() => _matchTask;
+    internal void Refresh()
+    {
+        if (HasReadCard) RunAsyncOrSyncInTests(RefreshAsync);
+        else
+        {
+            this.RaisePropertyChanged(nameof(Title));
+            this.RaisePropertyChanged(nameof(ColorBrush));
+        }
+    }
+
+    internal async Task WaitForMatchAsync()
+    {
+        if (await _store.EnsureDataAsync(Source)) await _matchTask;
+    }
     internal Task EnsureParsedAsync() => ParserResults.ParseAsync(_card);
     internal void ScheduleParse() => ParserResults.ScheduleParse(_card);
 
     private Task RefreshAsync()
     {
-        var task = RefreshCoreAsync();
-        _matchTask = task;
-        return task;
+        _matchTask = RefreshCoreAsync();
+        return _matchTask;
     }
 
     private async Task RefreshCoreAsync()
     {
         if (_library.IsReady)
         {
+            var card = _card;
             SlotCardMatch result;
             if (Source.Meta is { HasGuid: true } meta)
             {
@@ -309,8 +383,9 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
             else
             {
                 result = await _library.FindSlotMatchAsync(_card, _card.Name);
-                if (result.Card is not null) Source.AdoptLegacyLibraryMatch(result.Card);
             }
+            if (card != _card) return;
+            if (result.Card is not null) Source.AdoptLegacyLibraryMatch(result.Card);
             _match = result.Card; _kind = result.Kind;
         }
         foreach (var name in new[] { nameof(Title), nameof(ColorBrush), nameof(HasMatch), nameof(IsFullMatch), nameof(IsDataChanged),

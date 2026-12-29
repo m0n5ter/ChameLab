@@ -1499,7 +1499,10 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     get_fds_map_by_slot_sense_type_for_dump(slot, sense_type, &map_info);
     int info_size = get_information_size_by_tag_type(tag_type);
     NRF_LOG_INFO("MF0/NTAG info size: %d", info_size);
-    bool ret = hf_storage_write(map_info.id, map_info.key, tag_type, info_size, (const uint8_t *)p_ntag_information) == NRF_SUCCESS;
+    bool ret = hf_storage_write_card(map_info.id, map_info.key, tag_type, info_size, (const uint8_t *)p_ntag_information) == NRF_SUCCESS;
+    if (ret && !(tag_emulation_hf_settings(slot)->present & hf_slot_family(tag_type))) {
+        tag_emulation_capture_hf_settings(slot, tag_type, (const uint8_t *)p_ntag_information);
+    }
     if (ret) {
         NRF_LOG_INFO("Factory slot data success.");
     } else {
