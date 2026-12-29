@@ -96,6 +96,13 @@ public sealed class StoredProfileRow : ViewModelBase
         this.RaisePropertyChanged(nameof(Meta));
     }
 
+    internal void ApplySlotNick(string? nick)
+    {
+        if (Meta is { HasGuid: true } || PreferredName is not null || string.IsNullOrWhiteSpace(nick)) return;
+        Meta = new ProfileMetadata(null, nick, Meta?.Color);
+        if (Hf is not null) Hf = Hf with { Meta = Meta };
+    }
+
     internal ProfileMetadata EnsureMetaForSave()
     {
         var fallbackName = !string.IsNullOrWhiteSpace(Meta?.Name) ? Meta!.Name : $"{Title} {Uid}";
@@ -132,6 +139,7 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     private readonly bool _hf;
     private readonly Func<Task<bool>> _flushLegacy;
     private readonly Action _saved;
+    private readonly Func<string>? _slotNick;
     private StoredProfileRow? _active;
     private HfCardList? _savedHf;
     private LfCardList? _savedLf;
@@ -152,9 +160,10 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
     private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     public StoredProfilesViewModel(DeviceService device, int slot, bool hf, Action choose, Action<CardSave> open,
-        Func<Task<bool>> flushLegacy, Action saved) : base(() => Strings.Profiles_Title, "cards")
+        Func<Task<bool>> flushLegacy, Action saved, Func<string>? slotNick = null) : base(() => Strings.Profiles_Title, "cards")
     {
         _device = device; _slot = slot; _hf = hf; _flushLegacy = flushLegacy; _saved = saved;
+        _slotNick = slotNick;
         _savedSwitch = CardSwitchSettings.Default(hf);
         ApplySwitchSettings(_savedSwitch, markDirty: false);
         AddCommand = ReactiveCommand.Create(choose);
@@ -581,7 +590,11 @@ public sealed class StoredProfilesViewModel : PageViewModelBase, IReorderableLis
                 lfMeta is not null && i < lfMeta.Length ? lfMeta[i] : null)).ToArray();
         }
         if (applyListToUi && !_listDirty && _listGen == startListGen)
+        {
+            // A slot nickname identifies a card only when the band holds a single legacy profile.
+            if (incoming.Length == 1) incoming[0].ApplySlotNick(_slotNick?.Invoke());
             ReconcileRows(incoming, activeIndex);
+        }
         else
             AdoptStorageKeysOnly(incoming);
         if (applyModeToUi && !_modeDirty && _modeGen == startModeGen)

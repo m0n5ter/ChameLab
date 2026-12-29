@@ -22,6 +22,8 @@ public sealed class MainViewModel : ViewModelBase
     private PageViewModelBase _currentPage;
     private readonly List<NavigationEntry> _navigationHistory = [];
     private bool _returnOnContentClose;
+    private bool _exiting;
+    private bool _viewAttached = !OperatingSystem.IsAndroid();
 
     private DateTime _exitHintShownAt;
     private readonly DispatcherTimer _liveRefreshTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -379,12 +381,22 @@ public sealed class MainViewModel : ViewModelBase
     /// </summary>
     private void UpdateWatching()
     {
+        if (_exiting || !_viewAttached) return;
         // A firmware install looks for the bootloader itself: a Connect page scan running beside
         // it would cut its BLE scan short, so watching resumes only once the install is over.
         if (ReferenceEquals(_currentPage, _connect) && _device.State != ConnectionState.Connected && !Firmware.IsInstalling)
             _connect.StartWatching();
         else
             _connect.StopWatching();
+    }
+
+    // A replaced Android activity can still receive events from the shared device service.
+    internal void SetViewAttached(bool attached)
+    {
+        if (_viewAttached == attached) return;
+        _viewAttached = attached;
+        if (attached) UpdateWatching();
+        else _connect.StopWatching();
     }
 
     /// <summary>The page shown, for the bottom tab bar of narrow layouts (the folders stay in the pane).</summary>
@@ -908,8 +920,11 @@ public sealed class MainViewModel : ViewModelBase
     /// <summary>Drops the device connection as the app closes; a failure only gets logged.</summary>
     public async Task ReleaseDeviceAsync()
     {
+        _exiting = true;
+        _liveRefreshTimer.Stop();
         try
         {
+            await _connect.StopConnectingAsync();
             await _device.DisconnectAsync();
         }
         catch (Exception ex)
@@ -959,6 +974,7 @@ public sealed class MainViewModel : ViewModelBase
 
     private async Task HandleStateChangedAsync(ConnectionState state)
     {
+        if (_exiting) return;
         try
         {
             IsConnected = state == ConnectionState.Connected;

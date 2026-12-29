@@ -146,6 +146,8 @@ public sealed class AutoConnectTests : IDisposable
             vm.SuppressAutoConnect();
             await device.DisconnectAsync();
 
+            // Android may recreate the Connect screen while the USB device stays attached.
+            vm = new ConnectViewModel(device, new DeviceSharingService(device));
             vm.StartWatching();
             vm.Apply([Usb1], [TransportKind.Serial]);
             Assert.Equal(ConnectionState.Disconnected, device.State);

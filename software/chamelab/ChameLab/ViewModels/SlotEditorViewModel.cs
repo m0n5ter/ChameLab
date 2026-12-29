@@ -204,8 +204,10 @@ public sealed class SlotEditorViewModel : PageViewModelBase
         Lf.Partner = Hf;
         HfCards = new HfSlotListViewModel(Hf);
         LfCards = new LfSlotListViewModel(Lf, library, OnLfListChanged, openCard, saveFolder);
-        HfProfiles = new StoredProfilesViewModel(device, _slot, true, () => OpenProfilePicker(true), openCard, FlushLegacyAsync, onChanged);
-        LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard, FlushLegacyAsync, onChanged);
+        HfProfiles = new StoredProfilesViewModel(device, _slot, true, () => OpenProfilePicker(true), openCard,
+            FlushLegacyAsync, onChanged, () => Hf.SavedNick);
+        LfProfiles = new StoredProfilesViewModel(device, _slot, false, () => OpenProfilePicker(false), openCard,
+            FlushLegacyAsync, onChanged, () => Lf.SavedNick);
         _hfProfileCards = new ProfileSlotListViewModel(HfProfiles, Hf, library, openCard, RaiseDirty, saveFolder, compareCards);
         _lfProfileCards = new ProfileSlotListViewModel(LfProfiles, Lf, library, openCard, RaiseDirty, saveFolder, compareCards);
         LfCards.CardSaved += NotifyCardSaved;

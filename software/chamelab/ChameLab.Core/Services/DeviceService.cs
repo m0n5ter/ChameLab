@@ -28,6 +28,8 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
     public event Action<DeviceState>? DeviceChanged;
 
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
+    /// <summary>A manual disconnect pauses auto-connect across screens sharing this device session.</summary>
+    public bool AutoConnectSuppressed { get; set; }
     public ChameleonClient? Client { get; private set; }
     public DeviceInfo? DeviceInfo { get; private set; }
     public DeviceStorageStats? StorageStats { get; private set; }
@@ -92,6 +94,7 @@ public sealed class DeviceService(IEnumerable<ITransportScanner> scanners)
 
     public async Task ConnectAsync(TransportCandidate candidate, CancellationToken ct = default)
     {
+        AutoConnectSuppressed = false;
         await DisconnectAsync();
         var scanner = _scanners.First(s => s.Kind == candidate.Kind);
         var transport = scanner.Create(candidate);

@@ -215,6 +215,41 @@ public class StoredProfilesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task UnknownSingleProfileUsesSlotNickWhenOpenedAndSaved(bool hf)
+    {
+        var transport = new ProfileTransport();
+        await using var connection = new ChameleonConnection(transport);
+        await connection.OpenAsync();
+        var client = new ChameleonClient(connection);
+        var device = new DeviceService([]);
+        typeof(DeviceService).GetProperty(nameof(DeviceService.Client))!.SetValue(device, client);
+        if (hf) await client.SetHfProfilesAsync(1, new HfCardList([Hf(0)]));
+        else await client.SetLfProfilesAsync(1, new LfCardList([Lf(0)]));
+
+        var library = new CardLibrary(new MemoryKeyValueStore());
+        var info = new SlotInfo { Index = 1, HfType = Hf(0).Card.Type, HfNick = "Office", LfType = Lf(0).Type, LfNick = "Garage" };
+        var expectedName = hf ? info.HfNick : info.LfNick;
+        CardSave? opened = null;
+        var editor = new SlotEditorViewModel(device, library, info, () => { }, card => opened = card);
+        await (hf ? editor.HfProfiles : editor.LfProfiles).LoadAsync();
+        var section = hf ? editor.HfCardSection : editor.LfCardSection;
+        var row = Assert.IsType<ProfileSlotCardViewModel>(Assert.Single(section.Cards));
+        await row.WaitForMatchAsync();
+        Assert.True(row.IsUnknownCard);
+        Assert.Equal(expectedName, row.Title);
+        row.OpenCommand.Execute(null);
+        Assert.Equal(expectedName, opened?.Name);
+        CardSave? saved = null;
+        section.CardSaved += card => saved = card;
+        row.SaveCommand.Execute(null);
+        Assert.NotNull(saved);
+        Assert.Equal(expectedName, (await library.GetCardAsync(saved.Id))?.Name);
+        editor.Abandon();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task CommonSectionsAutosaveNewCardsWithoutASeparatePanel(bool hf)
     {
         var transport = new ProfileTransport();

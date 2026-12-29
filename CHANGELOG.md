@@ -9,6 +9,9 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+- ChameLab: Manually disconnecting a USB device on Android now keeps it disconnected when the Connect screen is recreated.
+- ChameLab: The slot editor now uses the slot nickname when opening or saving a single unknown card without profile metadata.
+- ChameLab: On Android, pressing Back twice to exit now waits for the Chameleon to disconnect.
 - ChameLab: Saving a card or a copy from a slot now shows the saved name and destination folder in a green notification.
 
 ## [v2.1.98][2026-12-28] · firmware v2.6.62-cl

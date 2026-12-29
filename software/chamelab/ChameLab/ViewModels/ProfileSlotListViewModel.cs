@@ -190,9 +190,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
             var copy = _card.Clone();
             if (_match is null && source.Meta is { HasGuid: true } meta)
                 copy.Id = meta.CardId!.Value.ToString();
-            var preferredName = _match?.Name
-                ?? (!string.IsNullOrWhiteSpace(source.Meta?.Name) ? source.Meta!.Name : copy.Name);
-            copy.Name = await library.FreeNameAsync(preferredName);
+            copy.Name = await library.FreeNameAsync(Title);
             var target = folder?.Invoke();
             copy.Folder = string.IsNullOrEmpty(target) ? string.Empty : await library.FindFolderAsync(target) ?? string.Empty;
             await library.AddAsync(copy);
@@ -213,6 +211,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
             RefreshState();
             if (args.PropertyName == nameof(StoredProfileRow.Meta))
             {
+                if (source.PreferredName is { } name) _card.Name = name;
                 if (ProfileMetadata.NormalizeColor(source.Meta?.Color) is { } color) _card.Color = color;
                 this.RaisePropertyChanged(nameof(Title));
                 this.RaisePropertyChanged(nameof(ColorBrush));
@@ -231,8 +230,7 @@ public sealed class ProfileSlotCardViewModel : SlotCardViewModel
 
     internal StoredProfileRow Source { get; }
     internal CardSave Card => _card;
-    public override string Title => _match?.Name
-        ?? (!string.IsNullOrWhiteSpace(Source.Meta?.Name) ? Source.Meta!.Name : _card.Name);
+    public override string Title => _match?.Name ?? _card.Name;
     public override string Subtitle => $"{_card.Tag.DisplayName()} · {(_card.Sense == Protocol.TagSenseType.Hf ? "UID" : "ID")} {Hex.Spaced(_card.Uid)}";
     public override IBrush ColorBrush => HexBrushConverter.Brush(_match?.Color ?? _card.Color) ?? Brushes.OrangeRed;
     public override bool HasReadCard => true;

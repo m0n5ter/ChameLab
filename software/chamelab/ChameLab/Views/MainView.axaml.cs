@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Platform;
@@ -21,6 +22,7 @@ public partial class MainView : UserControl
     private const double PaneWidth = 260;
     private (bool Compact, bool Overlay)? _was;
     private MainViewModel? _vm;
+    private bool _quitting;
     private TopLevel? _topLevel;
     private IInputPane? _inputPane;
     private IInsetsManager? _insets;
@@ -53,9 +55,17 @@ public partial class MainView : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
-        if (_vm is not null) _vm.PropertyChanged -= OnViewModelPropertyChanged;
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnViewModelPropertyChanged;
+            if (OperatingSystem.IsAndroid()) _vm.SetViewAttached(false);
+        }
         _vm = DataContext as MainViewModel;
-        if (_vm is not null) _vm.PropertyChanged += OnViewModelPropertyChanged;
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged += OnViewModelPropertyChanged;
+            if (OperatingSystem.IsAndroid()) _vm.SetViewAttached(_topLevel is not null);
+        }
         _was = null;
         Adapt(Bounds);
     }
@@ -65,6 +75,7 @@ public partial class MainView : UserControl
         base.OnAttachedToVisualTree(e);
         _topLevel = TopLevel.GetTopLevel(this);
         if (_topLevel is null) return;
+        if (OperatingSystem.IsAndroid()) _vm?.SetViewAttached(true);
         _topLevel.BackRequested += OnBackRequested;
         SystemBack.Handler = HandleBack;
         _inputPane = _topLevel.InputPane;
@@ -77,6 +88,7 @@ public partial class MainView : UserControl
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        if (OperatingSystem.IsAndroid()) _vm?.SetViewAttached(false);
         LocalizationService.LanguageChanged -= OnLanguageChanged;
         if (_topLevel is not null) _topLevel.BackRequested -= OnBackRequested;
         if (SystemBack.Handler?.Target == this) SystemBack.Handler = null;
@@ -124,6 +136,7 @@ public partial class MainView : UserControl
     /// <summary>The Back of <see cref="OnBackRequested"/>; true when the app took it.</summary>
     private bool HandleBack()
     {
+        if (_quitting) return true;
         if (_topLevel is null || DataContext is not MainViewModel vm) return false;
         return CloseTopPopup(_topLevel)
                || DialogKeys.TryCancel(_topLevel)
@@ -137,14 +150,20 @@ public partial class MainView : UserControl
 
     /// <summary>
     /// Leaving the app lets the device go and, where the platform would only hide the app,
-    /// closes it. Returns true when it closed the app itself, so Back goes no further.
+    /// closes it. Returns true while the app handles the exit, so Back goes no further.
     /// </summary>
-    private static bool Quit(MainViewModel vm)
+    private bool Quit(MainViewModel vm)
     {
         if (PlatformExit.Quit is not { } quit) return false;
-        _ = vm.ReleaseDeviceAsync();
-        quit();
+        _quitting = true;
+        _ = QuitAsync(vm, quit);
         return true;
+    }
+
+    private static async Task QuitAsync(MainViewModel vm, Action quit)
+    {
+        await vm.ReleaseDeviceAsync();
+        if (PlatformExit.Quit == quit) quit();
     }
 
     // ---- Folder names, edited in place ----------------------------------
