@@ -29,7 +29,7 @@
 #define NRF_LPCOMP_EVENT_READY 0
 #define LPCOMP_INTENSET_UP_Msk 1u
 #define NRFX_PWM_FLAG_STOP 1u
-#define HF_CYCLE_TAP_DEBOUNCE_MS 250u
+#define HF_CYCLE_FIELD_GAP_MS 250u
 #define APP_TIMER_TICKS(ms) (ms)
 #define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
 #define CRITICAL_REGION_ENTER() ((void)0)
@@ -106,6 +106,7 @@ static struct {
     uint16_t loaded_key;
     tag_specific_type_t loaded_type;
     volatile bool field_present;
+    volatile uint32_t field_lost_ticks;
     volatile bool field_saw_activity;
     volatile hf_cycle_phase_t phase;
     volatile bool loading;
@@ -118,6 +119,7 @@ static app_timer_id_dummy_t m_hf_cycle_timer_obj;
 static app_timer_id_t m_hf_cycle_timer = &m_hf_cycle_timer_obj;
 static bool m_hf_cycle_timer_created = true;
 static bool hf_timer_running = false;
+static uint32_t now_ticks;
 static uint32_t hf_timer_ticks = 0;
 static unsigned hf_timer_starts = 0;
 static unsigned hf_timer_stops = 0;
@@ -210,6 +212,10 @@ static void device_state_slot_changed(uint8_t slot) { (void)slot; }
 static void device_state_active_changed(void) { }
 static void nfc_tag_14a_set_silent(bool silent) { nfc_silent = silent; }
 static bool hf_cycle_is_detection_paused(void) { return mf1_detection; }
+static uint32_t app_timer_cnt_get(void) { return now_ticks; }
+static uint32_t app_timer_cnt_diff_compute(uint32_t now, uint32_t then) {
+    return (now - then) & 0xffffffu;
+}
 static void app_timer_start(app_timer_id_t t, uint32_t ticks, void *ctx) {
     (void)t; (void)ctx;
     hf_timer_running = true;
@@ -330,12 +336,12 @@ static void test_lf_native_profile_survives_wakeup_and_reader_mode(void) {
     assert(m_profile_index == 2);
 }
 
-static void test_hf_each_tap_switches_during_wakeup_before_main_loop(void) {
+static void init_hf_cycle(uint8_t mode) {
     memset(&m_hf_cycle, 0, sizeof(m_hf_cycle));
     m_hf_cycle.active = true;
     m_hf_cycle.slot = 0;
     m_hf_cycle.count = 3;
-    m_hf_cycle.mode = PROFILE_MODE_PER_FIELD;
+    m_hf_cycle.mode = mode;
     m_hf_cycle.index = 0;
     m_hf_cycle.loaded_key = 0x10;
     m_hf_cycle.loaded_type = TAG_TYPE_MIFARE_1024;
@@ -347,13 +353,18 @@ static void test_hf_each_tap_switches_during_wakeup_before_main_loop(void) {
     sd_enabled = true;
     force_dirty_hf_save = false;
     mf1_detection = false;
+    now_ticks = 0;
+}
+
+static void test_hf_each_tap_switches_during_wakeup_before_main_loop(void) {
+    init_hf_cycle(PROFILE_MODE_PER_FIELD);
 
     // 1. Tap 1 arrives and ends before tag_emulation_cycle_process() ever runs.
     tag_emulation_on_hf_field_detected();
     tag_emulation_on_hf_frame_activity();
     tag_emulation_on_hf_field_lost();
     assert(m_hf_cycle.phase == HF_CYCLE_TAP_DEBOUNCE);
-    assert(hf_timer_running && hf_timer_ticks == HF_CYCLE_TAP_DEBOUNCE_MS);
+    assert(hf_timer_running && hf_timer_ticks == HF_CYCLE_FIELD_GAP_MS);
 
     // 2. Brief RF dropout (<250 ms) cancels debounce and preserves activity.
     tag_emulation_on_hf_field_detected();
@@ -405,9 +416,63 @@ static void test_hf_each_tap_switches_during_wakeup_before_main_loop(void) {
     assert(!nfc_silent);
 }
 
+static void test_hf_in_field_keeps_deadline_between_polls(void) {
+    init_hf_cycle(PROFILE_MODE_WHILE_PRESENT);
+    m_hf_cycle.dwell_steps = 5;
+    m_hf_cycle.silence_steps = 2;
+    tag_emulation_on_hf_field_detected();
+    assert(hf_timer_running && hf_timer_ticks == 500);
+    for (unsigned poll = 0; poll < 4; ++poll) {
+        tag_emulation_on_hf_frame_activity();
+        now_ticks += 90;
+        tag_emulation_on_hf_field_lost();
+        now_ticks += 10;
+        tag_emulation_on_hf_field_detected();
+        tag_emulation_cycle_process();
+        assert(hf_timer_starts == 1 && m_hf_cycle.index == 0);
+    }
+
+    // The dwell expires while the reader is between polls.
+    now_ticks = 495;
+    tag_emulation_on_hf_field_lost();
+    now_ticks = 500;
+    hf_timer_running = false;
+    hf_cycle_timer_handler(NULL);
+    tag_emulation_cycle_process();
+    assert(m_hf_cycle.index == 0 && m_hf_cycle.timer_expired);
+    now_ticks = 505;
+    tag_emulation_on_hf_field_detected();
+    tag_emulation_cycle_process();
+    assert(m_hf_cycle.index == 1 && hf_runtime_pos == 1);
+    assert(nfc_silent && hf_timer_running && hf_timer_ticks == 200);
+
+    now_ticks = 600;
+    tag_emulation_on_hf_field_lost();
+    now_ticks = 610;
+    tag_emulation_on_hf_field_detected();
+    assert(nfc_silent && hf_timer_starts == 2);
+    now_ticks = 705;
+    hf_timer_running = false;
+    hf_cycle_timer_handler(NULL);
+    tag_emulation_cycle_process();
+    assert(!nfc_silent && hf_timer_ticks == 500 && hf_timer_starts == 3);
+
+    // A new session discards the old expiry and starts a full dwell.
+    now_ticks = 1190;
+    tag_emulation_on_hf_field_lost();
+    now_ticks = 1205;
+    hf_timer_running = false;
+    hf_cycle_timer_handler(NULL);
+    now_ticks = 1190 + HF_CYCLE_FIELD_GAP_MS;
+    tag_emulation_on_hf_field_detected();
+    tag_emulation_cycle_process();
+    assert(m_hf_cycle.index == 1 && hf_timer_starts == 4 && hf_timer_ticks == 500);
+}
+
 int main(void) {
     test_lf_native_profile_survives_wakeup_and_reader_mode();
     test_hf_each_tap_switches_during_wakeup_before_main_loop();
+    test_hf_in_field_keeps_deadline_between_polls();
     puts("Field wake-up LF and HF card switching tests passed.");
     return 0;
 }

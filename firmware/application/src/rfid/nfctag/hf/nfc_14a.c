@@ -846,11 +846,10 @@ void nfc_tag_14a_event_callback(nrfx_nfct_evt_t const *p_event) {
             g_usb_led_marquee_enable = false;
 
             set_slot_light_color(RGB_GREEN);
+            tag_emulation_on_hf_field_detected();
             if (!m_hf_silent) {
                 TAG_FIELD_LED_ON()
             }
-
-            tag_emulation_on_hf_field_detected();
 
             NRF_LOG_INFO("HF FIELD DETECTED");
 

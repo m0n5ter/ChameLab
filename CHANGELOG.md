@@ -9,6 +9,8 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
+- Firmware: HF cards now switch on schedule in "In the field" mode when a reader briefly drops the field between polls.
+
 - Firmware: Read then emulate UID now scans HF and LF on every button press, adds each detected card to the active slot, selects it, and refreshes the connected app.
 - Firmware: MIFARE Classic and Ultralight / NTAG emulator settings now belong to the slot. Changing them no longer rewrites the cards. ChameLab preserves both sets of settings in backups, slot copies and profile exports.
 - ChameLab: The slot editor loads HF card details on selection, reducing Bluetooth traffic when opening slots with multiple cards.
