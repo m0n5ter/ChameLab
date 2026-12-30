@@ -9,15 +9,24 @@ Each release (v1.4.35 on) opens with `### Summary`, up to three of its most impo
 
 ## [unreleased][unreleased]
 
-- Firmware: HF cards now switch on schedule in "In the field" mode when a reader briefly drops the field between polls.
+## [v2.1.99][2026-12-30] · firmware v2.6.63-cl
 
-- Firmware: Read then emulate UID now scans HF and LF on every button press, adds each detected card to the active slot, selects it, and refreshes the connected app.
-- Firmware: MIFARE Classic and Ultralight / NTAG emulator settings now belong to the slot. Changing them no longer rewrites the cards. ChameLab preserves both sets of settings in backups, slot copies and profile exports.
-- ChameLab: The slot editor loads HF card details on selection, reducing Bluetooth traffic when opening slots with multiple cards.
-- ChameLab: Manually disconnecting a USB device on Android now keeps it disconnected when the Connect screen is recreated.
-- ChameLab: The slot editor now uses the slot nickname when opening or saving a single unknown card without profile metadata.
-- ChameLab: On Android, pressing Back twice to exit now waits for the Chameleon to disconnect.
-- ChameLab: Saving a card or a copy from a slot now shows the saved name and destination folder in a green notification.
+### Summary
+
+ - Firmware & ChameLab: **Per-slot HF settings & faster slot loading** - store MIFARE Classic and Ultralight / NTAG emulator settings per slot without rewriting cards, preserve them in backups and exports, and load HF card details on demand to reduce Bluetooth traffic.
+ - Firmware: **Button cloning & HF in-field switching** - Read then emulate UID now scans HF and LF on every press, adds and selects detected cards in the active slot, and refreshes the app; HF "In the field" mode now switches cards on schedule even across brief reader field drops.
+ - ChameLab: **Slot editor & Android connection fixes** - show saved card names and destination folders in save notifications, fall back to the slot nickname for single unknown cards, and fix Android USB auto-reconnect after manual disconnect and clean disconnect on Back-twice exit.
+
+### Details
+
+ - Firmware: HF cards now switch on schedule in "In the field" mode when a reader briefly drops the field between polls.
+ - Firmware: Read then emulate UID now scans HF and LF on every button press, adds each detected card to the active slot, selects it, and refreshes the connected app.
+ - Firmware & ChameLab: MIFARE Classic and Ultralight / NTAG emulator settings now belong to the slot, so changing them no longer rewrites the cards; ChameLab preserves both sets of settings in backups, slot copies, and profile exports.
+ - ChameLab: The slot editor now loads HF card details on selection, reducing Bluetooth traffic when opening slots with multiple cards.
+ - ChameLab: Manually disconnecting a USB device on Android now keeps it disconnected when the Connect screen is recreated.
+ - ChameLab: The slot editor now uses the slot nickname when opening or saving a single unknown card without profile metadata.
+ - ChameLab: On Android, pressing Back twice to exit now waits for the Chameleon to disconnect.
+ - ChameLab: Saving a card or a copy from a slot now shows the saved name and destination folder in a green notification.
 
 ## [v2.1.98][2026-12-28] · firmware v2.6.62-cl
 
