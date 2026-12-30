@@ -1,4 +1,5 @@
 #include "profile_store.h"
+#include "fds_ids.h"
 #include "hf_compact_record.h"
 #include "hf_compact_storage.h"
 #include "lf_cycle_record.h"
@@ -720,6 +721,154 @@ static bool read_root_preserving(uint8_t slot, tag_sense_type_t sense, profile_l
     return true;
 }
 
+// A button press must never replace a host's partially staged list or upload.
+static bool append_busy(void) {
+    return (m_transaction.active && !m_transaction.complete) ||
+        (m_meta_tx.active && !m_meta_tx.complete) ||
+        (m_upload_state.active && !m_upload_state.complete);
+}
+
+static void make_lf_entry(uint8_t *entry, tag_specific_type_t type, const uint8_t *id, uint32_t frequency) {
+    put16(entry, type);
+    memset(entry + 2, 0, LF_MAX_TAG_ID_SIZE);
+    memcpy(entry + 2, id, lf_tag_id_size(type));
+    put32(entry + 18, frequency);
+}
+
+static bool import_legacy(uint8_t slot, tag_sense_type_t sense, tag_specific_type_t type,
+    profile_list_info_t *info, uint8_t *page) {
+    info->mode = PROFILE_MODE_PER_FIELD;
+    profile_default_timing(sense, &info->timing_primary, &info->timing_silence);
+    if (type == TAG_TYPE_UNDEFINED || !fds_is_exists(SLOT_FILE(slot), sense)) return true;
+    info->count = 1;
+    if (sense == TAG_SENSE_HF) {
+        put16(page, TAG_SENSE_HF);
+        return true;
+    }
+
+    uint8_t raw[LF_CYCLE_SIZE] __attribute__((aligned(4))) = {0};
+    uint16_t length = sizeof(raw);
+    if (!fds_read_sync(SLOT_FILE(slot), sense, &length, raw) || !lf_tag_id_size(type) ||
+            length < lf_tag_id_size(type)) return false;
+    if (lf_cycle_has_list(raw, length)) {
+        info->count = raw[LF_CYCLE_COUNT];
+        lf_cycle_settings_t settings = lf_cycle_settings(raw, length);
+        info->mode = settings.mode;
+        info->timing_primary = settings.bursts;
+        info->timing_silence = settings.silence;
+    }
+    make_lf_entry(page, type, raw, lf_cycle_freq(raw, length, 0));
+    for (uint8_t i = 1; i < info->count; i++) {
+        const uint8_t *extra = raw + LF_CYCLE_EXTRAS + (i - 1) * LF_CYCLE_ENTRY_SIZE;
+        make_lf_entry(page + i * PROFILE_LF_ENTRY_SIZE, be16(extra), extra + 2, lf_cycle_freq(raw, length, i));
+    }
+    return true;
+}
+
+static ret_code_t write_append_page(uint8_t slot, tag_sense_type_t sense, uint8_t *key_out,
+    uint8_t *page, uint16_t length) {
+    uint16_t key;
+    ret_code_t result = allocate_key(slot, sense, &key);
+    if (result != NRF_SUCCESS) return result;
+    result = fds_write_sync_result(SLOT_FILE(slot), key, length, page);
+    if (result == NRF_SUCCESS) put16(key_out, key);
+    return result;
+}
+
+// Copy only the last page and its metadata. Publish both with one root write.
+static ret_code_t append_entry(uint8_t slot, tag_sense_type_t sense, tag_specific_type_t legacy_type,
+    const uint8_t *entry) {
+    // Completed transactions can no longer answer retries once their scratch root is reused.
+    m_transaction.active = false;
+    m_meta_tx.active = false;
+    profile_list_info_t info = {0};
+    bool stored = fds_is_exists(SLOT_FILE(slot), root_key(sense));
+    bool has_meta = false;
+    uint16_t root_size = 0;
+    uint8_t page[PROFILE_PAGE_CARDS * PROFILE_LF_ENTRY_SIZE] __attribute__((aligned(4))) = {0};
+    unsigned stride = sense == TAG_SENSE_HF ? 2 : PROFILE_LF_ENTRY_SIZE;
+    unsigned in_page = 0;
+    uint16_t meta_length = 0;
+    memset(m_meta_page, 0, sizeof(m_meta_page));
+    if (stored) {
+        if (!read_root_preserving(slot, sense, &info, &root_size, &has_meta)) return NRF_ERROR_INVALID_DATA;
+        if (info.count == UINT16_MAX) return FDS_ERR_NO_SPACE_IN_FLASH;
+        in_page = info.count % PROFILE_PAGE_CARDS;
+        if (in_page) {
+            uint16_t start = info.count - in_page;
+            uint16_t key, size = sizeof(page);
+            uint8_t returned;
+            if (!get_page_key(slot, sense, start, &key) || !fds_read_sync(SLOT_FILE(slot), key, &size, page) ||
+                    size < in_page * stride || !profile_meta_page_read(slot, sense, start, in_page,
+                        m_meta_page, sizeof(m_meta_page), &meta_length, &returned, NULL) || returned != in_page)
+                return NRF_ERROR_INVALID_DATA;
+        }
+    } else {
+        if (!import_legacy(slot, sense, legacy_type, &info, page)) return NRF_ERROR_INVALID_DATA;
+        in_page = info.count;
+        meta_length = in_page * 2;
+        if (in_page) {
+            uint8_t nick[40] __attribute__((aligned(4))) = {0};
+            uint16_t size = sizeof(nick);
+            uint16_t file = FDS_SLOT_TAG_NICK_NAME_FILE_ID_BASE + slot;
+            if (fds_read_sync(file, sense, &size, nick) && nick[0] <= PROFILE_META_MAX_NAME && nick[0] < size) {
+                memcpy(m_meta_page + 1, nick, nick[0] + 1);
+                meta_length += nick[0];
+            }
+        }
+    }
+
+    unsigned old_pages = page_count(info.count);
+    unsigned pages = page_count(info.count + 1);
+    if (ROOT_HEADER_V2 + pages * 4 > sizeof(m_root)) return FDS_ERR_NO_SPACE_IN_FLASH;
+    root_size = ROOT_HEADER_V2 + pages * 4;
+    uint8_t *keys = m_root + ROOT_HEADER_V2;
+    uint8_t *meta_keys = keys + pages * 2;
+    if (has_meta) memmove(meta_keys, keys + old_pages * 2, old_pages * 2);
+    else memset(meta_keys, 0, pages * 2);
+    memcpy(page + in_page * stride, entry, stride);
+    static const uint8_t cloned[] = {0, 6, 'C', 'l', 'o', 'n', 'e', 'd'};
+    memcpy(m_meta_page + meta_length, cloned, sizeof(cloned));
+
+    unsigned offset = (pages - 1) * 2;
+    ret_code_t result = write_append_page(slot, sense, keys + offset, page, (in_page + 1) * stride);
+    if (result != NRF_SUCCESS) return result;
+    result = write_append_page(slot, sense, meta_keys + offset, m_meta_page, meta_length + sizeof(cloned));
+    if (result != NRF_SUCCESS) return result;
+    write_root_header(m_root, 3, sense, info.mode, info.count + 1, info.count, info.revision + 1,
+        info.timing_primary, info.timing_silence, ROOT_FLAG_META);
+    result = fds_write_sync_result(SLOT_FILE(slot), root_key(sense), root_size, m_root);
+    if (result == NRF_SUCCESS) profile_runtime_pos_set(sense, slot, info.count);
+    return result;
+}
+
+ret_code_t profile_append_lf(uint8_t slot, tag_specific_type_t legacy_type, tag_specific_type_t type, const uint8_t *id) {
+    if (slot >= 8 || !lf_tag_id_size(type)) return NRF_ERROR_INVALID_PARAM;
+    if (append_busy()) return NRF_ERROR_BUSY;
+    uint8_t entry[PROFILE_LF_ENTRY_SIZE];
+    make_lf_entry(entry, type, id, LF_FREQ_DEFAULT_HZ);
+    ret_code_t result = append_entry(slot, TAG_SENSE_LF, legacy_type, entry);
+    cleanup(slot, TAG_SENSE_LF);
+    return result;
+}
+
+ret_code_t profile_append_hf(uint8_t slot, tag_specific_type_t legacy_type, tag_specific_type_t type,
+    uint16_t length, const uint8_t *data) {
+    if (slot >= 8) return NRF_ERROR_INVALID_PARAM;
+    if (append_busy()) return NRF_ERROR_BUSY;
+    uint16_t key;
+    ret_code_t result = allocate_key(slot, TAG_SENSE_HF, &key);
+    if (result != NRF_SUCCESS) return result;
+    result = hf_storage_write_card(SLOT_FILE(slot), key, type, length, data);
+    if (result == NRF_SUCCESS) {
+        uint8_t entry[2];
+        put16(entry, key);
+        result = append_entry(slot, TAG_SENSE_HF, legacy_type, entry);
+    }
+    cleanup(slot, TAG_SENSE_HF);
+    return result;
+}
+
 ret_code_t profile_list_select(uint8_t slot, tag_sense_type_t sense, uint32_t revision, uint16_t index) {
     profile_list_info_t info;
     if (!profile_list_info(slot, sense, &info) || revision != info.revision || index >= info.count) return NRF_ERROR_INVALID_STATE;
@@ -951,7 +1100,7 @@ ret_code_t profile_lf_update_selected(uint8_t slot, tag_specific_type_t type, co
     uint16_t size = sizeof(page);
     if (!fds_read_sync(SLOT_FILE(slot), old_page, &size, page)) return NRF_ERROR_INVALID_DATA;
     uint8_t *entry = page + (info.selected % PROFILE_PAGE_CARDS) * PROFILE_LF_ENTRY_SIZE;
-    put16(entry, type); memset(entry + 2, 0, 16); memcpy(entry + 2, id, lf_tag_id_size(type)); put32(entry + 18, frequency);
+    make_lf_entry(entry, type, id, frequency);
     if (!valid_lf(entry)) return NRF_ERROR_INVALID_DATA;
     uint16_t key;
     ret_code_t result = allocate_key(slot, TAG_SENSE_LF, &key);

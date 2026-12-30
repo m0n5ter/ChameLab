@@ -1348,7 +1348,8 @@ typedef struct __attribute__((aligned(4))) {
 nfc_tag_mf0_ntag_information_max_t;
 
 // Initialized NTAG factory data
-bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+void nfc_tag_mf0_ntag_init_defaults(tag_specific_type_t tag_type, uint8_t *buffer) {
+    nfc_tag_mf0_ntag_information_t *p_ntag_information = (void *)buffer;
     // default ntag data
     uint8_t default_p0[] = { 0x04, 0x68, 0x95, 0x71 };
     uint8_t default_p1[] = { 0xFA, 0x5C, 0x64, 0x80 };
@@ -1363,10 +1364,6 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     }
 
     // default ntag info
-    nfc_tag_mf0_ntag_information_max_t ntag_tmp_information;
-    nfc_tag_mf0_ntag_information_t *p_ntag_information;
-    p_ntag_information = (nfc_tag_mf0_ntag_information_t *)&ntag_tmp_information;
-
     memset(p_ntag_information, 0, sizeof(nfc_tag_mf0_ntag_information_max_t));
 
     int block_max = get_nr_pages_by_tag_type(tag_type);
@@ -1492,7 +1489,12 @@ bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     p_ntag_information->config.mode_uid_magic = false;
     p_ntag_information->config.mode_block_write = NFC_TAG_MF0_NTAG_WRITE_NORMAL;
     p_ntag_information->config.detection_enable = false;
+}
 
+bool nfc_tag_mf0_ntag_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    nfc_tag_mf0_ntag_information_max_t ntag_tmp_information;
+    nfc_tag_mf0_ntag_init_defaults(tag_type, (uint8_t *)&ntag_tmp_information);
+    nfc_tag_mf0_ntag_information_t *p_ntag_information = (void *)&ntag_tmp_information;
     // save data to flash
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
     fds_slot_record_map_t map_info;

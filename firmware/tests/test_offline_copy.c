@@ -22,18 +22,16 @@
 #define BUTTON_2 2
 #define SettingsButtonDisable 0
 #define APP_TIMER_TICKS(ms) (ms)
-#define LF_EM410X_TAG_ID_SIZE 5
-#define LF_EM410X_ELECTRA_TAG_ID_SIZE 13
-#define LF_IOPROX_TAG_ID_SIZE 16
-#define LF_HIDPROX_TAG_ID_SIZE 13
-#define LF_VIKING_TAG_ID_SIZE 4
-#define LF_JABLOTRON_TAG_ID_SIZE 5
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+#define PARADOX_DATA_SIZE 12
+typedef struct { uint8_t unused; } protocol;
+static const protocol em410x_64, em410x_electra, hidprox, ioprox, viking, pac, jablotron, idteck, indala, pyramid, paradox;
 #define RGB_LIST_NUM 8
 #define NRF_SUCCESS 0
 
 typedef uint32_t ret_code_t;
-typedef struct { uint8_t *buffer; uint16_t length; } tag_data_buffer_t;
-typedef struct { uint16_t id, key; } fds_slot_record_map_t;
+#define LF_MAX_TAG_ID_SIZE 16
+typedef struct { uint8_t uid[10]; } nfc_tag_14a_coll_res_entity_t;
 typedef uint32_t nrf_drv_gpiote_pin_t;
 
 static bool m_system_off_processing, m_is_a_btn_press, m_is_b_btn_press;
@@ -54,8 +52,9 @@ static uint32_t app_timer_cnt_get(void) { return button_clock; }
 static uint32_t app_timer_cnt_diff_compute(uint32_t now, uint32_t before) { return now - before; }
 static uint8_t nrf_gpio_pin_read(uint32_t pin) { (void)pin; return button_level; }
 
-static uint8_t card_data[152];
-static tag_data_buffer_t buffer = {card_data, sizeof(card_data)};
+static uint8_t card_data[16];
+static unsigned notifications, hf_writes, lf_writes;
+static bool fail_lf, fail_save;
 static tag_slot_specific_type_t types;
 static uint8_t mode;
 static bool reader_owns_pwm, sensing, card_present, hf_present;
@@ -67,15 +66,11 @@ static uint8_t selected_slot;
 static uint32_t led_pins[RGB_LIST_NUM];
 
 static uint8_t tag_emulation_get_slot(void) { return 0; }
-static void device_state_slot_changed(uint8_t slot) { assert(slot == 0); }
+static void device_state_slot_changed(uint8_t slot) {
+    assert(slot == 0 && sensing && !reader_owns_pwm);
+    notifications++;
+}
 static uint8_t get_device_mode(void) { return mode; }
-static void tag_emulation_get_specific_types_by_slot(uint8_t slot, tag_slot_specific_type_t *out) {
-    assert(slot == 0);
-    *out = types;
-}
-static tag_data_buffer_t *get_buffer_by_tag_type(tag_specific_type_t type) {
-    return type == TAG_TYPE_UNDEFINED ? NULL : &buffer;
-}
 static void tag_emulation_sense_end(void) {
     sensing = false;
     sequence_ready = false;
@@ -115,67 +110,74 @@ static void bsp_delay_ms(uint16_t ms) { (void)ms; }
 static void bsp_wdt_feed(void) { assert(reader_owns_pwm && !sensing); }
 static void offline_status_ok(void) { successes++; }
 static void offline_status_error(void) { errors++; }
-static uint8_t scan_lf(uint8_t *out, bool em410x) {
+static const uint8_t scan_data[16] = {
+    0x12, 0x34, 0x56, 0x78, 0x90, 0xFF, 0x84, 0xA6, 0x4A, 0x98, 0xF8, 0xC8, 0x02, 0xAA, 0xBB, 0xCC
+};
+
+static bool mock_read(tag_specific_type_t type, uint8_t *out, size_t size) {
     assert(reader_owns_pwm && !sensing);
-    lf_scans++;
-    memset(out, 0x42, 16);
-    if (em410x) {
-        out[0] = detected_type >> 8;
-        out[1] = detected_type;
-    }
-    return card_present ? STATUS_LF_TAG_OK : STATUS_LF_TAG_NO_FOUND;
+    if (!card_present || detected_type != type) return false;
+    memcpy(out, scan_data, size);
+    return true;
 }
-static uint16_t lf_tag_id_size(tag_specific_type_t type);
-static uint8_t scan_lf_auto(uint8_t *out, uint16_t *length) {
-    assert(reader_owns_pwm && !sensing);
+
+static bool em410x_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 150);
     lf_scans++;
-    *length = 0;
-    if (!card_present) return STATUS_LF_TAG_NO_FOUND;
+    if (detected_type < TAG_TYPE_EM410X || detected_type > TAG_TYPE_EM410X_ELECTRA) return false;
     out[0] = detected_type >> 8;
     out[1] = detected_type;
-    *length = 2 + lf_tag_id_size(detected_type);
-    memset(out + 2, 0x42, *length - 2);
-    return STATUS_LF_TAG_OK;
+    return mock_read(detected_type, out + 2, detected_type == TAG_TYPE_EM410X_ELECTRA ? 13 : 5);
 }
+
+static bool viking_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 100);
+    return mock_read(TAG_TYPE_VIKING, out, 4);
+}
+static bool jablotron_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 120);
+    return mock_read(TAG_TYPE_JABLOTRON, out, 5);
+}
+static bool hidprox_read(uint8_t *out, uint8_t format, uint32_t timeout) {
+    assert(!format && timeout == 200);
+    return mock_read(TAG_TYPE_HID_PROX, out, 16);
+}
+static bool ioprox_read(uint8_t *out, uint8_t format, uint32_t timeout) {
+    assert(!format && timeout == 200);
+    return mock_read(TAG_TYPE_IOPROX, out, 16);
+}
+static bool paradox_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 200);
+    return mock_read(TAG_TYPE_PARADOX, out, 12);
+}
+static bool pyramid_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 200);
+    return mock_read(TAG_TYPE_FARPOINTE_PYRAMID, out, 16);
+}
+static bool pac_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 500);
+    return mock_read(TAG_TYPE_PAC, out, 8);
+}
+static bool idteck_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 160);
+    return mock_read(TAG_TYPE_IDTECK, out, 8);
+}
+static bool indala_read(uint8_t *out, uint32_t timeout) {
+    assert(timeout == 160);
+    return mock_read(TAG_TYPE_INDALA, out, 8);
+}
+
+uint16_t lf_tag_id_size(tag_specific_type_t type);
 static void tag_emulation_slot_set_enable(uint8_t slot, tag_sense_type_t sense, bool enabled) {
-    assert(slot == 0 && sense == TAG_SENSE_LF && enabled);
+    assert(slot == 0 && enabled && (sense == TAG_SENSE_LF ? lf_writes : hf_writes));
 }
-static uint8_t scan_em410x(uint8_t *out) { return scan_lf(out, true); }
-static uint8_t scan_viking(uint8_t *out) { return scan_lf(out, false); }
-static uint8_t scan_jablotron(uint8_t *out) { return scan_lf(out, false); }
-static uint8_t scan_pac(uint8_t *out) { return scan_lf(out, false); }
-static uint8_t scan_idteck(uint8_t *out) { return scan_lf(out, false); }
-static uint8_t scan_pyramid(uint8_t *out) { return scan_lf(out, false); }
-static uint8_t scan_paradox(uint8_t *out) { return scan_lf(out, false); }
-static uint8_t scan_hidprox(uint8_t *out, uint8_t format) {
-    assert(format == 0);
-    return scan_lf(out, false);
-}
-static uint8_t scan_ioprox(uint8_t *out, uint8_t format) {
-    assert(format == 0);
-    return scan_lf(out, false);
-}
-static uint16_t lf_tag_id_size(tag_specific_type_t type) {
-    switch (type) {
-        case TAG_TYPE_EM410X: return 5;
-        case TAG_TYPE_EM410X_ELECTRA: return 13;
-        case TAG_TYPE_HID_PROX: return 13;
-        case TAG_TYPE_IOPROX: return 16;
-        case TAG_TYPE_VIKING: return 4;
-        case TAG_TYPE_JABLOTRON: return 5;
-        case TAG_TYPE_PAC:
-        case TAG_TYPE_IDTECK: return 8;
-        case TAG_TYPE_FARPOINTE_PYRAMID: return 16;
-        default: return 0;
-    }
-}
-static void tag_emulation_change_type(uint8_t slot, tag_specific_type_t type) {
-    assert(slot == 0);
+static ret_code_t tag_emulation_append_lf(uint8_t slot, tag_specific_type_t type, const uint8_t *id) {
+    assert(slot == 0 && saves == 1 && hf_scans == 1);
+    if (fail_lf) return 1;
     types.tag_lf = type;
-}
-static void tag_emulation_load_by_buffer(tag_specific_type_t type, bool crc) {
-    assert(type == types.tag_lf && !crc && !sensing);
-    sequence_ready = true;
+    memcpy(card_data, id, lf_tag_id_size(type));
+    lf_writes++;
+    return NRF_SUCCESS;
 }
 static void tag_emulation_restore_lf_sequence(void) {
     assert(!sensing);
@@ -183,22 +185,21 @@ static void tag_emulation_restore_lf_sequence(void) {
         sequence_ready = true;
     }
 }
-static ret_code_t tag_emulation_save(void) { saves++; return NRF_SUCCESS; }
-static void get_fds_map_by_slot_sense_type_for_nick(uint8_t slot, tag_sense_type_t sense,
-                                                  fds_slot_record_map_t *map) {
-    assert(slot == 0 && sense == TAG_SENSE_LF);
-    map->id = 1;
-    map->key = 2;
+static ret_code_t tag_emulation_save(void) {
+    saves++;
+    return fail_save ? 1 : NRF_SUCCESS;
 }
-static void fds_write_sync(uint16_t id, uint16_t key, size_t size, uint8_t *data) {
-    assert(id == 1 && key == 2 && size == 36);
-    assert(data[0] == 6 && memcmp(data + 1, "Cloned", 6) == 0);
-}
-static bool btn_fn_copy_hf(uint8_t slot, tag_specific_type_t type) {
-    assert(slot == 0 && type == types.tag_hf);
-    assert(reader_owns_pwm && !sensing);
+static tag_specific_type_t scan_button_hf(nfc_tag_14a_coll_res_entity_t *identity) {
+    assert(reader_owns_pwm && !sensing && lf_scans == 1);
     hf_scans++;
-    return hf_present;
+    identity->uid[0] = 0x12;
+    return hf_present ? TAG_TYPE_NTAG_213 : TAG_TYPE_UNDEFINED;
+}
+static ret_code_t tag_emulation_append_hf(uint8_t slot, tag_specific_type_t type, const nfc_tag_14a_coll_res_entity_t *identity) {
+    assert(slot == 0 && type == TAG_TYPE_NTAG_213 && identity->uid[0] == 0x12 && saves == 1);
+    hf_writes++;
+    types.tag_hf = type;
+    return NRF_SUCCESS;
 }
 
 #include "offline_copy_under_test.c"
@@ -249,25 +250,32 @@ static void check_copy(bool start_in_reader, bool present, bool hf, tag_specific
     hf_present = hf;
     detected_type = detected;
     lf_scans = hf_scans = restarts = saves = successes = errors = 0;
+    notifications = hf_writes = lf_writes = 0;
     memset(card_data, 0, sizeof(card_data));
 
     btn_fn_copy_ic_uid();
 
-    bool copied_lf = present;
-    bool emulating = copied_lf || hf || !start_in_reader;
+    bool copied_lf = present && !fail_save && !fail_lf;
+    bool copied_hf = hf && !fail_save;
+    bool copied = copied_lf || copied_hf;
+    bool emulating = copied || !start_in_reader;
     assert(mode == (emulating ? DEVICE_MODE_TAG : DEVICE_MODE_READER));
     assert(reader_owns_pwm == !emulating && sensing == emulating);
     assert(restarts == (emulating ? 1U : 0U));
     assert(hf_scans == 1);
     assert(lf_scans == 1);
-    assert(saves == (copied_lf || hf ? 1U : 0U));
-    assert(successes == saves && errors == (saves ? 0U : 1U));
-    bool em410x = lf_type == TAG_TYPE_EM410X || lf_type == TAG_TYPE_EM410X_ELECTRA;
-    assert(types.tag_lf == (copied_lf && (em410x || lf_type == TAG_TYPE_UNDEFINED) ? detected : lf_type));
+    assert(saves == (unsigned)(present || hf) + copied);
+    assert(notifications == copied && successes == copied && errors == !copied);
+    assert(lf_writes == copied_lf && hf_writes == copied_hf);
+    assert(types.tag_hf == (copied_hf ? TAG_TYPE_NTAG_213 : TAG_TYPE_MIFARE_1024));
+    bool em_variant = detected >= TAG_TYPE_EM410X_16 && detected <= TAG_TYPE_EM410X_64;
+    tag_specific_type_t expected = em_variant ? TAG_TYPE_EM410X : detected;
+    assert(types.tag_lf == (copied_lf ? expected : lf_type));
     if (copied_lf) {
         uint16_t size = lf_tag_id_size(types.tag_lf);
-        assert(card_data[0] == 0x42 && card_data[size - 1] == 0x42);
-        assert(card_data[size] == 0); // Copying a single card clears the old cycle.
+        assert(size && memcmp(card_data, scan_data, size) == 0);
+        if (detected == TAG_TYPE_EM410X_ELECTRA) assert(size == 13);
+        if (detected == TAG_TYPE_HID_PROX) assert(size == 13 && card_data[13] == 0);
     }
 }
 
@@ -287,7 +295,7 @@ int main(void) {
     const tag_specific_type_t lf_types[] = {TAG_TYPE_UNDEFINED, TAG_TYPE_EM410X,
         TAG_TYPE_EM410X_ELECTRA, TAG_TYPE_HID_PROX, TAG_TYPE_IOPROX,
         TAG_TYPE_VIKING, TAG_TYPE_JABLOTRON, TAG_TYPE_PAC, TAG_TYPE_IDTECK,
-        TAG_TYPE_FARPOINTE_PYRAMID};
+        TAG_TYPE_FARPOINTE_PYRAMID, TAG_TYPE_INDALA, TAG_TYPE_PARADOX};
     unsigned cases = 0;
     for (unsigned reader = 0; reader < 2; reader++) {
         for (unsigned present = 0; present < 2; present++) {
@@ -305,6 +313,14 @@ int main(void) {
         check_copy(true, true, false, TAG_TYPE_UNDEFINED, lf_types[i]);
         cases += 2;
     }
-    printf("Offline copying initializes empty LF sides, preserves populated types and starts emulation (%u cases).\n", cases);
+    check_copy(false, true, false, TAG_TYPE_UNDEFINED, TAG_TYPE_EM410X_16);
+    check_copy(false, true, true, TAG_TYPE_HID_PROX, TAG_TYPE_EM410X_32);
+    check_copy(true, true, false, TAG_TYPE_EM410X, TAG_TYPE_EM410X_64);
+    cases += 3;
+    fail_lf = true;
+    check_copy(true, true, true, TAG_TYPE_EM410X, TAG_TYPE_INDALA);
+    fail_save = true;
+    check_copy(false, true, true, TAG_TYPE_EM410X, TAG_TYPE_INDALA);
+    printf("Offline copying scans both bands, selects new types and notifies once (%u cases).\n", cases);
     return 0;
 }

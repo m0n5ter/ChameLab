@@ -46,6 +46,9 @@ tag_specific_type_t profile_resolve_index(uint8_t slot, tag_sense_type_t sense, 
 tag_specific_type_t profile_resolve(uint8_t slot, tag_sense_type_t sense, tag_specific_type_t fallback, uint16_t *key);
 ret_code_t profile_list_page(uint8_t slot, tag_sense_type_t sense, uint32_t revision,
     uint16_t total, uint16_t selected, uint16_t start, uint8_t count, const uint8_t *entries);
+ret_code_t profile_append_lf(uint8_t slot, tag_specific_type_t legacy_type, tag_specific_type_t type, const uint8_t *id);
+ret_code_t profile_append_hf(uint8_t slot, tag_specific_type_t legacy_type, tag_specific_type_t type,
+    uint16_t length, const uint8_t *data);
 ret_code_t profile_list_select(uint8_t slot, tag_sense_type_t sense, uint32_t revision, uint16_t index);
 ret_code_t profile_list_set_mode(uint8_t slot, tag_sense_type_t sense, uint32_t revision,
     uint8_t mode, uint8_t timing_primary, uint8_t timing_silence);

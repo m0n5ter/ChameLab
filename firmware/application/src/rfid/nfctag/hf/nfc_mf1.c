@@ -1384,15 +1384,14 @@ int nfc_tag_mf1_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer)
 }
 
 // Factory data for initialization of MF1
-bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+void nfc_tag_mf1_init_defaults(tag_specific_type_t tag_type, uint8_t *buffer) {
+    nfc_tag_mf1_information_t *p_mf1_information = (nfc_tag_mf1_information_t *)buffer;
     // default mf1 data
     uint8_t default_blk0[] = { 0xDE, 0xAD, 0xBE, 0xEF, 0x22, 0x08, 0x04, 0x00, 0x01, 0x77, 0xA2, 0xCC, 0x35, 0xAF, 0xA5, 0x1D };
     uint8_t default_data[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
     uint8_t default_trail[] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 0x80, 0x69, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
 
     // default mf1 info (with trailing static nonce extension after active blocks)
-    uint8_t mf1_tmp_buffer[sizeof(nfc_tag_mf1_information_t) + MF1_STATIC_NONCE_EXT_SIZE] ALIGN_U32;
-    nfc_tag_mf1_information_t *p_mf1_information = (nfc_tag_mf1_information_t *)mf1_tmp_buffer;
     memset(&p_mf1_information->res_coll, 0, sizeof(p_mf1_information->res_coll));
     memset(&p_mf1_information->config, 0, sizeof(p_mf1_information->config));
     int block_max = get_block_max_by_tag_type(tag_type);
@@ -1430,11 +1429,16 @@ bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
     p_mf1_information->config.legacy_shifted_nonce = 0;
     p_mf1_information->config.reserved2 = 0x00;
     p_mf1_information->config.reserved3 = 0x00;
-    uint8_t *ext = get_static_nonce_ext(mf1_tmp_buffer, tag_type);
+    uint8_t *ext = get_static_nonce_ext(buffer, tag_type);
     ext[0] = MF1_STATIC_NONCE_MAGIC_0;
     ext[1] = MF1_STATIC_NONCE_MAGIC_1;
     num_to_bytes(0x01020304, 4, ext + 2);
+}
 
+bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type) {
+    uint8_t mf1_tmp_buffer[sizeof(nfc_tag_mf1_information_t) + MF1_STATIC_NONCE_EXT_SIZE] ALIGN_U32;
+    nfc_tag_mf1_init_defaults(tag_type, mf1_tmp_buffer);
+    nfc_tag_mf1_information_t *p_mf1_information = (nfc_tag_mf1_information_t *)mf1_tmp_buffer;
     // save data to flash
     tag_sense_type_t sense_type = get_sense_type_from_tag_type(tag_type);
     fds_slot_record_map_t map_info;

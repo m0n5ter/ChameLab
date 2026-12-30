@@ -9,6 +9,7 @@
 #include "circular_buffer.h"
 #include "lf_reader_data.h"
 #include "protocols/em410x.h"
+#include "protocols/jablotron.h"
 
 static uint16_t intervals[2048];
 static size_t interval_count, interval_index;
@@ -112,6 +113,29 @@ bool lf_125khz_radio_capture_bits(uint8_t *data, size_t size, uint32_t timeout_m
 }
 void lf_125khz_radio_gpiote_disable(void) { capture_enabled = false; }
 
+static void check_jablotron(void) {
+    uint8_t id[] = {0x12, 0x34, 0x56, 0x78, 0x90};
+    const nrf_pwm_sequence_t *seq = jablotron.modulator(NULL, id);
+    unsigned halves = seq->length / 4;
+    for (unsigned phase = 0; phase < halves; phase++) {
+        interval_count = interval_index = elapsed_cycles = 0;
+        int previous = -1;
+        unsigned last_edge = 0;
+        for (unsigned i = 0; i < 3 * halves; i++) {
+            int level = seq->values.p_wave_form[(i + phase) % halves].channel_0 != 0;
+            if (level && previous == 0) {
+                if (last_edge) intervals[interval_count++] = (i - last_edge) * 32;
+                last_edge = i;
+            }
+            previous = level;
+        }
+        uint8_t readback[5] = {0};
+        assert(jablotron_read(readback, 120));
+        assert(!memcmp(readback, id, sizeof(id)));
+    }
+    puts("PASS: Jablotron PWM and reader at all half-bit phases");
+}
+
 static void expect_read_within(const uint8_t *id, unsigned id_size, unsigned type, unsigned clock, unsigned phase, uint32_t timeout_ms) {
     uint32_t blocks[5];
     if (id_size == 13) assert(em410x_electra_t55xx_writer((uint8_t *)id, blocks) == 5);
@@ -211,5 +235,14 @@ int main(int argc, char **argv) {
     assert(em410x_capture_intervals(captured, 7, 350, &count));
     assert(count == 7 && memcmp(captured, intervals, 7 * sizeof(uint16_t)) == 0);
     assert(captured[7] == 0xABCD);
+    signal_from_words(blocks + 1, 128, 64, 0);
+    assert(em410x_read(readback, 150) && !memcmp(readback + 2, electra, sizeof(electra)));
+    const nrf_pwm_sequence_t *seq = em410x_electra.modulator(NULL, readback + 2);
+    assert(seq->length == 128 * 4);
+    for (unsigned i = 0; i < 128; i++) {
+        unsigned bit = (blocks[1 + i / 32] >> (31 - i % 32)) & 1u;
+        assert((seq->values.p_wave_form[i].channel_0 >> 15) == bit);
+    }
+    check_jablotron();
     puts("PASS: Electra at all 128 phases; short timeout; delayed/missed edge ISR with DMA fallback; EM410x RF/16, /32, /64; DMA timeout; invalid parity; absent card");
 }

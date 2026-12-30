@@ -152,6 +152,7 @@ nfc_tag_mf1_auth_log_t *mf1_get_auth_log(uint32_t *count);
 void nfc_tag_mf1_reset_handler();
 int nfc_tag_mf1_data_loadcb(tag_specific_type_t type, tag_data_buffer_t *buffer);
 int nfc_tag_mf1_data_savecb(tag_specific_type_t type, tag_data_buffer_t *buffer);
+void nfc_tag_mf1_init_defaults(tag_specific_type_t tag_type, uint8_t *buffer);
 bool nfc_tag_mf1_data_factory(uint8_t slot, tag_specific_type_t tag_type);
 void nfc_tag_mf1_set_detection_enable(bool enable);
 bool nfc_tag_mf1_is_detection_enable(void);

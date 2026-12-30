@@ -1010,6 +1010,57 @@ void tag_emulation_load_data(void) {
     }
 }
 
+ret_code_t tag_emulation_append_lf(uint8_t slot, tag_specific_type_t type, const uint8_t *id) {
+    return profile_append_lf(slot, slotConfig.slots[slot].tag_lf, type, id);
+}
+
+ret_code_t tag_emulation_append_hf(uint8_t slot, tag_specific_type_t type, const nfc_tag_14a_coll_res_entity_t *identity) {
+    int length = tag_hf_fds_save_size(type);
+    if (length <= 0 || length > (int)sizeof(m_slot_scratch_hf)) return NRF_ERROR_INVALID_PARAM;
+
+    // The scratch buffer can hold a different slot's cached card.
+    ret_code_t result = tag_emulation_flush_slot_hf_cache();
+    if (result != NRF_SUCCESS) return result;
+    tag_emulation_invalidate_slot_hf_cache(m_slot_cache_hf_slot);
+    hf_slot_settings_t previous = slotConfig.hf_settings[slot];
+    uint8_t *data = m_slot_scratch_hf;
+    memset(data, 0, sizeof(m_slot_scratch_hf));
+    const uint8_t *uid = identity->uid;
+    uint8_t family = hf_slot_family(type);
+    if (family == HF_SLOT_MF1) {
+        nfc_tag_mf1_init_defaults(type, data);
+        nfc_tag_mf1_information_t *info = (void *)data;
+        apply_hf_settings(slot, type, data);
+        info->config.use_mf1_coll_res = false;
+        info->config.detection_enable = true;
+        if (identity->size == NFC_TAG_14A_UID_SINGLE_SIZE) {
+            uint8_t *block = info->memory[0];
+            memcpy(block, uid, 4);
+            block[4] = uid[0] ^ uid[1] ^ uid[2] ^ uid[3];
+            block[5] = identity->sak[0];
+            memcpy(block + 6, identity->atqa, 2);
+        }
+    } else if (family == HF_SLOT_MF0) {
+        nfc_tag_mf0_ntag_init_defaults(type, data);
+        nfc_tag_mf0_ntag_information_t *info = (void *)data;
+        apply_hf_settings(slot, type, data);
+        info->config.detection_enable = true;
+        if (identity->size == NFC_TAG_14A_UID_DOUBLE_SIZE) {
+            memcpy(info->memory[0], uid, 3);
+            info->memory[0][3] = NFC_TAG_14A_CASCADE_CT ^ uid[0] ^ uid[1] ^ uid[2];
+            memcpy(info->memory[1], uid + 3, 4);
+            info->memory[2][0] = uid[3] ^ uid[4] ^ uid[5] ^ uid[6];
+        }
+    } else if (type != TAG_TYPE_HF14A_4) {
+        return NRF_ERROR_INVALID_PARAM;
+    }
+    memcpy(data, identity, sizeof(*identity));
+    result = profile_append_hf(slot, slotConfig.slots[slot].tag_hf, type, length, data);
+    if (result == NRF_SUCCESS) tag_emulation_capture_hf_settings(slot, type, data);
+    else slotConfig.hf_settings[slot] = previous;
+    return result;
+}
+
 /**
  *Save the emulated card configuration data. At the right time, this function should be called for data preservation of data
  */

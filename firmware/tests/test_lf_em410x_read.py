@@ -70,6 +70,9 @@ void lf_125khz_radio_stop_sequence(void);
             sources = [firmware / "tests/test_lf_em410x_read.c", reader,
                        src / "rfid/nfctag/lf/protocols/em410x.c", src / "rfid/nfctag/lf/utils/manchester.c",
                        src / "rfid/parity.c"]
+            jablotron = temp / "lf_jablotron_data.c"
+            jablotron.write_bytes((src / "rfid/reader/lf/lf_jablotron_data.c").read_bytes())
+            sources.extend([jablotron, src / "rfid/nfctag/lf/protocols/jablotron.c", src / "rfid/nfctag/lf/utils/diphase.c"])
             subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
                             "-O2", *[f"-I{p}" for p in includes], *map(str, sources), "-o", str(binary)], check=True)
             subprocess.run([str(binary), *sys.argv[1:]], check=True)

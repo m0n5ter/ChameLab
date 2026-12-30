@@ -18,7 +18,16 @@ ret_code_t hf_storage_write_profile(uint8_t slot, uint16_t key, const uint8_t *d
     if (!hf_compact_decode(data, length, &card)) return NRF_ERROR_INVALID_DATA;
     return fds_write_sync_result(0x1100 + slot, key, length, (void *)data);
 }
-uint16_t lf_tag_id_size(tag_specific_type_t type) { return type == 100 ? 5 : type == 200 ? 13 : 0; }
+ret_code_t hf_storage_write_card(uint16_t file, uint16_t key, tag_specific_type_t type,
+    uint16_t length, const uint8_t *data) {
+    assert(type == TAG_TYPE_MIFARE_1024);
+    return fds_write_sync_result(file, key, length, (void *)data);
+}
+uint16_t lf_tag_id_size(tag_specific_type_t type) {
+    if (type == TAG_TYPE_EM410X) return 5;
+    if (type == TAG_TYPE_EM410X_ELECTRA || type == TAG_TYPE_HID_PROX) return 13;
+    return 0;
+}
 
 static size_t used(void) {
     size_t bytes = 0;
@@ -367,8 +376,71 @@ static void test_v3_root_and_metadata_pages(void) {
     assert(returned == 8 && read_len == len1 && !memcmp(read_buf, page1, len1));
 }
 
+static void test_append_profiles(void) {
+    reset();
+    uint8_t legacy[LF_CYCLE_SIZE] = {1, 2, 3, 4, 5};
+    legacy[LF_CYCLE_MARKER] = 0xC7;
+    legacy[LF_CYCLE_VERSION] = 6;
+    legacy[LF_CYCLE_COUNT] = 2;
+    lf_cycle_store_settings(legacy, (lf_cycle_settings_t){LF_CYCLE_MODE_WHILE_PRESENT, 3, 4});
+    legacy[LF_CYCLE_EXTRAS + 1] = 200;
+    legacy[LF_CYCLE_EXTRAS + 2] = 9;
+    lf_cycle_store_freq(legacy, 1, 134000);
+    assert(fds_write_sync_result(0x1100, 1, sizeof(legacy), legacy) == NRF_SUCCESS);
+    uint8_t nick[] = {3, 'O', 'l', 'd'};
+    assert(fds_write_sync_result(0x1200, 1, sizeof(nick), nick) == NRF_SUCCESS);
+    uint8_t id[13] = {0x12, 0x34, 0x56, 0x78, 0x90, 0xFF, 0x84, 0xA6, 0x4A, 0x98, 0xF8, 0xC8, 0x02};
+    assert(profile_append_lf(0, TAG_TYPE_EM410X, TAG_TYPE_EM410X_ELECTRA, id) == NRF_SUCCESS);
+    profile_list_info_t info;
+    assert(profile_list_info(0, TAG_SENSE_LF, &info) && info.count == 3 && info.selected == 2);
+    assert(info.mode == PROFILE_MODE_WHILE_PRESENT && info.timing_primary == 3 && info.timing_silence == 4);
+    uint8_t entry[PROFILE_LF_ENTRY_SIZE];
+    assert(profile_lf_entry(0, 0, entry) && !memcmp(entry + 2, legacy, 5));
+    assert(profile_lf_entry(0, 1, entry) && entry[2] == 9 && entry[20] == 0x0B && entry[21] == 0x70);
+    assert(profile_lf_entry(0, 2, entry) && entry[1] == TAG_TYPE_EM410X_ELECTRA);
+    assert(!memcmp(entry + 2, id, sizeof(id)));
+    uint16_t active_key;
+    assert(profile_resolve(0, TAG_SENSE_LF, TAG_TYPE_EM410X, &active_key) == TAG_TYPE_EM410X_ELECTRA);
+    for (unsigned i = 3; i < 34; i++) {
+        id[0] = i;
+        assert(profile_append_lf(0, 100, 100, id) == NRF_SUCCESS);
+    }
+    assert(profile_list_info(0, TAG_SENSE_LF, &info) && info.count == 34 && info.selected == 33);
+    assert(profile_runtime_pos_get(TAG_SENSE_LF, 0, 34, 0) == 33);
+    uint8_t meta[PROFILE_META_PAGE_MAX], returned;
+    uint16_t length;
+    assert(profile_meta_page_read(0, TAG_SENSE_LF, 0, 32, meta, sizeof(meta), &length, &returned, NULL));
+    assert(returned == 32 && !memcmp(meta + 1, nick, sizeof(nick)));
+    assert(profile_meta_page_read(0, TAG_SENSE_LF, 32, 32, meta, sizeof(meta), &length, &returned, NULL));
+    assert(returned == 2 && length == 16 && !memcmp(meta + 2, "Cloned", 6));
+
+    // A failed page or root write must leave the previous selection and metadata readable.
+    size_t previous = used();
+    for (int fail = 0; fail < 3; fail++) {
+        fail_after = fail;
+        writes = 0;
+        assert(profile_append_lf(0, 100, 200, id) == FDS_ERR_NO_SPACE_IN_FLASH);
+        assert(profile_list_info(0, TAG_SENSE_LF, &info) && info.count == 34 && info.selected == 33);
+        assert(profile_lf_entry(0, 33, entry) && entry[2] == 33 && used() == previous);
+    }
+    fail_after = -1;
+    uint8_t hf[16] = {200, 1, 3, 233, 0, 4};
+    assert(fds_write_sync_result(0x1100, 2, sizeof(hf), hf) == NRF_SUCCESS);
+    hf[9] = 7;
+    assert(profile_append_hf(0, 1001, 1001, sizeof(hf), hf) == NRF_SUCCESS);
+    assert(profile_list_info(0, TAG_SENSE_HF, &info) && info.count == 2 && info.selected == 1);
+    uint16_t key;
+    assert(profile_hf_key(0, 0, &key) && key == 2);
+    assert(profile_hf_key(0, 1, &key) && key >= 16);
+    uint8_t summary[22];
+    assert(profile_hf_summary(0, 2, summary) && summary[5] == 0);
+    assert(profile_hf_summary(0, key, summary) && summary[5] == 7);
+    assert(profile_lf_entry(0, 33, entry) && entry[2] == 33);
+}
+
 int main(void) {
     test_startup_cleanup();
+    test_append_profiles();
     test_large_lf_and_selection(); test_power_loss_and_full_flash(); test_final_page_retry(); test_hf_upload_and_atomic_index();
     test_unchanged_pages_are_reused(); test_discard_reclaims_uncommitted_data();
     test_legacy_reclamation_and_deleted_transaction(); test_modes_v1_compat_and_odd_hf_shrink();

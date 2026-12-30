@@ -15,7 +15,7 @@ def main():
     reader = (src / "rfid/reader/hf/rc522.h").read_text(encoding="utf-8")
     picc = re.search(r"typedef struct \{[^}]*\} PACKED picc_14a_tag_t;", reader).group(0)
     handlers = "\n\n".join(function(source, signature) for signature in [
-        "static tag_specific_type_t offline_copy_hf_type(", "static bool btn_fn_copy_hf("])
+        "static tag_specific_type_t offline_copy_hf_type(", "static tag_specific_type_t scan_button_hf("])
     emit = sys.argv[sys.argv.index("--emit-dir") + 1] if "--emit-dir" in sys.argv else None
     with nullcontext(emit) if emit else tempfile.TemporaryDirectory(prefix="chamelab-hf-copy-") as directory:
         temp = Path(directory)

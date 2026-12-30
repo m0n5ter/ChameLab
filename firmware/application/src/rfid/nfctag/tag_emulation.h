@@ -95,6 +95,9 @@ ret_code_t tag_emulation_save(void);
 
 // Starting and ending of the emulation card
 void tag_emulation_load_data(void);
+struct nfc_tag_14a_coll_res_entity;
+ret_code_t tag_emulation_append_hf(uint8_t slot, tag_specific_type_t type, const struct nfc_tag_14a_coll_res_entity *identity);
+ret_code_t tag_emulation_append_lf(uint8_t slot, tag_specific_type_t type, const uint8_t *id);
 void tag_emulation_sense_run(void);
 void tag_emulation_sense_end(void);
 

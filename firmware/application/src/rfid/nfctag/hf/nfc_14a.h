@@ -66,7 +66,7 @@ typedef struct {
 } nfc_14a_ats_t;
 
 // Bit -based anti -bumps need to use the resource entity that needs to be used, occupying a large space
-typedef struct {
+typedef struct nfc_tag_14a_coll_res_entity {
     nfc_tag_14a_uid_size size;          // UID length
     uint8_t atqa[2];                    // atqa
     uint8_t sak[1];                     // sak

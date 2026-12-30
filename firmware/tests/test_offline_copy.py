@@ -16,13 +16,20 @@ def main():
     source = (src / "app_main.c").read_text(encoding="utf-8")
     modes = (src / "rfid_main.c").read_text(encoding="utf-8")
     slots = (src / "rfid/nfctag/tag_emulation.c").read_text(encoding="utf-8")
-    handlers = function(modes, "void tag_mode_enter(") + "\n\n"
+    reader = (src / "rfid/reader/lf/lf_reader_main.c").read_text(encoding="utf-8")
+    lf = (src / "rfid/nfctag/lf/lf_tag_em.c").read_text(encoding="utf-8")
+    lf_header = (src / "rfid/nfctag/lf/lf_tag_em.h").read_text(encoding="utf-8")
+    handlers = "\n".join(line for line in lf_header.splitlines() if line.startswith("#define LF_") and "_TAG_ID_SIZE " in line)
+    handlers += "\n" + lf[lf.index("typedef struct {"):lf.index("// The loaded LF buffer")]
+    handlers += reader[reader.index("static bool read_hidprox_any("):reader.index("/**", reader.index("static const lf_auto_reader_t"))]
+    handlers += function(reader, "uint8_t scan_lf_auto(") + "\n\n"
+    handlers += function(modes, "void tag_mode_enter(") + "\n\n"
     handlers += function(slots, "ret_code_t tag_emulation_change_slot(") + "\n\n"
     handlers += "\n\n".join(function(source, signature) for signature in [
         "static uint8_t read_button_mask(",
         "static void cycle_slot(",
         "static void timer_button_event_handle(",
-        "static void offline_copy_set_nick(", "static bool btn_fn_copy_lf(",
+        "static tag_specific_type_t scan_button_lf(",
         "static void btn_fn_copy_ic_uid("])
     emit = sys.argv[sys.argv.index("--emit-dir") + 1] if "--emit-dir" in sys.argv else None
     with nullcontext(emit) if emit else tempfile.TemporaryDirectory(prefix="chamelab-offline-copy-") as directory:
@@ -41,8 +48,8 @@ def main():
         if "--check-regression" in sys.argv:
             # Reintroduce the old unconditional restart while PWM0 belongs to the reader.
             broken = handlers.replace(
-                "    bool copied_hf = btn_fn_copy_hf(",
-                "    tag_emulation_sense_run();\n    bool copied_hf = btn_fn_copy_hf(")
+                "    tag_specific_type_t hf_type = scan_button_hf(",
+                "    tag_emulation_sense_run();\n    tag_specific_type_t hf_type = scan_button_hf(")
             assert broken != handlers
             generated.write_text(broken, encoding="utf-8")
             subprocess.run(build, check=True)
